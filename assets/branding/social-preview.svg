@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="aac-social-title" aria-describedby="aac-social-subtitle aac-social-compatibility aac-social-desc">
+  <title id="aac-social-title">AAC — Aether Assist Client</title>
+  <desc id="aac-social-desc">A midnight-blue social card with the AAC wordmark and a luminous A-and-diamond emblem set in a geometric HUD.</desc>
+  <defs>
+    <linearGradient id="aac-social-surface" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#0B1020"/>
+      <stop offset=".58" stop-color="#111C30"/>
+      <stop offset="1" stop-color="#19142D"/>
+    </linearGradient>
+    <radialGradient id="aac-social-aura" gradientUnits="userSpaceOnUse" cx="972" cy="261" r="370">
+      <stop stop-color="#67E8F9" stop-opacity=".2"/>
+      <stop offset=".58" stop-color="#34D399" stop-opacity=".065"/>
+      <stop offset="1" stop-color="#34D399" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="aac-social-violet-aura" gradientUnits="userSpaceOnUse" cx="1120" cy="341" r="275">
+      <stop stop-color="#A78BFA" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#A78BFA" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="aac-social-grid-ink" gradientUnits="userSpaceOnUse" cx="982" cy="275" r="283">
+      <stop stop-color="#83BBD6" stop-opacity=".22"/>
+      <stop offset=".63" stop-color="#83BBD6" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#83BBD6" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="aac-social-grid" width="28" height="28" x="702" y="79" patternUnits="userSpaceOnUse">
+      <path d="M28 0H0V28" fill="none" stroke="#D3EDFF" stroke-width="1"/>
+    </pattern>
+    <mask id="aac-social-grid-mask" x="688" y="67" width="502" height="418" maskUnits="userSpaceOnUse">
+      <rect x="688" y="67" width="502" height="418" fill="url(#aac-social-grid)"/>
+    </mask>
+    <linearGradient id="aac-social-facet" gradientUnits="userSpaceOnUse" x1="14" y1="47" x2="46" y2="17">
+      <stop stop-color="#34D399"/>
+      <stop offset=".52" stop-color="#67E8F9"/>
+      <stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+    <linearGradient id="aac-social-frame" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#34D399"/>
+      <stop offset=".55" stop-color="#67E8F9"/>
+      <stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+    <linearGradient id="aac-social-glass" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#67E8F9" stop-opacity=".12"/>
+      <stop offset=".55" stop-color="#0B1020" stop-opacity=".29"/>
+      <stop offset="1" stop-color="#A78BFA" stop-opacity=".1"/>
+    </linearGradient>
+    <linearGradient id="aac-social-rule" gradientUnits="userSpaceOnUse" x1="88" y1="515" x2="1192" y2="515">
+      <stop stop-color="#34D399" stop-opacity=".65"/>
+      <stop offset=".25" stop-color="#67E8F9" stop-opacity=".19"/>
+      <stop offset="1" stop-color="#A78BFA" stop-opacity=".3"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="640" fill="url(#aac-social-surface)"/>
+  <rect width="1280" height="640" fill="url(#aac-social-aura)"/>
+  <rect width="1280" height="640" fill="url(#aac-social-violet-aura)"/>
+  <rect x="25.5" y="25.5" width="1229" height="589" rx="27" fill="none" stroke="#98B4D4" stroke-opacity=".22"/>
+
+  <g transform="translate(87 91)" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="1" y="1" width="62" height="62" rx="15" fill="#0B1020" stroke="#67E8F9" stroke-opacity=".22"/>
+    <path d="M14 48 32 14 50 48M32 26 42.59 34 32 44 21.41 34Z" fill="none" stroke="url(#aac-social-facet)" stroke-width="3.1"/>
+  </g>
+  <g font-family="'Segoe UI', 'Inter', 'Microsoft YaHei', sans-serif">
+    <text x="171" y="128" fill="#92BACB" font-size="13" font-weight="600" letter-spacing="2.1">CLIENT ENHANCEMENT</text>
+    <text x="82" y="309" fill="#F2F7FF" font-size="160" font-weight="700" letter-spacing="-5">AAC</text>
+    <text x="90" y="371" fill="#DEEBFA" font-size="35" font-weight="600" letter-spacing="-.5">Aether Assist Client</text>
+    <text id="aac-social-subtitle" x="91" y="417" fill="#B6C6DC" font-size="23">Cross-version Minecraft hot-inject layer</text>
+    <text id="aac-social-compatibility" x="108" y="558" fill="#B3C3D9" font-size="18" letter-spacing=".25">Lunar · CheatBreaker · Vanilla · Forge · Fabric — 1.7.10 → latest</text>
+  </g>
+
+  <g aria-hidden="true">
+    <rect x="688" y="67" width="502" height="418" fill="url(#aac-social-grid-ink)" mask="url(#aac-social-grid-mask)"/>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M721 130V108H743M1167 130V108H1145M721 423V445H743M1167 423V445H1145" stroke="#A4C7E0" stroke-opacity=".29"/>
+      <path d="M982 76V470M729 275H1182" stroke="#9EC4E3" stroke-opacity=".17" stroke-dasharray="2 6"/>
+      <circle cx="982" cy="275" r="168" stroke="#92C2DF" stroke-opacity=".23"/>
+      <circle cx="982" cy="275" r="154" stroke="#92C2DF" stroke-opacity=".15" stroke-dasharray="2 7"/>
+      <path d="M982 91 1166 275 982 459 798 275Z" stroke="url(#aac-social-frame)" stroke-opacity=".57" stroke-width="1.25"/>
+      <path d="M982 119 1138 275 982 431 826 275Z" fill="url(#aac-social-glass)" stroke="url(#aac-social-frame)" stroke-opacity=".26"/>
+      <path d="M797 275H769L752 258H738M1167 275H1183L1198 290H1210" stroke="#92BDD7" stroke-opacity=".4"/>
+      <path d="M738 249H753M738 241H763M1185 315H1210M1195 307H1210" stroke="#92BDD7" stroke-opacity=".31"/>
+      <path d="M982 91 1020 129M1128 237 1166 275M982 459 944 421M836 313 798 275" stroke="url(#aac-social-frame)" stroke-opacity=".73" stroke-width="1.7"/>
+    </g>
+    <g transform="translate(833.2 129.3) scale(4.65)" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M32 26 42.59 34 32 44 21.41 34Z" fill="url(#aac-social-glass)"/>
+      <path d="M14 48 32 14 50 48M32 26 42.59 34 32 44 21.41 34Z" fill="none" stroke="url(#aac-social-facet)" stroke-width="5.8" stroke-opacity=".10"/>
+      <path d="M14 48 32 14 50 48M32 26 42.59 34 32 44 21.41 34Z" fill="none" stroke="url(#aac-social-facet)" stroke-width="2.65"/>
+    </g>
+    <g fill="#0B1020" stroke="#A9DBEC" stroke-opacity=".78">
+      <circle cx="982" cy="91" r="3"/><circle cx="1166" cy="275" r="3"/><circle cx="982" cy="459" r="3"/><circle cx="798" cy="275" r="3"/>
+    </g>
+    <circle cx="738" cy="258" r="2" fill="#34D399" fill-opacity=".76"/>
+    <circle cx="1210" cy="290" r="2" fill="#A78BFA" fill-opacity=".8"/>
+  </g>
+  <path d="M88 515.5H1192" stroke="url(#aac-social-rule)"/>
+  <circle cx="92" cy="552" r="3.5" fill="#34D399"/>
+  <g fill="none" stroke-width="2" stroke-linecap="round">
+    <path d="M1140 552H1154" stroke="#34D399" stroke-opacity=".6"/>
+    <path d="M1160 552H1174" stroke="#67E8F9" stroke-opacity=".6"/>
+    <path d="M1180 552H1192" stroke="#A78BFA" stroke-opacity=".65"/>
+  </g>
+</svg>
