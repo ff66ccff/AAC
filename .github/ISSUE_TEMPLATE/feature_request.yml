@@ -1,0 +1,39 @@
+name: Feature request
+description: Suggest a feature or improvement for AAC.
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Describe the user need and the intended outcome. Please check for
+        similar open or closed requests first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem should this solve?
+      description: Explain the use case or limitation you encountered.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe how you would expect the feature to work.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Optional approaches or workarounds you have considered.
+    validations:
+      required: false
+  - type: input
+    id: compatibility
+    attributes:
+      label: Relevant Minecraft versions, clients, or loaders
+      placeholder: e.g. 1.8.9 / Forge
+    validations:
+      required: false
