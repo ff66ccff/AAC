@@ -12,9 +12,14 @@
 
 ## M1 — Minecraft 1.8.9 注入（✅ 四种客户端已实测）
 
-[历史实测记录](VERIFICATION_LOG.md#四客户端注入实测历史)覆盖 Vanilla、Forge + OptiFine 组合、Lunar Client（Genesis）和 CheatBreaker（CB，构建 2026.11.0）。四种环境均已完成 `premain` 冷启动和热 attach 注入链路实测；HUD 和 ClickGUI 的验收按客户端记录分别核对。CB 另有[热 attach 实测记录](VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189)：在未带 `-javaagent` 的进程上重新转换 2 个已加载类，核心、桥接和 overlay 初始化成功，`ticks` 与 `renders` 持续增长；该记录不等同于进世界后的 HUD、ClickGUI 或 3D 实际绘制。
+Vanilla（官方）与 Forge + OptiFine 组合的 `premain` 和热 attach 均沿用 [README](../README.md#当前状态) 的[历史记录](VERIFICATION_LOG.md#四客户端注入实测历史)，未记录测试日期。CB 与 Lunar 在 2026-12-29 均通过冷启动和热 attach。下表为当天两次热 attach 的记录，时间为 UTC+8。
 
-[2026-12-29 17:58 的复测](VERIFICATION_LOG.md#2026-12-29-1758-cheatbreaker-与-lunar-client-实测记录)仅确认了 CB 和 Lunar 的注入、游戏桥接、tick 回调和渲染初始化。此次记录未验证 HUD、ClickGUI 或 3D 世界的实际绘制效果。CB 日志中的 `keys=true/true` 仅表示已找到攻击键和前进键字段，逐键按下和释放的验证方法见 [CB 按键桥接文档](CB_KEYBINDING.md)。
+| 客户端 | 时间与进程 | 日志与回调采样 |
+| --- | --- | --- |
+| [CheatBreaker 2026.11.0](VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189) | 20:15–20:16，PID 73844 | `retransformed 2 class(es)`，`cb overlay ready`，`ticks` 92 → 289，`renders` 435 → 1335 |
+| [Lunar Client（Genesis）](VERIFICATION_LOG.md#热-attach-实测lunar-client-189) | 20:31–20:32，PID 20080 | `retransformed 8 class(es)`，`overlay ready`（NAMED），`ticks` 97 → 297，`overlays` 1147 → 3607，`renders=0` |
+
+两次 attach 均返回 0，日志均有 `AAC agent installed (hot-inject)`，核心和桥接初始化成功。M1 验收范围止于注入与初始化。进世界后的画面和操作归入 M3。
 
 ## M2 — 核心模块、界面、配置档案与本地化（基础实现已完成，模块功能待逐项验证）
 
@@ -28,29 +33,22 @@
 
 ## M3 — 渲染、HUD 与客户端桥接（进行中）
 
-[2026-12-29 17:58 的复测](VERIFICATION_LOG.md#2026-12-29-1758-cheatbreaker-与-lunar-client-实测记录)记录了 CB 的 674 次 `clientRender` 回调和 Lunar 的 666 次 `guiRender` 回调。这些计数只能确认收到回调，无法确认 HUD、ClickGUI 或 3D 世界是否实际绘制。核对 HUD 和 ClickGUI 首次绘制时，需对照[首帧日志](VERIFICATION_LOG.md#日志位置与核对方法)和游戏画面。
+CB 的 `renders` 统计 `clientRender` 回调，Lunar 的 `overlays` 统计 `guiRender` 回调。验收 HUD 与 ClickGUI 时仍需核对[首帧日志](VERIFICATION_LOG.md#日志位置与核对方法)和游戏画面。CB 的 `keys=true/true` 只确认找到攻击键和前进键字段，逐键验证见[按键桥接文档](CB_KEYBINDING.md)。
 
 | 项目 | 当前进展 | 待完成或验证的部分 |
 | --- | --- | --- |
 | [HUD 控件](HUD_WIDGETS.md) | 13 个控件随模块开关显示或隐藏。编辑器可预览已关闭模块的控件。CB 已接入[盔甲耐久和药水效果](CB_ARMOR_POTIONS.md#运行时实测补充已接入-cbbridge)。 | 逐项核对游戏中的显示内容、开关效果和编辑器预览。 |
-| [世界渲染](RENDER_HOOKS.md) | Vanilla/Forge 1.8.9 已有方块/实体入口；方块位置（`BlockPos`）通知和独立 `renderBlockCancel` agent 协议已接入。OverlayRenderer 有 Block ESP、Search 和 Spawner Finder 的二维屏幕投影路径，实体 ESP/Tracers 有二维投影框和追踪线。Chams 的 agent 侧已有 `renderEntity` / `renderEntityReturn`。 | VanillaBridge 目前采集方块/实体记录，但世界渲染缓存尚未由世界效果消费；Xray 的 `renderBlockCancel` 还缺游戏侧区块重建和关闭后的地形恢复，Chams 还缺着色与渲染状态恢复。3D 世界渲染尚未完整替代 2D 标记，进入世界后的实际效果仍待实测。 |
-| [网络包 Hook](NETWORK_HOOKS.md) | Agent 已提供 `packetSend` / `packetReceive` 同步通知；出站是单参数 `sendPacket(Packet)`，入站是聊天包 `handleChat(S02PacketChat)`。 | 尚未接入取消、缓存、替换、重发或实际延迟；`blink` / `fake_lag` 仍只计算决策值，CB 和 Lunar 也未完成网络包实机验证。 |
+| [Xray](RENDER_HOOKS.md#xray-接线实现状态) | Vanilla、Forge、Lunar 的 `renderBlockCancel` 已通过 `CoreBridge` 接入游戏侧白名单判定。 | 补齐开关或设置变化后的区块重建，实测被包围矿石的显示和关闭后的地形恢复。 |
+| [Chams](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) | `VanillaBridge` 在 `renderEntity` 时着色，在 `renderEntityReturn` 时恢复颜色、纹理开关和多边形模式。 | 进世界检查后续实体及 HUD 是否受影响。异常退出不会触发返回通知，后续清理可能延迟。 |
+| ESP 与 AntiBot | Block ESP、Search、Spawner Finder 使用 2D 投影。AntiBot 已接入 `VanillaBridge.espTargets()`，可过滤 ESP 玩家列表。 | 核对过滤结果与标记跟随效果，补齐世界坐标中的 3D 绘制。 |
+| [网络包 Hook](NETWORK_HOOKS.md) | 单参数 `sendPacket` 先通知 `packetSend`，再调用 `packetCancel`。Blink 和 FakeLag 共用最多容纳 512 个包的队列，入队成功才取消原发送，到期后按队列顺序重发。`packetReceive` 仅覆盖 `handleChat`。 | 联机核对映射、发送时序、断线与重连。Lunar 的 NAMED 候选仍需确认实际命中。 |
+| CB 网络与世界渲染 | 已有独立聊天发送入口和主循环渲染回调。 | 尚缺通用网络包、方块与实体世界渲染 hook，也未接入 AntiBot 的 ESP 过滤。 |
 | [CB 实体列表](CB_WORLD_ENTITIES.md) | `CbBridge.ensureWorld()` 已绑定实体列表字段；ESP 读取实体坐标、名称并估算距离。 | 需在附近有实体时核对列表内容和坐标；实体尺寸和生命值仍使用固定回退值。 |
-| [CB 准星目标](CB_TARGET_FIELDS.md) | 已实现 best-effort 目标绑定/读取，含精确字段绑定、反射候选扫描及纯 Java 单元测试。 | 实际准星字段、命中类型及空气/方块/实体切换尚未在 CB 世界中验证；目标名称、生命、距离和离开世界后的清理仍需实测。 |
-| [聊天命令](COMMAND_HOOKS.md) | Vanilla/OptiFine、Forge 和 CB 1.8.9 的聊天发送入口均已有 hook 插桩；CB 命令回调可进入本地处理器。 | CB 的 `chat()` 仍为空，反馈/通知无法实际发送；命令拦截与普通聊天放行均未在 CB 游戏内端到端验证。插桩记录不等于功能实测。 |
+| [CB 准星目标](CB_TARGET_FIELDS.md) | 已实现准星目标读取，优先绑定指定字段，失败时扫描候选字段。已有纯 Java 单元测试。 | 实际准星字段、命中类型及空气/方块/实体切换尚未在 CB 世界中验证；目标名称、生命、距离和离开世界后的清理仍需实测。 |
+| [聊天命令](COMMAND_HOOKS.md) | Vanilla/OptiFine、Forge 和 CB 已接入聊天发送入口，CB 日志已确认插桩。 | CB 的 `chat()` 仍为空，需验证命令拦截、反馈和普通聊天放行。Lunar 暂无对应入口。 |
 | [客户端回归](CLIENT_REGRESSION.md) | [Forge](../tools/regression/forge-1.8.9.ps1) 和 [Lunar](../tools/regression/lunar-1.8.9.ps1) 有注入、桥接、tick 和渲染初始化检查脚本。 | 尚缺进世界后的回归实测；也需运行脚本并留存完整结果，核实模块关闭和切换世界后的绘制状态。 |
 
-### P0/P1 进展
-
-| 项目 | 当前进展 | 剩余工作或边界 |
-| --- | --- | --- |
-| P0 聊天命令 hook | Vanilla/Forge/CB 的 1.8.9 发送入口已接入；最新 CB JAR 日志确认聊天目标已插桩。 | CB `chat()` 为空，命令反馈没有游戏侧输出；CB 命令拦截和普通聊天放行仍需端到端实测。Vanilla 反馈可能发送到服务器；没有通用聊天或名字保护证据。 |
-| P1 Panic | 已有 panic 触发路径，可关闭已启用模块并保存配置。 | 不会撤销注入 hook，也未证明聊天及所有回调都停止。 |
-| P1 平滑与抖动 | AimAssist 已有平滑旋转路径；AutoClicker 已实现可配置间隔抖动。 | 仍需按客户端验证实际效果；这些实现不代表不可检测或能规避服务端判定。 |
-| P1 反检测扫描、审计与日志控制 | [反检测审计](ANTI_DETECTION_AUDIT.md)、[参考项目审计与许可记录](REFERENCES.md)、[反检测技术核对](refs/ANTI_DETECTION_TECHNIQUES.md)、[DarkClient 与 OpenCommunity 对照](refs/DARK_OPENCOMMUNITY.md)和[Ripterms/Mujina 对照](refs/RIPTERMS_MUJINA.md)已存在；`tools/scan_detection.py` 可扫描 agent JAR，`--source` 可附加扫描源码；`aac.nolog=true` 可关闭 agent/core 文件日志。 | 普通扫描是报告模式，`--strict` 会因明文 `aac.*` 属性键按设计返回失败；扫描不证明不存在其他可检测面。周期统计仍写 stdout，尚无覆盖全部输出的静默模式；最终发布 JAR 审计仍需执行。 |
-| P1 基准 | [核心微基准](BENCHMARKS.md)已有脚本及 2026-12-29 两次采样记录，覆盖模块 tick、HUD 格式化和 ESP 方框投影。 | 单 JVM 单轮简易微基准，不是游戏内帧时间或完整客户端性能结论；需固定环境并多次独立采样。 |
-
-**验收条件**包括逐项验证上述功能，在 Vanilla、Forge 和 Lunar 1.8.9 中核对世界 hook 匹配，并确认关闭模块或切换世界后没有绘制残留。仍未完成：Xray 游戏侧取消判定与区块重建接线、Chams 3D 着色、blink/fake_lag 的实际网络包取消/缓存/延迟接线、CB 目标进世界实测、各客户端进世界回归，以及 M4/M5 的客户端和版本扩展。CB 聊天端到端验证及其余模块接线也仍待完成。客户端和版本范围见[已知问题](KNOWN_ISSUES.md)。
+**M3 验收**按[游戏内验证计划](IN_WORLD_TEST_PLAN.md)逐端记录实际画面与操作结果，检查关闭模块或切换世界后是否有绘制残留。CB 还需核对目标信息和聊天命令。具体限制见[已知问题](KNOWN_ISSUES.md)。
 
 ## M4 — 更多客户端与加载器（规划中，未实测）
 
@@ -62,9 +60,10 @@
 
 ## M6 — 检测韧性与性能
 
-- 持续改善已支持环境中的兼容性、运行稳定性和性能。
-- 对启动、渲染和模块更新负载进行分析，并处理已测得的瓶颈。
-- [核心微基准](BENCHMARKS.md)已实现并记录一次采样；它覆盖模块 tick、HUD 格式化和 ESP 方框投影，不替代游戏内帧时间测量。
+- Panic 已能关闭已启用模块并保存配置，已安装的 hook 仍会保留。AimAssist 已接入转向平滑，AutoClicker 已接入点击间隔抖动，各端实际表现待验证。
+- [参考项目审计](REFERENCES.md)记录五个仓库的设计和许可边界。专题包括 [RiptermsGhost 与 Mujina 系列](refs/RIPTERMS_MUJINA.md)、[DarkClient 与 OpenCommunity](refs/DARK_OPENCOMMUNITY.md)和[反检测技术核对](refs/ANTI_DETECTION_TECHNIQUES.md)。
+- [反检测审计](ANTI_DETECTION_AUDIT.md#7-agent-jar-扫描结果2026-12-29)记录了 [扫描脚本](../tools/scan_detection.py) 的默认扫描与严格扫描结果。源码仍含明文 `aac.*` 属性键，属性键混淆尚未完成。该次 JAR 扫描在 `--strict` 下返回 1，发布产物仍需单独核对。`aac.nolog` 只关闭文件日志，周期统计仍写入标准输出。
+- [核心微基准](BENCHMARKS.md)已记录模块 tick、HUD 格式化和 ESP 方框投影的基线及同日复测。两次复测中模块 tick 耗时分别比基线高 28.33% 和 86.29%，第二次复测启用了 20% 阈值检查，脚本返回 1。需固定环境多次采样，查明波动原因。
 - [2026-12-29 实测记录](VERIFICATION_LOG.md)中，Lunar 和 CB 的 `avgTickMs` 在当天较早的采样中分别为 60.46 ms 和 52.66 ms，在 17:58 复测时分别为 56.28 ms 和 53.43 ms。该指标反映相邻 tick 回调的平均间隔，无法据此推算 AAC 的执行耗时。帧时间和模块开销仍需按[性能测量方法](PERFORMANCE.md)在相同场景下对比。
 
-**验收：** 已支持目标的兼容性矩阵有记录并通过；没有已知的严重重复性帧时间或启动回归；矩阵中发现的问题均有修复或明确限制。
+**验收条件**包括逐项核对兼容性矩阵，排查可重复的帧时间和启动性能回归，为发现的问题提供修复或明确记录限制。

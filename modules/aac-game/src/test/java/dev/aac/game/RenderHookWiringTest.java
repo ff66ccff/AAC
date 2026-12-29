@@ -1,27 +1,14 @@
 package dev.aac.game;
 
 import dev.aac.agent.Hooks;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
 import java.util.function.BiConsumer;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
-class RenderHookWiringTest {
-
-    @BeforeEach
-    void resetCoreBridgeBeforeTest() throws Exception {
-        resetCoreBridge();
-    }
-
-    @AfterEach
-    void resetCoreBridgeAfterTest() throws Exception {
-        resetCoreBridge();
-    }
+class RenderHookWiringTest extends BridgeTestFixture {
 
     @Test
     void renderHooksForwardTheOriginalObjectsToAdapter() {
@@ -59,8 +46,8 @@ class RenderHookWiringTest {
     }
 
     @Test
-    void runtimeAcceptIgnoresNullHookNamesAndNullValues() {
-        GameRuntime runtime = GameRuntime.get();
+    void runtimeAcceptIgnoresNullHookNamesAndNullValues() throws Exception {
+        GameRuntime runtime = attachFreshRuntime();
 
         assertDoesNotThrow(() -> runtime.accept(null, null));
         assertDoesNotThrow(() -> runtime.accept("renderBlock", null));
@@ -73,29 +60,10 @@ class RenderHookWiringTest {
     void unknownHookIsIgnoredAndHooksContainBiConsumerFailure() {
         assertDoesNotThrow(() -> GameRuntime.get().accept("unknownHook", new Object()));
 
-        Object previousRuntime = System.getProperties().get(Hooks.RUNTIME_KEY);
-        try {
-            Hooks.attach(new BiConsumer<Object, Object>() {
-                @Override
-                public void accept(Object name, Object arg) {
-                    throw new IllegalStateException("expected test failure");
-                }
-            });
-            assertDoesNotThrow(() -> Hooks.renderEntity(new Object()));
-        } finally {
-            if (previousRuntime == null) {
-                Hooks.detach();
-            } else {
-                System.getProperties().put(Hooks.RUNTIME_KEY, previousRuntime);
-            }
-        }
-    }
-
-    private static void resetCoreBridge() throws Exception {
-        CoreBridge.setAdapter(null);
-        Field installed = CoreBridge.class.getDeclaredField("installed");
-        installed.setAccessible(true);
-        installed.setBoolean(null, false);
+        Hooks.attach((BiConsumer<Object, Object>) (name, arg) -> {
+            throw new IllegalStateException("expected test failure");
+        });
+        assertDoesNotThrow(() -> Hooks.renderEntity(new Object()));
     }
 
     public static final class RecordingAdapter implements CoreBridge.Adapter {

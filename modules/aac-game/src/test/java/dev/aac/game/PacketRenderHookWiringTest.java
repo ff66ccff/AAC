@@ -8,19 +8,15 @@ import dev.aac.core.modules.FakeLagModule;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.ModuleManager;
 import dev.aac.mapping.Mappings;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
+import java.lang.reflect.Array;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -28,47 +24,12 @@ import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class PacketRenderHookWiringTest {
-    private final CoreBridge.Adapter previousAdapter = (CoreBridge.Adapter) CoreBridge.adapter();
-    private final boolean installed = CoreBridge.installed();
-    private final Map<String, Object> properties = new HashMap<>();
+class PacketRenderHookWiringTest extends BridgeTestFixture {
     private final ModuleManager modules = RootState.get().modules();
-    private final Map<String, AacModule> replaced = new HashMap<>();
     private long now;
     private final VanillaBridge bridge = new VanillaBridge(() -> now);
 
-    @BeforeEach
-    void isolate() throws Exception {
-        for (String key : new String[]{Hooks.RUNTIME_KEY, Hooks.PACKET_SEND_KEY, Hooks.PACKET_RECEIVE_KEY,
-                Hooks.PACKET_CANCEL_KEY, Hooks.CHAT_KEY, Hooks.BLOCK_CANCEL_KEY}) {
-            properties.put(key, System.getProperties().remove(key));
-        }
-        CoreBridge.setAdapter(null);
-        field(CoreBridge.class, "installed").setBoolean(null, false);
-    }
-
-    @AfterEach
-    void restore() throws Exception {
-        CoreBridge.setAdapter(previousAdapter);
-        field(CoreBridge.class, "installed").setBoolean(null, installed);
-        properties.forEach((key, value) -> {
-            if (value == null) System.getProperties().remove(key);
-            else System.getProperties().put(key, value);
-        });
-        replaced.forEach((id, old) -> {
-            modules.unregister(id);
-            if (old != null) modules.register(old);
-        });
-    }
-
-    private static Field field(Class<?> type, String name) throws Exception {
-        Field f = type.getDeclaredField(name);
-        f.setAccessible(true);
-        return f;
-    }
-
     private <T extends AacModule> T enable(T module) {
-        replaced.put(module.id(), modules.unregister(module.id()));
         modules.register(module);
         module.setEnabled(true);
         return module;
@@ -168,12 +129,46 @@ class PacketRenderHookWiringTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void installedListenersRejectWrongNamesAndKeepDecisionsSeparate() {
+        List<Object> decisions = new ArrayList<>();
+        Recorder recorder = new Recorder() {
+            @Override public boolean cancelPacketSend(Object value) {
+                decisions.add(value);
+                if (decisions.size() == 1) throw new IllegalStateException("decision failed");
+                return true;
+            }
+        };
+        CoreBridge.setAdapter(recorder);
+        CoreBridge.install(null);
+        BiConsumer<Object, Object> send = (BiConsumer<Object, Object>) System.getProperties().get(Hooks.PACKET_SEND_KEY);
+        BiConsumer<Object, Object> receive = (BiConsumer<Object, Object>) System.getProperties().get(Hooks.PACKET_RECEIVE_KEY);
+        Object packet = new Object();
+        send.accept("packetReceive", packet);
+        receive.accept("packetSend", packet);
+        send.accept(null, packet);
+        receive.accept("packetReceive", null);
+        assertEquals(0, recorder.calls);
+        Hooks.packetSend(packet);
+        Hooks.packetReceive(packet);
+        assertTrue(decisions.isEmpty());
+        assertFalse(Hooks.packetCancel(null));
+        assertTrue(decisions.isEmpty());
+        assertFalse(Hooks.packetCancel(packet));
+        assertTrue(Hooks.packetCancel(packet));
+        assertEquals(Arrays.asList(packet, packet), decisions);
+        assertEquals(2, recorder.calls);
+    }
+
+    @Test
     void cheatBreakerSkipsNetworkProperties() throws Exception {
         CoreBridge.setAdapter(new Recorder());
         CoreBridge.install(Class.forName("IlIIIlIlIllIllIllIIllIlIl").getDeclaredConstructor().newInstance());
         assertNull(System.getProperties().get(Hooks.PACKET_CANCEL_KEY));
         assertNull(System.getProperties().get(Hooks.PACKET_SEND_KEY));
         assertNull(System.getProperties().get(Hooks.PACKET_RECEIVE_KEY));
+        assertNull(System.getProperties().get(Hooks.BLOCK_CANCEL_KEY));
+        assertTrue(System.getProperties().get(Hooks.CHAT_KEY) instanceof Function);
     }
 
     @Test
@@ -199,13 +194,23 @@ class PacketRenderHookWiringTest {
 
     private static class Manager {
         boolean open = true;
+        boolean failOpenCheck;
         boolean closeOnSend;
+        Runnable beforeSend;
         Integer failOn;
         int calls;
         final List<Integer> sent = new ArrayList<>();
-        boolean isChannelOpen() { return open; }
+        boolean isChannelOpen() {
+            if (failOpenCheck) throw new IllegalStateException("connection unavailable");
+            return open;
+        }
         void sendPacket(Integer packet) {
             calls++;
+            if (beforeSend != null) {
+                Runnable callback = beforeSend;
+                beforeSend = null;
+                callback.run();
+            }
             Hooks.packetSend(packet);
             if (Hooks.packetCancel(packet)) return;
             if (packet.equals(failOn)) throw new IllegalStateException("send failed");
@@ -355,6 +360,98 @@ class PacketRenderHookWiringTest {
     }
 
     @Test
+    void fakeLagOverflowPassesThroughAndCapacityReturnsAtTheDeadline() throws Exception {
+        Client client = prepareNetwork();
+        FakeLagModule lag = enable(new FakeLagModule());
+        lag.setting("mode").setMode("STATIC");
+        lag.setting("delay").setNumber(50);
+        for (int i = 0; i <= 512; i++) client.manager.sendPacket(i);
+        assertEquals(Collections.singletonList(512), client.manager.sent);
+        assertTrue(bridge.describe().contains("lagDecisions=512 "));
+
+        now = 49_999_999L;
+        bridge.tick(client);
+        assertEquals(Collections.singletonList(512), client.manager.sent);
+        now++;
+        bridge.tick(client);
+        assertEquals(513, client.manager.sent.size());
+        for (int i = 0; i < 512; i++) assertEquals(i, client.manager.sent.get(i + 1).intValue());
+        assertTrue(Hooks.packetCancel(513));
+        now += 50_000_000L;
+        bridge.tick(client);
+        assertEquals(514, client.manager.sent.size());
+        assertEquals(513, client.manager.sent.get(513).intValue());
+        assertTrue(bridge.describe().contains("lagDecisions=513 "));
+    }
+
+    @Test
+    void blinkRestartBetweenTicksReleasesOnlyOldHoldsAtTheSameTimestamp() throws Exception {
+        Client client = prepareNetwork();
+        FakeLagModule lag = enable(new FakeLagModule());
+        lag.setting("mode").setMode("STATIC");
+        lag.setting("delay").setNumber(50);
+        assertTrue(Hooks.packetCancel(1)); // Lag only, ahead of both Blink entries.
+        BlinkModule blink = enable(new BlinkModule());
+        blink.setting("mode").setMode("STATIC");
+        blink.setting("window").setNumber(100);
+        assertTrue(Hooks.packetCancel(2));
+        blink.setEnabled(false);
+        blink.setEnabled(true);
+        assertTrue(Hooks.packetCancel(3));
+        now = 50_000_000L;
+        bridge.tick(client);
+        assertEquals(Arrays.asList(1, 2), client.manager.sent);
+        assertEquals(1, blink.pending());
+        now = 100_000_000L;
+        bridge.tick(client);
+        assertEquals(Arrays.asList(1, 2), client.manager.sent);
+        now++;
+        bridge.tick(client);
+        assertEquals(Arrays.asList(1, 2, 3), client.manager.sent);
+        assertEquals(0, blink.pending());
+    }
+
+    @Test
+    void reentrantTickDuringReplayCannotDrainTheTailOrRequeueTheHead() throws Exception {
+        Client client = prepareNetwork();
+        FakeLagModule lag = enable(new FakeLagModule());
+        lag.setting("mode").setMode("STATIC");
+        assertTrue(Hooks.packetCancel(1));
+        assertTrue(Hooks.packetCancel(2));
+        List<Integer> duringReplay = new ArrayList<>();
+        client.manager.beforeSend = () -> {
+            bridge.tick(client);
+            duringReplay.add(client.manager.calls);
+        };
+        now = 300_000_000L;
+        bridge.tick(client);
+        assertEquals(Collections.singletonList(1), duringReplay);
+        assertEquals(Arrays.asList(1, 2), client.manager.sent);
+        assertEquals(2, client.manager.calls);
+        assertTrue(bridge.describe().contains("delayedPackets=0"));
+        assertTrue(Hooks.packetCancel(3));
+    }
+
+    @Test
+    void failedConnectionCheckClearsBothQueuesAndAllowsFreshTraffic() throws Exception {
+        Client client = prepareNetwork();
+        BlinkModule blink = enable(new BlinkModule());
+        assertFalse(bridge.cancelPacketSend(null));
+        assertFalse(Hooks.packetCancel(null));
+        assertEquals(0, blink.pending());
+        assertTrue(Hooks.packetCancel(1));
+        client.manager.failOpenCheck = true;
+        assertFalse(Hooks.packetCancel(2));
+        bridge.tick(client);
+        assertEquals(0, blink.pending());
+        client.manager.failOpenCheck = false;
+        assertTrue(Hooks.packetCancel(3));
+        blink.setEnabled(false);
+        bridge.tick(client);
+        assertEquals(Collections.singletonList(3), client.manager.sent);
+    }
+
+    @Test
     void failedReplayDoesNotRetryOrLeaveFlushingSet() throws Exception {
         Client client = prepareNetwork();
         BlinkModule blink = enable(new BlinkModule());
@@ -448,6 +545,26 @@ class PacketRenderHookWiringTest {
     }
 
     @Test
+    void packetTypeLimitKeepsKnownCountersAndGroupsNewTypesByDirection() {
+        // Each array rank gives a distinct class without allocating any elements.
+        for (int rank = 1; rank <= 128; rank++) {
+            Object packet = Array.newInstance(byte.class, new int[rank]);
+            bridge.onPacketSend(packet);
+            bridge.onPacketReceive(packet);
+        }
+        bridge.onPacketSend(new byte[0]);
+        bridge.onPacketSend("overflow");
+        bridge.onPacketSend(42);
+        bridge.onPacketReceive("overflow");
+        String stats = bridge.describe();
+        assertTrue(stats.contains("send:[B=2"), stats);
+        assertTrue(stats.contains("receive:[B=1"), stats);
+        assertTrue(stats.contains("send:other=2"), stats);
+        assertTrue(stats.contains("receive:other=1"), stats);
+        assertFalse(stats.contains("java.lang.String"), stats);
+    }
+
+    @Test
     void notificationsCountAcrossThreadsWithoutQueueingPackets() {
         bridge.onPacketSend(null);
         bridge.onPacketReceive(null);
@@ -463,7 +580,7 @@ class PacketRenderHookWiringTest {
 
     public static class FakeGl {
         static float[] color;
-        static boolean texture, failColor;
+        static boolean texture, failColor, failFrontRestore;
         static int front, back;
 
         public static void glGetFloat(int key, FloatBuffer out) {
@@ -477,6 +594,10 @@ class PacketRenderHookWiringTest {
         public static void glEnable(int key) { texture = true; }
         public static void glDisable(int key) { texture = false; }
         public static void glPolygonMode(int face, int mode) {
+            if (face == 0x0404 && failFrontRestore) {
+                failFrontRestore = false;
+                throw new IllegalStateException("cannot restore front mode");
+            }
             if (face == 0x0404 || face == 0x0408) front = mode;
             if (face == 0x0405 || face == 0x0408) back = mode;
         }
@@ -496,6 +617,7 @@ class PacketRenderHookWiringTest {
         FakeGl.color = ORIGINAL.clone();
         FakeGl.texture = true;
         FakeGl.failColor = false;
+        FakeGl.failFrontRestore = false;
         FakeGl.front = 0x1B00;
         FakeGl.back = 0x1B01;
         field(VanillaBridge.class, "names").set(bridge, new NameResolver(NameResolver.Mode.NAMED, null));
@@ -578,6 +700,60 @@ class PacketRenderHookWiringTest {
             assertFalse(FakeGl.texture);
         }
         bridge.onRenderEntityReturn(player);
+        assertRestored();
+    }
+
+    @Test
+    void outerReturnUnwindsMissingInnerReturnAndIgnoresLateCallbacks() throws Exception {
+        ChamsModule module = prepareChams();
+        FakeGl.texture = false;
+        Object outer = "outer", inner = "inner";
+        bridge.onRenderEntity(outer);
+        module.setting("mode").setMode("TEXTURED");
+        module.setting("visible_color").setColor(0xFFFF0000);
+        bridge.onRenderEntity(inner);
+        bridge.onRenderEntityReturn(null);
+        assertTrue(FakeGl.texture);
+        assertArrayEquals(new float[]{1, 0, 0, 1}, FakeGl.color);
+        bridge.onRenderEntityReturn(outer);
+        assertFalse(FakeGl.texture);
+        assertArrayEquals(ORIGINAL, FakeGl.color);
+        assertEquals(0x1B00, FakeGl.front);
+        assertEquals(0x1B01, FakeGl.back);
+
+        bridge.onRenderEntity(outer);
+        bridge.onRenderEntityReturn(inner);
+        assertTrue(FakeGl.texture);
+        bridge.onRenderEntityReturn(outer);
+        assertFalse(FakeGl.texture);
+    }
+
+    @Test
+    void failedPolygonRestoreStillRestoresTextureAndColorAndStopsFurtherPasses() throws Exception {
+        prepareChams();
+        bridge.onRenderEntity("player");
+        assertFalse(FakeGl.texture);
+        FakeGl.failFrontRestore = true;
+        bridge.onRenderEntityReturn("player");
+        assertFalse(FakeGl.failFrontRestore);
+        assertTrue(FakeGl.texture);
+        assertArrayEquals(ORIGINAL, FakeGl.color);
+        bridge.onRenderEntity("next");
+        assertTrue(FakeGl.texture);
+        assertArrayEquals(ORIGINAL, FakeGl.color);
+        assertEquals(Arrays.asList("player", "next"), bridge.renderedEntitiesSnapshot());
+    }
+
+    @Test
+    void tickUnwindsMissingReturnsIncludingOverflowBeforeTheNextPass() throws Exception {
+        prepareChams();
+        for (int i = 0; i < 17; i++) bridge.onRenderEntity("player");
+        assertFalse(FakeGl.texture);
+        bridge.tick(null);
+        assertRestored();
+        bridge.onRenderEntity("next");
+        assertFalse(FakeGl.texture);
+        bridge.onRenderEntityReturn("next");
         assertRestored();
     }
 

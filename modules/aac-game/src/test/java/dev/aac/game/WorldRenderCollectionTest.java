@@ -10,11 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class WorldRenderCollectionTest {
+class WorldRenderCollectionTest extends BridgeTestFixture {
     @Test
     void runtimeSkipsNullValuesAndContainsAdapterFailures() {
-        CoreBridge.Adapter previous = (CoreBridge.Adapter) CoreBridge.adapter();
-        Object previousRuntime = System.getProperties().get(GameRuntime.RUNTIME_KEY);
         class FailingAdapter implements CoreBridge.Adapter {
             int blocks;
             int entities;
@@ -33,23 +31,17 @@ class WorldRenderCollectionTest {
             }
         }
         FailingAdapter adapter = new FailingAdapter();
-        try {
-            CoreBridge.setAdapter(adapter);
-            GameRuntime runtime = GameRuntime.get();
-            runtime.accept("renderBlock", null);
-            runtime.accept("renderEntity", null);
-            assertEquals(0, adapter.blocks);
-            assertEquals(0, adapter.entities);
+        CoreBridge.setAdapter(adapter);
+        GameRuntime runtime = GameRuntime.get();
+        runtime.accept("renderBlock", null);
+        runtime.accept("renderEntity", null);
+        assertEquals(0, adapter.blocks);
+        assertEquals(0, adapter.entities);
 
-            assertDoesNotThrow(() -> runtime.accept("renderBlock", new Object()));
-            assertDoesNotThrow(() -> runtime.accept("renderEntity", new Object()));
-            assertEquals(1, adapter.blocks);
-            assertEquals(1, adapter.entities);
-        } finally {
-            CoreBridge.setAdapter(previous);
-            if (previousRuntime == null) System.getProperties().remove(GameRuntime.RUNTIME_KEY);
-            else System.getProperties().put(GameRuntime.RUNTIME_KEY, previousRuntime);
-        }
+        assertDoesNotThrow(() -> runtime.accept("renderBlock", new Object()));
+        assertDoesNotThrow(() -> runtime.accept("renderEntity", new Object()));
+        assertEquals(1, adapter.blocks);
+        assertEquals(1, adapter.entities);
     }
 
     @Test

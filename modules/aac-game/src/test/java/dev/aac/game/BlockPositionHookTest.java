@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class BlockPositionHookTest {
+class BlockPositionHookTest extends BridgeTestFixture {
     private static class Pos {
         private int x;
         private final int y = 64;
@@ -53,27 +53,19 @@ class BlockPositionHookTest {
                 throw new IllegalStateException("test");
             }
         }
-        CoreBridge.Adapter previous = (CoreBridge.Adapter) CoreBridge.adapter();
-        Object previousRuntime = System.getProperties().get(GameRuntime.RUNTIME_KEY);
-        try {
-            Adapter adapter = new Adapter();
-            CoreBridge.setAdapter(adapter);
-            GameRuntime runtime = GameRuntime.get();
-            Pos pos = new Pos(1);
-            runtime.accept("renderBlockPos", null);
-            assertEquals(0, adapter.calls);
-            assertDoesNotThrow(() -> runtime.accept("renderBlockPos", pos));
-            assertSame(pos, adapter.received);
-            assertEquals(1, adapter.calls);
+        Adapter adapter = new Adapter();
+        CoreBridge.setAdapter(adapter);
+        GameRuntime runtime = GameRuntime.get();
+        Pos pos = new Pos(1);
+        runtime.accept("renderBlockPos", null);
+        assertEquals(0, adapter.calls);
+        assertDoesNotThrow(() -> runtime.accept("renderBlockPos", pos));
+        assertSame(pos, adapter.received);
+        assertEquals(1, adapter.calls);
 
-            CoreBridge.setAdapter(null);
-            assertDoesNotThrow(() -> runtime.accept("renderBlockPos", pos));
-            assertEquals(1, adapter.calls);
-        } finally {
-            CoreBridge.setAdapter(previous);
-            if (previousRuntime == null) System.getProperties().remove(GameRuntime.RUNTIME_KEY);
-            else System.getProperties().put(GameRuntime.RUNTIME_KEY, previousRuntime);
-        }
+        CoreBridge.setAdapter(null);
+        assertDoesNotThrow(() -> runtime.accept("renderBlockPos", pos));
+        assertEquals(1, adapter.calls);
     }
 
     @Test
@@ -91,6 +83,51 @@ class BlockPositionHookTest {
         List<BlockRecord> records = bridge.blockRecords();
         assertEquals(1, records.size());
         assertRecord(records.get(0), -12, 64, -23, String.class);
+    }
+
+    @Test
+    void recordsCaptureStateTextAtEntryAndFallBackWhenDescriptionsFail() {
+        VanillaBridge bridge = new VanillaBridge();
+        StringBuilder state = new StringBuilder("minecraft:diamond_ore[lit=false]");
+        bridge.onRenderBlock(state);
+        state.setLength(0);
+        bridge.onRenderBlockPos(new Pos(1));
+        Object broken = new Object() {
+            @Override public String toString() { throw new NoSuchMethodError("missing mapping"); }
+        };
+        for (Object value : new Object[]{"MobSpawner", broken}) {
+            bridge.onRenderBlock(value);
+            bridge.onRenderBlockPos(new Pos(2));
+        }
+        bridge.onRenderBlock("minecraft:stone");
+        bridge.onRenderBlock(null);
+        bridge.onRenderBlockPos(new Pos(3));
+
+        List<BlockRecord> records = bridge.blockRecords();
+        assertEquals(4, bridge.blockRenderCalls());
+        assertEquals(3, records.size());
+        assertEquals("minecraft:diamond_ore[lit=false]", records.get(0).state);
+        assertEquals("MobSpawner", records.get(1).state);
+        assertEquals(broken.getClass().getName(), records.get(2).state);
+    }
+
+    @Test
+    void tickChangingDuringCoordinateReadDiscardsOnlyTheStalePair() {
+        BlockRecords blocks = new BlockRecords();
+        class RolloverPos {
+            int getX() { blocks.nextTick(); return 1; }
+            int getY() { return 2; }
+            int getZ() { return 3; }
+        }
+        blocks.begin("minecraft:stone");
+        blocks.finish(new RolloverPos());
+        blocks.finish(new Pos(4));
+        blocks.begin("minecraft:gold_ore");
+        blocks.finish(new Pos(5));
+        List<BlockRecord> records = blocks.snapshot();
+        assertEquals(1, records.size());
+        assertEquals(5, records.get(0).x);
+        assertEquals("minecraft:gold_ore", records.get(0).state);
     }
 
     @Test
@@ -253,35 +290,27 @@ class BlockPositionHookTest {
 
     @Test
     void runtimePairsOnlyReadablePositionsAndHandlesNullOrMissingAdapter() {
-        CoreBridge.Adapter previous = (CoreBridge.Adapter) CoreBridge.adapter();
-        Object previousRuntime = System.getProperties().get(GameRuntime.RUNTIME_KEY);
-        try {
-            VanillaBridge bridge = new VanillaBridge();
-            CoreBridge.setAdapter(bridge);
-            GameRuntime runtime = GameRuntime.get();
-            Object state = new Object();
+        VanillaBridge bridge = new VanillaBridge();
+        CoreBridge.setAdapter(bridge);
+        GameRuntime runtime = GameRuntime.get();
+        Object state = new Object();
 
-            assertDoesNotThrow(() -> runtime.accept("renderBlock", state));
-            assertDoesNotThrow(() -> runtime.accept("renderBlockPos", new Object()));
-            assertTrue(bridge.blockRecords().isEmpty());
+        assertDoesNotThrow(() -> runtime.accept("renderBlock", state));
+        assertDoesNotThrow(() -> runtime.accept("renderBlockPos", new Object()));
+        assertTrue(bridge.blockRecords().isEmpty());
 
-            runtime.accept("renderBlock", state);
-            runtime.accept("renderBlockPos", new FieldPos(21, 64, -4));
-            List<BlockRecord> records = bridge.blockRecords();
-            assertEquals(1, records.size());
-            assertRecord(records.get(0), 21, 64, -4, Object.class);
+        runtime.accept("renderBlock", state);
+        runtime.accept("renderBlockPos", new FieldPos(21, 64, -4));
+        List<BlockRecord> records = bridge.blockRecords();
+        assertEquals(1, records.size());
+        assertRecord(records.get(0), 21, 64, -4, Object.class);
 
-            assertDoesNotThrow(() -> runtime.accept("renderBlock", null));
-            assertDoesNotThrow(() -> runtime.accept("renderBlockPos", null));
-            CoreBridge.setAdapter(null);
-            assertDoesNotThrow(() -> runtime.accept("renderBlock", state));
-            assertDoesNotThrow(() -> runtime.accept("renderBlockPos", new FieldPos(1, 2, 3)));
-            assertEquals(1, bridge.blockRecords().size());
-        } finally {
-            CoreBridge.setAdapter(previous);
-            if (previousRuntime == null) System.getProperties().remove(GameRuntime.RUNTIME_KEY);
-            else System.getProperties().put(GameRuntime.RUNTIME_KEY, previousRuntime);
-        }
+        assertDoesNotThrow(() -> runtime.accept("renderBlock", null));
+        assertDoesNotThrow(() -> runtime.accept("renderBlockPos", null));
+        CoreBridge.setAdapter(null);
+        assertDoesNotThrow(() -> runtime.accept("renderBlock", state));
+        assertDoesNotThrow(() -> runtime.accept("renderBlockPos", new FieldPos(1, 2, 3)));
+        assertEquals(1, bridge.blockRecords().size());
     }
 
     private static void assertRecord(BlockRecord record, int x, int y, int z, Class<?> state) {

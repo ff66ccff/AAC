@@ -11,12 +11,12 @@
 | OverlayRenderer 显式接线 | 20 | 13 个 `HudVisibilityModel` 映射、3 个实体 ESP 模块、3 个方块标记模块，以及按键路径中的 `panic`。 |
 | 其中 HUD/ESP 接线 | 19 | 13 个 HUD 控件映射、3 个实体 ESP 模块和 3 个方块标记模块。 |
 | CoreBridge/Agent 世界 Hook 接线 | 1 | `renderBlockCancel` 对启用中的 `xray` 执行方块渲染取消判定；非 CB 路径安装。 |
-| 显式接线合计 | 72 | VanillaBridge 的 52 个 ID 与 OverlayRenderer 的 20 个 ID 无重复；VanillaBridge 含 51 个字面 `get("...")` ID，另含通过 `aac.blockCancel` 接入的 `xray`。 |
+| 显式接线合计 | 72 | VanillaBridge 的 51 个字面 ID、OverlayRenderer 的 20 个 ID 和 CoreBridge/Agent 的 1 个 `xray` Hook 互不重复。 |
 | 自驱动模块 | 5 | 模块自身的 `onTick(GameApi)` 实际调用游戏动作方法。 |
 | 去重后已覆盖 | 76 | 72 个显式接线，加上 `auto_clicker`、`w_tap`、`right_clicker`、`sprint`；`aim_assist` 已在 VanillaBridge 中，故只补 4 个。 |
 | 待接线/纯配置或模型 | 23 | 99 个注册 ID 减去上述去重后的 76 个 ID。 |
 
-计算关系为：显式接线 `(52+20=72)`，再加 5 个自驱动并扣除与 VanillaBridge 重叠的 `aim_assist`，得到 `(72+5-1=76)`；待接线为 `(99-76=23)`。
+计算关系为：显式接线 `(51+20+1=72)`，再加 5 个自驱动并扣除与 VanillaBridge 重叠的 `aim_assist`，得到 `(72+5-1=76)`；待接线为 `(99-76=23)`。
 
 ## 运行时入口、聊天命令与渲染 Hook
 
@@ -205,4 +205,4 @@ ESP 统一先做 64 格距离和相机前方剔除，再调用投影框计算；
 
 ## 当前结论
 
-当前 VanillaBridge 有 51 个字面模块 ID，另通过共享方块取消回调接入 `xray`，合计 52 个有效模块入口；其中 `blink`、`fake_lag` 仍只采集包并计算决策值，不延迟或取消网络包。OverlayRenderer 接入 20 个模块：13 个 HUD 映射、3 个实体 ESP、3 个方块标记模块和 `panic`。按 99 个注册模块去重后，76 个已有游戏侧入口或自驱动动作，23 个仍是模型、配置或待接入模块。
+当前 VanillaBridge 有 51 个字面模块 ID；CoreBridge/Agent 另通过共享方块取消回调接入 `xray`，合计 52 个桥接或世界 Hook 模块入口。其中 `blink`、`fake_lag` 仍只采集包并计算决策值，不延迟或取消网络包。OverlayRenderer 接入 20 个模块：13 个 HUD 映射、3 个实体 ESP、3 个方块标记模块和 `panic`。按 99 个注册模块去重后，76 个已有游戏侧入口或自驱动动作，23 个仍是模型、配置或待接入模块。

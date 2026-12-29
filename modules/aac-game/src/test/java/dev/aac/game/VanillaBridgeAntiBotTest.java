@@ -2,10 +2,8 @@ package dev.aac.game;
 
 import dev.aac.core.RootState;
 import dev.aac.core.modules.AntiBotModule;
-import dev.aac.core.state.AacModule;
 import dev.aac.core.state.ModuleManager;
 import dev.aac.game.VanillaBridge.EspPlayer;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -20,16 +18,14 @@ import static dev.aac.game.VanillaBridge.filterBotTargets;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class VanillaBridgeAntiBotTest {
+class VanillaBridgeAntiBotTest extends BridgeTestFixture {
     private final ModuleManager modules = RootState.get().modules();
     private final AntiBotModule module = new AntiBotModule();
     private final VanillaBridge bridge = new VanillaBridge();
     private final Client client = new Client();
-    private AacModule previous;
 
     @BeforeEach
     void setUp() throws IllegalAccessException {
-        previous = modules.unregister(module.id());
         modules.register(module);
         module.setEnabled(true);
         // Bind only the HUD inputs, without starting the runtime or loading a profile.
@@ -41,12 +37,6 @@ class VanillaBridgeAntiBotTest {
 
     private void bind(String field, Object value) throws IllegalAccessException {
         VanillaBridge.findField(VanillaBridge.class, field).set(bridge, value);
-    }
-
-    @AfterEach
-    void restoreModule() {
-        modules.unregister(module.id());
-        if (previous != null) modules.register(previous);
     }
 
     @Test
@@ -126,6 +116,31 @@ class VanillaBridgeAntiBotTest {
         assertEquals(Arrays.asList("Twin", "Same", "Bare", "Twin", "Same", "Same"), names());
         module.setting("mode").setMode("HYPIXEL_2");
         assertEquals(Arrays.asList("Same", "Same", "Same"), names());
+    }
+
+    @Test
+    void duplicateNamesExcludeOnlyPlayersWithKnownConflictingIds() {
+        module.setting("mode").setMode("HYPIXEL_2");
+        EspPlayer first = new EspPlayer(target("Twin", true));
+        EspPlayer second = new EspPlayer(target("Twin", true));
+        EspPlayer unknown = new EspPlayer(target("Twin", true));
+        EspPlayer solo = new EspPlayer(target("Solo", true));
+        EspPlayer mob = new EspPlayer(target("Solo", false));
+        first.uuid = new UUID(0, 1);
+        second.uuid = new UUID(0, 2);
+        solo.uuid = new UUID(0, 3);
+        mob.uuid = new UUID(0, 4);
+        List<EspPlayer> players = Arrays.asList(first, unknown, solo, mob, second);
+        assertEquals(Arrays.asList(unknown.target, solo.target, mob.target),
+                filterBotTargets(module, bridge, players));
+    }
+
+    @Test
+    void playerNamesAcceptOneToSixteenAsciiWordCharacters() {
+        client.theWorld.playerEntities = Arrays.asList(new Player(""), new Player("_"),
+                new Player("0123456789Abcd_E"), new Player("0123456789Abcd_EF"),
+                new Player("Alex-1"), new Player("Al\u00e9x"));
+        assertEquals(Arrays.asList("_", "0123456789Abcd_E"), names());
     }
 
     @Test

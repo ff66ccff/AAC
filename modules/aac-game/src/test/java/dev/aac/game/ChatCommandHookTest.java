@@ -3,11 +3,8 @@ package dev.aac.game;
 import dev.aac.core.RootState;
 import dev.aac.core.command.CommandParser;
 import dev.aac.core.game.GameApi;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -18,36 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Verifies the local chat command dispatcher used by the agent chat hook. */
-class ChatCommandHookTest {
-    private Object previousAdapter;
-    private Object previousChat;
-    private boolean previousInstalled;
-
-    @BeforeEach
-    void isolateCoreBridge() throws Exception {
-        previousAdapter = CoreBridge.adapter();
-        previousChat = System.getProperties().get("aac.chat");
-        previousInstalled = installedFlag();
-        CoreBridge.setAdapter(null);
-        setInstalled(false);
-        System.getProperties().remove("aac.chat");
-    }
-
-    @AfterEach
-    void restoreCoreBridge() throws Exception {
-        if (previousAdapter instanceof CoreBridge.Adapter) {
-            CoreBridge.setAdapter((CoreBridge.Adapter) previousAdapter);
-        } else {
-            CoreBridge.setAdapter(null);
-        }
-        setInstalled(previousInstalled);
-        if (previousChat == null) {
-            System.getProperties().remove("aac.chat");
-        } else {
-            System.getProperties().put("aac.chat", previousChat);
-        }
-    }
-
+class ChatCommandHookTest extends BridgeTestFixture {
     @Test
     void normalChatIsNotConsumed() {
         assertFalse(RootState.get().handleChatMessage("hello world"));
@@ -168,18 +136,6 @@ class ChatCommandHookTest {
         CommandParser.Parsed parsed = CommandParser.parse(".toggle sprint", '.');
         assertEquals("toggle", parsed.label);
         assertEquals("sprint", parsed.args[0]);
-    }
-
-    private static boolean installedFlag() throws Exception {
-        Field field = CoreBridge.class.getDeclaredField("installed");
-        field.setAccessible(true);
-        return field.getBoolean(null);
-    }
-
-    private static void setInstalled(boolean value) throws Exception {
-        Field field = CoreBridge.class.getDeclaredField("installed");
-        field.setAccessible(true);
-        field.setBoolean(null, value);
     }
 
     private static final class RecordingGameApi implements GameApi {

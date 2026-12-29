@@ -23,23 +23,28 @@ M0 工程骨架已完成。源码注册 **99 个内置模块**（含 `duel_info`
 
 简体中文和英文语言文件各有 **441 个 i18n 键**，两份文件的键完全一致，涵盖全部 99 个模块的名称和说明，以及设置等界面文本。键名约定和校验方法见[本地化指南](docs/LOCALIZATION.md)。
 
-Minecraft 1.8.9 的四个客户端均已完成冷启动（`premain`）和热 attach 注入链路实测；HUD / ClickGUI 的验收范围按客户端记录分别核对。CheatBreaker（构建 2026.11.0）的热 attach 另有独立复测并已通过：在未带 `-javaagent` 的进程上重新转换了 2 个已加载类，核心、CB 桥接和 overlay 初始化成功，`ticks` 与 `renders` 持续增长。该记录确认注入和初始化链路，不等同于进世界后的 HUD、ClickGUI 或 3D 实际绘制，详见[CB 热 attach 实测](docs/VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189)。各模块能否正常工作，还取决于客户端桥接提供的数据和操作。
+Minecraft 1.8.9 的四种环境均有冷启动（`premain`）和热 attach 通过记录。Vanilla 和 Forge + OptiFine 沿用[历史实测记录](docs/VERIFICATION_LOG.md#四客户端注入实测历史)，未记录日期。2026-12-29 的两次热 attach 均在未带 `-javaagent` 启动的进程上完成，时间为 UTC+8。
 
-| 客户端 | 1.8.9 实测范围 | 其他版本 |
+| 客户端 | 1.8.9 注入验证 | 热 attach 记录 |
 | --- | --- | --- |
-| Vanilla（官方） | ✅ `premain`、热 attach | 规划中，未实测 |
-| Forge + OptiFine | ✅ `premain`、热 attach（组合实例） | 规划中，未实测 |
-| Lunar Client | ✅ `premain`、热 attach（Genesis） | 规划中，未实测 |
-| CheatBreaker（CB） | ✅ `premain`、热 attach（构建 2026.11.0），用 CB 自带的 `FontRenderer` 和自定义正交投影绘制 HUD 与 ClickGUI | 规划中，未实测 |
-| Fabric | 未验证 | 规划中，未实测 |
+| Vanilla（官方） | 冷启动、热 attach 通过 | 历史实测 |
+| Forge + OptiFine | 冷启动、热 attach 通过 | 历史实测，仅限组合实例 |
+| CheatBreaker（CB 2026.11.0） | 冷启动、热 attach 通过 | [20:15–20:16，PID 73844](docs/VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189)，`retransformed 2 class(es)`，`ticks` 92 → 289，`renders` 435 → 1335 |
+| Lunar Client（Genesis） | 冷启动、热 attach 通过 | [20:31–20:32，PID 20080](docs/VERIFICATION_LOG.md#热-attach-实测lunar-client-189)，`retransformed 8 class(es)`，`ticks` 97 → 297，`overlays` 1147 → 3607，`renders=0` |
 
-CB 的攻击、使用、前进和跳跃键位已通过实测，`world`、`screen` 和 `GameSettings` 字段已绑定。盔甲和药水数据已接入 HUD。实体列表字段已绑定，列表内容仍待实测。准星目标还需进入世界后在运行时探测 `hitResult` 字段。
+两次日志均有 `AAC agent installed (hot-inject)`，核心、桥接和 overlay 初始化成功。Lunar 的 `overlays` 统计 `guiRender` 回调。两次测试都未核验进世界后的 HUD、ClickGUI 或 3D 画面。Fabric、Badlion、Feather 和 1.8.9 以外的版本尚未验证，详见[兼容性矩阵](docs/COMPATIBILITY.md)。
 
-Minecraft 1.8.9 的 Vanilla/OptiFine 和 Forge 已通过 OBF/SRG 聊天 hook 支持本地命令 `.help`、`.toggle`、`.modules`、`.profile` 和 `.lang`。CB 聊天发送 hook 已接入，CB 1.8.9 日志确认目标方法已改写；本地命令拦截和普通聊天放行仍待 CB 游戏内验证。Vanilla/Forge 已接入 `BlockPos` 与 `renderEntity` 世界渲染 hook，VanillaBridge 可收集方块位置和实体回调；CB 尚未覆盖这些回调。
+### 功能接入与验证范围
 
-网络包 hook 目前只提供同步 `ENTRY` 通知：出站覆盖单参数 `sendPacket(Packet)`，入站只覆盖聊天包处理方法 `handleChat(S02PacketChat)`；没有取消、缓存、替换、重发或实际延迟，`blink` / `fake_lag` 仍只计算决策值，详见[网络包 Hook](docs/NETWORK_HOOKS.md)。Chams 的 agent 侧已有 `renderEntity` 和 `renderEntityReturn`，但游戏侧的着色与渲染状态恢复仍未接入。Xray 的 agent 侧已有 `renderBlockCancel`，CoreBridge 也提供方块白名单判定入口，但区块重建、关闭后的地形恢复和进世界效果仍待完成或验证。3D 世界渲染尚未完整替代现有 2D 标记，进入世界后的实际效果仍待实测，详见[已知问题](docs/KNOWN_ISSUES.md)和[渲染回调](docs/RENDER_HOOKS.md)。
+- **世界渲染**　Vanilla、Forge 和 Lunar 的 [Xray](docs/RENDER_HOOKS.md#xray-接线实现状态) 已通过 `CoreBridge` 接入 `renderBlockCancel` 白名单判定。开关或设置变化后尚不会自动重建区块。Chams 在 [VanillaBridge](modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 的 `renderEntity` 入口着色，在 `renderEntityReturn` 正常返回时恢复 GL 状态。两者均待进世界实测，部分标记仍采用 2D 投影。
+- **AntiBot**　启用后，`VanillaBridge.espTargets()` 会过滤判定为机器人的玩家。该过滤只作用于 ESP 目标列表，CB 未接入。
+- **[网络包 Hook](docs/NETWORK_HOOKS.md)**　单参数 `sendPacket(Packet)` 先发出 `packetSend` 通知，再调用 `packetCancel`。Blink 和 FakeLag 共用最多容纳 512 个出站包的队列，成功入队后取消原发送，满足释放条件后按入队顺序重发。`packetReceive` 仅通知入站聊天处理。联机时序和重连行为待验证。
+- **[聊天命令](docs/COMMAND_HOOKS.md)**　Vanilla/OptiFine 和 Forge 的 OBF/SRG 入口支持 `.help`、`.toggle`、`.modules`、`.profile` 和 `.lang`。CB 日志确认聊天发送方法已插桩，本地命令拦截与普通聊天放行待实测。Lunar 暂无对应的 NAMED 入口。
+- **CheatBreaker**　已绑定世界、界面、游戏设置及四个动作键，盔甲与药水已接入 HUD。`keys=true/true` 只确认找到攻击键和前进键字段。实体列表内容和[准星目标信息](docs/CB_TARGET_FIELDS.md)仍需进世界核对。CB 尚未接入通用网络包和方块、实体世界渲染 hook。
 
-Panic 全关、视角平滑与抖动模型、`aac.nolog` 文件日志开关已实现；`aac.nolog` 不关闭周期统计 stdout。核心微基准覆盖模块 tick 分发、HUD 文本格式化和 ESP 方框投影，测量边界与结果见[性能基准](docs/BENCHMARKS.md)。参考仓库的审计结果、设计对照、许可证和可借鉴边界见[参考项目审计](docs/REFERENCES.md)及[参考资料](docs/refs/ANTI_DETECTION_TECHNIQUES.md)。各端范围与后续计划见[兼容性矩阵](docs/COMPATIBILITY.md)、[已知问题](docs/KNOWN_ISSUES.md)和[路线图](docs/ROADMAP.md)。
+[核心微基准](docs/BENCHMARKS.md)覆盖模块 tick、HUD 格式化和 ESP 方框投影。同日复测中模块 tick 触发了回归警告，游戏帧时间仍需单独测量。[反检测扫描](docs/ANTI_DETECTION_AUDIT.md#7-agent-jar-扫描结果2026-12-29)发现明文属性键，严格模式未通过，属性键混淆尚未完成。Panic 全关、视角平滑和点击间隔抖动已实现。`aac.nolog` 可关闭文件日志，周期统计仍写入标准输出。
+
+[参考项目审计](docs/REFERENCES.md)汇总五个仓库的设计对照与许可记录，三篇专题见 [docs/refs](docs/refs/)。其余限制与计划见[已知问题](docs/KNOWN_ISSUES.md)和[路线图](docs/ROADMAP.md)。
 
 ### HUD 与 ClickGUI
 
@@ -128,7 +133,7 @@ python tools/run_forge_1889.py --java D:\JDK8\bin\java.exe --cp cp-forge.txt --a
 python tools/run_forge_1889.py --java D:\JDK8\bin\java.exe --cp cp-forge.txt --assets D:\MC\assets --game-dir D:\MC\forge --natives D:\MC\forge\natives --optifine --seconds 120
 ```
 
-Lunar 1.8.9 已验证 Genesis 冷启动。复用本机 Genesis 命令的 Java、classpath、主类和参数，只加上绝对路径的 agent JVM 参数：
+Lunar 1.8.9 已验证 Genesis 冷启动和热 attach。以下示例用于冷启动。复用本机 Genesis 命令的 Java、classpath、主类和参数，只加上绝对路径的 agent JVM 参数：
 
 ```powershell
 & $java "-javaagent:$agent" @genesisJvmArgs -cp $genesisCp $genesisMain @genesisGameArgs
@@ -193,7 +198,7 @@ python -c "from pathlib import Path; print(len(list(Path('modules').glob('*/src/
 ## 反检测与性能设计
 
 - **Humanization 数学层：** 将点击节奏、视角轨迹与抖动模型放在独立、可测试的核心层；这些模型不代表通过任何反作弊验证。
-- **最小字节码改动：** ASM 只在匹配的位置插入 hook，使用 `COMPUTE_MAXS` 保留原有栈映射帧，不改变控制流。
+- **字节码改写**　ASM 在匹配的方法中插入 hook。普通通知保留原有控制流，取消判定可使方法提前返回。
 - **冷、热共用入口：** 将 agent JAR 挂载到 bootstrap class loader 的搜索路径；热注入对已加载且可修改的目标类调用 `retransformClasses`，其余目标等到加载时处理。
 - **热路径预算：** 每 tick 的入口判断保持 O(1)，模块分派的开销随注册数量增长。避免每帧分配是设计目标；当前进入世界后模块调度仍会建立快照，反射转发也仍在热路径上。
 
@@ -268,8 +273,8 @@ AAC/
 | [渲染回调](docs/RENDER_HOOKS.md) | 区分已接入的渲染回调和计划中的世界渲染功能。 |
 | [本地化](docs/LOCALIZATION.md) | 介绍翻译键命名、语言切换和缺失翻译的回退规则。 |
 | [反检测设计](docs/ANTI_DETECTION.md) | 说明行为拟真模型的设计和验证范围。 |
-| [反检测审计](docs/ANTI_DETECTION_AUDIT.md) | 按源码梳理可观察面、已实现的缓解措施和仍存限制；不构成规避保证。 |
-| [网络包 Hook](docs/NETWORK_HOOKS.md) | 记录 1.8.9 出入站包通知入口、运行时契约和尚未接入的取消/延迟路径。 |
+| [反检测审计](docs/ANTI_DETECTION_AUDIT.md) | 记录源码核对、[静态扫描脚本](tools/scan_detection.py)的 JAR 扫描结果和未解决的问题。 |
+| [网络包 Hook](docs/NETWORK_HOOKS.md) | 说明出入站通知、出站取消判定及 Blink / FakeLag 的排队和重发条件。 |
 | [参考项目审计](docs/REFERENCES.md) | 记录参考仓库、许可证、设计对照和代码借鉴边界。 |
 | [反检测技术核对](docs/refs/ANTI_DETECTION_TECHNIQUES.md) | 记录参考项目源码核对、可验证行为和工程风险。 |
 | [DarkClient 与 OpenCommunity 源码对照](docs/refs/DARK_OPENCOMMUNITY.md) | 对照网络入口、回调契约、就绪状态和许可证边界。 |
@@ -279,7 +284,7 @@ AAC/
 | [测试与集成验证](docs/TESTING.md) | 列出测试覆盖范围和集成验证步骤。 |
 | [冒烟测试](docs/SMOKE_TEST.md) | 说明如何核对冷启动、热 attach 和界面绘制结果。 |
 | [客户端回归](docs/CLIENT_REGRESSION.md) | 说明如何运行 Forge 和 Lunar 的回归脚本并检查日志。 |
-| [实测记录](docs/VERIFICATION_LOG.md) | 汇总四种客户端的实测情况，附 Lunar 和 CheatBreaker 的冷启动日志摘录。 |
+| [实测记录](docs/VERIFICATION_LOG.md) | 汇总四种环境的历史记录，附 CB 和 Lunar 的冷启动、热 attach 日志及采样结果。 |
 | [发布前检查清单](docs/RELEASE_CHECKLIST.md) | 列出发布前需要完成的构建、自动检查和客户端验证。 |
 
 ### CheatBreaker 1.8.9
@@ -313,21 +318,20 @@ The M0 foundation is complete. The source registers **99 built-in modules**, inc
 
 Each locale has **441 i18n keys**, including names and descriptions for all 99 modules and the remaining interface settings and text.
 
-All four Minecraft 1.8.9 clients have completed the cold-start (`premain`) and hot-attach injection paths; HUD and ClickGUI acceptance is tracked per client. CheatBreaker (build 2026.11.0) also passed a separate hot-attach retest: two loaded classes were retransformed, the core, CB bridge, and overlay initialized, and `ticks` and `renders` continued to increase. This confirms injection and initialization, not in-world HUD, ClickGUI, or 3D rendering; see [the CB hot-attach record](docs/VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189). Individual modules depend on the data and actions available through each client bridge.
+Cold start (`premain`) and hot attach passed on four Minecraft 1.8.9 setups. Vanilla and Forge + OptiFine are covered by [undated historical records](docs/VERIFICATION_LOG.md#四客户端注入实测历史). Two hot-attach tests passed on December 29, 2026 (UTC+8).
 
-| Client | Tested on 1.8.9 | Other versions |
+| Client | Time and PID | Hot-attach evidence |
 | --- | --- | --- |
-| Vanilla | ✅ `premain` and hot attach | Planned, untested |
-| Forge + OptiFine | ✅ `premain` and hot attach with both installed | Planned, untested |
-| Lunar Client | ✅ `premain` and hot attach via Genesis | Planned, untested |
-| CheatBreaker (CB) | ✅ `premain` and hot attach on build 2026.11.0. The HUD and ClickGUI use CB’s own `FontRenderer` and a custom orthographic projection. | Planned, untested |
-| Fabric | Unverified | Planned, untested |
+| [CheatBreaker 2026.11.0](docs/VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189) | 20:15–20:16, PID 73844 | `retransformed 2 class(es)`, `ticks` 92 → 289, `renders` 435 → 1335 |
+| [Lunar Client (Genesis)](docs/VERIFICATION_LOG.md#热-attach-实测lunar-client-189) | 20:31–20:32, PID 20080 | `retransformed 8 class(es)`, `ticks` 97 → 297, `overlays` 1147 → 3607, `renders=0` |
 
-CB’s attack, use, forward, and jump bindings have passed runtime tests. The `world`, `screen`, and `GameSettings` fields are bound, and the HUD now reads armor and potion effects. The entity list field is bound, but its contents still need verification. Identifying the crosshair’s `hitResult` field requires a runtime probe after joining a world.
+Both clients initialized the core, bridge, and overlay. Lunar’s `overlays` count tracks GUI callbacks. Neither run verified in-world HUD, ClickGUI, or 3D rendering. See [Compatibility](docs/COMPATIBILITY.md) for untested clients and versions.
 
-The Minecraft 1.8.9 OBF/SRG chat hook supports local commands (`.help`, `.toggle`, `.modules`, `.profile`, and `.lang`) on Vanilla/OptiFine and Forge. The CB chat-send hook is integrated and its target method was confirmed patched in the CB log; in-game command interception and ordinary-chat pass-through still need validation. Vanilla/Forge have `BlockPos` and `renderEntity` hooks, with block-position and entity callback collection in VanillaBridge; CB does not yet cover these callbacks.
+- **Rendering** on Vanilla, Forge, and Lunar includes [Xray filtering](docs/RENDER_HOOKS.md#xray-接线实现状态) via `renderBlockCancel` and Chams coloring via `renderEntity` with GL state restoration on normal `renderEntityReturn`. Automatic chunk rebuilds after Xray settings change are pending. AntiBot filters the ESP player list in `VanillaBridge`.
+- **[Network hooks](docs/NETWORK_HOOKS.md)** notify `packetSend` before `packetCancel` for single-argument sends. Blink and FakeLag share a 512-packet outbound queue. Only queued requests are canceled by the bridge and replayed in FIFO order when ready. `packetReceive` covers inbound chat only. Live network behavior remains unverified.
+- **Chat and CB support** include local commands on Vanilla/OptiFine and Forge. Lunar lacks the corresponding chat hook. CB’s chat hook was patched, with command handling still unverified. CB reads key bindings, armor, and potions. Entity lists and crosshair targets need in-world checks. CB lacks general packet hooks and world rendering hooks.
 
-Network hooks currently provide synchronous `ENTRY` notifications only: outbound covers the single-argument `sendPacket(Packet)`, inbound covers only `handleChat(S02PacketChat)`, and there is no cancellation, caching, replacement, replay, or actual delay. `blink` and `fake_lag` still compute decision values only; see [Network Hooks](docs/NETWORK_HOOKS.md). The agent has `renderEntity` / `renderEntityReturn` hooks for Chams and `renderBlockCancel` for Xray, but game-side color/state restoration, chunk rebuilding, and in-world validation remain incomplete. 3D world rendering does not yet fully replace the existing 2D markers; see [Known Issues](docs/KNOWN_ISSUES.md) and [Render Hooks](docs/RENDER_HOOKS.md). Panic disable-all, rotation smoothing and jitter models, and the `aac.nolog` file-log switch are implemented; periodic statistics on stdout remain. Core microbenchmarks cover module tick dispatch, HUD formatting, and ESP box projection; see [BENCHMARKS](docs/BENCHMARKS.md) for measurements and limits. Reference-repository audits, design comparisons, license notes, and borrowing boundaries are recorded in [References](docs/REFERENCES.md) and [the reference notes](docs/refs/ANTI_DETECTION_TECHNIQUES.md).
+[Core benchmarks](docs/BENCHMARKS.md) cover module ticks, HUD formatting, and ESP projection. A repeat run triggered a module tick warning. The [static audit](docs/ANTI_DETECTION_AUDIT.md) recorded a failed strict scan for plaintext property keys. Panic, smoothing, and jitter are implemented. `aac.nolog` disables file logs while periodic statistics continue on stdout. See [reference audits](docs/REFERENCES.md), [project comparisons](docs/refs/), and [known issues](docs/KNOWN_ISSUES.md).
 
 ### HUD and ClickGUI
 
