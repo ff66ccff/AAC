@@ -95,3 +95,11 @@
 | 盔甲换装选择器 | Armor Swap Selector | `ArmorSwapSelectorModel` 按盔甲部位和最低耐久比例筛选候选槽位，再按防护值、耐久比例和槽位索引选择。 |
 | 玩家列表 | Tab List | `TabListModel` 清除格式颜色并规范化玩家列表文本，可提取非空行、清理页脚和统计不区分大小写的不同名称。 |
 | 聊天消息拆分 | Chat Message Split | `ChatMessageSplitModel` 将聊天文本按最大行长贪心换行，尽量保持单词完整，并拆分超长单词。 |
+| 角度归一化与最短角差 | AngleMath | `AngleMathModel` 将角度归一化到 `[-180°, 180°)`，并用带符号的最短角差表示从起始角转到目标角所需的方向和角度。 |
+| 触及距离 | ReachDistance | `ReachDistanceModel` 计算玩家眼睛到目标包围盒的最短距离，并据此判断目标是否在触及范围内。 |
+| 计时器速度 | TimerCalculation | `TimerCalculationModel` 将基础时长与上次余量相加后除以速度倍率，返回调整后的毫秒数和供下次计算使用的余量。 |
+| 视场角 | Field of View (FOV) | `FovModel` 根据疾跑和潜行状态调整基础视场角，还可按画面宽高比将垂直视场角换算为水平视场角。 |
+| 方块交互距离 | BlockReach | `BlockReachModel` 根据玩家眼睛到方块的最短距离判断能否与其交互，生存模式和创造模式的距离常量分别为 4.5 格和 5 格。 |
+| 冷却追踪 | CooldownTracker | `CooldownTrackerModel` 按标识分别记录上次触发的游戏刻，判断冷却是否结束并计算剩余的游戏刻数。 |
+| DDA 体素射线追踪 | RayTrace | `RayTraceModel` 用 DDA 算法沿射线逐格查找首个实心方块，返回方块坐标、命中面和距离（若起点就在实心方块内，面编号为 `-1`，距离为 `0`）。 |
+| 实体筛选 | EntityFilter | `EntityFilterModel` 按最大距离筛选实体，可选择只保留玩家，默认按距离从近到远排序。 |
