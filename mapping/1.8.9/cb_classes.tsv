@@ -1,0 +1,7 @@
+# cbClass	role	fields	methods	largestNoArgVoid
+IllIlIIllIIIlllIlIlIlIlll	Minecraft	397	224	<init>(5)
+Start	Start	3	3	<init>(5)
+IllllIIIIlIIIlIlIlIlllIIl	EntityRenderer(?)	78	54	IlIIIllIlIlIlllIlIlIIllII(695),IlIIIlIllIlIlIlIlIIIIIIll(437),IlllIIIIIIIlIlIllIIIlIIIl(381),IlllIlIlIllIIIlIIllllIIll(316)
+IlIIlllllIlIllIIIlIIIIIll	GuiIngame(?)	15	31	IlIIllllIIIIIlIIIIllIIIll(43),IllllIIlIIIlllllIIIlIlIlI(37),IllIIlIlIlllIllIlIlllIlll(9)
+IlllllIIIlIlIlIlIIlllIlIl	GuiScreen(?)	4	1	
+IlIIIlIlIllIllIllIIllIlIl	CheatBreakerClient(entry point)	102	110	IlIIlIllIlIIIlIlIlllllIlI(2778),IllIlIIlIIIlIIllIIIlIIlll(1417),IlIIlIIIllIIIlIllIIllIIlI(1289),IllIlIIIllIllllllllIIIIlI(627)

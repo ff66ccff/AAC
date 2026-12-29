@@ -1,0 +1,148 @@
+# AAC 架构
+
+AAC 把客户端差异留在注入、映射和游戏桥接层。核心模块只操作 `GameApi`，不直接引用 Minecraft 类，也不负责识别游戏的类加载器或命名空间。
+
+## 分层与数据流
+
+| 层 | 职责 |
+| --- | --- |
+| `aac-launcher` | 在独立进程中列出 JVM、选择 PID、定位 agent JAR，通过 JDK Attach API 调用 `VirtualMachine.loadAgent`。 |
+| `aac-agent` | 处理 `premain` 和 `agentmain`。`HookPlan` 提供匹配规则，`GameTransformer` 与 `BytecodePatcher` 改写目标方法，`Hooks` 转发事件。 |
+| `aac-game` | `GameRuntime` 接收 hook 事件；`CoreBridge` 查找适配器，`VanillaBridge` 通过反射实现 1.8.9 的 `GameApi`。目前主要跑通的是 tick 链路。 |
+| `aac-core` | `RootState` 持有游戏接口、模块状态、档案和 i18n；`ModuleManager` 分派模块事件；`human` 提供独立的行为数学模型。GUI/HUD 将读取核心状态，目前仍在开发。 |
+| `aac-mapping` | 读取并缓存 TSV，将 MCP 键解析成运行时符号；成员查询可沿类继承关系进行。 |
+| `aac-api` | 定义 `Environment`、`McVersion`、`Namespace` 和 `Platform` 等共享契约。`GameApi` 接口在 core。 |
+
+事件从 agent 流入 game，再流入 core；模块执行时经 `GameApi` 反向读取或操作游戏。mapping 同时为 hook 计划和桥接提供符号。launcher 不参与目标 JVM 内的 tick 或渲染。
+
+## 热注入时序
+
+1. **Launcher → `agentmain`。** launcher 调用 `VirtualMachine.attach(pid)` 和 `loadAgent`；目标 JVM 进入 `AacAgent.agentmain`，由 `install` 执行安装。
+2. **Bootstrap → 探测 → 计划。** `appendToBootstrap` 把自包含 agent JAR 加入 bootstrap 搜索路径。`HookPlan.detectEnvironment` 根据已加载类给出环境诊断；`AacAgent.buildSpecs` 当前并列装配已知 1.8.9 候选，不按早期诊断筛选。
+3. **注册 → 重转换。** `addTransformer(transformer, true)` 启用重转换，`retransformLoaded` 只将已加载且可修改的计划目标交给 `retransformClasses`；未加载目标在加载时经过同一 transformer。随后 `GameBootstrap.attachToAgent` 发布 runtime，`agentmain` 再尝试补充自定义加载器的搜索路径。
+4. **补丁方法 → `Hooks.clientTick`。** 目标 tick 方法入口先执行 `ALOAD 0` 取 `this`，随即执行 `INVOKESTATIC dev/aac/agent/Hooks.clientTick(Ljava/lang/Object;)V`。补丁只匹配对应的类、方法名和描述符。若 runtime 尚未发布，这次 hook 调用会直接返回。
+5. **`Hooks` → `GameRuntime`。** `Hooks` 从 `System.getProperties()` 的 `"aac.runtime"` 槽位取得 runtime 对象，并缓存反射找到的 `onHook(String, Object)` 入口，供后续调用使用。
+6. **`GameRuntime` → `CoreBridge` → `VanillaBridge` → `RootState.tick` → `ModuleManager.tick`。** 首个 tick 安装桥接器并向 core 提供 `GameApi`。随后每次 tick 经桥接进入模块管理器；只有在游戏内且已进入世界时，管理器才调用已启用的模块。
+
+冷启动从 `premain` 进入同一安装流程；目标类通常尚未加载，因而主要走首次加载时改写。ASM 使用 `COMPUTE_MAXS`，保留原有栈映射帧，不改变控制流。
+
+## 类加载器：陷阱与对策
+
+- **同名类可能是不同类型。** 类的身份还取决于定义它的加载器。bootstrap append 让可委派到 bootstrap 的游戏类解析 `Hooks`；如果客户端加载器仍定义自己的副本，`"aac.runtime"` 让各副本可转发到同一个对象。跨加载器入口传 `Object`，`CoreBridge` 用 Minecraft 实例的加载器查找桥接，避免把不同加载器的类强制转换为同一类型。
+- **改 `java.class.path` 不会重建已有加载器。** 冷启动时 `premain` 默认把 agent JAR 追加到该属性，供随后从该属性建立搜索路径的宿主（如 Lunar Genesis）读取。可用 `-Daac.extendClassPath=false` 关闭。
+- **Lunar 的 GenesisClassLoader / IchorClassLoader 会建立自己的索引。** 热注入时 `exposeToGameLoaders` 扫描已定义游戏类的候选 `URLClassLoader`，去重后尝试调用公开的 `addURL`。这是兼容性尝试；Lunar 1.8.9 目前只确认了 `premain`。
+- **CheatBreaker 的启动链是 `Start → Main`。** `Start` 是引导入口；不能用它或启动命令里的 `Main` 代替实际持有 tick 的游戏类。要核对目标构建中游戏类的 owner、成员和定义它的加载器。CB 的探测、tick 计划和桥接尚未全部接通。
+
+## 命名空间与映射
+
+AAC 使用 MCP 类名、成员名和描述符作为查找键，面向 SRG、OBF 和 CB 三套运行时命名。当前 `MappingTable` 的查询方向是 **MCP → 运行时**。
+
+| 运行时命名 | 表与注意点 |
+| --- | --- |
+| SRG（Forge 1.8.9） | `mapping/1.8.9/mcp_to_srg.tsv` 提供 `func_*` / `field_*` 成员。其 `C` 行仍记录打包时的混淆类名；`HookPlan` 对 Forge 明确使用运行时的 `net/minecraft/client/Minecraft`。 |
+| OBF（Vanilla / OptiFine） | `mapping/1.8.9/mcp_to_obf.tsv` 提供打包时的类、方法与字段名，例如 1.8.9 的 `ave#s()V`。 |
+| CB（CheatBreaker） | `mapping/1.8.9/cb_names.tsv` 当前只提供类映射，由 `Mappings.forCheatBreaker` 显式加载；`cb_classes.tsv` 和 `cb_tick_candidates.tsv` 是离线诊断表，运行时不会自动将其作为成员映射使用。 |
+| Lunar 的具名 tick | `HookPlan.lunar1889` 另列 `net/minecraft/client/Minecraft#runTick()V`。命中 tick 不代表桥接能解析所有 Lunar 成员。 |
+
+TSV 使用 UTF-8 和 Tab 分隔，`#` 开头为注释。类名使用斜杠分隔的 JVM internal name。`M` 行的描述符使用 MCP 一侧的类型；如果目标运行时的签名不同，构造 `HookSpec` 时要另行换算。
+
+| 行型 | 列（从左到右） |
+| --- | --- |
+| `C` | `C → MCP 类 → 运行时类` |
+| `T` | `T → MCP 类 → MCP 父类（可空）→ MCP 接口列表（逗号分隔，可空）` |
+| `M` | `M → MCP owner → MCP 方法名 → MCP 方法描述符 → 运行时方法名` |
+| `F` | `F → MCP owner → MCP 字段名 → 字段描述符或 * → 运行时字段名`；当前解析器按 owner 和字段名查找。 |
+
+[`tools/build_mappings.py`][mapping-tool] 从 `methods.csv`、`fields.csv`、`joined.srg` 生成 SRG/OBF 表；传入 `--jar` 时从本地客户端 JAR 补 `T` 行。CB 用 [`tools/cb_map.py`][cb-map] 和 [`tools/cb_build_table.py`][cb-table] 生成类名表和结构诊断表。[`modules/aac-mapping/build.gradle.kts`][mapping-build] 将映射资源打包到 `aac/mapping/<ver>/`。
+
+## 接入新版本（9 步）
+
+1. **确定版本边界。** 在 [`McVersion.java`][mc-version] 核对版本 ID 的解析和排序；现有规则不适用时再修改。用实际启动命令确认目标 JVM 与 loader。
+2. **生成表。** 用 [`tools/build_mappings.py`][mapping-tool] 的 `--mcp`、`--srg`、可选的 `--jar` 和 `--out "mapping/<ver>"` 生成 TSV。若上游映射不再使用 CSV/SRG，在此工具中补充格式转换。
+3. **登记并校验资源。** 在 [`Mappings.java`][mappings] 更新 `bundledVersions()`；在 [`MappingsTest.java`][mapping-test] 覆盖目标符号、重载描述符和继承查找。
+4. **定义 hook 目标。** 在 [`HookPlan.java`][hook-plan] 增加该版本的 owner、方法名、运行时描述符和插入点；先确定一个可靠的客户端 tick。
+5. **装配版本计划。** 在 [`AacAgent.java`][agent] 的 `buildSpecs` 接入新计划。若多个版本使用相同类名，明确版本与命名空间的选择条件，避免误用 1.8.9 候选。
+6. **实现游戏接口。** 在 `modules/aac-game/src/main/java/dev/aac/game/` 新增版本桥接类，或扩展 [`VanillaBridge.java`][vanilla-bridge]，实现 [`GameApi.java`][game-api] 和 `CoreBridge.Adapter`；用游戏加载器解析成员和参数类。
+7. **选择并初始化桥接器。** 在 [`CoreBridge.java`][core-bridge] 扩展当前固定的适配器查找；所选 bridge 先设置 `RootState` 的版本、环境与 `GameApi`，再调用 `start()`。
+8. **补自动测试。** 在 [`AgentCoreTest.java`][agent-test] 增加字节码匹配与不匹配用例，在 [`HookPipelineTest.java`][pipeline-test] 验证转发；必要时在同目录添加桥接测试。
+9. **跑真实客户端验收。** 在 `tools/run_<client>_<ver>.py` 记录启动入口（参考 [`tools/run_forge_1889.py`][forge-tool]）。验证补丁、连续 tick、进出本地世界和退出后，再更新 [`README.md`][readme] 的实测矩阵。
+
+## 接入新客户端（7 步）
+
+1. **记录真实入口与进程特征。** 在 [`Environment.java`][environment] 补环境标识；若 attach 候选识别需要调整，在 [`ProcessClassifier.java`][classifier] 补规则和单测。区分启动器 JVM 与游戏 JVM。
+2. **识别命名空间并准备表。** 在 [`Namespace.java`][namespace]、[`Mappings.java`][mappings] 接入必要的新命名，更新 `mapping/<ver>/`。用 [`tools/build_mappings.py`][mapping-tool] 生成基础表；CB 等分支需维护专用生成器与构建对应关系。
+3. **更新探测与 hook 计划。** 在 [`HookPlan.java`][hook-plan] 增加可验证的环境特征、实际 owner 和方法描述符。冷启动时不要依赖目标游戏类已加载。
+4. **接入 agent 并检查加载器可见性。** 在 [`AacAgent.java`][agent] 的 `buildSpecs` 登记计划，按需调整冷启动 classpath 扩展或热注入 `exposeToGameLoaders`。分别确认补丁类能解析 `Hooks`，已加载类允许重转换。
+5. **适配游戏对象。** 在 `modules/aac-game/src/main/java/dev/aac/game/` 新增该客户端的 [`GameApi.java`][game-api] 实现，或改 [`VanillaBridge.java`][vanilla-bridge]；在 [`CoreBridge.java`][core-bridge] 选择适配器。用客户端实际类验证成员绑定。
+6. **覆盖兼容性回归。** 在 [`AgentCoreTest.java`][agent-test] 测 hook 匹配和重复补丁判断，在 [`HookPipelineTest.java`][pipeline-test] 测 runtime 转发和桥接；同时确认已有客户端不会误命中新规则。
+7. **按启动方式验收。** 在 `tools/run_<client>_<ver>.py` 或本页记录启动命令和日志判定条件，分别记录 `premain`、热 attach 的测试结果，再更新 [`README.md`][readme]。
+
+## 新增模块
+
+下面的示例在模块启用并进入世界后发出一次提示。将它放入 `modules/aac-core/src/main/java/dev/aac/core/modules/WorldNoticeModule.java`：
+
+```java
+package dev.aac.core.modules;
+
+import dev.aac.core.game.GameApi;
+import dev.aac.core.i18n.I18n;
+import dev.aac.core.state.AacModule;
+import dev.aac.core.state.Category;
+import dev.aac.core.state.Setting;
+
+public final class WorldNoticeModule extends AacModule {
+    private final Setting announce = add(Setting.bool("announce", true));
+    private boolean announced;
+
+    @Override public String id() { return "world_notice"; }
+    @Override public Category category() { return Category.HUD; }
+
+    @Override
+    protected void onEnable() { announced = false; }
+
+    @Override
+    public void onTick(GameApi game) {
+        if (!announce.asBool() || announced) return;
+        announced = true;
+        game.notify(I18n.get().tr("module.world_notice.message"));
+    }
+}
+```
+
+在 [`Modules.java`][modules] 的 `createAll()` 中加入工厂条目，并在 `ids()` 中登记同一个稳定 ID；`Modules.register(manager)` 会批量注册。在 [语言资源目录][lang] 的两个 JSON 中补模块名、描述、设置和消息。用 [`FakeGame.java`][fake] 或测试替身验证开关行为。该示例每次启用后最多提示一次，不依赖尚未接通的世界加入事件。默认桥接启动目前不会调用内置注册表；接通时应先注册模块，再加载档案。
+
+## 测试策略
+
+- **单测：** `./gradlew test` 运行各模块的 JUnit 测试，覆盖映射查询、i18n、模块状态与档案、humanization 数学、launcher 参数和进程识别，以及 agent/game 的 hook 组件。单测不启动真实 Minecraft。
+- **`FakeGame`：** 在 core 测试中作为 `GameApi` 替身，直接驱动模块 tick，检查行为与设置边界，不依赖游戏进程、实际按键或窗口。
+- **真实集成：** 用 [`tools/run_forge_1889.py`][forge-tool] 启动本地 Forge + OptiFine 1.8.9 实例，按 [README 的示例][readme] 分别做冷启动和进主界面后的热 attach。查看 `<user.home>/.aac/logs/agent.log`（若配置 `-Daac.home=…`，则看 `<aac.home>/logs/agent.log`）。同一次运行应记录对应的 `agent start (premain)` 或 `agent start (hot-inject)`，随后有 `patched net/minecraft/client/Minecraft`；热 attach 还应有 `retransformed … class(es)`。同时在游戏 stdout 中确认 `[AAC] started=true ticks=…` 持续增长，并检查进出本地世界与退出。launcher 的成功提示或 `patched` 记录只能证明加载或改写，不能单独证明 hook 持续运行。记录客户端构建号与启动方式，保留对应的日志片段。
+
+## 已知限制
+
+- 1.8.9 之外没有真实集成实测；API 枚举里有某个客户端名称，并不表示已接入。
+- CheatBreaker 的混淆类名随构建变化。更新时先核对本地补丁，再更新生成器里的已知类并重新生成 TSV。当前 `CbResolver` 尚未接入 transformer 的实际分派，CB tick 计划还未完成。
+- Lunar 更新可能重新随机化类名（包括自定义 loader），也可能改变运行时成员。每次更新都应重测 `premain` 和桥接绑定。
+- `VanillaBridge` 仍有输入查询等占位实现。hook 已命中、模块拥有单测，都不代表 GUI/HUD 或完整游戏功能可用。
+
+[readme]: ../README.md
+[agent]: ../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java
+[hook-plan]: ../modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java
+[agent-test]: ../modules/aac-agent/src/test/java/dev/aac/agent/AgentCoreTest.java
+[mc-version]: ../modules/aac-api/src/main/java/dev/aac/api/McVersion.java
+[environment]: ../modules/aac-api/src/main/java/dev/aac/api/Environment.java
+[namespace]: ../modules/aac-api/src/main/java/dev/aac/api/Namespace.java
+[core-bridge]: ../modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java
+[vanilla-bridge]: ../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java
+[pipeline-test]: ../modules/aac-game/src/test/java/dev/aac/game/HookPipelineTest.java
+[game-api]: ../modules/aac-core/src/main/java/dev/aac/core/game/GameApi.java
+[modules]: ../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java
+[lang]: ../modules/aac-core/src/main/resources/assets/aac/lang/
+[fake]: ../modules/aac-core/src/test/java/dev/aac/core/modules/FakeGame.java
+[classifier]: ../modules/aac-launcher/src/main/java/dev/aac/launcher/ProcessClassifier.java
+[mappings]: ../modules/aac-mapping/src/main/java/dev/aac/mapping/Mappings.java
+[mapping-build]: ../modules/aac-mapping/build.gradle.kts
+[mapping-test]: ../modules/aac-mapping/src/test/java/dev/aac/mapping/MappingsTest.java
+[mapping-tool]: ../tools/build_mappings.py
+[cb-map]: ../tools/cb_map.py
+[cb-table]: ../tools/cb_build_table.py
+[forge-tool]: ../tools/run_forge_1889.py

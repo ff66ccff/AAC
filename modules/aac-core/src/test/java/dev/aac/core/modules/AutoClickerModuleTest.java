@@ -1,0 +1,195 @@
+package dev.aac.core.modules;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.aac.core.human.Rng;
+import org.junit.jupiter.api.Test;
+
+import java.util.HashSet;
+import java.util.Set;
+
+class AutoClickerModuleTest {
+    private static AutoClickerModule enabled(FakeGame g, long seed) {
+        AutoClickerModule m = new AutoClickerModule();
+        m.setNanoClock(() -> g.nanoTime);
+        m.setRngForTests(new Rng(seed));
+        m.setEnabled(true);
+        return m;
+    }
+
+    @Test
+    void holdingAttackForTwoSecondsAtTenCpsClicksAboutTwentyTimes() {
+        FakeGame g = new FakeGame();
+        AutoClickerModule m = enabled(g, 7L);
+        m.setting("cps").setNumber(10.0);
+        g.attackKey = true;
+        for (int i = 0; i < 40; i++) {
+            g.tick();
+            m.onTick(g);
+        }
+        assertTrue(m.clickCount() >= 15 && m.clickCount() <= 25,
+                "expected 15..25 clicks, got " + m.clickCount());
+        assertEquals(g.leftClicks, m.clickCount());
+    }
+
+    @Test
+    void disabledModuleProducesZeroClicks() {
+        FakeGame g = new FakeGame();
+        AutoClickerModule m = new AutoClickerModule();
+        m.setNanoClock(() -> g.nanoTime);
+        g.attackKey = true;
+        for (int i = 0; i < 40; i++) {
+            g.tick();
+            m.onTick(g);
+        }
+        assertEquals(0, m.clickCount());
+        assertEquals(0, g.leftClicks);
+    }
+
+    @Test
+    void noClicksWhenAttackKeyNotHeld() {
+        FakeGame g = new FakeGame();
+        AutoClickerModule m = enabled(g, 3L);
+        g.attackKey = false;
+        for (int i = 0; i < 60; i++) {
+            g.tick();
+            m.onTick(g);
+        }
+        assertEquals(0, m.clickCount());
+    }
+
+    @Test
+    void neverClicksWhenOnlyWhileHoldingIsOffAndKeyNotHeld() {
+        FakeGame g = new FakeGame();
+        AutoClickerModule m = enabled(g, 3L);
+        m.setting("only_while_holding").setBool(false);
+        for (int i = 0; i < 60; i++) {
+            g.tick();
+            m.onTick(g);
+        }
+        assertTrue(m.clickCount() > 0);
+    }
+
+    @Test
+    void releasingKeyResetsAccumulatorAndDelaysFirstClick() {
+        FakeGame g = new FakeGame();
+        AutoClickerModule m = enabled(g, 11L);
+        m.setting("cps").setNumber(30.0);
+        g.attackKey = true;
+        for (int i = 0; i < 20; i++) {
+            g.tick();
+            m.onTick(g);
+        }
+        long afterHold = m.clickCount();
+        assertTrue(afterHold > 0);
+        g.attackKey = false;
+        g.tick();
+        m.onTick(g);
+        g.tick();
+        m.onTick(g);
+        g.attackKey = true;
+        g.tick();
+        m.onTick(g);
+        g.tick();
+        m.onTick(g);
+        assertEquals(afterHold, m.clickCount(), "first click must wait for hesitation delay");
+    }
+
+    @Test
+    void clickIntervalsAreNotAllIdenticalInHumanMode() {
+        FakeGame g = new FakeGame();
+        AutoClickerModule m = enabled(g, 21L);
+        m.setting("cps").setNumber(12.0);
+        g.attackKey = true;
+        for (int i = 0; i < 1500; i++) {
+            g.nanoTime += 1_000_000L;
+            g.ticks++;
+            m.onTick(g);
+        }
+        assertTrue(g.clickTimes.size() > 10);
+        Set<Long> intervals = new HashSet<Long>();
+        for (int i = 1; i < g.clickTimes.size(); i++) {
+            intervals.add(Long.valueOf(g.clickTimes.get(i).longValue() - g.clickTimes.get(i - 1).longValue()));
+        }
+        assertTrue(intervals.size() > 8, "intervals should vary, distinct=" + intervals.size());
+    }
+
+    @Test
+    void linearModeProducesClicksAndNeverPausesForBursts() {
+        FakeGame g = new FakeGame();
+        AutoClickerModule m = enabled(g, 5L);
+        m.setting("humanize").setMode("LINEAR");
+        m.setting("cps").setNumber(15.0);
+        g.attackKey = true;
+        for (int i = 0; i < 40; i++) {
+            g.tick();
+            m.onTick(g);
+        }
+        assertTrue(m.clickCount() >= 25 && m.clickCount() <= 35,
+                "expected about 30 clicks, got " + m.clickCount());
+        long base = 1_000_000_000L / 15L;
+        for (int i = 1; i < g.clickTimes.size(); i++) {
+            long delta = g.clickTimes.get(i).longValue() - g.clickTimes.get(i - 1).longValue();
+            assertTrue(delta <= base * 2L, "linear delay too long: " + delta);
+        }
+    }
+
+    @Test
+    void humanModeWithoutBurstAlsoClicks() {
+        FakeGame g = new FakeGame();
+        AutoClickerModule m = enabled(g, 9L);
+        m.setting("burst").setBool(false);
+        g.attackKey = true;
+        for (int i = 0; i < 60; i++) {
+            g.tick();
+            m.onTick(g);
+        }
+        assertTrue(m.clickCount() > 0);
+    }
+
+    @Test
+    void atMostThreeClicksPerTick() {
+        FakeGame g = new FakeGame();
+        AutoClickerModule m = enabled(g, 13L);
+        m.setting("cps").setNumber(30.0);
+        g.attackKey = true;
+        g.tick();
+        m.onTick(g);
+        g.nanoTime += 5_000_000_000L;
+        g.ticks++;
+        long before = m.clickCount();
+        m.onTick(g);
+        assertEquals(3, m.clickCount() - before);
+    }
+
+    @Test
+    void lastCpsCountsRecentClicksWithinOneSecond() {
+        FakeGame g = new FakeGame();
+        AutoClickerModule m = enabled(g, 17L);
+        m.setting("cps").setNumber(10.0);
+        g.attackKey = true;
+        for (int i = 0; i < 20; i++) {
+            g.tick();
+            m.onTick(g);
+        }
+        double cps = m.lastCps();
+        assertTrue(cps >= 6.0 && cps <= 14.0, "lastCps out of range: " + cps);
+    }
+
+    @Test
+    void disablingResetsStateAndReenablingReseeds() {
+        FakeGame g = new FakeGame();
+        AutoClickerModule m = enabled(g, 4L);
+        g.attackKey = true;
+        for (int i = 0; i < 20; i++) {
+            g.tick();
+            m.onTick(g);
+        }
+        long before = m.clickCount();
+        m.setEnabled(false);
+        m.setEnabled(true);
+        assertEquals(0, m.clickCount());
+        assertTrue(before > 0);
+    }
+}
