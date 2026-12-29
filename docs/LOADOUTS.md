@@ -1,6 +1,6 @@
 # 场景档案与模块推荐
 
-本文按仓库内五份 JSON 预设和 `Modules.ids()` 整理。当前共登记 **93 个模块 ID**。清单中的名称均为实际模块 ID；未列出的设置沿用模块默认值。开启模块数按各 JSON 中 `moduleState.enabled` 为 `true` 的条目统计。
+本文按仓库内五份 JSON 预设和 `Modules.ids()` 整理。当前共登记 **97 个模块 ID**。清单中的名称均为实际模块 ID；未列出的设置沿用模块默认值。开启模块数按各 JSON 中 `moduleState.enabled` 为 `true` 的条目统计。
 
 ## 预设档案定位
 
@@ -21,32 +21,36 @@
 ### 空岛战争（SkyWars）
 
 - 近战：`sprint`、`aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`reach`、`triggerbot`。
-- 补给和应急：`auto_armor`、`auto_tool`、`throw_pot`、`throw_debuff`、`auto_heal`、`auto_totem`、`auto_gap`、`mlg`、`panic`。
-- 场景与信息：`anti_fireball`、`projectiles`、`rearview`、`tracers`、`keystrokes`、`fullbright`。
-- 理由：沿用 `skywars` 的近战、物品管理、火球处理和操作 HUD 方向；`projectiles` 用于观察投射物，`rearview` 适合撤退或搭路时观察身后，`mlg` 可用于坠落脱险，`panic` 适合绑定为紧急关闭键。若只想看状态，可只开 HUD/显示类模块。
+- 补给和应急：`auto_armor`、`auto_tool`、`auto_item`、`throw_pot`、`throw_debuff`、`auto_heal`、`auto_totem`、`auto_gap`、`mlg`、`panic`。
+- 场景与信息：`anti_fireball`、`projectiles`、`rearview`、`friends`、`tracers`、`keystrokes`、`fullbright`、`chat_filter`、`name_protect`、`macros`。
+- 理由：沿用 `skywars` 的近战、物品管理、火球处理和操作 HUD 方向；`auto_item` 可按血量条件使用配置物品，`throw_debuff` 用于投掷减益药水；`friends` 可标记队友，`chat_filter` 和 `name_protect` 分别用于过滤聊天内容和替换聊天/玩家列表中的名称，`macros` 可绑定常用命令。`projectiles` 用于观察投射物，`rearview` 适合撤退时观察身后，`mlg` 可用于坠落脱险，`panic` 适合绑定为紧急关闭键。若只想看状态，可只开 HUD/显示类模块。
 
 ### 起床战争（Bedwars，含跑图与搭桥）
 
 - 近战：`sprint`、`aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`reach`、`triggerbot`。
 - 跑图和搭桥：`bridge_assist`、`scaffold`、`rearview`、`mlg`。
-- 补给和防守：`auto_armor`、`auto_tool`、`chest_stealer`、`auto_gap`、`throw_debuff`、`anti_fireball`、`projectiles`。
-- 信息与应急：`tracers`、`keystrokes`、`fullbright`、`panic`。
-- 理由：与 `bedwars` 预设一致，重点是桥接、搭塔选项、贵重物品筛选、投射物观察及火球应对；`throw_debuff` 用于向附近敌人投掷减益药水，`rearview` 适合搭桥和撤退，`mlg` 可应对意外坠落，`panic` 可绑定为紧急关闭键。若服务器禁用自动搭建或战斗辅助，应关闭相应模块。
+- 补给和防守：`auto_armor`、`auto_tool`、`auto_item`、`chest_stealer`、`auto_gap`、`throw_debuff`、`anti_fireball`、`projectiles`。
+- 信息与应急：`friends`、`tracers`、`keystrokes`、`fullbright`、`chat_filter`、`name_protect`、`macros`、`panic`。
+- 理由：与 `bedwars` 预设一致，重点是桥接、搭塔选项、贵重物品筛选、投射物观察及火球应对；`auto_item` 可按条件使用配置物品，`throw_debuff` 用于向附近敌人投掷减益药水；`friends` 便于区分队友，聊天过滤、名称保护和宏命令用于个人界面与常用操作。`rearview` 适合搭桥和撤退，`mlg` 可应对意外坠落，`panic` 可绑定为紧急关闭键。若服务器禁用自动搭建或战斗辅助，应关闭相应模块。
 
 ### Bedwars PvP（专注交战）
 
-- 建议组合：`sprint`、`aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`reach`、`triggerbot`、`auto_gap`、`throw_debuff`、`projectiles`、`rearview`、`keystrokes`、`reach_display`。
-- 理由：从 `bedwars` 预设中取交战、续航和按键 HUD 模块；`throw_debuff` 用于向附近敌人投掷减益药水，`projectiles` 和 `rearview` 分别补充投射物与身后信息，`reach_display` 可补充最近攻击距离的 HUD 反馈。专注 PvP 时可不启用 `scaffold`、`bridge_assist` 和 `chest_stealer`；`blink` 仅适合本地测试或明确允许的环境，`panic` 可作为紧急关闭键。
+- 建议组合：`sprint`、`aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`reach`、`triggerbot`、`auto_gap`、`auto_item`、`throw_debuff`、`projectiles`、`rearview`、`friends`、`keystrokes`、`reach_display`、`chat_filter`、`name_protect`、`macros`。
+- 理由：从 `bedwars` 预设中取交战、续航和按键 HUD 模块；`auto_item` 可按条件使用配置物品，`throw_debuff` 用于向附近敌人投掷减益药水，`friends` 便于识别队友，`projectiles` 和 `rearview` 分别补充投射物与身后信息，`reach_display` 可补充最近攻击距离的 HUD 反馈，`chat_filter`、`name_protect` 和 `macros` 可按个人需要启用。专注 PvP 时可不启用 `scaffold`、`bridge_assist` 和 `chest_stealer`；`blink` 仅适合本地测试或明确允许的环境，`panic` 可作为紧急关闭键。
 
 ### SMP（生存多人）
 
-- 建议组合：`sprint`、`auto_eat`、`auto_armor`、`auto_tool`、`auto_heal`、`auto_totem`、`anti_void`、`safe_walk`、`mlg`、`fullbright`、`projectiles`、`rearview`、`spawner_finder`、`coords_fps`、`armor_status`、`potion_status`、`compass`、`scoreboard`、`panic`。
-- 理由：偏向生存状态、装备和环境信息；`anti_void`、`safe_walk`、`mlg` 可提供坠落边缘相关辅助，`spawner_finder` 适合探索地牢或刷怪区域，`projectiles` 和 `rearview` 便于应对远程威胁与身后动静。若 SMP 服务器限制自动操作，保留显示类模块并关闭自动化模块。
+- 建议组合：`sprint`、`auto_eat`、`auto_armor`、`auto_tool`、`auto_item`、`inventory_manager`、`auto_heal`、`auto_totem`、`anti_void`、`safe_walk`、`mlg`、`fullbright`、`projectiles`、`rearview`、`spawner_finder`、`friends`、`coords_fps`、`armor_status`、`potion_status`、`compass`、`scoreboard`、`chat_filter`、`name_protect`、`macros`、`panic`。
+- 理由：偏向生存状态、装备和环境信息；`auto_item` 可按血量使用配置物品，`inventory_manager` 可整理背包并按规则识别杂物；`anti_void`、`safe_walk`、`mlg` 可提供坠落边缘相关辅助，`spawner_finder` 适合探索地牢或刷怪区域，`projectiles` 和 `rearview` 便于应对远程威胁与身后动静。`friends` 适合标记同伴，聊天过滤、名称保护和宏命令可按需开启。若 SMP 服务器限制自动操作，保留显示类模块并关闭自动化模块。
 
 ### 生存挂机（单人或获准挂机环境）
 
-- 建议组合：`anti_afk`、`auto_eat`、`auto_reconnect`、`auto_respawn`、`fullbright`、`coords_fps`、`clock`、`watermark`、`armor_status`、`potion_status`、`panic`。
-- 理由：前四项分别面向防挂机动作、进食、断线重连和死亡后重生；其余用于查看状态，`panic` 可在需要时快速关闭自动化模块。自动挂机行为可能违反服务器规则，只在单人或明确允许的环境使用。
+- 建议组合：`anti_afk`、`auto_eat`、`auto_reconnect`、`auto_respawn`、`inventory_manager`、`fullbright`、`coords_fps`、`clock`、`watermark`、`armor_status`、`potion_status`、`chat_filter`、`name_protect`、`macros`、`panic`。
+- 理由：前四项分别面向防挂机动作、进食、断线重连和死亡后重生；`inventory_manager` 可用于背包整理，其余用于查看状态或个人聊天体验，`panic` 可在需要时快速关闭自动化模块。自动挂机行为可能违反服务器规则，只在单人或明确允许的环境使用。
+
+## 现有预设可补充项
+
+当前五份 `config/profiles/*.json` 均未启用 `friends`、`macros`、`auto_item`、`inventory_manager`、`chat_filter` 或 `name_protect`；`throw_debuff` 和 `rearview` 也未写入这些预设。可按用途考虑：在 `skywars`、`bedwars` 或 `rage` 增加 `auto_item`、`throw_debuff`；在偏生存的自定义档案增加 `inventory_manager`；在常用 HUD 档案增加 `friends`、`chat_filter`、`name_protect` 和 `macros`。这里仅作配置建议，本次不改 JSON；启用前应结合具体服务器规则和个人偏好决定。
 
 ## 场景参数建议
 

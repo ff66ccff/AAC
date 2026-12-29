@@ -1,6 +1,6 @@
 # AAC 模块参考
 
-这里记录 Minecraft 1.8.9 中由 `Modules.createAll()` 注册的模块。核对 `Modules.createAll()` 与 `Modules.ids()` 后，实际注册数量为 93 个：Combat 18、Movement 16、Render 25、Inventory 12、World 8、HUD 14。模块核心通过 `GameApi` 暴露决策与操作接口；对应单元测试可用 `FakeGame` 提供游戏状态与操作替身。`RootState.start()` 在模块管理器为空时调用 `Modules.register(manager)` 注册。
+这里记录 Minecraft 1.8.9 中由 `Modules.createAll()` 注册的模块。核对 `Modules.createAll()` 与 `Modules.ids()` 后，实际注册数量为 97 个：Combat 18、Movement 16、Render 25、Inventory 14、World 8、HUD 16。模块核心通过 `GameApi` 暴露决策与操作接口；对应单元测试可用 `FakeGame` 提供游戏状态与操作替身。`RootState.start()` 在模块管理器为空时调用 `Modules.register(manager)` 注册。
 
 ## 模块总表
 
@@ -78,7 +78,7 @@
 | `spawner_finder` | `SpawnerFinderModule` | `RENDER`（渲染） | 按方框/追踪线模式、距离、颜色、概率和生物类型显示刷怪笼信息。 | `modules/aac-core/src/main/java/dev/aac/core/modules/SpawnerFinderModule.java` |
 | `rearview` | `RearviewModule` | `RENDER`（渲染） | 按按住或切换模式提供后视摄像机偏移，可调距离、视野角和反向。 | `modules/aac-core/src/main/java/dev/aac/core/modules/RearviewModule.java` |
 
-### Inventory（物品栏，12 个）
+### Inventory（物品栏，14 个）
 
 | id | 类名 | 类别 | 一句话说明 | 源码文件 |
 | --- | --- | --- | --- | --- |
@@ -94,6 +94,8 @@
 | `inventory_cleaner` | `InventoryCleanerModule` | `INVENTORY`（物品栏） | 按保留数量、掉落概率和 tick 冷却选择应丢弃的多余物品栏槽位。 | `modules/aac-core/src/main/java/dev/aac/core/modules/InventoryCleanerModule.java` |
 | `armor_switch` | `ArmorSwitchModule` | `INVENTORY`（物品栏） | 设置模式、延迟、耐久阈值和概率；目前按候选耐久高于当前耐久、延迟及概率判断是否切换，阈值未参与判断。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ArmorSwitchModule.java` |
 | `throw_debuff` | `ThrowDebuffModule` | `INVENTORY`（物品栏） | 设置 LEGIT/STATIC 模式、延迟、最低生命值和概率，并按负面药水类型、敌方距离及自身状态判断是否投掷（当前两种模式行为相同）。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ThrowDebuffModule.java` |
+| `auto_item` | `AutoItemModule` | `INVENTORY`（物品栏） | 按 LEGIT/STATIC 模式、延迟、生命值阈值、指定物品和概率，判断是否使用快捷栏中的物品；当前两种模式行为相同。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoItemModule.java` |
+| `inventory_manager` | `InventoryManagerModule` | `INVENTORY`（物品栏） | 可启用整理与垃圾物品清理，按是否保留方块过滤候选；耐久低于 10% 的物品不会被判定为可丢弃。 | `modules/aac-core/src/main/java/dev/aac/core/modules/InventoryManagerModule.java` |
 
 ### World（世界，8 个）
 
@@ -108,7 +110,7 @@
 | `auto_reconnect` | `AutoReconnectModule` | `WORLD`（世界） | 按断开/踢出条件、时间间隔和概率判断是否重连。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoReconnectModule.java` |
 | `panic` | `PanicModule` | `WORLD`（世界） | 按按住或切换触发方式请求关闭全部模块，并提供淡出选项。 | `modules/aac-core/src/main/java/dev/aac/core/modules/PanicModule.java` |
 
-### Hud（HUD，14 个）
+### Hud（HUD，16 个）
 
 | id | 类名 | 类别 | 一句话说明 | 源码文件 |
 | --- | --- | --- | --- | --- |
@@ -126,6 +128,8 @@
 | `scoreboard` | `ScoreboardModule` | `HUD`（HUD） | 启用时解析记分板原始行，并可在解析前移除颜色代码。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ScoreboardModule.java` |
 | `chat_filter` | `ChatFilterModule` | `HUD`（HUD） | 按逗号分隔词表和大小写选项过滤聊天，可选择屏蔽整条消息或替换匹配词，并设置是否过滤自己的消息。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ChatFilterModule.java` |
 | `name_protect` | `NameProtectModule` | `HUD`（HUD） | 用可配置别名替换真实名称，并可分别启用聊天和玩家列表文本保护。 | `modules/aac-core/src/main/java/dev/aac/core/modules/NameProtectModule.java` |
+| `friends` | `FriendsModule` | `HUD`（HUD） | 管理好友名单，并提供提醒/高亮模式、颜色及提醒和高亮开关。 | `modules/aac-core/src/main/java/dev/aac/core/modules/FriendsModule.java` |
+| `macros` | `MacrosModule` | `HUD`（HUD） | 管理按键绑定的宏，可按数量上限保存并展开带指定前缀的聊天文本。 | `modules/aac-core/src/main/java/dev/aac/core/modules/MacrosModule.java` |
 
 ## 模块详情
 
