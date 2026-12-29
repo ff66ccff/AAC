@@ -39,6 +39,19 @@ class DuelInfoModelTest {
     }
 
     @Test
+    void nonFiniteHealthValuesStayWithinDisplayRange() {
+        DuelInfoModel model = new DuelInfoModel();
+        model.begin("Alex", "Rival");
+        model.setHealth(Double.NaN, Double.POSITIVE_INFINITY);
+
+        assertEquals(Arrays.asList("Duel: Alex vs Rival", "You: 0.0", "Enemy: 20.0"), model.lines());
+
+        model.setHealth(Double.NEGATIVE_INFINITY, 10.0D);
+
+        assertEquals(Arrays.asList("Duel: Alex vs Rival", "You: 0.0", "Enemy: 10.0"), model.lines());
+    }
+
+    @Test
     void healthLinesCanBeHidden() {
         DuelInfoModel model = new DuelInfoModel();
         model.begin("Alex", "Rival");
