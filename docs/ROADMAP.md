@@ -12,28 +12,32 @@
 
 ## M1 — Minecraft 1.8.9 注入（✅ 已完成）
 
-Vanilla、Forge + OptiFine、Lunar Client 和 CheatBreaker 均已通过 `premain` 冷启动和热 attach 测试，也已实测 HUD 与 ClickGUI 渲染。
+- ✅ Vanilla、Forge + OptiFine、Lunar Client 和 CheatBreaker 四种客户端均通过 `premain` 冷启动和热 attach 注入实测，并实测 HUD 与 ClickGUI 渲染。
+- ✅ CheatBreaker（CB）2026.11.0 桥接安装及自带 `FontRenderer`、自定义正交投影的 HUD 与 ClickGUI 首次绘制已验证。详见 [README 实测记录](../README.md#当前状态)。
+- ✅ CB 攻击、使用、前进、跳跃按键绑定已修复；字段核对记录见 [CB 按键桥接文档](CB_KEYBINDING.md)。
 
-CheatBreaker（CB）2026.11.0 已验证桥接安装，并通过自带的 `FontRenderer` 和自定义正交投影完成 HUD 与 ClickGUI 的首次绘制。详见 [README 的实测记录](../README.md#当前状态)。各模块在四种客户端上的可用性仍需逐项验证。
+**验收：** 四客户端注入和界面首次绘制实测通过。各模块在四种客户端上的逐项可用性仍待验证。
 
-## M2 — 核心模块、界面、配置档案与本地化（进行中）
+## M2 — 核心模块、界面、配置档案与本地化（✅ 基础阶段已完成）
 
-| 功能 | 当前进度 |
-| --- | --- |
-| 核心模块 | ✅ 已完成 39 个模块的纯逻辑实现，可用 `FakeGame` 测试。其中 11 个已由 [README](../README.md#当前状态) 确认接入游戏桥接。当前注册表多出的 3 项见[功能矩阵](FEATURE_MATRIX.md#实现状态说明)。 |
-| ClickGUI | 可按分类浏览、搜索和启停模块，调整或重置设置，绑定快捷键，切换语言和配置档案。 |
-| HUD | 可显示按键、坐标、朝向和已启用的模块。编辑器支持拖动组件和重置布局，布局单独保存在 `hud.json` 中。 |
-| HUD 数据 | 已实现药水效果、盔甲状态、目标信息、ESP/Tracers 和雷达的绘制。所需数据由客户端桥接提供，CheatBreaker 尚未接通这些数据源。 |
-| 配置档案 | 支持保存、加载和校验模块开关、设置与按键绑定。在 ClickGUI 中切换档案时，会先保存当前档案。 |
-| 本地化 | 简体中文和英文资源均已覆盖 288+ 个翻译键。两份资源目前各有 323 个键，键名一致。 |
+- ✅ 核心注册表含 93 个模块；`Modules.createAll()` 与 `Modules.ids()` 数量一致。模块清单见 [Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 和[功能矩阵](FEATURE_MATRIX.md)。注册数量不等同于 93 个模块都已完成游戏桥接。
+- ✅ ClickGUI 提供分类浏览、搜索、模块启停、设置调整与重置、快捷键绑定、语言和配置档案切换。
+- ✅ HUD 提供按键、坐标、朝向和模块列表等组件；编辑器支持拖动和重置布局，布局保存在 `hud.json`。
+- ✅ 配置档案支持保存、加载和校验模块开关、设置与按键绑定；切换档案时先保存当前档案。
+- ✅ 简体中文和英文资源已覆盖 323 个一致的翻译键。
+- ✅ 已整理桥接与缺口文档：[接线状态](WIRING_STATUS.md)、[缺口分析](GAP_ANALYSIS.md)、[渲染 Hook](RENDER_HOOKS.md)、[聊天命令 Hook](COMMAND_HOOKS.md) 和 [CB 按键桥接](CB_KEYBINDING.md)。这些文档记录的待接线项仍按下一阶段处理。
 
-**待验收**　在四种 1.8.9 环境中逐项检查设置与 HUD 布局能否在重启后恢复、档案能否正确切换，以及中英文界面是否有漏译。
+**验收：** 以上基础实现与文档已具备；模块逐项接线及跨客户端回归属于后续工作。
 
-## M3 — 更多功能模块与真机接入（规划中）
+## M3 — 渲染、HUD 与客户端桥接（下一阶段）
 
-- 按[功能矩阵](FEATURE_MATRIX.md#功能列表)补齐更多模块，包括物品栏管理、名称标签和弹道显示等，并为新增模块提供设置、档案支持和中英文文本。
-- 逐项检查现有模块在 1.8.9 真机上的表现，补齐游戏桥接，接通 CheatBreaker 的药水、盔甲、目标和实体数据。
-- 在 M1 的四种环境中分别记录可用模块和已知限制，回归测试注入、界面渲染、档案切换和语言切换。
+| 待办 | 涉及文件 | 验收标准 |
+| --- | --- | --- |
+| 实现世界渲染 hook，先接 Xray 方块过滤、Chams 实体着色和方块 ESP 绘制。 | `modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java`、`AacAgent.java`、`BytecodePatcher.java`；`modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java`、`OverlayRenderer.java`、`VanillaBridge.java`；`modules/aac-core/src/main/java/dev/aac/core/modules/XrayModule.java`、`ChamsModule.java`、`BlockEspModule.java`；`docs/RENDER_HOOKS.md` | 1.8.9 映射目标能在 Vanilla/Forge 与 Lunar 实际字节码中唯一命中；Xray 开关与白名单能过滤并恢复方块，Chams 能按设置绘制且渲染状态恢复，方块 ESP 能随世界位置绘制；切换世界或关闭模块后无残留。为 hook 增加匹配和行为测试，并记录客户端结果。 |
+| 让 HUD 绘制按对应模块开关门控，避免关闭模块仍显示组件。 | `modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java`、`VanillaBridge.java`、`CbBridge.java`；`modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java`；`docs/WIRING_STATUS.md` | 对每个已绘制 HUD 组件逐一验证：对应模块关闭时不绘制，开启时按配置绘制；四客户端至少覆盖各组件开关路径，CB 数据缺失时不崩溃。 |
+| 将 CB `espTargets` 的读取改为经实测确认的精确字段绑定，替代猜测或 best-effort 取值。 | `modules/aac-game/src/main/java/dev/aac/game/CbBridge.java`；`docs/CB_FINDINGS.md`、`docs/CB_FIELDS_WORLD.md` | 对目标 CB 构建核对字段声明类、类型及访问路径；运行时读出的实体与坐标和游戏内目标一致，空值/字段不可用时安全回退；记录构建版本和实测结果。 |
+| 接入聊天命令 hook，执行本地 AAC 命令并拦截命令文本发送；普通聊天照常发送。 | `modules/aac-agent/src/main/java/dev/aac/agent/HookSpec.java`、`BytecodePatcher.java`、`HookPlan.java`、`AacAgent.java`、`Hooks.java`；`modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java`、`CoreBridge.java`、`VanillaBridge.java`；`modules/aac-core/src/main/java/dev/aac/core/RootState.java`、`command/`；`docs/COMMAND_HOOKS.md` | `.toggle sprint` 等命令只在本地执行并显示反馈，不发送到服务器；普通聊天不被拦截；覆盖 hook 参数、布尔分支、反馈不递归及无玩家/世界时安全路径的测试，并实测 1.8.9 客户端。 |
+| 增加 Forge 与 Lunar 的自动回归脚本，检查注入、hook 匹配和关键界面路径。 | 新增 `tools/regression/forge-1.8.9.ps1`、`tools/regression/lunar-1.8.9.ps1` 和 `docs/CLIENT_REGRESSION.md`；`modules/aac-agent/src/test/java/dev/aac/agent/` | 脚本能在目标环境启动测试实例、收集注入日志并对必需 hook 做匹配断言；非零退出能报告失败原因；Forge 与 Lunar 均有可重复的通过记录，且不把 HUD 首次绘制通过误报为所有模块通过。 |
 
 ## M4 — 更多客户端与加载器（规划中，未实测）
 
