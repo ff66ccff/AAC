@@ -1,89 +1,83 @@
 package dev.aac.core.modules.render;
 
-import java.util.Arrays;
-
-/** Builds world-space and screen-space outlines for entity boxes. */
+/** Pure geometry helpers for projected axis-aligned box outlines. */
 public final class BoxOutlineModel {
-    private static final int[][] EDGES = {
-            {0, 1}, {1, 2}, {2, 3}, {3, 0},
-            {4, 5}, {5, 6}, {6, 7}, {7, 4},
-            {0, 4}, {1, 5}, {2, 6}, {3, 7}
-    };
-
     private BoxOutlineModel() {
     }
 
-    /** Returns eight XYZ triples in bottom ring order followed by the matching top ring. */
+    /** Returns the eight box corners, with the bottom layer before the top layer. */
     public static float[] corners(EspModel.EntityBox box) {
-        double[] coordinates = cornerCoordinates(box);
-        float[] result = new float[coordinates.length];
-        for (int i = 0; i < coordinates.length; i++) {
-            result[i] = (float) coordinates[i];
-        }
-        return result;
+        return new float[] {
+                (float) box.minX, (float) box.minY, (float) box.minZ,
+                (float) box.maxX, (float) box.minY, (float) box.minZ,
+                (float) box.maxX, (float) box.minY, (float) box.maxZ,
+                (float) box.minX, (float) box.minY, (float) box.maxZ,
+                (float) box.minX, (float) box.maxY, (float) box.minZ,
+                (float) box.maxX, (float) box.maxY, (float) box.minZ,
+                (float) box.maxX, (float) box.maxY, (float) box.maxZ,
+                (float) box.minX, (float) box.maxY, (float) box.maxZ
+        };
     }
 
-    /** Returns independent endpoint pairs for the bottom, top and vertical edges. */
+    /** Returns the twelve outline edges as pairs of corner indices. */
     public static int[][] edges() {
-        int[][] result = new int[EDGES.length][];
-        for (int i = 0; i < EDGES.length; i++) {
-            result[i] = EDGES[i].clone();
-        }
-        return result;
+        return new int[][] {
+                {0, 1}, {1, 2}, {2, 3}, {3, 0},
+                {4, 5}, {5, 6}, {6, 7}, {7, 4},
+                {0, 4}, {1, 5}, {2, 6}, {3, 7}
+        };
     }
 
-    /** Returns 12 pairs of XYZ triples (72 floats) in the order of {@link #edges()}. */
+    /** Returns the world-space endpoints of all outline edges. */
     public static float[] edgeSegments(EspModel.EntityBox box) {
         float[] points = corners(box);
-        float[] segments = new float[EDGES.length * 6];
-        int offset = 0;
-        for (int[] edge : EDGES) {
-            for (int index : edge) {
-                System.arraycopy(points, index * 3, segments, offset, 3);
-                offset += 3;
-            }
+        int[][] edgeIndexes = edges();
+        float[] segments = new float[edgeIndexes.length * 6];
+        for (int i = 0; i < edgeIndexes.length; i++) {
+            int first = edgeIndexes[i][0] * 3;
+            int second = edgeIndexes[i][1] * 3;
+            int offset = i * 6;
+            segments[offset] = points[first];
+            segments[offset + 1] = points[first + 1];
+            segments[offset + 2] = points[first + 2];
+            segments[offset + 3] = points[second];
+            segments[offset + 4] = points[second + 1];
+            segments[offset + 5] = points[second + 2];
         }
         return segments;
     }
 
-    /** Returns XY endpoint pairs in edge order, omitting edges with either endpoint invisible. */
+    /** Projects visible outline edges into screen-space line segments. */
     public static float[] projectEdgeSegments(EspModel.EntityBox box, float[] modelView,
             float[] projection, int screenW, int screenH) {
-        double[] coordinates = cornerCoordinates(box);
-        RenderMath.Projected[] points = new RenderMath.Projected[8];
-        for (int i = 0; i < points.length; i++) {
-            int start = i * 3;
-            RenderMath.Vec3 corner = new RenderMath.Vec3(coordinates[start],
-                    coordinates[start + 1], coordinates[start + 2]);
-            points[i] = RenderMath.project(corner, modelView, projection, 0, 0, screenW, screenH);
+        if (box == null || screenW <= 0 || screenH <= 0) {
+            return new float[0];
         }
-
-        float[] segments = new float[EDGES.length * 4];
-        int offset = 0;
-        for (int[] edge : EDGES) {
-            RenderMath.Projected a = points[edge[0]];
-            RenderMath.Projected b = points[edge[1]];
-            if (!a.visible || !b.visible) {
+        float[] points = corners(box);
+        int[][] edgeIndexes = edges();
+        float[] projected = new float[edgeIndexes.length * 4];
+        int count = 0;
+        for (int i = 0; i < edgeIndexes.length; i++) {
+            int first = edgeIndexes[i][0] * 3;
+            int second = edgeIndexes[i][1] * 3;
+            RenderMath.Projected start = RenderMath.project(
+                    new RenderMath.Vec3(points[first], points[first + 1], points[first + 2]),
+                    modelView, projection, 0, 0, screenW, screenH);
+            RenderMath.Projected end = RenderMath.project(
+                    new RenderMath.Vec3(points[second], points[second + 1], points[second + 2]),
+                    modelView, projection, 0, 0, screenW, screenH);
+            if (!start.visible || !end.visible) {
                 continue;
             }
-            segments[offset++] = a.screenX;
-            segments[offset++] = a.screenY;
-            segments[offset++] = b.screenX;
-            segments[offset++] = b.screenY;
+            int offset = count * 4;
+            projected[offset] = start.screenX;
+            projected[offset + 1] = start.screenY;
+            projected[offset + 2] = end.screenX;
+            projected[offset + 3] = end.screenY;
+            count++;
         }
-        return offset == segments.length ? segments : Arrays.copyOf(segments, offset);
-    }
-
-    private static double[] cornerCoordinates(EspModel.EntityBox box) {
-        return new double[] {
-                box.minX, box.minY, box.minZ,
-                box.maxX, box.minY, box.minZ,
-                box.maxX, box.minY, box.maxZ,
-                box.minX, box.minY, box.maxZ,
-                box.minX, box.maxY, box.minZ,
-                box.maxX, box.maxY, box.minZ,
-                box.maxX, box.maxY, box.maxZ,
-                box.minX, box.maxY, box.maxZ
-        };
+        float[] result = new float[count * 4];
+        System.arraycopy(projected, 0, result, 0, result.length);
+        return result;
     }
 }

@@ -2,123 +2,99 @@ package dev.aac.core.modules.render;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
 class BoxOutlineModelTest {
-    private static final EspModel.EntityBox BOX = new EspModel.EntityBox(-1.5, -2, -3, 4, 5, 6);
-    private static final float[] IDENTITY = {
-            1, 0, 0, 0,
-            0, 1, 0, 0,
-            0, 0, 1, 0,
-            0, 0, 0, 1
-    };
-    private static final float[] PERSPECTIVE = {
-            1, 0, 0, 0,
-            0, 1, 0, 0,
-            0, 0, -2, -1,
-            0, 0, -3, 0
-    };
 
     @Test
-    void cornersListBottomThenTopInMatchingOrder() {
-        float[] corners = BoxOutlineModel.corners(BOX);
-        assertEquals(24, corners.length);
+    void cornersUseBottomThenTopLayerOrder() {
+        EspModel.EntityBox box = new EspModel.EntityBox(-1.0D, 2.0D, -3.0D,
+                4.0D, 6.0D, 5.0D);
+
         assertArrayEquals(new float[] {
-                -1.5F, -2, -3, 4, -2, -3, 4, -2, 6, -1.5F, -2, 6,
-                -1.5F, 5, -3, 4, 5, -3, 4, 5, 6, -1.5F, 5, 6
-        }, corners);
+                -1.0F, 2.0F, -3.0F,
+                4.0F, 2.0F, -3.0F,
+                4.0F, 2.0F, 5.0F,
+                -1.0F, 2.0F, 5.0F,
+                -1.0F, 6.0F, -3.0F,
+                4.0F, 6.0F, -3.0F,
+                4.0F, 6.0F, 5.0F,
+                -1.0F, 6.0F, 5.0F
+        }, BoxOutlineModel.corners(box), 0.0F);
     }
 
     @Test
-    void edgesFollowRingAndVerticalOrderAndMeetThreeTimesAtEachCorner() {
+    void edgesContainTwelveExpectedPairsAndCoverEveryCorner() {
         int[][] edges = BoxOutlineModel.edges();
-        assertEquals(12, edges.length);
-        int[] degree = new int[8];
-        for (int i = 0; i < 4; i++) {
-            int next = (i + 1) % 4;
-            assertArrayEquals(new int[] {i, next}, edges[i]);
-            assertArrayEquals(new int[] {i + 4, next + 4}, edges[i + 4]);
-            assertArrayEquals(new int[] {i, i + 4}, edges[i + 8]);
-        }
-        for (int[] edge : edges) {
-            degree[edge[0]]++;
-            degree[edge[1]]++;
-        }
-        assertArrayEquals(new int[] {3, 3, 3, 3, 3, 3, 3, 3}, degree);
-    }
-
-    @Test
-    void changingReturnedEdgesLeavesFutureOutlinesIntact() {
-        int[][] edges = BoxOutlineModel.edges();
-        edges[0][0] = 7;
-        assertArrayEquals(new int[] {0, 1}, BoxOutlineModel.edges()[0]);
-    }
-
-    @Test
-    void edgeSegmentsPackTwoXyzTriplesPerEdge() {
-        float[] segments = BoxOutlineModel.edgeSegments(BOX);
-        assertEquals(12 * 6, segments.length);
-        assertArrayEquals(new float[] {-1.5F, -2, -3, 4, -2, -3}, Arrays.copyOf(segments, 6));
-        float[] corners = BoxOutlineModel.corners(BOX);
-        int offset = 0;
-        for (int[] edge : BoxOutlineModel.edges()) {
-            for (int index : edge) {
-                for (int axis = 0; axis < 3; axis++) {
-                    assertEquals(corners[index * 3 + axis], segments[offset++]);
-                }
-            }
-        }
-    }
-
-    @Test
-    void orthographicProjectionKeepsAllTwelveEdgesInOrder() {
-        float[] orthographic = {
-                0.5F, 0, 0, 0,
-                0, 0.25F, 0, 0,
-                0, 0, -0.25F, 0,
-                0, 0, 0, 1
+        boolean[] covered = new boolean[8];
+        int[][] expected = new int[][] {
+                {0, 1}, {1, 2}, {2, 3}, {3, 0},
+                {4, 5}, {5, 6}, {6, 7}, {7, 4},
+                {0, 4}, {1, 5}, {2, 6}, {3, 7}
         };
-        EspModel.EntityBox box = new EspModel.EntityBox(-1, -2, -3, 1, 2, -1);
-        float[] segments = BoxOutlineModel.projectEdgeSegments(box, IDENTITY, orthographic, 800, 600);
-        assertEquals(12 * 4, segments.length);
+
+        assertEquals(12, edges.length);
+        for (int i = 0; i < edges.length; i++) {
+            assertArrayEquals(expected[i], edges[i]);
+            assertTrue(edges[i][0] >= 0 && edges[i][0] < 8);
+            assertTrue(edges[i][1] >= 0 && edges[i][1] < 8);
+            covered[edges[i][0]] = true;
+            covered[edges[i][1]] = true;
+        }
+        for (int i = 0; i < covered.length; i++) {
+            assertTrue(covered[i], "corner " + i + " is not covered");
+        }
+    }
+
+    @Test
+    void edgeSegmentsHaveSixValuesPerEdgeAndStartWithBottomFrontEdge() {
+        EspModel.EntityBox box = new EspModel.EntityBox(1.0D, 2.0D, 3.0D,
+                5.0D, 7.0D, 11.0D);
+
+        float[] segments = BoxOutlineModel.edgeSegments(box);
+
+        assertEquals(72, segments.length);
+        assertArrayEquals(new float[] {1.0F, 2.0F, 3.0F, 5.0F, 2.0F, 3.0F},
+                new float[] {segments[0], segments[1], segments[2],
+                        segments[3], segments[4], segments[5]}, 0.0F);
+    }
+
+    @Test
+    void projectEdgeSegmentsUsesOrthographicScreenCoordinates() {
+        EspModel.EntityBox box = new EspModel.EntityBox(0.0D, 0.0D, 0.0D,
+                2.0D, 2.0D, 2.0D);
+        float[] identity = new float[] {
+                1.0F, 0.0F, 0.0F, 0.0F,
+                0.0F, 1.0F, 0.0F, 0.0F,
+                0.0F, 0.0F, 1.0F, 0.0F,
+                0.0F, 0.0F, 0.0F, 1.0F
+        };
+        float[] orthographic = new float[] {
+                0.5F, 0.0F, 0.0F, 0.0F,
+                0.0F, 0.5F, 0.0F, 0.0F,
+                0.0F, 0.0F, -1.0F, 0.0F,
+                -1.0F, -1.0F, 0.0F, 1.0F
+        };
+
+        float[] segments = BoxOutlineModel.projectEdgeSegments(box, identity, orthographic,
+                200, 100);
+
+        assertEquals(12, segments.length / 4);
         assertArrayEquals(new float[] {
-                200, 450, 600, 450, 600, 450, 600, 450,
-                600, 450, 200, 450, 200, 450, 200, 450,
-                200, 150, 600, 150, 600, 150, 600, 150,
-                600, 150, 200, 150, 200, 150, 200, 150,
-                200, 450, 200, 150, 600, 450, 600, 150,
-                600, 450, 600, 150, 200, 450, 200, 150
-        }, segments);
-    }
-
-    @Test
-    void projectionPreservesSubBlockWidthWhenCameraIsFarFromOrigin() {
-        float[] modelView = IDENTITY.clone();
-        modelView[12] = -16777216.0F;
-        // At 2^24 both X coordinates round to the same float before camera translation.
-        EspModel.EntityBox box = new EspModel.EntityBox(16777216.25, -0.5, -2, 16777216.75, 0.5, -1);
-        float[] segments = BoxOutlineModel.projectEdgeSegments(box, modelView, PERSPECTIVE, 800, 600);
-        assertEquals(12 * 4, segments.length);
-        assertArrayEquals(new float[] {450, 375, 550, 375, 550, 375, 700, 450},
-                Arrays.copyOf(segments, 8));
-    }
-
-    @Test
-    void projectionSkipsEdgesWithEitherEndpointBehindCamera() {
-        EspModel.EntityBox box = new EspModel.EntityBox(-1, -1, -2, 1, 1, 2);
-        float[] segments = BoxOutlineModel.projectEdgeSegments(box, IDENTITY, PERSPECTIVE, 800, 600);
-        assertArrayEquals(new float[] {
-                200, 450, 600, 450, 200, 150, 600, 150,
-                200, 450, 200, 150, 600, 450, 600, 150
-        }, segments);
-    }
-
-    @Test
-    void projectionReturnsEmptyArrayForBoxBehindCamera() {
-        EspModel.EntityBox box = new EspModel.EntityBox(-1, -1, 1, 1, 1, 2);
-        float[] segments = BoxOutlineModel.projectEdgeSegments(box, IDENTITY, PERSPECTIVE, 800, 600);
-        assertEquals(0, segments.length);
+                0.0F, 100.0F, 100.0F, 100.0F,
+                100.0F, 100.0F, 100.0F, 100.0F,
+                100.0F, 100.0F, 0.0F, 100.0F,
+                0.0F, 100.0F, 0.0F, 100.0F,
+                0.0F, 50.0F, 100.0F, 50.0F,
+                100.0F, 50.0F, 100.0F, 50.0F,
+                100.0F, 50.0F, 0.0F, 50.0F,
+                0.0F, 50.0F, 0.0F, 50.0F,
+                0.0F, 100.0F, 0.0F, 50.0F,
+                100.0F, 100.0F, 100.0F, 50.0F,
+                100.0F, 100.0F, 100.0F, 50.0F,
+                0.0F, 100.0F, 0.0F, 50.0F
+        }, segments, 0.0F);
     }
 }

@@ -4,6 +4,8 @@
 
 ## 开发环境
 
+本机 Wrapper 缓存中的 Windows 可执行文件路径为 `%USERPROFILE%\.gradle\wrapper\dists\gradle-8.10.2-bin\<hash>\gradle-8.10.2\bin\gradle.bat`；`<hash>` 由 Gradle Wrapper 根据下载包校验值生成。
+
 - 使用完整 **JDK 21** 构建。Gradle Wrapper 固定为 **8.10.2**，从仓库根目录运行 `./gradlew`（Windows：`.\gradlew.bat`）。Wrapper 下载并缓存 Gradle 到本机 Gradle 用户目录；Windows 默认位于 `%USERPROFILE%\.gradle\wrapper\dists\gradle-8.10.2-bin\`。若使用单独安装的本地 Gradle，请确保版本为 8.10.2。
 - Java 编译任务使用 UTF-8，并以 `--release 8` 生成 Java 8 兼容字节码；launcher 为使用 JDK Attach API 的例外，采用 `-source 8 -target 8` 并显式加入 `jdk.attach`。
 - 测试使用 JUnit 5 和 JUnit Platform，可运行 `./gradlew test` 或单模块任务（例如 `./gradlew :aac-core:test`）。
