@@ -7,16 +7,16 @@
 | 项目 | 数量 | 口径 |
 | --- | ---: | --- |
 | 已注册模块 | 99 | `Modules.ids()` 的列表长度与不同 ID 数均为 99；`createAll()` 也创建 99 个模块，`MisplaceModule` 类未加入注册列表。 |
-| VanillaBridge 显式接线 | 54 | 在 VanillaBridge 中通过模块查找、类型化调用或显式模块路径接入的不同注册 ID。 |
+| VanillaBridge 显式接线 | 55 | 在 VanillaBridge 中通过模块查找、类型化调用或显式模块路径接入的不同注册 ID。 |
 | OverlayRenderer 门控 | 21 | 13 个 HUD 映射、3 个实体 ESP、3 个方块标记、`name_protect` 文字处理和 `panic` 按键门控。 |
 | 其中 HUD/ESP/方块标记 | 19 | 13 个 HUD 映射、3 个实体 ESP、3 个方块标记；另有 `name_protect` 和 `panic` 两个非绘制门控。 |
 | CoreBridge 方块取消 | 1 | 非 CB 路径以 `aac.blockCancel` 将 `xray` 接到方块渲染取消判定。 |
-| 显式接线去重合计 | 76 | VanillaBridge、OverlayRenderer 与 CoreBridge 的模块 ID 并集；HUD 的 `friends` 等交叉引用只计一次。 |
+| 显式接线去重合计 | 77 | VanillaBridge、OverlayRenderer 与 CoreBridge 的模块 ID 并集；HUD 的 `friends` 等交叉引用只计一次。 |
 | 自驱动模块 | 5 | 重写 `onTick(GameApi)` 并实际调用游戏动作 API 的模块。 |
-| 去重后已覆盖 | 80 | 76 个显式接线 ID，加 5 个自驱动 ID，扣除已在 VanillaBridge 接线的 `aim_assist`。 |
-| 待接线/纯配置或模型 | 19 | 99 个注册 ID 减去去重后的 80 个已覆盖 ID。 |
+| 去重后已覆盖 | 81 | 77 个显式接线 ID，加 5 个自驱动 ID，扣除已在 VanillaBridge 接线的 `aim_assist`。 |
+| 待接线/纯配置或模型 | 18 | 99 个注册 ID 减去去重后的 81 个已覆盖 ID。 |
 
-计算关系：显式接线并集 76；再加 5 个自驱动模块并扣除重复的 `aim_assist`，得到 80；待接线为 `99 - 80 = 19`。计数脚本从 `Modules.ids()`、VanillaBridge 的模块查找和调用、`HudVisibilityModel.allMappings()` 对应源码映射、OverlayRenderer 门控、CoreBridge 的 Xray 判定及各模块 `onTick(GameApi)` 实际动作调用提取 ID；OverlayRenderer 的额外文字保护与 panic 路径也纳入门控并集。
+计算关系：显式接线并集 77；再加 5 个自驱动模块并扣除重复的 `aim_assist`，得到 81；待接线为 `99 - 81 = 18`。计数脚本从 `Modules.ids()`、VanillaBridge 的模块查找和调用、`HudVisibilityModel.allMappings()` 对应源码映射、OverlayRenderer 门控、CoreBridge 的 Xray 判定及各模块 `onTick(GameApi)` 实际动作调用提取 ID；OverlayRenderer 的额外文字保护与 panic 路径也纳入门控并集。
 
 ## 运行时入口、聊天命令与渲染 Hook
 
@@ -25,9 +25,9 @@
 - **世界和网络回调**　GameRuntime 将 `renderBlock`、`renderBlockPos`、实体进入/返回和包通知转给 CoreBridge；CoreBridge 再调用 Adapter。方块记录由 VanillaBridge 的成对状态/位置回调采集，每 tick 清理并保留当前与上一 tick 的快照，容量上限 4096；实体对象按身份去重，每 tick 最多 128 个。CB 不实现世界方块、实体或网络 Adapter 回调。
 - **HUD 转发**　VanillaBridge 与 CbBridge 都把覆盖层转给 OverlayRenderer。VanillaBridge 拒绝 null 和 Minecraft 主对象接收方，避免把 CB 每帧入口误当 HUD 或重复绘制；CB 的 `clientRender` 每帧直接绘制 Overlay。
 
-## Agent Hook 清单（按 Hook 名去重，12 个）
+## Agent Hook 清单（按 Hook 名去重，13 个）
 
-HookPlan 与 Hooks 共定义并实际装配 12 个不同名称；此数不按 OBF、SRG、NAMED 或客户端拆分。入站聊天包 Hook 名为 `packetReceive`，当前没有独立的 `chatReceive`。
+HookPlan 与 Hooks 共定义并实际装配 13 个不同名称；此数不按 OBF、SRG、NAMED 或客户端拆分。入站聊天包同时触发 `packetReceive` 通知和 `chatReceive` 取消判定。
 
 | Hook | 当前注册情况 |
 | --- | --- |
@@ -38,9 +38,10 @@ HookPlan 与 Hooks 共定义并实际装配 12 个不同名称；此数不按 OB
 | `chatSend` | Vanilla/OptiFine OBF、Forge SRG 的玩家聊天方法，以及 CB 专用聊天目标；Lunar 无目标。 |
 | `renderBlock`、`renderBlockPos`、`renderBlockCancel` | OBF、SRG、NAMED 的 `BlockRendererDispatcher#renderBlock` 入口；前两者传方块状态/位置，第三者按判定结果提前返回 false。 |
 | `renderEntity`、`renderEntityReturn` | OBF、SRG、NAMED 的 `RenderManager#doRenderEntity` 入口与正常返回前。异常退出不会触发返回 Hook。 |
-| `packetSend`、`packetCancel`、`packetReceive` | OBF、SRG、NAMED；发送通知与取消共用 NetworkManager 单参数 sendPacket 入口，接收通知挂在客户端聊天包 handleChat。接收 Hook 名称是 `packetReceive`，并非 `chatReceive`；CB 网络计划为空。 |
+| `packetSend`、`packetCancel`、`packetReceive` | OBF、SRG、NAMED；发送通知与取消共用 NetworkManager 单参数 sendPacket 入口，`packetReceive` 在客户端聊天包 `handleChat` 上通知；CB 网络计划为空。 |
+| `chatReceive` | OBF、SRG、NAMED；与 `packetReceive` 共用 `NetHandlerPlayClient#handleChat` 入口，调用独立 `aac.chatReceive` 判定，返回 true 时取消原 `handleChat`；CB 未装配网络 Hook。 |
 
-## A. VanillaBridge 显式接线（54）
+## A. VanillaBridge 显式接线（55）
 
 下表 ID 在 VanillaBridge 的模块访问、调用路径或类型化查找中去重。对 OverlayRenderer / CoreBridge 的额外接线另见后文。
 
@@ -65,10 +66,11 @@ HookPlan 与 Hooks 共定义并实际装配 12 个不同名称；此数不按 OB
 | `triggerbot`、`fullbright`、`velocity` | 准星攻击、亮度及击退路径。 |
 | `no_click_delay`、`no_hit_delay`、`reach`、`lag_range` | 左键路径分别应用点击节奏、攻击冷却、距离和命中距离门控。 |
 | `anti_debuff` | 读取药水 HUD 时按设置隐藏效果。 |
+| `chat_filter` | `filterReceivedChat` 读取入站聊天包组件；启用 `filter_own` 且匹配 HIDE 规则时，由 CoreBridge 安装的 `chatReceive` 判定取消原 `handleChat`。 |
 | `anti_bot` | ESP 玩家快照采集 ticks、ping/护甲/UUID 等事实，再调用 `AntiBotModule.isBot` 过滤目标。 |
 | `chams` | 实体进入/正常返回 Hook 成对保存、应用并恢复单次可见模型着色状态；异常退出另在 tick/HUD 前兜底清理。 |
 
-VanillaBridge 表内 54 个字面/类型化模块 ID 已含 `aim_assist`、`blink`、`fake_lag`、`strafe`、`mlg` 和 `no_click_delay`。Xray 不在该桥的模块 ID 查找表内，另由 CoreBridge 的取消回调接入。Chams 的可见单次 pass 读颜色和渲染类型设置；当前没有遮挡后的第二次绘制。方块取消生效与否依赖 Xray 启用、世界和方块 ID 解析，失败时放行。
+VanillaBridge 表内 55 个字面/类型化模块 ID 已含 `aim_assist`、`blink`、`fake_lag`、`strafe`、`mlg` 和 `no_click_delay`。Xray 不在该桥的模块 ID 查找表内，另由 CoreBridge 的取消回调接入。Chams 的可见单次 pass 读颜色和渲染类型设置；当前没有遮挡后的第二次绘制。方块取消生效与否依赖 Xray 启用、世界和方块 ID 解析，失败时放行。
 
 ## B. 自驱动模块与 OverlayRenderer 门控
 
@@ -157,7 +159,6 @@ ESP 先做距离（至多 64 格）和相机前方剔除，再投影包围框。
 | `bed_plates` | 无床位置采样及标记绘制。 |
 | `block_overlay` | 无选中方块轮廓应用入口。 |
 | `cape` | 无披风纹理加载与玩家渲染接线。 |
-| `chat_filter` | 无聊天入站/显示过滤调用。 |
 | `clear_water` | 无水体渲染参数应用。 |
 | `freecam`、`freelook`、`rearview` | 无相应按键/相机偏移、更新与恢复接线。 |
 | `hit_color`、`hitboxes` | 无受击颜色应用或实体包围盒绘制；实体缓存不等于这些渲染功能。 |
@@ -169,5 +170,5 @@ ESP 先做距离（至多 64 格）和相机前方剔除，再投影包围框。
 
 ## 当前结论
 
-按当前源码与 `Modules.ids()` 实测，注册 ID 为 99 个；VanillaBridge 显式接线 54 个，OverlayRenderer 门控 21 个（13 个 HUD 控件、3 个实体 ESP、3 个方块标记、`name_protect` 和 `panic`），CoreBridge 另接 Xray 1 个；去重显式并集为 76。Agent 当前有 12 个 Hook 名称，入站聊天包由 `packetReceive` 承担，没有 `chatReceive`。五个自驱动模块中 `aim_assist` 已在 VanillaBridge 并集内，故已有入口/动作共 80 个，99 个注册模块中 19 个仍待接线或只有配置/模型。PacketCancel、Blink、FakeLag、Chams、Xray、AntiBot、NameProtect、Friends 的实际范围分别见“新通路”；统计不代表客户端运行验证。
+按当前源码与 `Modules.ids()` 实测，注册 ID 为 99 个；VanillaBridge 显式接线 55 个，OverlayRenderer 门控 21 个（13 个 HUD 控件、3 个实体 ESP、3 个方块标记、`name_protect` 和 `panic`），CoreBridge 另接 Xray 1 个；去重显式并集为 77。Agent 当前有 13 个 Hook 名称；入站聊天同时有 `packetReceive` 通知和 `chatReceive` 取消判定。五个自驱动模块中 `aim_assist` 已在 VanillaBridge 并集内，故已有入口/动作共 81 个，99 个注册模块中 18 个仍待接线或只有配置/模型。PacketCancel、Blink、FakeLag、Chams、Xray、AntiBot、NameProtect、Friends 的实际范围分别见“新通路”；统计不代表客户端运行验证。
 
