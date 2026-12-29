@@ -54,6 +54,18 @@ public final class KeyNamesTest {
     }
 
     @Test
+    public void commonNamesAndFallbacksAreStable() {
+        int[] codes = { 0, 30, 31, 32, 33, 34, 57, 256, -2 };
+        for (int i = 0; i < codes.length; i++) {
+            String first = KeyNames.name(codes[i]);
+            assertFalse(first.isEmpty());
+            assertEquals(first, KeyNames.name(codes[i]));
+        }
+        assertEquals("KEY_256", KeyNames.name(256));
+        assertEquals("KEY_-2", KeyNames.name(-2));
+    }
+
+    @Test
     public void classifiesBoundaries() {
         assertFalse(KeyNames.isMouse(-1));
         assertFalse(KeyNames.isMouse(999));
