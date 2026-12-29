@@ -132,6 +132,10 @@ class PacketCancelQueueTest extends BridgeTestFixture {
         assertTrue(bridge.cancelPacketSend(packet));
         now += 10 * MS;
         assertTrue(bridge.cancelPacketSend(packet));
+        // Both deadlines have wrapped, but the clock is still positive.
+        bridge.tick(client);
+        assertTrue(client.sent.isEmpty());
+
         now += 40 * MS - 1;
         bridge.tick(client);
         assertTrue(client.sent.isEmpty());
@@ -139,7 +143,11 @@ class PacketCancelQueueTest extends BridgeTestFixture {
         bridge.tick(client);
         assertEquals(1, client.sent.size());
         assertSame(packet, client.sent.get(0));
-        now += 10 * MS;
+
+        now += 10 * MS - 1;
+        bridge.tick(client);
+        assertEquals(1, client.sent.size());
+        now++;
         bridge.tick(client);
         assertEquals(2, client.sent.size());
         assertSame(packet, client.sent.get(1));
