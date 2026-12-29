@@ -101,6 +101,25 @@ class HudEditorStateTest {
     }
 
     @Test
+    void newHudWidgetIdsKeepTheirLayoutThroughSerialization() {
+        assertEquals("clock", HudEditorState.CLOCK);
+        assertEquals("compass", HudEditorState.COMPASS);
+        assertEquals("reach_display", HudEditorState.REACH_DISPLAY);
+        assertEquals("duel_info", HudEditorState.DUEL_INFO);
+        assertEquals("friends", HudEditorState.FRIENDS);
+
+        HudEditorState state = new HudEditorState();
+        state.place(HudEditorState.CLOCK, 10, 11, 48, 12, 400, 240);
+        state.place(HudEditorState.COMPASS, 12, 31, 64, 12, 400, 240);
+        state.place(HudEditorState.REACH_DISPLAY, 90, 42, 72, 12, 400, 240);
+        state.place(HudEditorState.DUEL_INFO, 100, 60, 120, 38, 400, 240);
+        state.place(HudEditorState.FRIENDS, 130, 100, 100, 104, 400, 240);
+        HudEditorState restored = new HudEditorState();
+        restored.load(state.toMap());
+        assertEquals(state.toMap(), restored.toMap());
+    }
+
+    @Test
     void snapshotIsDefensiveCopy() {
         HudEditorState s = new HudEditorState();
         s.place("w", 5, 6, 10, 10, 400, 240);

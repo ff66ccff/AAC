@@ -17,6 +17,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.time.ZoneId;
 
 /**
  * In-game HUD and ClickGUI renderer for 1.8.9. It is called from the GuiIngame overlay hook
@@ -790,6 +791,7 @@ final class OverlayRenderer {
             }
         } catch (Throwable ignored) {
         }
+        drawExtraHudWidgets(state, editor);
         // Enabled module array list (right side, vertically stacked) built through TextGuiModel.
         List<dev.aac.core.modules.hud.TextGuiModel.ModuleView> views = new ArrayList<dev.aac.core.modules.hud.TextGuiModel.ModuleView>();
         List<dev.aac.core.modules.hud.TextGuiModel.Entry> entries;
@@ -856,6 +858,78 @@ final class OverlayRenderer {
         if (editor) return true;
         AacModule m = state.modules().get(moduleId);
         return m != null && m.isEnabled();
+    }
+
+    private void drawExtraHudWidgets(RootState state, boolean editor) {
+        dev.aac.core.game.GameApi game = state.game();
+        dev.aac.core.modules.ClockModule clock = module(state, "clock", dev.aac.core.modules.ClockModule.class);
+        String clockLine = clock != null && clock.isEnabled() ? clockText(System.currentTimeMillis()) : "";
+        if (editor && clockLine.isEmpty()) clockLine = "00:00";
+        drawHudLines(state, editor, dev.aac.core.ui.HudEditorState.CLOCK, "clock", clockLine,
+                140, 20, 12);
+
+        String compassLine = game == null ? "" : HudFormats.direction(game.yaw());
+        if (editor && compassLine.isEmpty()) compassLine = "S";
+        drawHudLines(state, editor, dev.aac.core.ui.HudEditorState.COMPASS, "compass", compassLine,
+                4, 52, 12);
+
+        dev.aac.core.modules.ReachDisplayModule reach = module(state, "reach_display",
+                dev.aac.core.modules.ReachDisplayModule.class);
+        String reachLine = reach == null ? "" : reach.line(System.nanoTime());
+        if (editor && reachLine.isEmpty()) reachLine = "Reach --";
+        drawHudLines(state, editor, dev.aac.core.ui.HudEditorState.REACH_DISPLAY, "reach_display", reachLine,
+                140, 36, 12);
+
+        dev.aac.core.modules.DuelInfoModule duel = module(state, "duel_info",
+                dev.aac.core.modules.DuelInfoModule.class);
+        List<String> duelLines = duel == null ? new ArrayList<String>() : new ArrayList<String>(duel.lines());
+        if (editor && duelLines.isEmpty()) duelLines.add("No duel");
+        drawHudLines(state, editor, dev.aac.core.ui.HudEditorState.DUEL_INFO, "duel_info", duelLines,
+                140, 52, 120);
+
+        dev.aac.core.modules.FriendsModule friends = module(state, "friends",
+                dev.aac.core.modules.FriendsModule.class);
+        List<String> friendLines = new ArrayList<String>();
+        if (friends != null) {
+            List<String> names = friends.friends();
+            for (int i = 0; i < names.size() && i < 8; i++) friendLines.add(names.get(i));
+        }
+        if (editor && friendLines.isEmpty()) friendLines.add("Friends: --");
+        drawHudLines(state, editor, dev.aac.core.ui.HudEditorState.FRIENDS, "friends", friendLines,
+                140, 96, 100);
+    }
+
+    static String clockText(long epochMillis) {
+        return HudFormats.formatClock(epochMillis, ZoneId.systemDefault().getId()).substring(0, 5);
+    }
+
+    private static <T> T module(RootState state, String id, Class<T> type) {
+        AacModule value = state.modules().get(id);
+        return type.isInstance(value) ? type.cast(value) : null;
+    }
+
+    private void drawHudLines(RootState state, boolean editor, String widgetId, String moduleId,
+            String line, int defaultX, int defaultY, int minimumWidth) {
+        List<String> lines = new ArrayList<String>();
+        if (hudVisible(state, moduleId, editor) && line != null && !line.isEmpty()) lines.add(line);
+        drawHudLines(state, editor, widgetId, moduleId, lines, defaultX, defaultY, minimumWidth);
+    }
+
+    private void drawHudLines(RootState state, boolean editor, String widgetId, String moduleId,
+            List<String> lines, int defaultX, int defaultY, int minimumWidth) {
+        boolean visible = hudVisible(state, moduleId, editor);
+        if (!visible) lines = new ArrayList<String>();
+        int width = minimumWidth;
+        for (String line : lines) width = Math.max(width, textWidth(line) + 8);
+        int height = Math.max(12, lines.size() * 13);
+        int[] pos = posOr(widgetId, defaultX, defaultY);
+        widgetOutline(editor, widgetId, pos[0], pos[1], width, height);
+        float y = pos[1];
+        for (String line : lines) {
+            rect(pos[0], y, textWidth(line) + 8, 12, C_BG_DIM);
+            text(line, pos[0] + 4, y + 2, C_TEXT);
+            y += 13;
+        }
     }
 
     /** Compact radar built on RadarModel: nearby players inside a 32 block radius. */

@@ -15,10 +15,11 @@
 ```powershell
 .\gradlew.bat :aac-core:test
 .\gradlew.bat :aac-game:test
+.\gradlew.bat :aac-agent:test
 .\gradlew.bat :aac-agent:shadowJar
 ```
 
-前两个任务运行对应模块的测试，最后一个任务构建带依赖的 agent JAR。Linux/macOS 可将命令中的 `.\gradlew.bat` 换为 `./gradlew`。
+前三个任务分别运行 core、game、agent 的测试，最后一个任务构建带依赖的 agent JAR。Linux/macOS 可将命令中的 `.\gradlew.bat` 换为 `./gradlew`。
 
 ## 目录结构速览
 
@@ -34,6 +35,8 @@
 | `config/profiles/` | 可复制使用的 JSON 档案预设 |
 | `tools/` | 映射生成、客户端启动和诊断脚本 |
 | `docs/` | 架构、桥接、测试、配置和开发说明 |
+
+core 源码按职责分布在 `game/`、`modules/`、`state/`、`hud/`、`inventory/`、`ui/`、`render/`、`human/`、`command/`、`i18n/` 和 `util/`。模块实现按分类放在 `modules/combat/`、`modules/inventory/`、`modules/hud/`、`modules/movement/`、`modules/render/` 与 `modules/world/`；core 模型目录如 `inventory/`、`hud/`、`ui/`、`state/` 保存可独立测试的数据、决策或界面状态，不等同于模块分类。新增代码应放入最贴近职责的现有目录。
 
 ## Core 模型和工具包
 
@@ -54,17 +57,17 @@
 
 内置模块由 `modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java` 的 `createAll()` 按稳定展示顺序创建，顺序是 Combat、Movement、Render、Inventory、World、HUD。`RootState.start()` 在 `ModuleManager` 为空时调用 `Modules.register(modules)`；`register` 会遍历 `createAll()` 的结果逐个注册。`ids()` 保存相同顺序的稳定 ID，新增或移动模块时必须同步维护两个列表。
 
-按当前源码逐项核对，`createAll()` 注册 82 个模块：
+按当前源码逐项核对，`createAll()` 与 `ids()` 顺序对应，共注册 99 个模块：
 
 | 分类 | 数量 |
 | --- | ---: |
 | Combat | 18 |
-| Movement | 14 |
-| Render | 21 |
-| Inventory | 10 |
-| World | 7 |
-| HUD | 12 |
-| **合计** | **82** |
+| Movement | 16 |
+| Render | 25 |
+| Inventory | 14 |
+| World | 8 |
+| HUD | 18 |
+| **合计** | **99** |
 
 分类注释就是注册边界；不要只根据类名或界面显示数量推断分类。模块 ID 是档案、命令和桥接查找使用的稳定键，例如 `aim_assist`、`hit_select`、`fullbright` 和 `coords_fps`。
 
@@ -117,6 +120,24 @@ if (module instanceof SomeModule && module.isEnabled()) {
 - 游戏 stdout 的 `[AAC] ...` 行包含 `GameRuntime.summary()` 统计。观察 `started` 与 `ticks` 是否持续增长；`overlays` 和 `renders` 是收到 hook 的次数，不代表渲染成功。
 - 查 `aac.log` 的 `bridge installed ...`、`cb bridge installed ...` 和 `overlay ready ...`，确认桥接与渲染绑定；实际发生首绘后再检查 HUD 或 ClickGUI 的首绘日志。
 - 若 hook 已命中但模块不工作，沿 `GameRuntime` → `CoreBridge` → bridge → `RootState` / `ModuleManager` 检查事件和数据，再核对 `NameResolver` 模式、运行时成员映射及 `GameApi` 默认返回值。单元测试与真实客户端证据的区别见 [TESTING.md](TESTING.md)。
+- 调试聊天命令时，在已接入的 1.8.9 客户端聊天栏输入 `.help`、`.modules`、`.toggle sprint`、`.profile` 或 `.lang en_us`，观察点号命令是否被拦截且没有作为普通消息发出。普通聊天（例如 `/help`）照常发送，未知点号命令也会被拦截并返回错误。开发时可运行 `:aac-core:test :aac-game:test :aac-agent:test`，重点检查 `BuiltinCommandsTest`、`ChatCommandHookTest` 和 `AgentCoreTest` 的聊天入口用例。注意 VanillaBridge 的 `sendChat` 可能调用游戏的 `sendChatMessage`，反馈不保证只在本地显示；CB 的 `CbBridge.chat()` 当前为空，需把命令识别/拦截和反馈显示分开排查。入口及限制见 [COMMAND_HOOKS.md](COMMAND_HOOKS.md)。
+- CB 字段诊断可在目标游戏 JVM 启动参数中加入 `-Daac.cbprobe=true`，例如通过 `tools/run_cb_1889.py --jvm-arg=-Daac.cbprobe=true ...`，并可同时传入 `--jvm-arg=-javaagent:<agent.jar>`。`CbBridge` 会在安装前、安装后和首次 tick 各探测一次，将 Minecraft、玩家和相关子对象字段写入 AAC 日志；探测异常也会记录。日志默认位于 `%USERPROFILE%\.aac\logs\aac.log`，可用 `-Daac.home=<目录>` 改变根目录。诊断后移除该开关，避免持续输出大量字段信息。
+
+## 开发工具
+
+`tools/` 中当前脚本按用途分组如下；参数细节见 [tools/README.md](../tools/README.md)。
+
+| 路径 | 用途 |
+| --- | --- |
+| `tools/check_all.py` | 运行 profile、i18n 和 Java 源码/模块注册静态检查；默认不跑 Gradle，`--run-gradle` 会加跑 core 测试。 |
+| `tools/verify_profiles.py` | 校验 `config/profiles/*.json` 中的模块 ID、设置 ID 和结构。 |
+| `tools/check_i18n.py` | 检查中英文资源覆盖、模块文案和设置翻译键。 |
+| `tools/run_vanilla_1889.py`、`run_forge_1889.py`、`run_lunar_1889.py`、`run_cb_1889.py` | 用本机已有文件启动相应的 1.8.9 客户端，支持 JVM 参数及日志输出，供集成验证使用。 |
+| `tools/regression/forge-1.8.9.ps1`、`lunar-1.8.9.ps1` | 构建并启动客户端回归流程，检查 agent、桥接、overlay 和 tick 日志；环境已准备时可用 `-SkipBuild`。 |
+| `tools/build_mappings.py`、`cb_map.py`、`cb_build_table.py` | 从本地映射/补丁材料生成运行时映射或结构诊断表。 |
+| `tools/mcclasspath.py` | 从本地版本 JSON 与 libraries 生成 classpath。 |
+
+日常静态检查可运行 `python tools/check_all.py`；要连同 Gradle core 测试一起跑则用 `python tools/check_all.py --run-gradle`。回归脚本会启动图形客户端，启动所需的本机资源和参数见工具 README。
 
 ## 代码规范
 

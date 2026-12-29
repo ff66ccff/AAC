@@ -19,6 +19,11 @@ public final class HudEditorState {
     public static final String KEYSTROKES = "keystrokes";
     public static final String TARGET_INFO = "target_info";
     public static final String RADAR = "radar";
+    public static final String CLOCK = "clock";
+    public static final String COMPASS = "compass";
+    public static final String REACH_DISPLAY = "reach_display";
+    public static final String DUEL_INFO = "duel_info";
+    public static final String FRIENDS = "friends";
 
     private final Map<String, int[]> positions = new LinkedHashMap<String, int[]>();
     private String dragging;

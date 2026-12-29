@@ -2,6 +2,19 @@
 
 本文根据 `modules/aac-core` 源码整理。下面的 Java 签名保留源码中的类型、名称与参数顺序；省略实现体，不代表这些 API 都由 core 自身实现。
 
+## 内置模块注册表
+
+`dev.aac.core.modules.Modules.createAll()` 按稳定顺序创建内置模块，`ids()` 返回对应 ID 列表，`register(ModuleManager)` 将全部实例注册到管理器。源码当前注册 99 个模块，按 `createAll()` 中的分类段统计如下（`no_click_delay` 的 `category()` 为 HUD）：
+
+| 分类 | 数量 | ID（注册顺序） |
+|---|---:|---|
+| COMBAT | 18 | `aim_assist`, `auto_clicker`, `hit_select`, `w_tap`, `velocity`, `no_hit_delay`, `reach`, `right_clicker`, `triggerbot`, `anti_bot`, `anti_fireball`, `backtrack`, `lag_range`, `jump_reset`, `auto_block`, `sprint_reset`, `auto_weapon`, `silent_aura` |
+| MOVEMENT | 16 | `sprint`, `strafe`, `no_jump_delay`, `fake_lag`, `bridge_assist`, `scaffold`, `anti_afk`, `auto_pearl`, `block_in`, `timer`, `no_slow`, `anti_void`, `no_fall`, `safe_walk`, `blink`, `mlg` |
+| RENDER | 25 | `fullbright`, `tracers`, `hitboxes`, `pitch_lock`, `chams`, `xray`, `storage_esp`, `item_esp`, `bed_plates`, `trajectories`, `freelook`, `nametags`, `clear_water`, `block_overlay`, `hit_color`, `inventory_blur`, `player_esp`, `block_esp`, `cape`, `search`, `anti_debuff`, `freecam`, `projectiles`, `spawner_finder`, `rearview` |
+| INVENTORY | 14 | `auto_armor`, `auto_tool`, `throw_pot`, `auto_heal`, `auto_totem`, `auto_eat`, `chest_stealer`, `refill`, `auto_gap`, `inventory_cleaner`, `armor_switch`, `throw_debuff`, `auto_item`, `inventory_manager` |
+| WORLD | 8 | `chat_spammer`, `fast_place`, `fastbreak`, `time_changer`, `weather_changer`, `auto_respawn`, `auto_reconnect`, `panic` |
+| HUD | 18 | `target_indicator`, `potion_status`, `armor_status`, `text_gui`, `radar`, `compass`, `keystrokes`, `clock`, `coords_fps`, `reach_display`, `watermark`, `scoreboard`, `chat_filter`, `name_protect`, `friends`, `macros`, `duel_info`, `no_click_delay` |
+
 ## GameApi
 
 `dev.aac.core.game.GameApi` 是模块访问客户端状态与执行少量操作的窄接口。普通抽象方法由游戏桥接实现；标为默认方法的能力可以由桥接覆盖，也可以沿用兼容性默认值。
@@ -110,9 +123,11 @@
 
 ## 桥接扩展方式
 
-在游戏模块实现 `dev.aac.game.CoreBridge.Adapter`、`dev.aac.core.game.GameApi`，并在需要为 HUD 提供游戏数据时实现包级接口 `dev.aac.game.HudSource`。`CoreBridge.Adapter` 的准确签名为 `void install(Object minecraft)`、`void tick(Object minecraft)`、`default void renderOverlay(Object guiIngame)`；core/game 分离加载场景中由 `CoreBridge.install(Object minecraft)` 懒加载并转发 tick/overlay，测试或共享类加载器场景可用 `CoreBridge.setAdapter(Adapter a)` 注册。
+在游戏模块实现 `dev.aac.game.CoreBridge.Adapter`、`dev.aac.core.game.GameApi`，并在需要为 HUD 提供游戏数据时实现包级接口 `dev.aac.game.HudSource`。`CoreBridge.Adapter` 的方法为 `void install(Object minecraft)`、`void tick(Object minecraft)`、`default void renderOverlay(Object guiIngame)`、`default void onRenderBlock(Object blockState)`、`default void onRenderEntity(Object entity)`。`CoreBridge.install(Object)` 安装时在系统属性 `aac.chat`（`Function<String, Boolean>`）中注册本地命令处理器：它转调 `RootState.get().handleChatMessage(message)`，返回 true 时拦截该聊天消息；`GameRuntime.onHook(String, Object)` 将 `renderBlock` 和 `renderEntity` 分别转发到 `CoreBridge.renderBlock` / `renderEntity`，后两者对非空对象调用 Adapter 对应 hook。运行时还将 tick、clientRender 与 guiRender 转发给 bridge。
 
-`GameApi` 的抽象方法应映射到对应客户端状态与操作；可选能力可覆盖默认实现。`HudSource` 提供 `void fillArmor(ArmorStatusModel model)`、`void fillPotions(PotionStatusModel model)`、`String targetName()`、`double targetHealth()`、`boolean hasTarget()`、`java.util.List<EspTarget> espTargets()`、`double eyeX()`、`double eyeY()`、`double eyeZ()`、`float cameraYaw()`、`float cameraPitch()`、`float fovDegrees()`。它在 `dev.aac.game` 中没有 `public` 修饰符，属于包级接口，因此实现类需位于同包；没有 HUD 数据映射时，桥接可按当前实现约定提供空数据/未知值。
+`GameApi` 的抽象方法应映射到对应客户端状态与操作；可选能力可覆盖默认实现。`HudSource` 提供 `void fillArmor(ArmorStatusModel model)`、`void fillPotions(PotionStatusModel model)`、`String targetName()`、`double targetHealth()`、`boolean hasTarget()`、`java.util.List<EspTarget> espTargets()`、`double eyeX()`、`double eyeY()`、`double eyeZ()`、`float cameraYaw()`、`float cameraPitch()`、`float fovDegrees()`。它在 `dev.aac.game` 中没有 `public` 修饰符，属于包级接口，因此实现类需位于同包。
+
+`VanillaBridge` 与 `CbBridge` 均实现 `HudSource.fillArmor(ArmorStatusModel)` 和 `fillPotions(PotionStatusModel)`：对非 null 模型先清空已有数据，再从当前玩家装备和有效药水效果填充；玩家或底层数据不可用时保留空模型。`HudSource` 在 `dev.aac.game` 中没有 `public` 修饰符，属于包级接口，因此实现类需位于同包。
 
 ## 新增模型与工具（按包）
 
@@ -172,7 +187,7 @@
 - **HudWidgetRegistry**：按稳定顺序提供 HUD 组件定义、id 查找和 id 列表。`all()`、`byId(String id)`、`ids()`。
 - **HudWidgetLayout**：解析已保存或锚点默认的组件坐标，并将位置限制在屏幕范围。`resolve(String widgetId, int defaultX, int defaultY, int width, int height, int screenW, int screenH, HudEditorState stored)`、`resolveStored(HudEditorState stored, String widgetId, int width, int height, int screenW, int screenH)`。
 
-## m8/m9 新增模块与模型
+## 其他新增模块与模型
 
 ### `dev.aac.core.modules`
 
@@ -210,3 +225,42 @@
 - **`WatermarkModel`**：按显示选项生成包含客户端名称、FPS、延迟和时间的只读水印文本列表。 `public void setShowName(boolean value)`、`public void setShowFps(boolean value)`、`public void setShowPing(boolean value)`、`public void setShowTime(boolean value)`、`public List<String> lines(String clientName, int fps, int ping, long epochMillis, String timeZoneId)`。
 - **`KeystrokesLayout`**：计算 HUD 中键盘与鼠标按键的矩形布局，并从模型查询按下状态。 `public static List<KeyBox> boxes(int originX, int originY, int keySize, int gap)`、`public static boolean isPressed(KeystrokesModel.Key key, KeystrokesModel model)`、`public KeyBox(String label, int x, int y, int width, int height)`。
 - **`ScoreboardParser`**：保留至多 15 条非空记分板行，可去除格式码并提取末尾冒号后的数字。 `public static ScoreboardModel parse(List<String> rawLines, boolean stripColors)`、`public static String sideNumber(String line)`。
+
+## 新增注册模块与模型
+
+以下清单按源码目录列出模块和模型；仅记录源码确实存在的公开能力。
+
+| 包与类 | 源码行为 / 公开接口 |
+|---|---|
+| `dev.aac.core.modules.NoClickDelayModule` | 注册 ID `no_click_delay`，分类为 `Category.HUD`；配置点击 CPS 范围和延迟开关。`setRngForTests(Rng)`、`canClick(long nanoTime)`、`onClick(long nanoTime)`、`clicksUntilNext(long nanoTime)`。 |
+| `dev.aac.core.modules.DuelInfoModule` | 注册 ID `duel_info`，分类为 HUD；`begin(String youName, String enemyName)`、`setHealth(double you, double enemy)`、`lines()`、`reset()`。 |
+| `dev.aac.core.modules.combat.ClickDelayModel` | 在配置的 CPS 范围内记录并判断随机点击冷却。`setRange(int, int)`、`min()`、`max()`、`setEnabled(boolean)`、`enabled()`、`setRngForTests(Rng)`、`reset()`、`clicksUntilNext(long)`、`canClick(long)`、`onClick(long)`。 |
+| `dev.aac.core.modules.combat.TargetSwitchModel` | 按当前目标、候选距离、粘滞 tick 与切换余量选择目标。`setStickyTicks(int)`、`setSwitchMargin(double)`、`select(String, double, List<String>, List<Double>, long)`、`reset()`。 |
+| `dev.aac.core.modules.hud.PotionTimingModel` | 按到期时间跟踪药水效果并生成排序后的文本行。`add(String, int, long, int)`、`remainingTicks(String, int, long)`、`formatDuration(long)`、`lines(long, boolean)`、`remove(String)`、`clear()`、`size()`。 |
+| `dev.aac.core.modules.hud.NametagScaleModel` | 根据距离计算名称标签缩放和渐隐透明度。`setRange(double, double)`、`setDistances(double, double)`、`scale(double)`、`alpha(double, int, int)`。 |
+| `dev.aac.core.modules.inventory.InventorySortModel` | 按物品类别、名称、数量和耐久排序，并计划超出保留数量的重复物品。`priority(Item)`、`sort(List<Item>)`、`dropPlan(List<Item>, int)`；嵌套 `Item` 保存名称、类别、数量和耐久百分比。 |
+| `dev.aac.core.modules.inventory.ChestLootModel` | 按价值、垃圾物品选项、空槽和数量上限判断是否收取物品。`setTakeJunk(boolean)`、`setMinValue(int)`、`setMaxSlots(int)`、`shouldTake(String, int, int, int)`、`taken()`、`reset()`。 |
+| `dev.aac.core.modules.render.BlockEspCollectModel` | 按方块白名单、距离和数量上限收集方块命中。`setWhitelist(String)`、`setMaxBlocks(int)`、`setMaxDistance(double)`、`matches(String)`、`collect(List<Block>, double, double, double)`。 |
+| `dev.aac.core.modules.render.RenderCullingModel` | 提供距离、视空间、相机前向可见性判断，以及数量限幅。`inRange(double dx, double dy, double dz, double maxDistance)`、`viewSpace(float[] view, double x, double y, double z, double cx, double cy, double cz)`、`inFront(double vz, double near)`、`visible(float[] view, float[] proj, double x, double y, double z, double cx, double cy, double cz, double near, double maxDistance)`、`cap(int requested, int max)`。 |
+| `dev.aac.core.modules.render.SkeletonModel` | 生成简化人形骨骼段及骨骼颜色。`humanoid(double, double, double, double)`、`boneColor(String)`；嵌套 `Bone` 表示线段。 |
+| `dev.aac.core.modules.hud.CrosshairSpreadModel` | 按移动、潜行和攻击冷却计算准星扩散及线段偏移。`setBase(double)`、`setMoveFactor(double)`、`setAttackPenalty(double)`、`setMax(double)`、`spread(boolean, boolean, int)`、`lineOffsets(double)`。 |
+| `dev.aac.core.modules.hud.DuelInfoModel` | 保存双方名称、生命值与显示选项并生成对战文本行。`begin(String, String)`、`setHealth(double, double)`、`setShowHealth(boolean)`、`lines()`。 |
+| `dev.aac.core.modules.hud.ChatFilterModel` | 管理过滤词并判断或替换匹配消息。`setWords(List<String>)`、`words()`、`addWord(String)`、`matches(String)`、`filter(String)`。 |
+| `dev.aac.core.modules.hud.MacroModel` | 管理名称、命令和按键码组成的宏，支持按键查找与文本展开。`add(String, String, int)`、`all()`、`byKey(int)`、`remove(String)`、`expand(String)`、`clear()`。 |
+| `dev.aac.core.modules.hud.NameProtectModel` | 将真实名称替换为别名，支持单行和多行文本。`setRealName(String)`、`setAlias(String)`、`protect(String)`、`protectAll(List<String>)`、`realName()`、`alias()`。 |
+| `dev.aac.core.modules.hud.NotificationsModel` | 管理带持续时间的通知条目。`setDurationMillis(long)`、`push(String, long)`、`active(long)`、`size()`、`clear()`；嵌套 `Toast` 表示通知。 |
+| `dev.aac.core.modules.hud.ScoreboardParserModel` | 清理颜色码、解析记分板行和分数，并按字符宽度截取文本。`stripColor(String)`、`parseLines(String)`、`parseScore(String)`、`trimToWidth(String, int)`。 |
+| `dev.aac.core.modules.hud.TargetIndicatorModel` | 配置目标生命值、距离、方向显示与缩放，并构造指示器数据。`setShowHealth(boolean)`、`setShowDistance(boolean)`、`setShowDirection(boolean)`、`setScale(double)`、`build(String, double, double, double)`。 |
+| `dev.aac.core.modules.movement.BlinkModel` | 管理限时、限量的待发送包时间队列。`setWindowMillis(int)`、`setMaxPackets(int)`、`windowMillis()`、`maxPackets()`、`onPacket(long)`、`due(long)`、`isFlushing()`、`pending()`、`clear()`。 |
+| `dev.aac.core.state.KeybindConflictModel` | 从模块 ID 到按键码的映射计算冲突。`conflicts(Map<String, Integer>)`、`conflictingModules(Map<String, Integer>)`、`hasConflict(Map<String, Integer>, String, int)`；嵌套 `Conflict` 暴露 `keyCode` 与排序后的 `moduleIds`。 |
+| `dev.aac.core.state.FriendsModel` | 管理好友名称集合并支持 Map 序列化。`add(String)`、`remove(String)`、`isFriend(String)`、`all()`、`size()`、`clear()`、`toMap()`、`fromMap(Map<String, Object>)`。 |
+| `dev.aac.core.ui.HudSnapModel` | 将 HUD 坐标限制在屏幕内并吸附到边缘或中心。常量 `THRESHOLD`；`snap(int, int, int)`、`snapX(int, int, int, int)`、`snapY(int, int, int, int)`、`position(int, int, int, int, int, int, int)`。 |
+| `dev.aac.core.ui.HudDragModel` | 跟踪单个 HUD 组件拖动并在更新时限幅、吸附。`begin(String, int, int, int, int)`、`drag(int, int, int, int, int, int, int)`、`end()`、`activeId()`、`dragging()`；嵌套 `Result` 暴露 `x`、`y`、`moved`。 |
+
+## 聊天命令与游戏 hook
+
+`RootState.handleChatMessage(String text)` 处理 agent hook 拦截的聊天文本：仅以 `.` 开头且长度至少为 2 的文本会进入 `CommandRegistry.dispatch(text.trim(), '.')`；命令文本会返回 `true`，表示不发往服务器。非命令、空值、重入或命令处理异常返回 `false`。若命令返回非空反馈且已设置 `GameApi`，会通过 `sendChat(feedback)` 输出反馈。
+
+`CoreBridge.install(Object minecraft)` 在系统属性 `aac.chat` 尚无值时放入 `Function<String, Boolean>`，其调用转发到上述 `RootState` 方法。`CoreBridge.Adapter` 新增的默认 hook 是 `onRenderBlock(Object blockState)` 和 `onRenderEntity(Object entity)`；`GameRuntime.onHook(String name, Object arg)` 对 `renderBlock` / `renderEntity` 分别调用 `CoreBridge.renderBlock` / `renderEntity`，再由 bridge 对非 null 参数转发给已注册的 Adapter。`VanillaBridge` 实现这两个 hook；Adapter 默认实现为空操作。
+
+`HudSource` 是 `dev.aac.game` 包级接口，包含 `fillArmor(ArmorStatusModel)` 和 `fillPotions(PotionStatusModel)`。`VanillaBridge`、`CbBridge` 在模型非 null 时先清理旧模型数据，再从当前玩家数据填充；当前玩家或数据不可用时模型保持为空。
