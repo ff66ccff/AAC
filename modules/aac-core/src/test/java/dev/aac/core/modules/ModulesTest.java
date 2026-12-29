@@ -31,12 +31,17 @@ class ModulesTest {
             {"timer", "MOVEMENT"}, {"no_slow", "MOVEMENT"},
             {"fullbright", "RENDER"}, {"tracers", "RENDER"}, {"hitboxes", "RENDER"},
             {"pitch_lock", "RENDER"},
+            {"chams", "RENDER"}, {"xray", "RENDER"}, {"storage_esp", "RENDER"},
+            {"item_esp", "RENDER"}, {"bed_plates", "RENDER"}, {"trajectories", "RENDER"},
+            {"freelook", "RENDER"},
             {"auto_armor", "INVENTORY"}, {"auto_tool", "INVENTORY"}, {"throw_pot", "INVENTORY"},
             {"auto_heal", "INVENTORY"}, {"auto_totem", "INVENTORY"}, {"auto_eat", "INVENTORY"},
             {"chest_stealer", "INVENTORY"}, {"refill", "INVENTORY"},
             {"chat_spammer", "WORLD"}, {"fast_place", "WORLD"}, {"fastbreak", "WORLD"},
             {"time_changer", "WORLD"}, {"weather_changer", "WORLD"}, {"auto_respawn", "WORLD"},
-            {"auto_reconnect", "WORLD"}
+            {"auto_reconnect", "WORLD"},
+            {"target_indicator", "HUD"}, {"potion_status", "HUD"}, {"armor_status", "HUD"},
+            {"text_gui", "HUD"}
     };
 
     @Test
@@ -87,9 +92,20 @@ class ModulesTest {
         assertTrue(all.get(16) instanceof SprintModule);
         assertTrue(all.get(26) instanceof NoSlowModule);
         assertTrue(all.get(30) instanceof PitchLockModule);
-        assertTrue(all.get(37) instanceof ChestStealerModule);
-        assertTrue(all.get(38) instanceof RefillModule);
-        assertTrue(all.get(45) instanceof AutoReconnectModule);
+        assertTrue(all.get(31) instanceof ChamsModule);
+        assertTrue(all.get(32) instanceof XrayModule);
+        assertTrue(all.get(33) instanceof StorageEspModule);
+        assertTrue(all.get(34) instanceof ItemEspModule);
+        assertTrue(all.get(35) instanceof BedPlatesModule);
+        assertTrue(all.get(36) instanceof TrajectoriesModule);
+        assertTrue(all.get(37) instanceof FreeLookModule);
+        assertTrue(all.get(44) instanceof ChestStealerModule);
+        assertTrue(all.get(45) instanceof RefillModule);
+        assertTrue(all.get(52) instanceof AutoReconnectModule);
+        assertTrue(all.get(53) instanceof TargetIndicatorModule);
+        assertTrue(all.get(54) instanceof PotionStatusModule);
+        assertTrue(all.get(55) instanceof ArmorStatusModule);
+        assertTrue(all.get(56) instanceof TextGuiModule);
         for (AacModule m : all) {
             assertEquals("module." + m.id() + ".name", m.nameKey());
             assertEquals("module." + m.id() + ".desc", m.descKey());

@@ -53,6 +53,13 @@ public final class Modules {
         list.add(new EspTracersModule());
         list.add(new HitboxesModule());
         list.add(new PitchLockModule());
+        list.add(new ChamsModule());
+        list.add(new XrayModule());
+        list.add(new StorageEspModule());
+        list.add(new ItemEspModule());
+        list.add(new BedPlatesModule());
+        list.add(new TrajectoriesModule());
+        list.add(new FreeLookModule());
         // Inventory
         list.add(new AutoArmorModule());
         list.add(new AutoToolModule());
@@ -70,6 +77,11 @@ public final class Modules {
         list.add(new WeatherChangerModule());
         list.add(new AutoRespawnModule());
         list.add(new AutoReconnectModule());
+        // HUD
+        list.add(new TargetIndicatorModule());
+        list.add(new PotionStatusModule());
+        list.add(new ArmorStatusModule());
+        list.add(new TextGuiModule());
         return Collections.unmodifiableList(list);
     }
 
@@ -94,9 +106,11 @@ public final class Modules {
                 "sprint", "strafe", "no_jump_delay", "fake_lag", "bridge_assist", "scaffold",
                 "anti_afk", "auto_pearl", "block_in", "timer", "no_slow",
                 "fullbright", "tracers", "hitboxes", "pitch_lock",
+                "chams", "xray", "storage_esp", "item_esp", "bed_plates", "trajectories", "freelook",
                 "auto_armor", "auto_tool", "throw_pot", "auto_heal", "auto_totem", "auto_eat",
                 "chest_stealer", "refill",
                 "chat_spammer", "fast_place", "fastbreak", "time_changer", "weather_changer",
-                "auto_respawn", "auto_reconnect"));
+                "auto_respawn", "auto_reconnect",
+                "target_indicator", "potion_status", "armor_status", "text_gui"));
     }
 }

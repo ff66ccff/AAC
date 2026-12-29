@@ -323,5 +323,21 @@
   "module.auto_reconnect.name": "自动重连",
   "module.auto_reconnect.desc": "断线后自动重连服务器。",
   "setting.show_all": "Show All",
-  "setting.tracers": "Tracers"
+  "setting.tracers": "Tracers",
+  "setting.ambient": "Ambient",
+  "setting.hidden_color": "Hidden Color",
+  "setting.max_ticks": "Max Ticks",
+  "setting.reverse": "Reverse",
+  "setting.sensitivity": "Sensitivity",
+  "setting.show_category": "Show Category",
+  "setting.show_count": "Show Count",
+  "setting.show_direction": "Show Direction",
+  "setting.show_distance": "Show Distance",
+  "setting.show_duration": "Show Duration",
+  "setting.show_health": "Show Health",
+  "setting.step": "Step",
+  "setting.text": "Text",
+  "setting.visible_color": "Visible Color",
+  "module.xray.name": "Xray",
+  "module.xray.desc": "只渲染选定的矿石与方块。"
 }

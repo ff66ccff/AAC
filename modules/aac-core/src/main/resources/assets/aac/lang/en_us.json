@@ -323,5 +323,21 @@
   "module.auto_reconnect.name": "Auto Reconnect",
   "module.auto_reconnect.desc": "Reconnects to the server after disconnection.",
   "setting.show_all": "Show All",
-  "setting.tracers": "Tracers"
+  "setting.tracers": "Tracers",
+  "setting.ambient": "Ambient",
+  "setting.hidden_color": "Hidden Color",
+  "setting.max_ticks": "Max Ticks",
+  "setting.reverse": "Reverse",
+  "setting.sensitivity": "Sensitivity",
+  "setting.show_category": "Show Category",
+  "setting.show_count": "Show Count",
+  "setting.show_direction": "Show Direction",
+  "setting.show_distance": "Show Distance",
+  "setting.show_duration": "Show Duration",
+  "setting.show_health": "Show Health",
+  "setting.step": "Step",
+  "setting.text": "Text",
+  "setting.visible_color": "Visible Color",
+  "module.xray.name": "Xray",
+  "module.xray.desc": "Only renders selected ores and blocks."
 }
