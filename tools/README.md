@@ -200,3 +200,17 @@ powershell -ExecutionPolicy Bypass -File tools/regression/lunar-1.8.9.ps1 -SkipB
 参数：`-Seconds`（默认 25，范围 1 到 3600）、`-Jar`（默认 `modules\aac-agent\build\libs\aac-agent.jar`）、`-SkipBuild`。
 
 图形环境：是，启动 Lunar 客户端。联网：可能需要；未使用 `-SkipBuild` 时 Gradle 依赖未缓存可能访问网络，Lunar 离线缓存仍需提前准备。长时间运行：可，默认运行 25 秒，`-Seconds` 最多 3600 秒。
+
+### `check_all.py`
+
+依次运行 profile 校验、i18n 校验和轻量 Java 源码静态检查。静态检查会报告 `modules/aac-core/src/main/java` 中含非 ASCII 字符的文件与行号（最多 20 条，作为警告），并在 `Modules.ids()` 出现重复 ID 时失败。默认跳过 Gradle 测试。
+
+用法：
+
+```powershell
+python tools/check_all.py
+python tools/check_all.py --skip-gradle
+python tools/check_all.py --run-gradle
+```
+
+`--skip-gradle` 为默认行为；`--run-gradle` 会运行 `gradle :aac-core:test`。如 Gradle 不在 PATH 中，可将 `GRADLE` 环境变量设为 Gradle 可执行文件路径。所有已运行步骤成功时退出码为 `0`，任一步骤失败时为 `1`。

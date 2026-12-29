@@ -1,5 +1,34 @@
 # CheatBreaker 1.8.9 — hook findings
 
+## 已确认字段总表（汇总）
+
+以下名称按仓库中的字段核查文档及 `CbBridge` / `HookPlan` 常量逐项对照。表中“已使用”表示当前 `CbBridge` 已按该名绑定或调用；“仅绑定”表示找到字段但尚未用于读取业务状态。
+
+| 用途 | 已确认类/字段/方法 | 类型或描述符 | 出处 | CbBridge 使用情况 |
+| --- | --- | --- | --- | --- |
+| Minecraft 类 | `IlIIIlIlIllIllIllIIllIlIl` | class | `CB_FIELDS_WORLD.md`、`HookPlan.java` | 已使用（MC 类常量） |
+| tick | `IlIIlIllIlIIIlIlIlllllIlI()V` | 方法 | 本文入口与游戏循环、`HookPlan.java` | 不适用；由 HookPlan hook |
+| gameLoop | `IlIIlIIIllIIIlIllIIllIIlI()V` | 方法 | 本文入口与游戏循环、`HookPlan.java` | 不适用；由 HookPlan hook |
+| player | `IlllllIIlIIIlllIIIllIIIII` | `IlllIIIIlllIIIllllIIlIllI`（EntityPlayerSP） | `CB_FIELDS_WORLD.md` | 已使用 |
+| world | `IllIIIIIIllllIlIIIIIllIIl` | `IlIIIIllIIllIlIllllIlllll`（WorldClient） | `CB_FIELDS_WORLD.md`、`CB_WORLD_ENTITIES.md` | 已使用 |
+| screen | `IllIIlIIllIIlIlIIllIlIIll` | GuiScreen（`IlIIIllIlIIIlIIIlIIIlllIl`） | `CB_FIELDS_WORLD.md` | 仅绑定；当前未通过此字段读取界面状态 |
+| GameSettings | `IlIIIllIIIlllIllIlIIIIlIl` | `IllIlIlIlIllIlllIIIlIlIll` | `CB_KEYBINDING.md`、`CB_FIELDS_WORLD.md` | 已使用 |
+| attack 键绑定 | `IlIIIlIlIIlllIllIlIIIIllI` | KeyBinding | `CB_KEYBINDING.md` | 已使用 |
+| use 键绑定 | `IlIIIllIIIllIlllIlIIIIIlI` | KeyBinding | `CB_KEYBINDING.md` | 已使用 |
+| forward 键绑定 | `IlIllIIIllIIlIIllIllIIIIl` | KeyBinding | `CB_KEYBINDING.md` | 已使用 |
+| jump 键绑定 | `IlIIlllIIIllIlIIIllIIIlII` | KeyBinding | `CB_KEYBINDING.md` | 已使用 |
+| KeyBinding 按下状态 | `IllllIIlIIIlllllIIIlIlIlI` | boolean 字段 | `CB_KEYBINDING.md`、`CB_FIELDS_MORE.md` | 已使用 |
+| Entity X 坐标 | `IlIIIlIlIIlllIllIlIIIIllI` | double | `CB_WORLD_ENTITIES.md` | 已使用 |
+| Entity Y 坐标 | `IlllllIIllIIllIIIIIllIIIl` | double | `CB_WORLD_ENTITIES.md` | 已使用 |
+| Entity Z 坐标 | `IllllIlIlIIlIIlIlllIIIIIl` | double | `CB_WORLD_ENTITIES.md` | 已使用 |
+| Entity 名称 | `f_()` | `String`，无参方法 | `CB_WORLD_ENTITIES.md` | 已使用 |
+| health getter | `IlIlIlIllIlIlllIllIIIlIlI()` | float 返回 | `CB_FIELDS_MORE.md` | 已使用 |
+| hurtTime | `IllllIIIlIIIlIllIIIIIllIl` | int | `CB_FIELDS_MORE.md` | 已使用 |
+| fpsCounter | `IlIllIIlllllIlIlIlIllIlll` | int | `CB_FIELDS_MORE.md` | 已使用 |
+| World 已加载实体列表 | `IlIIIIIlIIlIllIIIIllIIIll` | `List<Entity>`，声明于 World | `CB_WORLD_ENTITIES.md`、`CB_FIELDS_WORLD.md` | 已使用（精确字段绑定并遍历；tick 专用语义未确认） |
+
+旧错误字段名已废弃：Minecraft 的 world 旧名 `IllIIlIIllIIlIlIIllIlIIll`、screen 旧名 `IllIllIllIIllllIIlIIIIIlI`；GameSettings 旧名 `IlIIIllIlIlllIllIlIIIIlIl`；use 键绑定旧名 `IlllIIllIlIllIlIllIIllIIl`。名称 getter 候选 `IllIllllIIIIIlIIlIllllllI()` 也不代表实体显示名称；已核对的名称方法是 `f_()`。旧名和候选方法均不得作为当前字段/名称 getter 映射使用。
+
 CheatBreaker (build 2026.11.0, Java 25) ships a fully obfuscated Minecraft fork in
 `%APPDATA%\CheatBreaker\downloads\versions\1.8.9\1.8.9.patch`. Every class and member name
 is re-randomized per build, so the identities below are tied to the patch jar shipped at
@@ -34,8 +63,8 @@ and has been replaced.
 | MCP name | CB field | CB field type |
 | --- | --- | --- |
 | `thePlayer` | `IlllllIIlIIIlllIIIllIIIII` | `IlllIIIIlllIIIllllIIlIllI` (EntityPlayerSP) |
-| `theWorld` | `IllIIlIIllIIlIlIIllIlIIll` | `IlIIIllIlIIIlIIIlIIIlllIl` (WorldClient) |
-| `currentScreen` | `IllIllIllIIllllIIlIIIIIlI` | `IlIlIlIIllIIlllIllllllIIl` |
+| `theWorld` | `IllIIIIIIllllIlIIIIIllIIl`（旧名 `IllIIlIIllIIlIlIIllIlIIll` 已废弃） | `IlIIIIllIIllIlIllllIlllll` (WorldClient) |
+| `currentScreen` | `IllIIlIIllIIlIlIIllIlIIll`（旧名 `IllIllIllIIllllIIlIIIIIlI` 已废弃） | `IlIIIllIlIIIlIIIlIIIlllIl` (GuiScreen) |
 | `entityRenderer` | `IllIIIIIllIllIIlIIIllIlII` | `IllllIIIIlIIIlIlIlIlllIIl` |
 
 Field names above are the compile-time names seen in the SDK's decompiled classes; they may
@@ -70,12 +99,11 @@ path is the same `agentmain` flow verified above.
 
 | 范围 | 已扫描确认的事实 |
 | --- | --- |
-| Minecraft 类 `IlIIIlIlIllIllIllIIllIlIl` | `IlllllIIlIIIlllIIIllIIIII` = `EntityPlayerSP`（类型 `IlllIIIIlllIIIllllIIlIllI`）；`IllIIlIIllIIlIlIIllIlIIll` = `WorldClient`（类型 `IlIIIllIlIIIlIIIlIIIlllIl`）；`IllIllIllIIllllIIlIIIIIlI` = `currentScreen`（类型 `IlIlIlIIllIIlllIllllllIIl`）；`IllIIIIIllIllIIlIIIllIlII` = `entityRenderer`（类型 `IllllIIIIlIIIlIlIlIlllIIl`）；`IlIIIllIIIlIlIIIIllIlllII` = `static` 单例（类型 `IlIIIlIlIllIllIllIIllIlIl`，即 `Minecraft` 本身）。 |
+| Minecraft 类 `IlIIIlIlIllIllIllIIllIlIl` | `IlllllIIlIIIlllIIIllIIIII` = `EntityPlayerSP`（类型 `IlllIIIIlllIIIllllIIlIllI`）；`IllIIIIIIllllIlIIIIIllIIl` = `WorldClient`（类型 `IlIIIIllIIllIlIllllIlllll`）；`IllIIlIIllIIlIlIIllIlIIll` = `GuiScreen`（类型 `IlIIIllIlIIIlIIIlIIIlllIl`）；`IllIIIIIllIllIIlIIIllIlII` = `entityRenderer`（类型 `IllllIIIIlIIIlIlIlIlllIIl`）；`IlIIIllIIIlIlIIIIllIlllII` = `static` 单例（类型 `IlIIIlIlIllIllIllIIllIlIl`，即 `Minecraft` 本身）。 |
 | 实体继承链 | `IlllIIIIlllIIIllllIIlIllI`（`EntityPlayerSP`）→ `IlIIIIlIlllIlIlIlIlllIIII`（`EntityLivingBase`）→ `IlIIlllIIIIlIllllIIlIIllI`（`EntityPlayer`）→ `IllIIllIlIllllllllIlIlIlI`（`Entity`）→ `IllIllIIllllIllIIlIllllIl`（`Entity` 基类，260 字段）。 |
-| `IllIllIIllllIllIIlIllllIl` 字段 | 有大量 `float`/`double` 字段（如 `IlIlIllIIllIIlIllIIlIllII`、`IlIIIlIlIIlllIllIlIIIIllI`、`IlllIIllIlIllIlIllIIllIIl` 等），尚未按语义分类 `yaw`/`pitch`/`pos`。 |
-| KeyBinding 类 `IlllllIlIIllIlIIIIIIIIIIl` | 有 48 字段，其中 `IlIIllllIIIIIlIIIIllIIIll` 是 `float`，`IllIIlIlIlllIllIlIlllIlll` 是 `boolean`（按下状态），`IllllIIlIIIlllllIIIlIlIlI` 与 `IlllIlIlIllIIIlIIllllIIll` 是 `String`。 |
-| GameSettings 候选类 `IllIlIIlIlIllIIIlllIIIIII` | 有 107 字段，其中 53 个是 `IlllllIlIIllIlIIIIIIIIIIl`（KeyBinding）类型；构造器里对其中 28 个字段赋值（`IlIIlIlIlIIlIIIIlIlIIIlll`、`IlIIlIllIlIIIlIlIlllllIlI`、`IlIIIlIlIIIllIllllllllllI`、`IllllIlIIIIllIIllllIIlIII`、`IlIIIlIIIIIllIIllIIllllII`、`IlIIIIIIlllIlIIIllIlllIIl`、`IlllIlIIIlIlIIlIIlllIlIII`、`IllIIIIIllIllIIlIIIllIlII` 等）；尚未定位哪个是 `attack`/`use`/`forward`/`jump` 键位。 |
-| Minecraft 类与 GameSettings | `IlIIIlIlIllIllIllIIllIlIl` 的字段列表中没有直接类型为 `IllIlIIlIlIllIIIlllIIIIII` 的字段，GameSettings 可能通过 getter 方法或静态字段访问，待查。 |
+| `IllIllIIllllIllIIlIllllIl` 坐标字段 | `IlIIIlIlIIlllIllIlIIIIllI` = X、`IlllllIIllIIllIIIIIllIIIl` = Y、`IllllIlIlIIlIIlIlllIIIIIl` = Z；三者均为 `double`。实体名称方法为 `f_(): String`。 |
+| KeyBinding 类 `IlIlIIlllIlIIllIlIllIIlII` | 按住状态字段为 `IllllIIlIIIlllllIIIlIlIlI`（`boolean`）。旧记录中的类名 `IlllllIlIIllIlIIIIIIIIIIl`、字段名 `IllIIlIlIlllIllIlIlllIlll` 和 `IlllIlIlIllIIIlIIllllIIll` 不适用于当前 KB 映射，已废弃。 |
+| GameSettings | MC 字段 `IlIIIllIIIlllIllIlIIIIlIl` 的类型为 `IllIlIlIlIllIlllIIIlIlIll`；attack/use/forward/jump 对应字段见上方汇总及 `CB_KEYBINDING.md`。候选类 `IllIlIIlIlIllIIIlllIIIIII` 已排除为该访问链的 GameSettings。 |
 | 其它小类 | `IlIIIllIIIIIIIIllIIllIllI`（3 字段：`I`、`String`、`Z`）；`IlllIllIIllIllIIlllllllIl`（7 字段：4 个 `String`、`I`、`J`、`Z`）；`IlllIlllllIIIIlIIIIlllllI`（4 字段：`I`、`Z`、`LIllIlIIlIIIIIllIIIlllIlII;`、`String`）。 |
 
 ## Unresolved / next
