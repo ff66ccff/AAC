@@ -1,6 +1,6 @@
 # 本地化
 
-AAC 的本地化由 `dev.aac.core.i18n.I18n` 统一加载和查询。当前支持的语言由 `Language` 枚举定义：`EN_US` 的资源 ID 是 `en_us`，`ZH_CN` 的资源 ID 是 `zh_cn`。对应文件位于 `modules/aac-core/src/main/resources/assets/aac/lang/<lang>.json`，运行时按 `/assets/aac/lang/<lang>.json` 从类路径读取。
+AAC 的本地化由 `dev.aac.core.i18n.I18n` 统一加载和查询。当前支持的语言由 `Language` 枚举定义：`EN_US` 的资源 ID 是 `en_us`，`ZH_CN` 的资源 ID 是 `zh_cn`。对应文件位于 `modules/aac-core/src/main/resources/assets/aac/lang/<lang>.json`，运行时按 `/assets/aac/lang/<lang>.json` 从类路径读取。当前 `en_us.json` 与 `zh_cn.json` 各有 **436 个顶层键**，键集合一致。
 
 ## 翻译键约定
 
@@ -38,7 +38,7 @@ ClickGUI 头部显示当前语言 ID（如 `EN_US`、`ZH_CN`）；点击该按�
 1. 在 `Language` 中添加枚举值，并指定唯一的小写下划线资源 ID。
 2. 在 `assets/aac/lang/` 下新增与该 ID 同名的 JSON 文件。文件应包含现有完整键集合；当前测试要求两种现有语言键集合相同，新语言也应同步所有键。
 3. 为新增键在每个语言文件中提供字符串值，并按上面的前缀约定命名。添加模块文案时同时加入 `.name` 和 `.desc`。
-4. 检查 JSON 可解析、各语言键集合一致，并运行 `I18nTest`、`LangTest`、`MiniJsonTest`。目前没有名为 `I18nCoverageTest` 的测试；`I18nTest.loadsBothLanguagesWithMatchingKeys` 会检查现有资源键集合相同且英文键数不少于 260，并覆盖回退、参数替换、监听器和语言 ID 解析。
+4. 检查 JSON 可解析、各语言键集合一致，并运行 `python tools/check_i18n.py`；也可运行 `python tools/check_all.py`，它会串行执行 profile 校验、i18n 校验和轻量源码静态检查。再运行 `./gradlew :aac-core:test` 验证核心测试。`I18nTest.loadsBothLanguagesWithMatchingKeys` 会检查现有资源键集合一致且英文键数不少于 260，并覆盖回退、参数替换、监听器和语言 ID 解析。
 
 ## 已知限制
 

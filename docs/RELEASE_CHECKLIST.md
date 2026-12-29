@@ -4,15 +4,16 @@
 
 ## 构建与测试
 
-使用完整 JDK 21 和 Gradle Wrapper 8.10.2。先单独检查注册表和翻译覆盖率，再重跑全套测试，保留完整报告。
+使用完整 JDK 21 和 Gradle Wrapper 8.10.2。先运行仓库检查工具，再运行核心与 agent 测试及全套测试，保留完整报告。
 
 ```powershell
 .\gradlew.bat --version
-.\gradlew.bat :aac-core:test --tests '*ModulesTest' --tests '*I18nCoverageTest' --rerun-tasks
+python tools/check_all.py
+.\gradlew.bat :aac-core:test :aac-agent:test --rerun-tasks
 .\gradlew.bat test --rerun-tasks
 ```
 
-- [ ] 按 **82 个模块** 的发布基线核对 [Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()`、`ids()` 和 `register()`。`ModulesTest` 应验证 ID 唯一、顺序一致、分类正确，且每个模块都能从管理器取回。各类数量应为战斗 18、移动 14、渲染 21、物品栏 10、世界 7、HUD 12。
+- [ ] 按 **99 个模块** 的发布基线核对 [Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()`、`ids()` 和 `register()`。`ModulesTest` 应验证 ID 唯一、顺序一致、分类正确，且每个模块都能从管理器取回。各类数量应为战斗 18、移动 16、渲染 25、物品栏 14、世界 8、HUD 18。
 - [ ] 确认 **测试全绿**，即命令返回码均为 0，预期测试套件均已执行，失败、错误和跳过均为 0。按子项目核对 `modules/*/build/reports/tests/test/index.html` 和 `modules/*/build/test-results/test/TEST-*.xml`，记录总数并保存报告。
 - [ ] 单独核对 `I18nCoverageTest` 确实通过。缺少翻译键时该测试会显示 `SKIPPED`，即使 Gradle 打印 `BUILD SUCCESSFUL` 也不能勾选全绿。查看报告中的 `I18n coverage missing keys`，补齐后重新运行上述测试。
 
@@ -72,7 +73,7 @@ java -cp $launcher dev.aac.launcher.AacLauncher attach 1234 --jar $agent
 
 - [ ] 冷启动时，在 `~/.aac/logs/agent.log` 核对 `agent start (premain)` 和对应目标类的 `patched` 记录。
 - [ ] 热 attach 时，核对 launcher 的 `attached to … (ok)`、`agent start (hot-inject)` 和已加载目标类的 `retransformed … class(es)`。对之后才加载的目标类检查 `patched` 记录。
-- [ ] 在 `~/.aac/logs/aac.log` 查找本次 `root started`，按发布基线核对 `modules=82`。`enabled` 是已启用数量。若注册数有变化，先核对候选构建和模块清单，再同步发布说明。
+- [ ] 在 `~/.aac/logs/aac.log` 查找本次 `root started`，按发布基线核对 `modules=99`。`enabled` 是已启用数量。若注册数有变化，先核对候选构建和模块清单，再同步发布说明。
 - [ ] 在脚本的 `--log` 文件中对比至少两条 `[AAC] started=true`，确认 `ticks` 和下表对应的渲染计数持续增长。保存本次启动的日志、热 attach 输出和画面证据。
 
 完成上述检查和下方界面手测后，在各端对应列记录通过或失败，并附证据位置。
@@ -83,6 +84,12 @@ java -cp $launcher dev.aac.launcher.AacLauncher attach 1234 --jar $agent
 | Forge + OptiFine | 待测 | 待测 | 确认 `--optifine` 生效，`mode=SRG`、`env=FORGE`、`overlay ready`，`overlays` 增长 |
 | Lunar Client | 待测 | 待测 | `mode=NAMED`、`env=LUNAR`、`overlay ready`，`overlays` 增长。检查 Genesis 缓存有无旧类或 `NoSuchMethodError` |
 | CheatBreaker | 待测 | 待测 | 记录构建号，核对 `cb bridge installed` 和 `cb overlay ready (font=CB FontRenderer, custom ortho)`。`renders` 应增长，`overlays` 可为 0 |
+
+## 四客户端冒烟与聊天命令手测
+
+- [ ] 按 [Smoke Test](SMOKE_TEST.md) 对 Vanilla、Forge + OptiFine、Lunar 和 CheatBreaker 分别执行冷启动与热 attach；记录每端结果，并核对 agent 注入、tick/render 计数、bridge、overlay、HUD 与 ClickGUI。
+- [ ] 在 Vanilla/OptiFine（OBF）和 Forge（SRG）进入单人世界，逐条手测 `.help`、`.modules`、`.toggle sprint`（连续两次确认反向切换）、`.lang zh_cn`、现存与不存在的 `.profile <name>`，再发送普通聊天文本。确认命令原文被拦截、普通聊天正常发送，并记录反馈可能由 VanillaBridge 发往服务器的现有限制。
+- [ ] 不把 CB 或 Lunar 的聊天命令当作已支持功能：当前聊天 hook 仅注册 OBF/SRG 入口。
 
 ## HUD 与 ClickGUI 手测
 
@@ -101,7 +108,7 @@ java -cp $launcher dev.aac.launcher.AacLauncher attach 1234 --jar $agent
 
 ## 文档与版本同步
 
-- [ ] 按 82 个模块的发布基线，核对 README 中英文说明、注册表测试和四端启动日志中的模块数。
+- [ ] 按 99 个模块的发布基线，核对 README 中英文说明、注册表测试和四端启动日志中的模块数。
 - [ ] 检查 `docs/MODULES.md` 的模块清单、ID、设置与实际实现一致。
 - [ ] 检查 `docs/GUI.md` 的按键、交互、HUD/ClickGUI 能力和限制与当前行为一致。
 - [ ] 检查 `docs/BRIDGE.md` 的客户端桥接能力、可用数据、命名映射和已知限制与实现一致。

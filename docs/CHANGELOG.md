@@ -72,7 +72,7 @@
 - **启动与验证** · [Launcher](LAUNCHER.md)、[工具说明](../tools/README.md)、[测试与集成验证](TESTING.md)
 - **维护与发布** · [CheatBreaker 更新指南](CB_UPDATE_GUIDE.md)、[本地化](LOCALIZATION.md)、[中英术语表](GLOSSARY.md)、[发布检查清单](RELEASE_CHECKLIST.md)
 
-## 本次会话 · 模块扩展、HUD 与桥接
+## 阶段记录（82 个模块时）· 模块扩展、HUD 与桥接
 
 - 内置模块由 14 个扩展至 82 个。按 `Modules.createAll()` 当前分类统计：战斗 18 个（新增 `velocity`、`no_hit_delay`、`reach`、`right_clicker`、`triggerbot`、`anti_bot`、`anti_fireball`、`backtrack`、`lag_range`、`jump_reset`、`auto_block`、`sprint_reset`、`auto_weapon`、`silent_aura`）；移动 14 个（新增 `no_jump_delay`、`fake_lag`、`bridge_assist`、`scaffold`、`anti_afk`、`auto_pearl`、`block_in`、`timer`、`no_slow`、`anti_void`、`no_fall`、`safe_walk`）；渲染 21 个（新增 `hitboxes`、`pitch_lock`、`chams`、`xray`、`storage_esp`、`item_esp`、`bed_plates`、`trajectories`、`freelook`、`nametags`、`clear_water`、`block_overlay`、`hit_color`、`inventory_blur`、`player_esp`、`block_esp`、`cape`、`search`、`anti_debuff`）；物品栏 10 个（新增 `auto_armor`、`auto_tool`、`throw_pot`、`auto_heal`、`auto_totem`、`auto_eat`、`chest_stealer`、`refill`、`auto_gap`、`inventory_cleaner`）；世界 7 个（新增 `chat_spammer`、`fast_place`、`fastbreak`、`time_changer`、`weather_changer`、`auto_respawn`、`auto_reconnect`）；HUD 12 个（新增 `target_indicator`、`potion_status`、`armor_status`、`text_gui`、`radar`、`compass`、`keystrokes`、`clock`、`coords_fps`、`reach_display`、`watermark`、`scoreboard`）。
 - **HUD 模型**：扩充 ArmorStatus、PotionStatus、TextGui、TargetInfo、HudLayout、Radar、Nametags、Compass、CoordsFps、ReachDisplay、Watermark、KeystrokesLayout、ScoreboardModel、ScoreboardParser、HudWidgetRegistry、HudWidgetLayout、HudRenderLayout、EspRender、CameraMath 等模型与布局、解析和投影逻辑。
@@ -80,3 +80,14 @@
 - **CbBridge**：补充玩家生命值（从 `DataWatcher` 槽位 6 读取）、`hurtTime`、FPS 与 KeyBinding getter，并实现 `HudSource` 数据接入。
 - **VanillaBridge 模块接线**：按源码中 `RootState.get().modules().get(...)` 的直接读取结果，接线 ID 为 `aim_assist`、`hit_select`、`pitch_lock`、`no_slow`、`no_fall`、`anti_void`、`auto_weapon`、`jump_reset`、`backtrack`、`sprint_reset`、`auto_block`、`auto_gap`、`auto_heal`、`throw_pot`、`auto_eat`、`timer`、`time_changer`、`weather_changer`、`bridge_assist`、`anti_afk`、`no_jump_delay`、`chat_spammer`、`triggerbot`、`fullbright`、`velocity`、`no_hit_delay`、`reach`、`lag_range`。此清单只统计 `VanillaBridge.java` 中该读取表达式的实际匹配项；`tracers` 的读取位于 `OverlayRenderer.java`，不计入此处。
 - **文档与维护**：新增或扩充 BRIDGE、CB_FIELDS_MORE、CB_WIRING_PLAN、PROTOCOL、API、PERFORMANCE、COMPATIBILITY、DEVELOPMENT、GLOSSARY、FAQ、KEYBINDS、LOCALIZATION、RELEASE_CHECKLIST、UPGRADING、CHANGELOG、GAP_ANALYSIS 等文档；定时巡检与 orchestrator state 迁移至 `E:\AAC\.codex-orchestrator\state.json`，并禁用 `keyruo`、`xingchi`。
+
+## 最新一期 · 模块、命令与客户端桥接
+
+- 内置模块增至 **99 个**，`Modules.createAll()` 与 `Modules.ids()` 对应。新增 `blink`、`mlg`、`freecam`、`projectiles`、`spawner_finder`、`rearview`、`armor_switch`、`throw_debuff`、`auto_item`、`inventory_manager`、`panic`、`chat_filter`、`name_protect`、`friends`、`macros`、`duel_info` 和 `no_click_delay`。
+- 为 Minecraft 1.8.9 Vanilla/OptiFine（OBF）与 Forge（SRG）接入本地聊天命令 `.help`、`.toggle`、`.modules`、`.profile`、`.lang`；命令入口在发送前拦截，普通聊天放行。CB 尚未接入聊天 hook，VanillaBridge 的命令反馈仍可能发送到服务器。
+- 修复 CheatBreaker 键位绑定读取，并为 CB 世界实体列表和实体字段整理、修正桥接依据；`espTargets` 采用已核对的实体列表字段。该列表是否为每帧 tick 专用仍待运行时验证。
+- 增加 HUD 模块门控：普通显示按对应模块开关绘制，HUD 编辑器仍显示全部组件以便布局。
+- agent 增加世界渲染 hook 管线，收集块和实体回调供游戏层处理；Xray 过滤、Chams 着色和方块 ESP 的完整 3D 绘制仍在后续验收范围。
+- 扩展 HUD、渲染和实体相关模型及解析/投影逻辑，包括 Scoreboard、ESP 渲染与相机数学等。
+- 增补维护工具与回归入口：`tools/check_all.py` 汇总 profile、i18n 和源码静态检查；另有 `check_i18n.py`、CheatBreaker 映射/结构表工具，以及 Forge、Lunar 回归脚本。
+- 英文与简体中文资源各含 **436 个**翻译键；键集合由 `tools/check_i18n.py` 检查。
