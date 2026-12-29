@@ -216,6 +216,10 @@ public final class AacAgent {
         add(specs, HookPlan.guiScreenDraw1889(Namespace.OBF));
         add(specs, HookPlan.guiScreenDraw1889(Namespace.SRG));
         add(specs, HookPlan.guiScreenDraw1889(Namespace.NAMED));
+        // World render entry points; each mapping namespace has its own runtime owner, name and descriptor.
+        add(specs, HookPlan.worldRender1889(Namespace.OBF));
+        add(specs, HookPlan.worldRender1889(Namespace.SRG));
+        add(specs, HookPlan.worldRender1889(Namespace.NAMED));
         // CheatBreaker: fully obfuscated names resolved from the shipped patch jar.
         add(specs, HookPlan.cheatbreaker1889());
         return specs;
@@ -234,8 +238,19 @@ public final class AacAgent {
             }
             if (!duplicate) {
                 list.add(new HookSpec(target.owner, target.method, target.descriptor, target.point,
-                        target.hook, "(Ljava/lang/Object;)V", new int[]{0}, false));
+                        target.hook, "(Ljava/lang/Object;)V", new int[]{target.argumentSlot}, false));
             }
+        }
+    }
+
+    private static void addChat(Map<String, List<HookSpec>> specs, List<HookPlan.Target> targets) {
+        for (HookPlan.Target target : targets) {
+            List<HookSpec> list = specs.get(target.owner);
+            if (list == null) {
+                list = new ArrayList<>();
+                specs.put(target.owner, list);
+            }
+            list.add(HookSpec.chatSend(target.owner, target.method));
         }
     }
 

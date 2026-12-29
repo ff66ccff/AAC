@@ -134,3 +134,7 @@ Select-String -LiteralPath $tables -CaseSensitive -Pattern $patterns |
 [srg]: ../mapping/1.8.9/mcp_to_srg.tsv
 [obf]: ../mapping/1.8.9/mcp_to_obf.tsv
 [mapping]: ../tools/build_mappings.py
+
+## Agent 侧实现状态
+
+`aac-agent` 已为 1.8.9 Vanilla/Forge 增加 `renderBlock`（`BlockRendererDispatcher#renderBlock`）和 `renderEntity`（`RenderManager#doRenderEntity`）两个 `ENTRY` hook，并按 OBF、SRG、NAMED 映射选择运行时 owner、方法名和描述符。内联分发分别传入 `IBlockState` 与 `Entity` 参数；绘制层尚未接入，Xray 过滤、Chams 状态控制及各类世界标记仍待后续实现。

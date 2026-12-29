@@ -77,6 +77,141 @@ class AgentCoreTest {
     }
 
     @Test
+    void chatPlanTargetsObfuscatedVanillaAndSrgForge() {
+        List<HookPlan.Target> obf = HookPlan.chat1889(dev.aac.api.Namespace.OBF);
+        assertEquals(1, obf.size());
+        assertEquals("bew", obf.get(0).owner);
+        assertEquals("e", obf.get(0).method);
+        assertEquals("(Ljava/lang/String;)V", obf.get(0).descriptor);
+        List<HookPlan.Target> srg = HookPlan.chat1889(dev.aac.api.Namespace.SRG);
+        assertEquals("net/minecraft/client/entity/EntityPlayerSP", srg.get(0).owner);
+        assertEquals("func_71165_d", srg.get(0).method);
+        assertTrue(AacAgent.buildSpecs().get("bew").stream().anyMatch(s -> s.chatSend));
+    }
+
+    @Test
+    void chatEntryCanCancelOrContinueAndRuntimeFailuresAreIgnored() throws Exception {
+        byte[] patched = BytecodePatcher.patch(minimalSendChatClass(),
+                Collections.singletonList(HookSpec.chatSend("test/ChatFixture", "sendChatMessage")));
+        assertNotNull(patched);
+        assertTrue(BytecodePatcher.isPatched(patched));
+        String byteText = new String(patched, java.nio.charset.StandardCharsets.ISO_8859_1);
+        assertFalse(byteText.contains("dev/aac/"));
+
+        Object previous = System.getProperties().get(Hooks.CHAT_KEY);
+        try {
+            Class<?> c = defineChatFixture(patched);
+            Object instance = c.getDeclaredConstructor().newInstance();
+            java.lang.reflect.Method send = c.getMethod("sendChatMessage", String.class);
+            System.getProperties().put(Hooks.CHAT_KEY, (java.util.function.Function<String, Boolean>) m -> true);
+            send.invoke(instance, ".toggle sprint");
+            assertEquals(0, c.getField("calls").getInt(null));
+
+            System.getProperties().put(Hooks.CHAT_KEY, (java.util.function.Function<String, Boolean>) m -> false);
+            send.invoke(instance, "hello");
+            assertEquals(1, c.getField("calls").getInt(null));
+
+            System.getProperties().remove(Hooks.CHAT_KEY);
+            send.invoke(instance, "plain");
+            assertEquals(2, c.getField("calls").getInt(null));
+
+            System.getProperties().put(Hooks.CHAT_KEY, (java.util.function.Function<String, Boolean>) m -> {
+                throw new IllegalStateException("runtime unavailable");
+            });
+            send.invoke(instance, "fallback");
+            assertEquals(3, c.getField("calls").getInt(null));
+        } finally {
+            if (previous == null) System.getProperties().remove(Hooks.CHAT_KEY);
+            else System.getProperties().put(Hooks.CHAT_KEY, previous);
+        }
+    }
+
+    @Test
+    void chatHookDoesNotMatchNumericOverload() {
+        byte[] numeric = minimalNumericChatClass();
+        assertNull(BytecodePatcher.patch(numeric,
+                Collections.singletonList(HookSpec.chatSend("test/NumericChat", "sendChatMessage"))));
+    }
+
+    @Test
+    void directChatHookEntryUsesSameRuntimeDecision() {
+        Object previous = System.getProperties().get(Hooks.CHAT_KEY);
+        try {
+            assertFalse(Hooks.chatSend(".toggle"));
+            System.getProperties().put(Hooks.CHAT_KEY, (java.util.function.Function<String, Boolean>) m -> ".".equals(m));
+            assertTrue(Hooks.chatSend("."));
+            assertFalse(Hooks.chatSend("normal"));
+        } finally {
+            if (previous == null) System.getProperties().remove(Hooks.CHAT_KEY);
+            else System.getProperties().put(Hooks.CHAT_KEY, previous);
+        }
+    }
+
+    @Test
+    void worldRenderPlanMapsBlockAndEntityHooksAcrossNamespaces() {
+        List<HookPlan.Target> obf = HookPlan.worldRender1889(dev.aac.api.Namespace.OBF);
+        assertEquals(2, obf.size());
+        assertEquals("bgd", obf.get(0).owner);
+        assertEquals("a", obf.get(0).method);
+        assertEquals("(Lalz;Lcj;Ladq;Lbfd;)Z", obf.get(0).descriptor);
+        assertEquals(Hooks.RENDER_BLOCK, obf.get(0).hook);
+        assertEquals(1, obf.get(0).argumentSlot);
+        assertEquals("biu", obf.get(1).owner);
+        assertEquals("a", obf.get(1).method);
+        assertEquals("(Lpk;DDDFFZ)Z", obf.get(1).descriptor);
+        assertEquals(Hooks.RENDER_ENTITY, obf.get(1).hook);
+        assertEquals(1, obf.get(1).argumentSlot);
+
+        List<HookPlan.Target> srg = HookPlan.worldRender1889(dev.aac.api.Namespace.SRG);
+        assertEquals("net/minecraft/client/renderer/BlockRendererDispatcher", srg.get(0).owner);
+        assertEquals("func_175018_a", srg.get(0).method);
+        assertEquals("(Lnet/minecraft/block/state/IBlockState;Lnet/minecraft/util/BlockPos;Lnet/minecraft/world/IBlockAccess;Lnet/minecraft/client/renderer/WorldRenderer;)Z", srg.get(0).descriptor);
+        assertEquals("net/minecraft/client/renderer/entity/RenderManager", srg.get(1).owner);
+        assertEquals("func_147939_a", srg.get(1).method);
+        assertEquals(Hooks.RENDER_ENTITY, srg.get(1).hook);
+
+        List<HookPlan.Target> named = HookPlan.worldRender1889(dev.aac.api.Namespace.NAMED);
+        assertEquals("renderBlock", named.get(0).method);
+        assertEquals(srg.get(0).descriptor, named.get(0).descriptor);
+        assertEquals("doRenderEntity", named.get(1).method);
+        assertEquals("(Lnet/minecraft/entity/Entity;DDDFFZ)Z", named.get(1).descriptor);
+
+        java.util.Map<String, List<HookSpec>> specs = AacAgent.buildSpecs();
+        assertTrue(specs.get("bgd").stream().anyMatch(s -> Hooks.RENDER_BLOCK.equals(s.hookName)));
+        assertTrue(specs.get("biu").stream().anyMatch(s -> Hooks.RENDER_ENTITY.equals(s.hookName)));
+    }
+
+    @Test
+    void patchedWorldEntryDispatchesTheRenderHookName() throws Exception {
+        byte[] patched = BytecodePatcher.patch(minimalRunTickClass(), Collections.singletonList(
+                new HookSpec("test/Fake", "tick", "(Ljava/lang/Object;)V", HookSpec.Point.ENTRY,
+                        Hooks.RENDER_BLOCK, "(Ljava/lang/Object;)V", new int[]{1}, false)));
+        assertNotNull(patched);
+        final List<String> calls = new ArrayList<String>();
+        final Object[] received = new Object[1];
+        Object previous = System.getProperties().get(Hooks.RUNTIME_KEY);
+        System.getProperties().put(Hooks.RUNTIME_KEY, (java.util.function.BiConsumer<Object, Object>)
+                (name, arg) -> { calls.add(name + ":" + arg.getClass().getSimpleName()); received[0] = arg; });
+        try {
+            ClassLoader loader = new ClassLoader(null) {
+                @Override protected Class<?> findClass(String name) throws ClassNotFoundException {
+                    if ("test.Fake".equals(name)) return defineClass(name, patched, 0, patched.length);
+                    throw new ClassNotFoundException(name);
+                }
+            };
+            Class<?> fakeClass = Class.forName("test.Fake", true, loader);
+            Object fake = fakeClass.getDeclaredConstructor().newInstance();
+            Object payload = new Object();
+            fakeClass.getMethod("tick", Object.class).invoke(fake, payload);
+            assertEquals(Collections.singletonList("renderBlock:Object"), calls);
+            assertSame(payload, received[0]);
+        } finally {
+            if (previous == null) System.getProperties().remove(Hooks.RUNTIME_KEY);
+            else System.getProperties().put(Hooks.RUNTIME_KEY, previous);
+        }
+    }
+
+    @Test
     void lunarPlanTargetsOfficialNames() {
         List<HookPlan.Target> t = HookPlan.lunar1889();
         assertFalse(t.isEmpty());
@@ -199,7 +334,60 @@ class AgentCoreTest {
         mv.visitInsn(org.objectweb.asm.Opcodes.RETURN);
         mv.visitMaxs(0, 1);
         mv.visitEnd();
+        org.objectweb.asm.MethodVisitor withObject = cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC,
+                "tick", "(Ljava/lang/Object;)V", null, null);
+        withObject.visitCode();
+        withObject.visitInsn(org.objectweb.asm.Opcodes.RETURN);
+        withObject.visitMaxs(0, 2);
+        withObject.visitEnd();
         cw.visitEnd();
         return cw.toByteArray();
+    }
+
+    private static byte[] minimalSendChatClass() {
+        org.objectweb.asm.ClassWriter cw = new org.objectweb.asm.ClassWriter(0);
+        cw.visit(org.objectweb.asm.Opcodes.V1_8, org.objectweb.asm.Opcodes.ACC_PUBLIC, "test/ChatFixture", null, "java/lang/Object", null);
+        cw.visitField(org.objectweb.asm.Opcodes.ACC_PUBLIC | org.objectweb.asm.Opcodes.ACC_STATIC, "calls", "I", null, null).visitEnd();
+        org.objectweb.asm.MethodVisitor ctor = cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(org.objectweb.asm.Opcodes.RETURN);
+        ctor.visitMaxs(1, 1);
+        ctor.visitEnd();
+        org.objectweb.asm.MethodVisitor mv = cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, "sendChatMessage", "(Ljava/lang/String;)V", null, null);
+        mv.visitCode();
+        mv.visitFieldInsn(org.objectweb.asm.Opcodes.GETSTATIC, "test/ChatFixture", "calls", "I");
+        mv.visitInsn(org.objectweb.asm.Opcodes.ICONST_1);
+        mv.visitInsn(org.objectweb.asm.Opcodes.IADD);
+        mv.visitFieldInsn(org.objectweb.asm.Opcodes.PUTSTATIC, "test/ChatFixture", "calls", "I");
+        mv.visitInsn(org.objectweb.asm.Opcodes.RETURN);
+        mv.visitMaxs(2, 2);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] minimalNumericChatClass() {
+        org.objectweb.asm.ClassWriter cw = new org.objectweb.asm.ClassWriter(0);
+        cw.visit(org.objectweb.asm.Opcodes.V1_8, org.objectweb.asm.Opcodes.ACC_PUBLIC, "test/NumericChat", null, "java/lang/Object", null);
+        org.objectweb.asm.MethodVisitor mv = cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, "sendChatMessage", "(I)V", null, null);
+        mv.visitCode();
+        mv.visitInsn(org.objectweb.asm.Opcodes.RETURN);
+        mv.visitMaxs(0, 2);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static Class<?> defineChatFixture(byte[] bytes) throws Exception {
+        ClassLoader loader = new ClassLoader(null) {
+            @Override
+            protected Class<?> findClass(String name) throws ClassNotFoundException {
+                if ("test.ChatFixture".equals(name)) return defineClass(name, bytes, 0, bytes.length);
+                throw new ClassNotFoundException(name);
+            }
+        };
+        return Class.forName("test.ChatFixture", true, loader);
     }
 }

@@ -21,13 +21,19 @@ public final class HookPlan {
         public final String descriptor;
         public final HookSpec.Point point;
         public final String hook;
+        public final int argumentSlot;
 
         Target(String owner, String method, String descriptor, HookSpec.Point point, String hook) {
+            this(owner, method, descriptor, point, hook, 0);
+        }
+
+        Target(String owner, String method, String descriptor, HookSpec.Point point, String hook, int argumentSlot) {
             this.owner = owner;
             this.method = method;
             this.descriptor = descriptor;
             this.point = point;
             this.hook = hook;
+            this.argumentSlot = argumentSlot;
         }
 
         public String key() {
@@ -72,6 +78,20 @@ public final class HookPlan {
             return out;
         }
         return fromMapping("net/minecraft/client/Minecraft", "runTick", "()V", HookSpec.Point.ENTRY, Hooks.CLIENT_TICK, t);
+    }
+
+    /** Outgoing player chat entry for vanilla/Forge 1.8.9. */
+    public static List<Target> chat1889(Namespace namespace) {
+        MappingTable t = namespace == Namespace.SRG ? Mappings.forSrg("1.8.9") : Mappings.forObf("1.8.9");
+        String owner = namespace == Namespace.SRG
+                ? "net/minecraft/client/entity/EntityPlayerSP"
+                : t.className("net/minecraft/client/entity/EntityPlayerSP");
+        String method = t.methodName("net/minecraft/client/entity/EntityPlayerSP", "sendChatMessage", "(Ljava/lang/String;)V");
+        List<Target> out = new ArrayList<>();
+        if (owner != null && method != null) {
+            out.add(new Target(owner, method, "(Ljava/lang/String;)V", HookSpec.Point.ENTRY, "chatSend"));
+        }
+        return out;
     }
 
     /** 1.8.9 hooks for Lunar Client (Minecraft has official names inside Lunar's loader). */
@@ -128,6 +148,36 @@ public final class HookPlan {
      */
     public static List<Target> guiScreenDraw1889(Namespace namespace) {
         return named1889(namespace, "net/minecraft/client/gui/GuiScreen", "drawScreen", "(IIF)V", Hooks.GUI_RENDER);
+    }
+
+    /** World renderer entry hooks for 1.8.9 vanilla, Forge and named runtimes. */
+    public static List<Target> worldRender1889(Namespace namespace) {
+        List<Target> out = new ArrayList<>();
+        addWorldTarget(out, namespace,
+                "net/minecraft/client/renderer/BlockRendererDispatcher", "renderBlock",
+                "(Lnet/minecraft/block/state/IBlockState;Lnet/minecraft/util/BlockPos;Lnet/minecraft/world/IBlockAccess;Lnet/minecraft/client/renderer/WorldRenderer;)Z",
+                "(Lalz;Lcj;Ladq;Lbfd;)Z", Hooks.RENDER_BLOCK);
+        addWorldTarget(out, namespace,
+                "net/minecraft/client/renderer/entity/RenderManager", "doRenderEntity",
+                "(Lnet/minecraft/entity/Entity;DDDFFZ)Z",
+                "(Lpk;DDDFFZ)Z", Hooks.RENDER_ENTITY);
+        return out;
+    }
+
+    private static void addWorldTarget(List<Target> out, Namespace namespace, String mcpOwner, String mcpMethod,
+                                       String mcpDesc, String obfDesc, String hook) {
+        if (namespace == Namespace.NAMED) {
+            out.add(new Target(mcpOwner, mcpMethod, mcpDesc, HookSpec.Point.ENTRY, hook, 1));
+        } else if (namespace == Namespace.SRG) {
+            MappingTable table = Mappings.forSrg("1.8.9");
+            String method = table.methodName(mcpOwner, mcpMethod, mcpDesc);
+            if (method != null) out.add(new Target(mcpOwner, method, mcpDesc, HookSpec.Point.ENTRY, hook, 1));
+        } else {
+            MappingTable table = Mappings.forObf("1.8.9");
+            String owner = table.className(mcpOwner);
+            String method = table.methodName(mcpOwner, mcpMethod, mcpDesc);
+            if (owner != null && method != null) out.add(new Target(owner, method, obfDesc, HookSpec.Point.ENTRY, hook, 1));
+        }
     }
 
     /**

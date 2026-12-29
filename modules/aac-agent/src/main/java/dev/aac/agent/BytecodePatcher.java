@@ -27,13 +27,15 @@ import java.util.List;
 public final class BytecodePatcher {
     /** Property key holding the dispatch target; also the patch marker in class files. */
     public static final String RUNTIME_KEY = "aac.runtime";
+    public static final String CHAT_KEY = "aac.chat";
     private static final String BICONSUMER = "java/util/function/BiConsumer";
+    private static final String FUNCTION = "java/util/function/Function";
 
     private BytecodePatcher() {}
 
     public static boolean isPatched(byte[] bytes) {
         if (bytes == null || bytes.length == 0) return false;
-        return containsAscii(bytes, RUNTIME_KEY);
+        return containsAscii(bytes, RUNTIME_KEY) || containsAscii(bytes, CHAT_KEY);
     }
 
     private static boolean containsAscii(byte[] bytes, String needle) {
@@ -82,7 +84,8 @@ public final class BytecodePatcher {
                     public void visitCode() {
                         super.visitCode();
                         for (HookSpec h : hooks) {
-                            if (h.point == HookSpec.Point.ENTRY) emit(h);
+                            if (h.chatSend) emitChat(h);
+                            else if (h.point == HookSpec.Point.ENTRY) emit(h);
                         }
                     }
 
@@ -111,6 +114,45 @@ public final class BytecodePatcher {
                         }
                         super.visitMethodInsn(Opcodes.INVOKEINTERFACE, BICONSUMER, "accept",
                                 "(Ljava/lang/Object;Ljava/lang/Object;)V", true);
+                    }
+
+                    private void emitChat(HookSpec h) {
+                        org.objectweb.asm.Label start = new org.objectweb.asm.Label();
+                        org.objectweb.asm.Label end = new org.objectweb.asm.Label();
+                        org.objectweb.asm.Label handler = new org.objectweb.asm.Label();
+                        org.objectweb.asm.Label proceed = new org.objectweb.asm.Label();
+                        super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
+                        super.visitLabel(start);
+                        super.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/System", "getProperties",
+                                "()Ljava/util/Properties;", false);
+                        super.visitLdcInsn(CHAT_KEY);
+                        super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/util/Properties", "get",
+                                "(Ljava/lang/Object;)Ljava/lang/Object;", false);
+                        super.visitTypeInsn(Opcodes.CHECKCAST, FUNCTION);
+                        super.visitJumpInsn(Opcodes.IFNULL, proceed);
+                        super.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/System", "getProperties",
+                                "()Ljava/util/Properties;", false);
+                        super.visitLdcInsn(CHAT_KEY);
+                        super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/util/Properties", "get",
+                                "(Ljava/lang/Object;)Ljava/lang/Object;", false);
+                        super.visitTypeInsn(Opcodes.CHECKCAST, FUNCTION);
+                        super.visitVarInsn(Opcodes.ALOAD, h.objectArgs[0]);
+                        super.visitMethodInsn(Opcodes.INVOKEINTERFACE, FUNCTION, "apply",
+                                "(Ljava/lang/Object;)Ljava/lang/Object;", true);
+                        super.visitFieldInsn(Opcodes.GETSTATIC, "java/lang/Boolean", "TRUE", "Ljava/lang/Boolean;");
+                        super.visitInsn(Opcodes.SWAP);
+                        super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Boolean", "equals",
+                                "(Ljava/lang/Object;)Z", false);
+                        super.visitLabel(end);
+                        super.visitJumpInsn(Opcodes.IFEQ, proceed);
+                        super.visitInsn(Opcodes.RETURN);
+                        super.visitLabel(handler);
+                        super.visitFrame(Opcodes.F_SAME1, 0, null, 1, new Object[]{"java/lang/Throwable"});
+                        super.visitInsn(Opcodes.POP);
+                        super.visitJumpInsn(Opcodes.GOTO, proceed);
+                        // The continuation preserves the original entry locals and has an empty stack.
+                        super.visitLabel(proceed);
+                        super.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
                     }
                 };
             }

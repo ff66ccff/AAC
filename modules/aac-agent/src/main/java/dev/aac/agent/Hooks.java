@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 /**
  * Hook entry points for direct invocation from tests and from callers that share the AAC
@@ -23,7 +24,10 @@ public final class Hooks {
     public static final String CLIENT_RENDER = "clientRender";
     public static final String GUI_INPUT = "guiInput";
     public static final String GUI_RENDER = "guiRender";
+    public static final String RENDER_BLOCK = "renderBlock";
+    public static final String RENDER_ENTITY = "renderEntity";
     public static final String RUNTIME_KEY = "aac.runtime";
+    public static final String CHAT_KEY = "aac.chat";
 
     private static final List<String> LOG = Collections.synchronizedList(new ArrayList<String>());
     private static volatile boolean logging;
@@ -75,6 +79,29 @@ public final class Hooks {
     /** Called at the head of {@code GuiIngame#renderGameOverlay(float)} with the GuiIngame instance. */
     public static void guiRender(Object guiIngame) {
         dispatch(GUI_RENDER, guiIngame);
+    }
+
+    /** Applies the isolated chat decision function; failures always allow normal chat. */
+    @SuppressWarnings("unchecked")
+    public static boolean chatSend(String message) {
+        Object runtime = System.getProperties().get(CHAT_KEY);
+        if (!(runtime instanceof Function)) return false;
+        try {
+            return Boolean.TRUE.equals(((Function<String, ?>) runtime).apply(message));
+        } catch (Throwable t) {
+            AgentLog.error("hook chatSend failed", t);
+            return false;
+        }
+    }
+
+    /** Entry dispatch from BlockRendererDispatcher#renderBlock with its IBlockState argument. */
+    public static void renderBlock(Object blockState) {
+        dispatch(RENDER_BLOCK, blockState);
+    }
+
+    /** Entry dispatch from RenderManager#doRenderEntity with its Entity argument. */
+    public static void renderEntity(Object entity) {
+        dispatch(RENDER_ENTITY, entity);
     }
 
     @SuppressWarnings("unchecked")
