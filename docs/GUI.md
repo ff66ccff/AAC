@@ -69,9 +69,9 @@ ClickGUI 打开时，符合条件的 HUD 先画，ClickGUI 后画。`CbBridge` �
 
 | 输入或条件 | 行为 |
 | --- | --- |
-| `RSHIFT`（`54`）按下沿 | 仅在 `currentScreen() == null` 时切换 ClickGUI 开关。打开时清空命中表及拖动状态，释放鼠标并让游戏失去输入焦点；关闭时尝试恢复焦点、抓回鼠标并调用 `RootState.get().saveActiveProfile()`。档案保存在关闭分支，打开时不保存。 |
+| `RSHIFT`（`54`）按下沿 | 仅在没有阻塞游戏界面时切换 ClickGUI 开关；`GuiMainMenu` 是允许切换的例外。打开时清空命中表及拖动状态，释放鼠标并让游戏失去输入焦点；关闭时尝试恢复焦点、抓回鼠标并调用 `RootState.get().saveActiveProfile()`。档案保存在关闭分支，打开时不保存。 |
 | `ESC`（`1`）按下沿 | 关闭已经打开的 ClickGUI。 |
-| `currentScreen() != null` | 轮询发现原版或其他游戏界面打开时，自动关闭 ClickGUI。 |
+| `currentScreen() != null` | 轮询发现非 `GuiMainMenu` 的原版或其他游戏界面打开时，自动关闭 ClickGUI；主菜单不阻塞 ClickGUI。 |
 | ClickGUI 头部搜索框 | 点击后进入搜索输入状态；按映射到的键追加字符，`Backspace` 删除最后一个字符，`Enter` 或 `Esc` 结束搜索输入状态。搜索文本直接写入 `ClickGuiState`，过滤模块列表；全局 `Esc` 处理还会关闭已打开的 ClickGUI。 |
 | 语言按钮 | 点击后调用 `I18n.get().cycle()`，切换到下一种语言。 |
 | 档案按钮 `P: <name>` | 点击后按保存档案列表的顺序切换到下一档案；先保存当前活动档案，再调用 `switchProfile(...)`。没有档案或列表为空时不切换。 |

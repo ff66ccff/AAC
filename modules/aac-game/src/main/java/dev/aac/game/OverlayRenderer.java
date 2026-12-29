@@ -356,11 +356,13 @@ final class OverlayRenderer {
     // ---- input -------------------------------------------------------------
 
     private void pollInput() {
-        boolean screenOpen = currentScreen() != null;
+        Object screen = currentScreen();
+        boolean mainMenu = isMainMenu(screen);
+        boolean blockingScreen = screen != null && !mainMenu;
         boolean guiOpenBefore = gui.isOpen();
         boolean rshift = keyDown(KEY_RSHIFT);
         boolean esc = keyDown(KEY_ESCAPE);
-        if (!screenOpen && rshift && !rshiftDown) {
+        if (!blockingScreen && rshift && !rshiftDown) {
             setOpen(!gui.isOpen());
         }
         if (gui.isOpen() && esc && !escDown) {
@@ -368,7 +370,7 @@ final class OverlayRenderer {
         }
         rshiftDown = rshift;
         escDown = esc;
-        if (screenOpen && gui.isOpen()) {
+        if (blockingScreen && gui.isOpen()) {
             setOpen(false);
         }
         if (gui.isOpen() || guiOpenBefore) {
@@ -1102,6 +1104,11 @@ final class OverlayRenderer {
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /** The title screen is the one non-null screen that does not block the overlay. */
+    private static boolean isMainMenu(Object screen) {
+        return screen != null && "GuiMainMenu".equals(screen.getClass().getSimpleName());
     }
 
     private Field find(String mcpOwner, String mcpField, Class<?> onClass) {
