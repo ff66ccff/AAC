@@ -6,14 +6,14 @@
 
 | 项目 | 数量 | 口径 |
 | --- | ---: | --- |
-| 已注册模块 | 98 | `Modules.ids()` 中的 ID 数。 |
+| 已注册模块 | 99 | `Modules.ids()` 中的 ID 数。 |
 | VanillaBridge 显式接线 | 28 | `VanillaBridge` 中 `RootState.get().modules().get("...")` 命中的不同 ID。 |
 | OverlayRenderer 显式接线 | 9 | 8 个 HUD `hudVisible` 门控映射，另有 `tracers` → `drawEsp`。 |
 | 显式接线合计 | 37 | 28 个 VanillaBridge ID 与 9 个 OverlayRenderer ID；两组之间无重复。 |
 | 自驱动模块 | 5 | 自身 `onTick` 实际调用 `GameApi` 动作方法的模块；`aim_assist` 与 VanillaBridge 显式接线重叠。 |
-| 待接线/纯配置或模型 | 57 | 98 个注册 ID 去除 28 个 VanillaBridge ID、9 个 OverlayRenderer ID，以及 4 个不在前两组中的自驱动 ID。 |
+| 待接线/纯配置或模型 | 58 | 99 个注册 ID 去除 28 个 VanillaBridge ID、9 个 OverlayRenderer ID，以及 4 个不在前两组中的自驱动 ID。 |
 
-覆盖关系：`aim_assist` 同时属于 VanillaBridge 显式接线和自驱动；`auto_clicker`、`w_tap`、`right_clicker`、`sprint` 是额外的 4 个自驱动模块。按注册 ID 去重后，已覆盖 41 个，待接线/纯配置或模型 57 个。
+覆盖关系：`aim_assist` 同时属于 VanillaBridge 显式接线和自驱动；`auto_clicker`、`w_tap`、`right_clicker`、`sprint` 是额外的 4 个自驱动模块。按注册 ID 去重后，已覆盖 41 个，待接线/纯配置或模型 58 个。
 
 ## 新接入通路
 
@@ -76,7 +76,7 @@
 | `keystrokes` | `OverlayRenderer.hudVisible(state, "keystrokes", editor)`。 |
 | `tracers` | `OverlayRenderer.drawEsp` 中查找模块并绘制 ESP。 |
 
-## C. 纯配置/模型/待接线（57）
+## C. 纯配置/模型/待接线（58）
 
 这些注册 ID 没有出现在 A、B 的已接线集合中，也没有命中本次自驱动判据。分类只描述模块源码暴露的职责，缺口写成当前源码中缺少的消费端或游戏侧入口。
 
@@ -139,6 +139,7 @@
 | `friends` | HUD/状态模型 | 只有好友集合与颜色/提示设置；缺目标、名称列表和 HUD/渲染消费端。 |
 | `macros` | HUD/命令模型 | 只有宏存储、按键查询与文本展开；缺按键事件和聊天发送消费端。 |
 | `duel_info` | HUD 模型 | 模块和显示模型已存在，但 `OverlayRenderer` 没有读取该模块或绘制决斗信息的入口。 |
+| `no_click_delay` | HUD 模型 | 已注册模块及设置，但当前没有游戏侧点击延迟 hook 或 HUD 绘制消费点。 |
 
 ## CheatBreaker（CbBridge.java）能力表
 
@@ -159,4 +160,4 @@
 
 ## 下一步建议
 
-在现有 `renderBlock/renderEntity` 分发链上，按世界渲染模块补实体、方块和方块实体的数据采集与实际过滤/绘制接线。HUD/GUI 模块继续补齐 OverlayRenderer 的数据源和绘制调用；CB 侧优先补齐空的聊天、护甲、药水和目标数据实现。
+在现有 `renderBlock/renderEntity` 分发链和 VanillaBridge 实体缓存上，按世界渲染模块补齐实体、方块和方块实体的数据采集、实际过滤及 3D 绘制。HUD/GUI 模块继续补齐 OverlayRenderer 的数据源和绘制调用；CB 侧优先补齐聊天、护甲、药水和目标数据实现。
