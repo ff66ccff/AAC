@@ -27,9 +27,9 @@
 
 CB 更新后类、字段和方法名可能重新混淆。按 [CB 更新指南](CB_UPDATE_GUIDE.md) 核对当前 patch，不要直接照搬旧构建映射。
 
-1. 以 `-Daac.cbprobe=true` 作为 CB JVM 参数启动，并在本次 `aac.log` 搜索 `cbprobe`。探测会在 bridge 安装阶段和首次 tick 输出 Minecraft 字段、可访问对象及玩家字段/子对象信息；结合当前 patch 的 `javap` 结果核对名称、类型和对象链。
+1. 以 `-Daac.cbprobe=true` 作为 CB JVM 参数启动，并在本次 `aac.log` 搜索 `cbprobe`。探测会在 bridge 安装前后输出 Minecraft 字段及当时可访问的对象；tick 中会等到玩家对象非空后再探测玩家字段和子对象。若安装阶段尚未进入世界，Minecraft 世界字段值可能为空，玩家相关信息会在进入世界后的 tick 输出；结合当前 patch 的 `javap` 结果核对名称、类型和对象链。
 2. `cb bridge installed` 的 `keys=x/y` 依次表示攻击键字段和前进键字段是否绑定成功。`keys=false/false` 表示这两个字段句柄没有找到；它不表示所有按键都失效，也不表示 KeyBinding 的 pressed 状态值。使用键、跳跃键和实际按下状态需分别核对。
-3. 若 `cbprobe no player yet`，首次 tick 探测时玩家还不存在；当前实现只在首次 tick 探测一次，不会在之后进入世界时自动补打玩家、背包和药水字段。让目标出现在可探测状态后重启 CB，再看新一轮日志。
+3. 若 `cbprobe no player yet`，该条来自 bridge 安装阶段，当时玩家尚不存在；安装探测不会输出玩家字段。启用 `aac.cbprobe` 后，tick 会持续等待玩家非空，并在玩家可用时输出玩家、背包和药水字段，因此进入世界后检查后续 `cbprobe tick` 日志即可，无需仅因这条提示重启。
 4. 字段绑定为 `true` 仍需验证取值：进入世界检查 `world joined`、坐标/视角和实际按键行为。改过 CB 按键绑定时，按键码扫描也可能需要重新核对。
 
 ## 5. 本地聊天命令无效
@@ -55,7 +55,9 @@ python tools/check_i18n.py
 python tools/check_all.py
 ```
 
-`verify_profiles.py` 检查 profile 中的模块及设置 ID；`check_i18n.py` 检查中英文资源键以及模块/设置翻译覆盖；`check_all.py` 汇总这两项和 Java 源码静态检查，默认跳过 Gradle。需一并运行核心测试时使用 `python tools/check_all.py --run-gradle`。根据失败项修正对应 profile ID 或资源键，再重跑相应检查。
+`verify_profiles.py` 检查 profile 结构以及模块、设置 ID；`check_i18n.py` 检查中英文资源键集合及模块/设置的英文翻译覆盖；`check_docs.py` 将 `docs/*.md` 中声明的注册模块数和语言键数与源码、英文资源文件的当前数量对照。`check_all.py` 汇总运行以上三项和 Java 源码静态检查，默认跳过 Gradle；需一并运行核心测试时使用 `python tools/check_all.py --run-gradle`。
+
+若 `check_docs.py` 报告数量不符，按 `expected` 所示的当前源码数量更新对应文档中的过时数字；如果文档是在描述历史数字，明确标注其为历史数据（校验会跳过标注了“历史数字”“旧文档”“旧版本”“曾经”或“此前”的语句）。不要为消除错误而改动脚本或源码计数。profile、语言或 Java 检查失败时，分别修正报告指出的 profile ID/结构、资源键/翻译覆盖或源码注册问题，再运行 `python tools/check_all.py` 复查。
 
 ## 8. 并发 Gradle 构建遇到文件锁
 
