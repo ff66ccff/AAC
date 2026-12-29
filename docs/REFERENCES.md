@@ -75,3 +75,22 @@ Chams 目前只在一次绘制中应用可见颜色。Xray 通过独立的 `rend
 | DarkClient 的实体采集与 OpenCommunity 的渲染状态管理 | [OverlayRenderer](../modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java) 中的 ESP 和雷达仍可分别读取目标。每个 tick 共用一份目标快照、异常退出后立即恢复绘制状态，均有待评估。 |
 
 [验证记录](VERIFICATION_LOG.md)中的 Lunar 和 CB 冷启动复测确认了核心、桥接与覆盖层初始化，并记录了回调计数。该轮采样没有进入世界，无法据此确认实际绘制效果。出站队列的联机时序、重连行为和真实 OpenGL 上下文中的状态恢复仍需实机验证。
+
+## 反作弊参考项目（2026-12-30 追加，仅静态对照）
+
+以下 11 个公开反作弊仓库用于对照检测向量（见 [ANTICHEAT_CHECKLIST.md](ANTICHEAT_CHECKLIST.md)）。本轮**未复制其源码**，仅记录名称/用途；如后续复用代码，必须逐个核对各仓库 LICENSE（存在 GPL/AGPL 的项目，须隔离分发）。
+
+| 仓库 | 用途 |
+| --- | --- |
+| https://github.com/GrimAnticheat/Grim | 移动预测/旋转/包时序检测 |
+| https://github.com/Axionize/LightningGrim | 异步预测与战斗校验 |
+| https://github.com/HawkAnticheat/Hawk | 客户端环境/注入痕迹、包频率 |
+| https://github.com/GladUrBad/Nova | 包事件顺序、点击与背包 | 
+| https://github.com/infinitesm/Medusa | 行为启发式（aim/clicker/velocity） |
+| https://github.com/artemisac/artemis-minecraft-anticheat | 聊天/命令与包结构 |
+| https://github.com/Beaness/Acid | 类/线程/环境扫描 |
+| https://github.com/Updated-NoCheatPlus/NoCheatPlus | 移动/战斗/背包经典校验 |
+| https://github.com/Photon-GitHub/AntiCheatAddition | 背包动作/时序 |
+| https://github.com/dw1e/Axiom | 旋转/交互与类校验 |
+| https://github.com/Eimer-Archive/Vulhain-Anticheat | prediction/setback |
+

@@ -197,3 +197,8 @@ try {
 ### 后续复核建议
 
 后续若修改网络回调或公开配置，先按[运行协议](PROTOCOL.md)核对共享键清单，再重建并复扫。发布评审应把内部实现与公开配置分开：分发键继续保持去明文生成，`aac.cbprobe` 与 `aac.debug` 另行决定是否保留。用第 5 节的测试核对回调分发、重复安装和异常处理，并单独验证清单入口与反射加载。去明文实现不能解决共享对象冲突，也不能用扫描结果推断客户端或服务端的检测行为。
+
+## 2026-12-30 补充：统计线程名中性化与原生注入痕迹
+
+- `StatsThread`/`AacAgent.startStatsThread` 的线程名由 `AAC-Stats` 改为 `Common-Cleaner`（JDK 常见线程名），减少线程列表指纹；控制台 `[AAC]` 周期输出仍保留（`-Daac.nolog` 只静默文件日志，见上表）。
+- 原生注入（`docs/NATIVE_INJECTION.md`）会追加 bootstrap 并触发 JVM 警告 `Sharing is only supported for boot loader classes because bootstrap classpath has been appended`，目标进程内常驻 `aac_inject.dll`，构建目录保留 `aac_inject.log`/`aac_inject.cfg`；`scan_detection.py` 属性键仍为 7 条（未新增）。见 [ANTICHEAT_CHECKLIST.md](ANTICHEAT_CHECKLIST.md)。

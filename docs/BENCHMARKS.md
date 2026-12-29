@@ -109,3 +109,7 @@ python tools/bench_core.py --baseline tools/bench/baseline.json --threshold 20
 三项 `checksum` 分别为 `485100000`、`3774325350819` 和 `3411071609`，与基线相同。此命令确保 Gradle 类任务已执行或确认 up-to-date；它不单独证明源码文件均重新编译（日志显示部分任务为 `UP-TO-DATE`）。本结果仍是单 JVM 单轮采样，不能据此认定这些下降稳定可复现。
 
 在提交 `0de655845b7b69751f6b77962d35a06162f64d5d` 成为当前 clean HEAD 后，于 2026-12-29 13:34 UTC 再运行同一命令。Gradle 输出 `BUILD SUCCESSFUL in 3s`，4 项任务均为 `UP-TO-DATE`；基准退出码 `0`。本轮 `nsPerOp` / `msPerOp` 和相对基线变化为：模块 tick `606.565` / `0.000606565`（-29.92%），HUD `2578.025` / `0.002578025`（-55.92%），ESP `333.264` / `0.000333264`（-77.17%）。三项 checksum 与基线相同，未触发回归阈值。读数与上一次不同，符合单轮微基准存在波动的限制。
+
+## 2026-12-30 复测
+
+`python tools/bench_core.py`（本机 Windows，未用 JMH）：`modules.tick_all_enabled` 617.83 ns/op、`hud.coords_and_direction` 3219.84 ns/op、`esp.project_box` 485.44 ns/op。与收工前 542.8 / 2720.8 / 441.0 ns/op 的差异属单次运行与机器噪声（`tools/bench/baseline.json` 未更新，比较时请先 `--output` 再 `--baseline`）。

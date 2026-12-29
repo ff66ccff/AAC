@@ -4,6 +4,16 @@
 > 快照提交：`aad96fd`（WIP snapshot before pause）
 > 目标范围：Minecraft 1.8.9（Vanilla / Forge+OptiFine / Lunar Client / CheatBreaker）热注入与 premain 注入、P0/P1 功能、正式性能基准、反检测深化。不包含 P2 的 1.7.10+ 及其他客户端适配。
 
+## 2026-12-30 进度更新（收尾批次一）
+
+- **CB 2026.12.3 重映射**：`mapping/1.8.9/cb_2026_12_3.tsv`（110 行） + `CbNames` 双构建表 + `verify_cb_mapping.py`（已接入 `check_all.py`）；离线脚本实机冒烟 `root started env=CHEATBREAKER`、`cb bridge installed` 全 true、`cb overlay ready`、`[AAC] started=true ticks/renders` 递增（`VERIFICATION_LOG.md`）。官方启动器进世界功能手测待做。
+- **原生热注入**：`tools/native_injector/` + `tools/native_inject.py` + `attach_agent.py --native`/自动回退；在 `-XX:+DisableAttachMechanism` 最小 JVM 与真实 CB 2026.12.3（Java 25，离线脚本进程，进世界后）均通过（`docs/NATIVE_INJECTION.md`、`VERIFICATION_LOG.md`）。Lunar Home 与 CB 官方启动器实机待做。
+- **Item/Storage ESP 2D Overlay**：`OverlayRenderer.itemStorageMarkers` + `EspTarget.id` + 注册表 id 提取 + 单测通过；世界画面待实测。
+- **worldRender 3D 通道**：`EntityRenderer#renderWorldPass` hook → `WorldGl` → Storage/Item ESP 3D、Hitboxes、Trajectories、BedPlates 投影标签已实现并补单测；GL 画面/深度/坐标待进世界实测。
+- **反作弊对照审计**：`docs/ANTICHEAT_CHECKLIST.md`（11 项目）；统计线程名 `AAC-Stats` → `Common-Cleaner`。
+- **验证**：gradle 各模块测试全绿、`python tools/check_all.py` 全 PASS、`bench_core` 复测（617.83 / 3219.84 / 485.44 ns/op）。
+- **剩余**：官方启动器（Lunar Home / CB 官方）注入与进世界全量回归、Vanilla/Forge 回归、ESP/3D 画面手测、CB 功能手测（`docs/PLAN.md` 的 M5 与 Phase 7 剩余）。
+
 ## 一、收尾状态
 
 - 所有未完成的 Astra 任务已取消（pending=0，active=0，最后三次取消：`t-690`、`t-743`、`t-750`）。

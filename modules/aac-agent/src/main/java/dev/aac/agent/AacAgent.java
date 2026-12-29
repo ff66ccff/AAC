@@ -296,7 +296,7 @@ public final class AacAgent {
                 } catch (InterruptedException ignored) {
                 }
             }
-        }, "AAC-Stats");
+        }, "Common-Cleaner");
         t.setDaemon(true);
         t.start();
     }

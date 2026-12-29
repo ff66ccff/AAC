@@ -1,3 +1,13 @@
+## 2026-12-30 收尾批次一：CB 2026.12.3 重映射、原生热注入、ESP Overlay 与 3D 渲染、反作弊对照审计
+
+- **CB 2026.12.3 重映射**：新增 `mapping/1.8.9/cb_2026_12_3.tsv`（110 行：28 类 + 82 成员）与 `dev.aac.game.CbNames`（`V_2026_11_0`/`V_2026_12_3` 双表）；`CbBridge`/`OverlayRenderer` 按 Minecraft 类名自动选表，`HookPlan.cheatbreaker1889()/cheatbreakerChat1889()` 同时挂旧/新 hook；`CoreBridge`/`NameResolver`/`cb_names.tsv` 识别两种 CB 类名。新增 `tools/verify_cb_mapping.py`（表↔类文件、CbNames↔表、HookPlan 常量、字面量覆盖）并接入 `check_all.py`；离线脚本冒烟：`started=true ticks` 递增、`cb bridge installed` 全 true、`cb overlay ready`。记录见 `docs/CB_REMAP_2026_12_3.md`、`VERIFICATION_LOG.md`。
+- **原生热注入**：新增 `tools/native_injector/`（`aac_inject.cpp` DLL + `injector.cpp` EXE，MinGW 静态构建）、`tools/native_inject.py`；`attach_agent.py --native` 及 Attach 被拒自动回退；`run_cb_1889.py`/`run_lunar_1889.py` 加 `--native`。`AacAgent` 新增 `nativeSetJar`/`nativeWarmup`（预加载 ASM 补丁路径，避免在 JVMTI 回调内类加载导致 `ClassCircularityError`）；`Resources` 提供 bootstrapped agent 资源兜底；`Mappings`/`I18n` 改用 `Resources.open`。已通过 `-XX:+DisableAttachMechanism` 最小 JVM 自动回退与真实 CB 2026.12.3（Java 25，离线脚本进程）原生注入验证。文档 `docs/NATIVE_INJECTION.md`。
+- **Item/Storage ESP 2D Overlay**：`OverlayRenderer.itemStorageMarkers` 接入 `item_esp`/`storage_esp`；`EspTarget` 新增 `id`，`VanillaBridge.itemTargetsFrom` 取 Item 注册表 id（回退 `ItemEspModel.key(显示名)`），`storageTargetsFrom` 生成 `minecraft:*` id；`ItemEspModel.shouldShow` 兼容裸 id；`ItemEspModule.tracers()/distance()`、`StorageEspModule.drawOutline()/drawFill()/tracers()` 新增。
+- **worldRender 3D 通道**：`HookPlan.worldRender1889` 新增 `EntityRenderer#renderWorldPass(IFJ)V`（OBF/SRG/NAMED）→ `Hooks.WORLD_RENDER` → `GameRuntime` → `CoreBridge.worldRender` → `VanillaBridge.onWorldRender`；新增反射 `WorldGl`（保存/恢复 GL 状态）；实现 Storage/Item ESP 3D、Hitboxes、Trajectories 的 3D 绘制与 BedPlates 投影标签（`OverlayRenderer.bedMarkers`）。**GL 画面/深度/坐标偏移待进世界实测**。
+- **反作弊对照审计**：新增 `docs/ANTICHEAT_CHECKLIST.md`（11 个反作弊项目检测向量 + AAC 状态），`References` 追加 11 个仓库；低风险修复：统计线程名 `AAC-Stats` → `Common-Cleaner`。
+- **测试**：`gradle :aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test` 全绿；`python tools/check_all.py` 全 PASS（含新 `verify_cb_mapping.py`）；`bench_core.py` 复测 tick 617.83 ns/op、HUD 3219.84 ns/op、ESP 485.44 ns/op（与基线差异属机器噪声，基线未改）。
+- **仍待实机**：官方启动器（Lunar Home / CB 官方）进程注入与进世界回归、CB hotbar/护甲/Refill/聊天/目标手测、Item/Storage ESP 与 3D 渲染画面验证、Vanilla/Forge 回归（详见 `docs/PLAN.md` 与 `KNOWN_ISSUES.md`）。
+
 ## 最新一期 · 属性键、CB 接线与检测工具
 
 - **属性键去明文**　`BytecodePatcher` 按字符逐个构造注入分发键，`Hooks`、`GameRuntime` 和 `CoreBridge` 也以字符码恢复或拼接键名。`scan_detection.py` 的 `property keys` 命中由 20 条降至 7 条；剩余命中是配置/诊断键，审计中 `aac.home`、`aac.nolog`、`aac.extendClassPath` 已接受，`aac.cbprobe` 与 `aac.debug` 仍列待处理。

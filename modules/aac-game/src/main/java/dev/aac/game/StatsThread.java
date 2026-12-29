@@ -6,7 +6,7 @@ package dev.aac.game;
  */
 public final class StatsThread extends Thread {
     public StatsThread() {
-        super("AAC-Stats");
+        super("Common-Cleaner");
         setDaemon(true);
     }
 

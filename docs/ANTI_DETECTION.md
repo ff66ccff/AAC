@@ -238,3 +238,8 @@ Lunar 的 Genesis 会缓存它加载的类。跳过上述两项操作可减少�
 [vanilla]: ../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java
 [cb]: ../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java
 [overlay]: ../modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java
+
+## 2026-12-30 补充：统计线程名中性化与原生注入痕迹
+
+- `StatsThread`/`AacAgent.startStatsThread` 的线程名由 `AAC-Stats` 改为 `Common-Cleaner`（JDK 常见线程名），减少线程列表指纹；控制台 `[AAC]` 周期输出仍保留（`-Daac.nolog` 只静默文件日志，见上表）。
+- 原生注入（`docs/NATIVE_INJECTION.md`）会追加 bootstrap 并触发 JVM 警告 `Sharing is only supported for boot loader classes because bootstrap classpath has been appended`，目标进程内常驻 `aac_inject.dll`，构建目录保留 `aac_inject.log`/`aac_inject.cfg`；`scan_detection.py` 属性键仍为 7 条（未新增）。见 [ANTICHEAT_CHECKLIST.md](ANTICHEAT_CHECKLIST.md)。

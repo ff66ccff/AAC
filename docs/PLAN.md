@@ -30,12 +30,12 @@
 | --- | --- | --- | --- | --- |
 | M0 准备 | 基线测试全绿、证据矩阵、环境确认 | 0.5 天 | 环境清单 | 完成（`check_all` PASS） |
 | M1 CB 重映射 | 映射单一来源 + 校验工具 + 源码同步 + CB 文档 + 离线 `started=true` | 1–2 天 | `verify_cb_mapping.py` PASS；离线 `started=true` | 完成（静态 + 离线冒烟通过；官方启动器验收并入 M5） |
-| M2 原生注入 | DLL + 注入器 + `native_inject.py` + `attach_agent.py --native` | 3–4 天 | 带 DisableAttachMechanism 的测试 JVM 注入成功 | 未开始 |
-| M3 ESP Overlay | Item/Storage ESP Overlay 绘制 + 进世界实测 | 1–2 天 | 游戏中可见标签/方框 | 未开始 |
-| M4 全部 3D 渲染 | Storage/Item 3D、BedPlates、Trajectories、Hitboxes | 2–3 天 | 四模块进世界可见且 GL 无残留 | 未开始 |
-| M5 实机回归 | CB 官方启动器 + Lunar Home（含原生注入）+ Vanilla/Forge | 2–3 天 | `VERIFICATION_LOG` 逐行记录 | 未开始 |
-| M6 反检测审计 | 11 个反作弊项目对照 + 低风险修复 | 1–2 天 | 全部有状态标注 | 未开始 |
-| M7 收尾 | 基准/扫描复测、文档/STATUS/CHANGELOG/REFERENCES 同步 | 1 天 | `check_all` 全 PASS | 未开始 |
+| M2 原生注入 | DLL + 注入器 + `native_inject.py` + `attach_agent.py --native` | 3–4 天 | 带 DisableAttachMechanism 的测试 JVM 注入成功 | 完成（最小 JVM + CB 离线进程已过；Lunar Home/CB 官方启动器待 M5） |
+| M3 ESP Overlay | Item/Storage ESP Overlay 绘制 + 进世界实测 | 1–2 天 | 游戏中可见标签/方框 | 实现+单测完成；进世界未做 |
+| M4 全部 3D 渲染 | Storage/Item 3D、BedPlates、Trajectories、Hitboxes | 2–3 天 | 四模块进世界可见且 GL 无残留 | 实现+单测完成；进世界 GL 未验证 |
+| M5 实机回归 | CB 官方启动器 + Lunar Home（含原生注入）+ Vanilla/Forge | 2–3 天 | `VERIFICATION_LOG` 逐行记录 | 待做（需人工/桌面启动器交互与进世界） |
+| M6 反检测审计 | 11 个反作弊项目对照 + 低风险修复 | 1–2 天 | 全部有状态标注 | 完成（静态；线程名中性化） |
+| M7 收尾 | 基准/扫描复测、文档/STATUS/CHANGELOG/REFERENCES 同步 | 1 天 | `check_all` 全 PASS | 部分完成（基准/check_all/CHANGELOG 已同步） |
 
 ---
 
