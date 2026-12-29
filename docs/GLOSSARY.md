@@ -109,3 +109,5 @@
 | 搭路放置 | Scaffold Placement | `ScaffoldPlacementModel` 计算玩家脚下的目标方块位置、朝向该位置的偏航角，并判断是否应在边缘潜行。 |
 | 速度计算 | Velocity Math | `VelocityMathModel` 按概率缩放水平与垂直速度分量；未触发时保留原速度。 |
 | 跳跃重置时机 | Jump Reset Timing | `JumpResetTimingModel` 根据受伤后的等待时间、受伤计时范围和概率判断是否应跳跃。 |
+| 聊天发送冷却 | Chat Cooldown | `ChatCooldownModel` 根据最短发送间隔和发送次数上限判断能否发送非空白消息，并可单独检查消息是否与上次检查的内容相同。 |
+| 护甲值 | Armor Points | `ArmorPointsModel` 为 HUD 估算护甲值，只计入仍有耐久的装备，头盔、胸甲、护腿和靴子分别计 2、6、5、2 点，每点对应 4% 减伤。 |
