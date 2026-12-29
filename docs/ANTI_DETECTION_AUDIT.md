@@ -63,7 +63,7 @@
 
 | 优先级 | 工作 | 验收条件 |
 | --- | --- | --- |
-| P0 | 区分安装中、等待加载、就绪与失败，明确五个共享键的写入和释放责任。 | 模拟注册失败、重转换失败、同名异类和重复安装。失败不得报就绪，不重复注册，也不覆盖或删除外部对象。 |
+| P0 | 区分安装中、等待加载、就绪与失败，明确六个共享键的写入和释放责任。 | 模拟注册失败、重转换失败、同名异类和重复安装。失败不得报就绪，不重复注册，也不覆盖或删除外部对象。 |
 | P0 | 隔离普通通知的异常，单独验证入口和返回点。 | 缺值、错类型、回调抛错时，原方法仍执行一次。原返回值及原方法自身抛出的异常保持不变。 |
 | P0 | 将本地反馈与对外发送分开，限制命令、个人路径和异常文本写入日志。 | 用模拟游戏接口分别统计原文和反馈。普通消息只发一次，本地命令无额外出站反馈。日志保留错误类别和阶段，虚构敏感文本与换行不会进入记录。 |
 | P0 | 核实 Panic 两种模式的输入顺序和保存结果。 | 覆盖初始启用与停用、首次按下、长按、释放、同键冲突和 ClickGUI。触发后核对启用数、绑定、设置与重新载入的配置，单独报告保存失败。 |
@@ -108,7 +108,7 @@ try {
 
 ## 6. 交叉核对
 
-- [AAC 反检测与性能说明](ANTI_DETECTION.md)汇总了模块行为、五个共享键和各类日志输出。[运行协议](PROTOCOL.md)补充加载器和桥接流程。
+- [AAC 反检测与性能说明](ANTI_DETECTION.md)汇总了模块行为、六个共享键和各类日志输出。[运行协议](PROTOCOL.md)补充加载器和桥接流程。
 - [CB 聊天入口](CB_CHAT_HOOK.md)、[命令处理](COMMAND_HOOKS.md)与[网络入口](NETWORK_HOOKS.md)分别说明字符串发送、命令解析与包通知。
 - [渲染入口](RENDER_HOOKS.md)记录了不同阶段的方案和接线状态。[性能测量](PERFORMANCE.md)和[验证记录](VERIFICATION_LOG.md)可用于区分计数、耗时和历史客户端观察。
 
@@ -150,13 +150,35 @@ try {
 
 ## 7. Agent JAR 扫描结果（2026-12-29）
 
-**JAR 验证通过，`--strict` 未通过。** 原 JAR 早于游戏模块的三份源码，已用 Gradle 8.10.2 重新执行 `:aac-agent:shadowJar`。本节只核对重建后的 `modules/aac-agent/build/libs/aac-agent.jar`，大小为 **1,300,311 字节**，共 **459 个条目**。未加 `--source`，未启动客户端。
+本次直接扫描当前 `modules/aac-agent/build/libs/aac-agent.jar`，未加 `--source`，未启动客户端。两个命令均实际执行并返回 **0**。普通扫描标准输出为 **89 行**（含空行）；`--json` 输出为 **20,645 行**，JSON 汇总与普通扫描一致。
 
 | 命令 | 退出码 | 标准输出行数（含空行） | 结果 |
 | --- | ---: | ---: | --- |
-| `python tools\verify_agent_jar.py` | 0 | 4 | 清单入口和重转换声明符合预期，必需类齐全，未发现源码或匹配测试类规则的条目。 |
-| `python tools\scan_detection.py` | 0 | 102 | 共 3,388 条，脚本标记为“已接受风险”的有 3,368 条，“需处理”的有 20 条。 |
-| `python tools\scan_detection.py --strict` | 1 | 102 | 输出与默认扫描相同。只要 `property keys` 有命中，严格模式就返回 1。 |
+| `python tools\scan_detection.py` | 0 | 89 | `property keys` 7 条、`class paths` 3,426 条、`log strings` 1 条、`manifest attrs` 4 条；共 **3,438** 条，其中脚本标记“已接受风险” **3,431** 条、“需处理” **7** 条。 |
+| `python tools\scan_detection.py --json` | 0 | 20,645 | JSON 的 `total=3438`、`accepted_risk=3431`、`needs_processing=7`，分类计数与普通扫描相同。 |
+
+### 属性键去明文实现与扫描前后对比
+
+此前扫描记录为 **20 条 `property keys`**，其中包含 `aac.runtime`、`aac.chat`、`aac.blockCancel` 等分发键。当前源码已按实现路径去掉分发键的明文常量：
+
+- [`BytecodePatcher.emitKeyString`][patcher] 不把键作为 `LDC` 字符串写入目标类，而是逐字符发出 `StringBuilder.append(char)` 指令，再调用 `toString()` 得到属性键。
+- [`Hooks.reconstruct`][hooks] 用 `int[]` 字符码恢复 `RUNTIME_KEY`、`PACKET_SEND_KEY`、`PACKET_CANCEL_KEY`、`PACKET_RECEIVE_KEY`、`CHAT_KEY` 和 `BLOCK_CANCEL_KEY`。
+- [`GameRuntime.keyFromCodes`][runtime] 按字符码恢复 `RUNTIME_KEY`，用于跨类加载器共享运行时对象。
+- [`CoreBridge.keyFromCodes`][bridge] 按字符码恢复取消键、聊天键和 `aac.` 前缀；网络监听键由该前缀与 hook 名拼接。
+
+因此当前扫描从之前的 **20 条** 降为 **7 条** `property keys`。扫描器仍会把这些配置键统一标为“需处理”，但它们不是注入分发键：
+
+| 扫描位置 | 键 | 审计处置 | 说明 |
+| --- | --- | --- | --- |
+| `dev/aac/agent/AacAgent.class` | `aac.extendClassPath` | 已接受 | agent classpath 扩展的公开兼容开关，行为见[运行协议](PROTOCOL.md)。 |
+| `dev/aac/agent/AgentLog.class` | `aac.home` | 已接受 | 公开的数据目录配置；与 core 的同名配置保持一致。 |
+| `dev/aac/agent/AgentLog.class` | `aac.nolog` | 已接受 | 公开的 agent 文件日志开关。 |
+| `dev/aac/core/AacLog.class` | `aac.nolog` | 已接受 | 与 agent 共用的公开文件日志开关，重复命中是不同类中的两个实现。 |
+| `dev/aac/core/AacPaths.class` | `aac.home` | 已接受 | 公开的数据目录配置，重复命中是 agent/core 两个路径消费者。 |
+| `dev/aac/game/CbBridge.class` | `aac.cbprobe` | 待处理 | 诊断字段探测开关；保留公开开关有兼容价值，但仍暴露 CB 探测能力，发布前应单独决定是否继续公开。 |
+| `dev/aac/game/GameBootstrap.class` | `aac.debug` | 待处理 | debug/logging 配置键；需要明确发布构建是否仍需该开关，再决定保留或改为内部诊断入口。 |
+
+“已接受”仅表示该键是有文档、有用途的配置项，不表示扫描器的规则会把它排除；“待处理”表示仍需发布策略决定。`class paths`、`log strings` 和 `manifest attrs` 的计数分别为 3,426、1、4，属于脚本定义的已接受风险类别。
 
 ### 分类与典型条目
 
@@ -164,13 +186,13 @@ try {
 
 | 类别 | 命中数 | 脚本标记 | 实际匹配内容 |
 | --- | ---: | --- | --- |
-| `property keys` | 20 | 需处理 | 8 个不同的明文键。分发键为 `aac.runtime`（5）、`aac.chat`（4）、`aac.blockCancel`（4）。配置与诊断键为 `aac.home`（2）、`aac.nolog`（2）、`aac.extendClassPath`（1）、`aac.cbprobe`（1）、`aac.debug`（1）。 |
-| `class paths` | 3,363 | 已接受风险 | 包括 `dev/aac/agent/AacAgent.class`、`dev/aac/game/GameRuntime.class` 等条目名，也包括类文件内的匹配字符串，因此命中数超过 JAR 条目数。 |
+| `property keys` | 7 | 需处理（审计处置见上表） | 仅剩配置与诊断键：`aac.home`（2）、`aac.nolog`（2）、`aac.extendClassPath`（1）、`aac.cbprobe`（1）、`aac.debug`（1）。分发键已改为字符码重建。 |
+| `class paths` | 3,426 | 已接受风险 | 包括 JAR 条目名和类文件内的匹配字符串，因此命中数超过 JAR 条目数。 |
 | `log strings` | 1 | 已接受风险 | `dev/aac/game/StatsThread.class` 中的 `[AAC]`。该计数不表示运行时的日志行数。 |
 | `manifest attrs` | 4 | 已接受风险 | `Premain-Class: dev.aac.agent.AacAgent`、`Agent-Class: dev.aac.agent.AacAgent`、`Can-Retransform-Classes: true`、`Implementation-Title: AAC Agent`。 |
 
-**两个网络键的归类需要单独说明。** `aac.packetSend` 和 `aac.packetReceive` 各命中 2 条，分别位于 `BytecodePatcher.class` 和 `Hooks.class`。两者均未列入脚本的 `PROPERTY_KEYS`，这 4 条已计入 `class paths`，不重复计入上表的 20 条。脚本的“已接受风险”是分类标签，第 3 节关于共享对象归属和日志隐私的风险仍需独立评估。
+**网络键不再出现在当前 `property keys` 结果中。** `aac.packetSend`、`aac.packetReceive` 以及其他内部分发键由字符码恢复或由 `aac.` 前缀拼接；当前扫描没有把它们列为属性键命中。脚本的“已接受风险”是分类标签，第 3 节关于共享对象归属和日志隐私的风险仍需独立评估。
 
 ### t-672 合入后的复核建议
 
-待 t-672 的网络回调改动合入后，先按[运行协议](PROTOCOL.md)核对共享键清单，再重建并复扫。后续评估发布混淆时，建议将内部实现与公开配置分开评审，保留现有启动参数的兼容性。用第 5 节的测试核对回调分发、重复安装和异常处理，并单独验证清单入口与反射加载。混淆无法解决共享对象冲突，也不能用扫描结果推断客户端或服务端的检测行为。
+后续若修改网络回调或公开配置，先按[运行协议](PROTOCOL.md)核对共享键清单，再重建并复扫。发布评审应把内部实现与公开配置分开：分发键继续保持去明文生成，`aac.cbprobe` 与 `aac.debug` 另行决定是否保留。用第 5 节的测试核对回调分发、重复安装和异常处理，并单独验证清单入口与反射加载。去明文实现不能解决共享对象冲突，也不能用扫描结果推断客户端或服务端的检测行为。

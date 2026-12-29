@@ -36,9 +36,9 @@ agent 通过两个 JVM Instrumentation 入口安装。
 | `aac.chat` | `Function<String, Boolean>` | `apply(message)` | 返回 `Boolean.TRUE` 时取消发送，直接执行 `RETURN`。属性缺失、类型错误、其他结果或异常均放行。 |
 | `aac.blockCancel` | `Function<Object, Boolean>` | `apply(blockState)` | 返回 `Boolean.TRUE` 时跳过方块渲染，执行 `ICONST_0`、`IRETURN` 使原方法返回 `false`。属性缺失、类型错误、其他结果或异常均放行。 |
 
-首次收到 `clientTick` 时，`GameRuntime` 调用 [`CoreBridge.install`](../modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java)。桥接层在安装适配器前检查两个判定属性，保留已有值。
+首次收到 `clientTick` 时，`GameRuntime` 调用 [`CoreBridge.install`](../modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java)。非 CheatBreaker（CB）客户端先用 `putIfAbsent` 安装三个网络属性：`aac.packetSend`、`aac.packetReceive` 和 `aac.packetCancel`；随后桥接层保留已有的聊天和方块判定值。
 - 若 `aac.chat` 缺失，就注册调用 `RootState.handleChatMessage` 的函数。
-- 若 `aac.blockCancel` 缺失且客户端未被识别为 CheatBreaker（CB），就注册 `CoreBridge::shouldCancelBlockRender`。后者仅在 Xray 已启用、玩家处于世界中、能解析方块 ID 且 `xray.shouldShow(id, true)` 为 `false` 时取消渲染。
+- 若 `aac.blockCancel` 缺失且客户端未被识别为 CB，就注册 `CoreBridge::shouldCancelBlockRender`。后者仅在 Xray 已启用、玩家处于世界中、能解析方块 ID 且 `xray.shouldShow(id, true)` 为 `false` 时取消渲染。
 
 ## Hook 规格
 
@@ -106,7 +106,7 @@ agent 通过两个 JVM Instrumentation 入口安装。
 
 [`BytecodePatcher`](../modules/aac-agent/src/main/java/dev/aac/agent/BytecodePatcher.java) 将分发代码直接写入目标方法，只引用 JDK 类型。游戏类无需解析 AAC 类，也不会直接调用 [`Hooks`](../modules/aac-agent/src/main/java/dev/aac/agent/Hooks.java)。补丁器使用 ASM 的 `COMPUTE_MAXS`，保留原有栈映射帧，为新增分支和异常处理器显式写帧，不新增字段或方法。
 
-`loadProperty` 先创建 `StringBuilder`，再对键的每个字符发出 `append(char)`，最后调用 `toString()`，随后执行 `System.getProperties().get(key)`。因此补丁类的常量池没有完整的 `aac.*` 键字面量；六个键的协议文本仍由字符序列重建。回调协议中的键也保留为重复插桩检查的兼容性扫描项，实际注入字节码主要由 `(C)Ljava/lang/StringBuilder;` 构造器签名标记识别，`isPatched` 命中该标记或兼容性键序列时，`patch` 就跳过整个类。
+`loadProperty` 先创建 `StringBuilder`，再对键的每个字符发出 `append(char)`，最后调用 `toString()`，随后执行 `System.getProperties().get(key)`。因此补丁类的常量池没有完整的 `aac.*` 键字面量；六个键的协议文本仍由字符序列重建。`isPatched` 会用 ASM 识别 `StringBuilder` 的构造、逐字符 `BIPUSH`/`SIPUSH`、`append(char)`、`toString()` 序列，并将字符序列与六个运行时 key 比对；同时保留完整 key 的 ASCII 扫描作为兼容性检查。命中任一路径时，`patch` 就跳过整个类。
 
 属性表是 JVM 进程级共享边界。宿主 loader 定义的补丁代码只解析 `System`、`Properties`、`StringBuilder` 以及 bootstrap loader 提供的 `BiConsumer`/`Function`，不解析 AAC 类；因此不同游戏 loader 只要用相同字符序列构造相同键，就能访问同一属性槽。发布方必须把对象放入同一个 JVM 的 `System.getProperties()`，并保证键的字符完全一致。`CoreBridge` 通过自身的 class loader 反射加载并缓存 `VanillaBridge` 或 `CbBridge`，避免依赖 Minecraft loader 中可能隐藏、缓存或重复定义的 bridge 副本。
 

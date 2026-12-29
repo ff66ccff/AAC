@@ -27,7 +27,7 @@
 | 映射表 | Mapping Table | 将 MCP 类、字段、方法查找键对应到运行时符号的数据表。AAC 使用按版本组织的 TSV；方法查找还使用描述符区分签名。 |
 | 钩子（hook） | Hook | 在游戏执行到某个位置时交出事件的接入点。AAC 的 tick 和渲染 hook 会把事件转交给运行时，再由桥接分发。 |
 | 启动时入口（premain） | `premain` | JVM 加载启动时指定的 Java agent 后、应用主入口运行前调用的入口。 |
-| 热附加 / 热注入 | Hot Attach / `hot-inject` | 在游戏 JVM 已运行时通过 [`agentmain`](../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java) 加载 agent，无需重启游戏；验证日志用 `hot-inject` 标记这种注入方式，见[验证记录](VERIFICATION_LOG.md)。 |
+| 热附加 / 热注入 | Hot Attach / Dynamic Attach / `hot-inject` | 在游戏 JVM 已运行时通过 [`agentmain`](../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java) 加载 agent，无需重启游戏；验证日志用 `hot-inject` 标记这种注入方式，见[验证记录](VERIFICATION_LOG.md)。 |
 | Java 代理（agent） | Java Agent | 加载到目标 JVM 中、可使用 Java Instrumentation 的组件。`aac-agent` 负责安装字节码转换器和 hook。 |
 | 字节码改写 | Bytecode Transformation | 在类加载或重转换时修改 JVM 字节码。AAC 使用 ASM 在匹配的方法中插入事件分发代码。 |
 | 重转换 | Class Retransformation | 让已加载且允许修改的类重新经过转换器；热附加时可用它处理已经加载的目标类。 |

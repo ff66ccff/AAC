@@ -257,7 +257,7 @@ AAC 把 Minecraft 1.8.9 的类名、方法签名和字段差异留在 agent、�
 ### 类加载器与补丁边界
 
 - 冷启动从 `premain` 进入同一 `install` 流程。非 Lunar 宿主默认尝试把 agent JAR 追加到 `java.class.path`，仅当 `aac.extendClassPath` 严格等于字符串 `false` 时关闭。Lunar 宿主跳过冷启动的属性扩展和热 attach 的 `addURL`，避免 Genesis 缓存 AAC 类。
-- `BytecodePatcher.isPatched` 按类检查重复插桩，补丁器用 `StringBuilder` 构造 key，因此以 `(C)Ljava/lang/StringBuilder;` 构造器签名作为主要标记，同时保留完整 key 的兼容性扫描。命中标记后跳过整类。ASM 使用 `COMPUTE_MAXS`，保留原有栈映射帧，为网络通知和入口判定新增的分支及异常处理器显式写帧。补丁不新增字段或方法。
+- `BytecodePatcher.isPatched` 按类检查重复插桩，补丁器用 `StringBuilder` 构造 key，因此用 ASM 校验 `NEW`/构造器、逐字符 `BIPUSH`/`SIPUSH`、`append(char)` 和 `toString()` 序列，并把字符序列与六个运行时 key 比对；同时保留完整 key 的 ASCII 兼容性扫描。命中后跳过整类。ASM 使用 `COMPUTE_MAXS`，保留原有栈映射帧，为网络通知和入口判定新增的分支及异常处理器显式写帧。补丁不新增字段或方法。
 - [CB 入口核对记录][cb-findings] 对应构建 `2026.11.0`。`HookPlan.cheatbreaker1889()` 在上述 CB 客户端类上匹配 `IlIIlIllIlIIIlIlIlllllIlI()V` 和 `IlIIlIIIllIIIlIllIIllIIlI()V`，分别触发 `clientTick` 和 `clientRender`。
 
 ## 参考项目与实现边界

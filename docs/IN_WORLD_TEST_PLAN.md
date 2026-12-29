@@ -1,6 +1,6 @@
 # 游戏内验证计划
 
-适用于 Minecraft 1.8.9 的 Vanilla、Forge（历史实测为 Forge + OptiFine）、Lunar Client（Genesis）和 CheatBreaker（CB，已知构建 2026.11.0）。[实测记录](VERIFICATION_LOG.md)已有四端注入历史；2026-12-29 的 CB、Lunar 热 attach 记录覆盖注入、桥接、覆盖层初始化和回调计数，未核验该轮进世界后的 HUD、ClickGUI 或 3D 画面。除明确引用的历史结果外，下面各项的“期望”均待本轮手测。
+适用于 Minecraft 1.8.9 的 Vanilla、Forge（历史实测为 Forge + OptiFine）、Lunar Client（Genesis）和 CheatBreaker（CB，已知构建 2026.11.0）。当前仓库核对基线为 99 个唯一模块 ID，`en_us.json` 和 `zh_cn.json` 各 441 个顶层键。[实测记录](VERIFICATION_LOG.md)已有四端注入历史；2026-12-29 的 CB、Lunar 热 attach 记录覆盖注入、桥接、覆盖层初始化和回调计数，未核验该轮进世界后的 HUD、ClickGUI 或 3D 画面。除明确引用的历史结果外，下面各项的“期望”均待本轮手测。
 
 ## 通用准备
 
@@ -8,6 +8,23 @@
 - 先进世界确认玩家、HUD 和 ClickGUI 可用；比较同一进程的多条 `[AAC]` 输出，确认 `ticks` 持续增长。CB 可同时看 `renders`，Lunar 可看 `overlays`；计数表示收到回调，首帧以画面为准。
 - 默认查 `~/.aac/logs/agent.log`（注入和类改写）和 `~/.aac/logs/aac.log`（核心、桥接、HUD、命令）；非空 `-Daac.home=...` 则查该目录下的 `logs`。记录开始时间和时区，仅读取本轮新增日志。除禁日志用例外，保留文件日志。
 - 结果用“通过 / 失败 / 未验证 / 未实现 / 不适用”。前置齐全且结果与期望不符才记失败；缺少场景、数据或可区分的证据记未验证；已有模块但缺端到端实现的部分记未实现；用例明确不覆盖的客户端记不适用。模块出现在列表里、单测通过或类出现 `patched`，均不能替代游戏内证据。
+
+## P0 进世界手测（本轮新增）
+
+以下项目优先于一般回归。每个项目都要保留开启前、开启中和关闭或退出后的对照；“已实现”表示源码存在对应路径，不表示本轮已经通过游戏内验证。
+
+| P0 项目 | 客户端 / 场景 | 必须观察 | 当前实现边界 |
+| --- | --- | --- | --- |
+| NameProtect 在 ESP 名称和目标标签 | Vanilla、Forge、Lunar；准备可注入真实名的 QA 数据 | Player ESP 的名称标签、准星 `target_info` 在开启、换 `alias`、关闭时的变化 | Overlay 已处理投影名称标签和目标信息文本；真实名不会由游戏路径自动填充，原版聊天和 Tab 不在接线范围；ESP 方框本身不含名字 |
+| Friends 高亮 | Vanilla、Forge、Lunar；预置好友和非好友 | Nametags 与 Radar 的好友色，关闭 `highlight` 和模块后的回退色 | 已接到名称标签和 Radar 点；不要求 ESP 方框或 Tracers 变色；好友名单不会自动填充 |
+| AntiBot 的 ESP 过滤 | VanillaBridge 路径；安排新进玩家、稳定对照玩家 | 开启 `anti_bot` 前后 Player ESP、Nametags、Tracers、Radar 的候选变化 | `VanillaBridge.espTargets()` 会过滤；CB 的实体列表未接入 AntiBot；无稳定 bot 样本记未验证 |
+| Blink / FakeLag 真实延迟与重发 | Vanilla、Forge、Lunar 私有测试服 | 服务端包时间或可核对序号：原发送取消、延迟到期后按 FIFO 重发一次、关闭模块后的释放 | 单参数 `sendPacket(Packet)`、客户端 tick 线程和最多 512 个队列项已实现；CB 没有通用 packet hook；回调次数不能代替服务端收包证据 |
+| CB hotbar 动作 | CB 1.8.9 构建 2026.11.0；无 Screen 进世界 | 自动切槽、右击使用、四 tick 使用冷却，以及 `auto_gap`、`auto_heal`、`throw_pot`、`auto_eat`、`auto_item`、`throw_debuff`、`auto_pearl`、`auto_tool`、`auto_weapon` 的实际效果 | `CbBridge.applyHotbar()` 已接执行路径；字段绑定、真实按键和世界效果仍需逐项手测 |
+| CB 盔甲更换 / Refill 预期 | CB；预置更好盔甲和背包补货候选 | 开启 `auto_armor`、`armor_switch`、`refill` 后等待多个 tick，再检查装备、背包和快捷栏 | 当前 `manageInventory()` 固定返回 `false`，这些动作应保持手动，不应自动点击、换甲或补货；这是当前未实现的预期，不是通过条件 |
+| Xray / Chams 进世界 | Vanilla、Forge、Lunar；CB 不适用 | Xray 的白名单、遮挡矿石、区块重建和关闭恢复；Chams 的颜色、模式、后续实体和 HUD 是否残留 | Xray cancel 和 Chams 单次可见 pass 已接入；Xray 不会自动重建区块，Chams 没有 `hidden_color` 第二遍，异常退出只做兜底清理 |
+| Block ESP 2D 投影进世界 | Vanilla、Forge、Lunar；准备已知方块、矿石和刷怪笼 | `OUTLINE`、`FILL`、`BOTH` 或 tracer 的屏幕位置随相机移动、距离和视口裁剪变化 | `Block ESP`、Search、Spawner Finder 只根据近期 `renderBlock` 记录投影屏幕 2D 标记；没有世界空间 3D 方框；CB 没有方块数据源 |
+
+P0 项目的具体操作、失败排查和证据要求见下文对应章节。已实现的接线、未完成的端到端行为和明确的未实现项必须分别填写，不能把 `patched`、回调计数或模块注册数写成游戏功能通过。
 
 ## 渲染与 Overlay
 
@@ -72,12 +89,14 @@
 | AutoClicker 间隔抖动 | 安全单人场景，默认攻击键绑定，`only_while_holding=true`，无 GUI；准备记录游戏点击调用或点击次数的手段。 | 固定 `cps`，设 `humanize=LINEAR`，每轮持续按住物理左键同样时长。比较 `jitter=0` 与较高值，再在同一非零值比较 `UNIFORM`、`GAUSSIAN`；重复多轮，记录点击间隔或计数、松键及关闭后的行为。 | 默认只在按住攻击键时运行；`jitter`（0–50%，默认 10%）改变间隔扰动幅度，模式切换均匀或截断高斯扰动。松开或关闭后不继续产生模块点击；不要求精确 CPS。 | 核对攻击键状态（VanillaBridge 读取 `keyBindAttack.pressed`）、tick 和实际点击路径。tick 量化或只看总数可能无法区分分布；证据不足时分别标记幅度或分布未验证。 |
 | `-Daac.nolog` | 记下两个日志文件是否存在及原始长度，确保参数能传给游戏 JVM；如用独立 `aac.home`，确保对照轮路径相同。 | 带 `-Daac.nolog=true` 启动并进世界做冒烟；检查两个文件是否新建或增长。移除该参数重启，重复同样动作。 | 两套 logger 都接受忽略大小写的 `true`；开启时 `agent.log` 和 `aac.log` 都无本轮新增，移除参数后可正常写入。控制台 `[AAC]` 输出不属于这个断言。 | 核对目标 JVM 参数、日志实际位置及其他游戏 JVM 是否在同目录写日志；任一文件增长都要单独记录，不以只看一份日志判通过。 |
 
-## CheatBreaker：盔甲、药水、准星目标、聊天输入
+## CheatBreaker：hotbar、盔甲、药水、准星目标、聊天输入
 
-用 CB 1.8.9（优先已核对字段的 2026.11.0）进入世界。盔甲和药水已有运行时字段探针记录，目标有静态映射和纯 Java 绑定测试，聊天有类改写记录；这四项仍需以下端到端手测。`-Daac.cbprobe=true` 可在单独的诊断轮启用，保持文件日志开启。
+用 CB 1.8.9（优先已核对字段的 2026.11.0）进入世界。hotbar、盔甲和药水已有字段或执行路径，目标有静态映射和纯 Java 绑定测试，聊天有类改写记录；这些项目仍需以下端到端手测。`-Daac.cbprobe=true` 可在单独的诊断轮启用，保持文件日志开启。
 
 | 项目 | 前置 | 操作 | 期望 | 失败排查 |
 | --- | --- | --- | --- | --- |
+| hotbar 动作 | 关闭所有会抢占使用键的模块，进入无 Screen 的世界；按项目准备金苹果、药水、食物、关键词物品、末影珍珠、工具和剑/斧，记录初始槽位与数量。 | 逐项只开启一个模块，设置 `chance=100`、足够长的冷却对照；制造低血、低饥饿、目标距离、挖掘或武器优劣等触发条件，记录切槽、右击/投掷、数量变化和 4 tick 冷却。随后关闭模块并重复。 | `CbBridge.applyHotbar()` 已实现自动扫描、切换快捷栏和右击使用；符合条件时应发生一次动作，使用状态应在下一 tick 维护，关闭或离开世界应释放自动按键。没有触发条件时不应自行动作。 | 查 `aac.log` 中 `hotbar` / `right click` 警告、当前槽位字段和实际物品数量；CB 的字段接线或世界效果未确认时分别记为“接线已实现”和“游戏内未验证”，不以 tick 增长代替动作证据。 |
+| CB 盔甲更换 / Refill 的负向预期 | 预置耐久更高的替换盔甲，以及低于阈值且背包中有候选的快捷栏物品；分别只开 `auto_armor`、`armor_switch`、`refill`。 | 保持站立并等待多个 tick，打开背包前后各观察一次；记录装备槽、背包槽和快捷栏数量，最后手动完成一次换甲或补货作对照。 | 这三项当前**不应自动执行**：`CbBridge.manageInventory()` 固定返回 `false`，不能自动窗口点击、换甲、交换或补货；模块判断和 `nextSlot` 逻辑存在，但 CB 游戏动作未实现。 | 若发生自动点击，记录完整视频和槽位变化并标为源码行为回归；若只有模块开关变化或日志警告，不算动作通过。参见 [CB 接线计划](CB_WIRING_PLAN.md)。 |
 | 盔甲 HUD（`armor_status` → `armor`） | 带几件名称、耐久已知的可损耗盔甲，留一个空槽。 | 空装进入，再逐件穿戴；替换为同类不同损耗的盔甲，脱下全部后关闭模块。 | 只列非空槽，名称和剩余耐久随装备更新，剩余值等于最大耐久减损耗；脱下或关闭后无旧条目。 | 先退出编辑器并确认控件门控和位置，再对照背包中的装备；用 [CB 盔甲与药水](CB_ARMOR_POTIONS.md) 的探针核实盔甲数组与耐久绑定。 |
 | 药水 HUD（`potion_status` → `potions`） | 准备已知等级和时长的短效药水，先无效果。 | 使用一种药水并对照原版效果界面；观察计时，等待自然过期，再施加一次并主动清除。 | 显示效果名、等级和递减时间；同时有效的不同效果可分别显示，过期或清除后对应条目消失。 | 比较原版效果仍有效时的 HUD，查看药水 Map、ID、amplifier 和 duration；空 Map 不应被判绑定失败。 |
 | 准星目标 HUD（`target_indicator` → `target_info`） | 准备两个名称或血量可区分的实体，关闭会替换名称的模块。 | 依次瞄准空气、方块、实体 A、实体 B；改变存活目标血量，随后移开并退出世界。 | 只有有效实体命中才显示目标框；名称和可读血量随目标切换、数值变化而更新，移开后清除。距离是 bridge 诊断项，非 HUD 通过条件。 | 参考 [CB 准星目标字段](CB_TARGET_FIELDS.md)，查当前构建和两级绑定；未知血量回退为 `-1`，无目标时不应沿用旧数据。仅有 `cbprobe` 候选不代表绑定或命中已确认。 |
@@ -85,15 +104,23 @@
 
 ## 热 attach：`tools/attach_agent.py`
 
-- **前置：** 不带 `-javaagent` 启动目标 1.8.9 客户端，等待主菜单或已载入的测试世界。核对游戏 JVM PID（可用启动脚本输出或任务管理器），使用同一用户下可访问的目标进程，准备已构建的 AAC agent JAR 和有 Attach API 的完整 JDK。记录目标 Java 版本、helper JDK 和日志基线。
-- **操作：** 从仓库根目录执行以下命令，把示例 PID、JDK 和 JAR 换成实际值。`--java` 默认 `D:\jdk17\bin\java.exe`，`--javac` 默认取同目录，必要时显式传入；[脚本](../tools/attach_agent.py)按需编译 helper，再调用 `loadAgent`。脚本正常结束后进入（或回到）世界，继续做 HUD、ClickGUI 和待测模块的画面对照。
+- **准备：** 在仓库根目录构建本轮 JAR，清空或备份 `~/.aac/logs/agent.log`、`~/.aac/logs/aac.log`，记录文件长度、客户端构建、目标 Java、helper JDK、配置档和测试世界。四端的无 agent 启动命令见[冒烟测试的热 attach 命令](SMOKE_TEST.md)。
+
+```powershell
+.\gradlew.bat -q :aac-agent:shadowJar
+```
+
+- **启动目标：** 不带 `-javaagent` 启动 Vanilla、Forge、Lunar 或 CB，使用对应启动脚本的 `--seconds 0`，等待脚本打印 `pid=<PID>` 后确认进程仍在。Vanilla / Forge 先等待进入主菜单或测试世界；Lunar 等待客户端初始化完成；CB 等待目标 1.8.9 进程稳定。不要把 launcher PID 当成游戏 JVM PID。
+- **执行 attach：** 从仓库根目录执行以下命令，把 PID、JAR 和 JDK 换成实际值。`--java` 默认 `D:\jdk17\bin\java.exe`，`--javac` 默认取同目录，必要时显式传入；[脚本](../tools/attach_agent.py)按需编译 helper，再调用 `loadAgent`。
 
 ```powershell
 python tools\attach_agent.py --pid 12345 --jar .\modules\aac-agent\build\libs\aac-agent.jar --java "D:\jdk17\bin\java.exe"
 ```
 
-- **期望：** helper 退出码为 0，`agent.log` 出现 `agent start (hot-inject)` 和 `AAC agent installed (hot-inject)`；已加载且可修改的目标类看 `patched` / `retransformed ... class(es)`，后续加载的类看 `patched`。再查 bridge、连续 `ticks` 和实际 HUD / ClickGUI 首帧。注入、桥接和功能分开记结果，参考 [冒烟测试](SMOKE_TEST.md)及[实测记录](VERIFICATION_LOG.md)。
-- **失败排查：** 先核对 PID 是否仍在、是否选错 launcher 进程、JAR 路径、`java` / `javac`、进程权限和目标 JVM 的动态 attach / agent 加载支持。若 helper 已编译但报字节码版本不匹配，核对 helper 编译 JDK 与执行 JDK；二者不必与目标 JVM 主版本相同（CB 历史记录用 JDK 17 helper 附加 Java 25 JVM）。若退出码为 0 但目标类或 HUD 未确认，记录相应阶段，不能把注入成功写成模块通过。
+- **注入检查：** helper 退出码为 0；`agent.log` 出现 `agent start (hot-inject)` 和 `AAC agent installed (hot-inject)`。已加载且可修改的目标类看 `retransformed ... class(es)`，attach 后才加载的类看 `patched`。`aac.log` 应有对应客户端的 `root started`、bridge 和 overlay 初始化；游戏输出至少比较两条 `[AAC] started=true ticks=...` 并确认 `ticks` 递增。
+- **进世界复测：** attach 后回到测试世界，先核对 `hud drawn first time` / `clickgui drawn first time` 和画面，再按本计划 P0 顺序做 HUD、ClickGUI、NameProtect、Friends、AntiBot、渲染、网络或 CB hotbar。Lunar 的 `overlays` 只说明收到 GUI 回调，CB 的 `renders` 只说明收到 render 回调；二者都不能替代首帧或功能画面证据。
+- **记录与结束：** 将“attach 注入”“bridge / overlay 初始化”“进入世界首帧”“各功能手测”分别记行；有 hook 日志但没有画面、收包或动作证据时记“未验证”。完成每端后用 `taskkill /PID <PID> /F` 结束目标进程，再为下一端重新清理日志和构建产物。
+- **失败排查：** 先核对 PID 是否仍在、是否选错 launcher 进程、JAR 路径、`java` / `javac`、进程权限和目标 JVM 的动态 attach / agent 加载支持。若 helper 已编译但报字节码版本不匹配，核对 helper 编译 JDK 与执行 JDK；二者不必与目标 JVM 主版本相同（CB 历史记录用 JDK 17 helper 附加 Java 25 JVM）。若退出码为 0 但目标类、bridge、首帧或 P0 功能未确认，记录相应阶段，不能把注入成功写成模块通过。已有热 attach 记录见[验证记录](VERIFICATION_LOG.md)，其中 CB 和 Lunar 仍未完成本轮进世界功能复测。
 
 ## 基本回归与未实现范围
 
@@ -105,7 +132,7 @@ python tools\attach_agent.py --pid 12345 --jar .\modules\aac-agent\build\libs\aa
 | FPS 基线 | 固定客户端、画质、分辨率、视距、站位、朝向、FPS 上限和场景。 | 模块关闭、单开、再关闭各测多轮，同样时长（例如每轮 60 秒）。 | 记录 FPS 区间及可取得的中位数、最低值或卡顿，只有可复现的差异才写入结果。 | 排除后台负载、区块重建、垂直同步和场景变化；性能数据不代表功能通过。 |
 
 - **未实现游戏内绘制：** Storage ESP、Item ESP、Bed Plates（BedPlates）、Trajectories、Hitboxes 的世界 3D 绘制尚未接通；Block ESP / Search / Spawner Finder 目前只走屏幕 2D。注册、设置、纯逻辑模型或世界渲染回调存在，不等于已经有绘制结果。见 [渲染 Hook 记录](RENDER_HOOKS.md)。
-- **局部未实现：** Xray 自动重建区块、Chams 遮挡色双通道、NameProtect 原版聊天/Tab 接线与真实名自动填充、Friends 名单自动填充。Reach Display 的实际命中距离和 Duel Info 的对决数据也尚无游戏侧供数。CB 未接通用网络及上述世界渲染 hook；不从其他客户端的结果外推。
+- **局部未实现：** Xray 自动重建区块、Chams 遮挡色双通道、NameProtect 原版聊天/Tab 接线与真实名自动填充、Friends 名单自动填充、CB 的自动换甲和 Refill 动作。Reach Display 的实际命中距离和 Duel Info 的对决数据也尚无游戏侧供数。CB 未接通用网络及上述世界渲染 hook；不从其他客户端的结果外推。
 - 1.7.10、Fabric 和其它未列客户端或版本不纳入本轮计划。
 
 ## 验证记录模板
@@ -116,4 +143,4 @@ python tools\attach_agent.py --pid 12345 --jar .\modules\aac-agent\build\libs\aa
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 |  |  |  |  |  |  |  |  | 未验证 |  |
 
-**报告行数：119 行（含空行与本行）。**
+**报告行数：146 行（含空行与本行）。**

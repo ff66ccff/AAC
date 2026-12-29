@@ -596,12 +596,109 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         }
     }
 
-    // CB has no verified window-slot click binding yet, so armour swapping and inventory
-    // refill cannot be executed automatically without risking item loss. Keep the hook
-    // point so hotbar/consumable automation stays isolated; these actions remain manual.
+    // CB 2026.11.0's controller method is (windowId, slot, button, mode, player), and its
+    // player container uses vanilla 1.8.9 slots: armor 5-8, inventory 9-35, hotbar 36-44.
+    // Restrict shift-clicks to the player's own container so an open chest is never touched.
     private boolean manageInventory(Object inventory, Object[] stacks, int current,
                                     AutoArmorModule armor, ArmorSwitchModule swap, RefillModule refill) {
+        if ((armor == null && swap == null) || inventory == null || stacks == null
+                || fArmor == null || fStackSize == null || fItem == null || mItemId == null
+                || fOpenContainer == null || fPlayerContainer == null || fWindowId == null
+                || mWindowClick == null || fController == null) return false;
+        try {
+            Object self = player();
+            Object container = fOpenContainer.get(self);
+            if (self == null || container == null || container != fPlayerContainer.get(self)) return false;
+            Object rawArmor = fArmor.get(inventory);
+            if (!(rawArmor instanceof Object[])) return false;
+            Object[] equipped = (Object[]) rawArmor;
+            if (equipped.length < 4 || stacks.length < 36) return false;
+
+            // One action per tick: find the best candidate for a slot before consulting
+            // the module cooldown, otherwise the first weaker candidate could consume it.
+            for (int armorSlot = 0; armorSlot < 4; armorSlot++) {
+                Object worn = equipped[armorSlot];
+                int wornId = itemId(worn);
+                ArmorStats wornStats = armorStats(worn, wornId, armorSlot);
+                Object best = null;
+                int bestContainerSlot = -1;
+                ArmorStats bestStats = null;
+                for (int i = 0; i < 36; i++) {
+                    Object candidate = stacks[i];
+                    if (candidate == null || fStackSize.getInt(candidate) <= 0) continue;
+                    int id = itemId(candidate);
+                    ArmorStats stats = armorStats(candidate, id, armorSlot);
+                    if (stats == null) continue;
+                    if (bestStats == null || AutoArmorModule.score(stats.defense, stats.tier,
+                            stats.durability, stats.maxDurability, false)
+                            > AutoArmorModule.score(bestStats.defense, bestStats.tier,
+                            bestStats.durability, bestStats.maxDurability, false)) {
+                        best = candidate;
+                        bestStats = stats;
+                        bestContainerSlot = i < 9 ? 36 + i : 9 + (i - 9);
+                    }
+                }
+                if (best == null || bestContainerSlot < 0) continue;
+                boolean equip = false;
+                if (armor != null) {
+                    equip = armor.shouldEquip(bestStats.name, bestStats.tier, bestStats.defense,
+                            bestStats.durability, bestStats.maxDurability, false,
+                            wornStats == null ? 0 : wornStats.defense,
+                            wornStats == null ? 0 : wornStats.durability,
+                            wornStats == null ? 0 : wornStats.maxDurability, false, this);
+                }
+                if (!equip && swap != null) {
+                    equip = swap.shouldSwitch(wornStats == null ? 0 : wornStats.percent,
+                            bestStats.percent, true, this);
+                }
+                if (!equip) continue;
+                int windowId = fWindowId.getInt(container);
+                mWindowClick.invoke(fController.get(minecraft), windowId, bestContainerSlot, 0, 1, self);
+                return true;
+            }
+        } catch (Throwable t) {
+            warnOnce("inventory click", t);
+        }
         return false;
+    }
+
+    private int itemId(Object stack) throws ReflectiveOperationException {
+        if (stack == null) return -1;
+        Object item = fItem.get(stack);
+        return item == null ? -1 : ((Number) mItemId.invoke(null, item)).intValue();
+    }
+
+    /** Vanilla 1.8.9 armor item ids, ordered helmet/chest/legs/boots per material. */
+    private ArmorStats armorStats(Object stack, int id, int armorSlot) {
+        int material = (id - 298) / 4;
+        int within = (id - 298) % 4;
+        if (material < 0 || material > 4 || within < 0 || 3 - within != armorSlot) return null;
+        int[][] defense = {{1, 3, 2, 1}, {2, 5, 4, 1}, {2, 6, 5, 2},
+                {3, 8, 6, 3}, {2, 5, 3, 1}};
+        // These are the runtime-confirmed ItemStack durability getters. mMaxDamage is
+        // also used by the hotbar/tool path and has a build-specific fallback there.
+        int max = invokeInt(stack, "IlIIllIIIIlIlIllIlIIlIlll");
+        int damage = invokeInt(stack, "IlIlIlIIlIIllIIIlllIIlIII");
+        int maxDurability = Math.max(1, max);
+        int durability = max > 0 ? Math.max(0, max - damage) : 1;
+        String name = invokeString(stack, "IlIlIllllIIIllIlIIlIllI");
+        int tier = material;
+        return new ArmorStats(name == null ? "" : name, tier, defense[material][within],
+                durability, maxDurability, max <= 0 ? 100 : durability * 100 / maxDurability);
+    }
+
+    private static final class ArmorStats {
+        final String name;
+        final int tier, defense, durability, maxDurability, percent;
+
+        ArmorStats(String name, int tier, int defense, int durability, int maxDurability, int percent) {
+            this.name = name;
+            this.tier = tier;
+            this.defense = defense;
+            this.durability = durability;
+            this.maxDurability = maxDurability;
+            this.percent = percent;
+        }
     }
 
     private int singleEffect(Object item, Object stack) {

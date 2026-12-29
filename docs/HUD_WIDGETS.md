@@ -1,32 +1,37 @@
 # HUD 控件与布局
 
-`HudWidgetRegistry` 共注册了 13 个可拖动的 HUD 控件。位置和尺寸以缩放后的 GUI 像素为单位。注册表记录默认尺寸，文字控件的实际绘制范围和编辑器拖动区域会随内容变化。
+AAC 当前有 99 个内置模块，其中 13 个模块各控制一个可拖动的 HUD 控件。完整列表见[模块清单](MODULES.md)。
+
+[HudEditorState](../modules/aac-core/src/main/java/dev/aac/core/ui/HudEditorState.java) 定义控件 ID，[HudWidgetRegistry](../modules/aac-core/src/main/java/dev/aac/core/ui/HudWidgetRegistry.java) 记录默认位置、锚点和尺寸。位置和尺寸以缩放后的 GUI 像素为单位，文字控件的绘制范围和拖动区域会随内容变化。
 
 ## 模块门控
 
-正常游戏中，`OverlayRenderer.visibleWidgets` 使用 `HudVisibilityModel` 按模块启用状态控制控件；进入 HUD 编辑器后，模型对映射表中的已知控件放行，不要求对应模块启用。映射表之外的未知控件始终不可见，即使处于编辑器模式也不会放行。编辑器能否显示实际内容仍取决于数据源和游戏状态，例如坐标需要玩家处于游戏世界中，目标信息需要渲染器提供目标数据。下表按控件 ID 列出 `HudVisibilityModel.allMappings()` 的全部 13 项；这 13 个 ID 与 `HudWidgetRegistry` 注册的控件完全一致。
+[OverlayRenderer](../modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java) 通过 `visibleWidgets` 调用 [HudVisibilityModel](../modules/aac-core/src/main/java/dev/aac/core/ui/HudVisibilityModel.java) 的 `visible` 方法。游戏内只有对应模块存在且已启用时，控件才可见。HUD 编辑器允许预览表内的全部控件，未知 ID 在两种模式下都不可见。下表按 `HudVisibilityModel.allMappings()` 的顺序列出全部 13 项。
 
 | HUD 控件 ID | 门控模块 ID |
 | --- | --- |
 | `watermark` | `watermark` |
 | `coords` | `coords_fps` |
-| `arraylist` | `text_gui` |
 | `potions` | `potion_status` |
 | `armor` | `armor_status` |
+| `arraylist` | `text_gui` |
+| `keystrokes` | `keystrokes` |
 | `target_info` | `target_indicator` |
 | `radar` | `radar` |
-| `keystrokes` | `keystrokes` |
 | `clock` | `clock` |
 | `compass` | `compass` |
 | `reach_display` | `reach_display` |
 | `duel_info` | `duel_info` |
 | `friends` | `friends` |
 
-开启模块后，显示内容取决于模块已收到的数据。游戏内没有有效攻击距离、没有进行中的决斗或好友列表为空时，相应控件不绘制内容；编辑器会分别使用 `Reach --`、`No duel` 和 `Friends: --` 作为预览占位。
+控件能显示什么，还取决于游戏状态和可用数据。
+
+- 玩家进入游戏世界后才能看到坐标。目标信息需要数据源，游戏内没有目标时隐藏，编辑器中快照没有目标名时显示 `No target`。
+- 开启相应模块后，没有有效攻击距离时显示 `Reach --`，没有决斗时显示 `No duel`。空好友列表在游戏内隐藏，仅在编辑器中显示 `Friends: --`。
 
 ## 渲染管线
 
-`OverlayRenderer.drawHudInternal(w, h, editor)` 在坐标之后、启用模块列表之前调用 `drawExtraHudWidgets`，依次绘制第 3 至 7 项。完整绘制顺序如下。
+游戏内，`OverlayRenderer.drawHudInternal(w, h, editor)` 先调用 `drawBlocks` 绘制方块标记（`block_esp`、`search`、`spawner_finder`）。编辑器跳过这一步。随后两种模式都按以下顺序绘制，其中第 3 至 7 项由 `drawExtraHudWidgets` 负责。
 
 1. `watermark` 固定绘制 `AAC`。
 2. `coords` 在玩家处于游戏世界时显示坐标与朝向。
@@ -39,27 +44,57 @@
 9. `potions` 列出药水效果。
 10. `armor` 显示盔甲与耐久信息。
 11. `target_info` 绘制目标信息框。
-12. `esp` 绘制实体框、连线和标签。
+12. `drawEsp` 绘制实体框、连线和名称标签。
 13. `radar` 在小地图上显示附近实体。
 14. `keystrokes` 显示键盘与鼠标按键状态。
 
 这 14 步包括 13 个注册控件和独立绘制的 ESP。后绘制的雷达和按键控件可能覆盖部分 ESP 内容。
 
+## NameProtect 与 Friends
+
+### 名称替换
+
+[NameProtectModule](../modules/aac-core/src/main/java/dev/aac/core/modules/NameProtectModule.java) 的 `alias` 默认为 `You`。启用 `name_protect` 且别名去掉首尾空白后非空时，`protectText` 才调用 `NameProtectModule.protect`。[NameProtectModel](../modules/aac-core/src/main/java/dev/aac/core/modules/hud/NameProtectModel.java) 忽略大小写，替换文本中每一处匹配的原名。HUD 和 ESP 都不检查 `protect_chat` 或 `protect_tab`。
+
+**原名需要先通过 `setRealName` 设置。** `GameApi` 没有提供本地玩家名，渲染器会保留模块已有的原名。未设置原名或原名为空时，即使启用了模块，显示文本也保持原样。
+
+| 显示位置 | 替换范围 |
+| --- | --- |
+| ESP 名称标签 | `nametagLabel` 先处理 `t.name`，仅在生命值大于 0 时追加血量和 `hp`。`drawEsp` 按整行文本的宽度居中。 |
+| 目标信息 `target_info` | 快照有名称时，`drawTargetInfo` 用 `protectHeading` 处理首行 `Target: ` 后的名称，再计算框宽。血量、命中次数等统计行保持原样。 |
+| 决斗信息 `duel_info` | `protectHeading` 只处理首行第一个冒号和空格（`: `）之后的文本，涵盖 `Duel: ` 后的双方名称。双方血量行和 `No duel` 保持原样。 |
+| 好友列表 `friends` | 按添加顺序取前 8 个名字，逐个调用 `protectText`。名单中保存的原名不变。 |
+
+### 好友高亮
+
+`friendColor` 仅在 [FriendsModule](../modules/aac-core/src/main/java/dev/aac/core/modules/FriendsModule.java) 已启用、`highlight` 已开启且目标是名单中的玩家时返回 `friends.color()`。高亮默认开启，`color` 默认为亮绿色（ARGB `0xFF55FF55`）。`isFriend(t.name)` 按原名查找，忽略大小写和首尾空白。列表的 8 人显示上限不影响查找，`mode` 和 `alert` 也不参与选色。
+
+| 显示位置 | 普通颜色 | 好友高亮生效时 |
+| --- | --- | --- |
+| ESP 名称标签 | `tags.color()`，默认白色（`0xFFFFFFFF`） | 先选好友色，再按距离淡出整行标签。 |
+| 雷达标记 | 玩家用 `C_ON`（`0xFF6FCF97`），非玩家用 `C_MUTED`（`0xFF8A93A8`） | 直接使用好友色，不叠加 ESP 的距离淡出。 |
+
+例如，好友名单里有 `Alex`，NameProtect 将其显示为 `Guest`。开启高亮并保留默认好友色时，标签会显示为亮绿色的 `Guest 20.0hp`，雷达上对应的点也是亮绿色。实体框和连线仍用各自模块的颜色，目标信息框和好友列表文字也保持原配色。
+
+关闭 `friends` 后，编辑器仍可预览已有的好友名单，ESP 标签和雷达标记则恢复普通颜色。
+
 ## ESP 实体框、连线与名称标签
 
 ESP 不在 `HudWidgetRegistry` 和 `HudVisibilityModel.allMappings()` 中，无法拖动。即使在编辑器中，`OverlayRenderer.drawEsp` 也只使用已启用的模块。`tracers`、`player_esp` 和 `nametags` 全部关闭时，渲染器跳过整个 ESP 步骤。
 
-`drawEsp` 用 `CameraMath` 构建视图和投影矩阵，再由 `espVisible` 调用 `RenderCullingModel`，只保留距视点不超过 64 格、在相机前方且达到近裁剪距离（0.05 格）的目标。对每个目标，`espGeometry` 按以下优先级决定是否画框和连线，`nametagColor` 独立决定是否显示标签。三者共用一次 `EspModel.projectBox(...)` 的投影结果，投影无效时全部跳过。
+`drawEsp` 从 `source.espTargets()` 读取候选目标，用 `CameraMath` 构建视图和投影矩阵。`espVisible` 先按三维距离和相机朝向筛选，只保留距视点不超过 64 格、在相机前方且达到近裁剪距离（0.05 格）的目标。即使模块的 `distance` 设得更远，仍受 64 格上限约束。
+
+`espGeometry` 按以下优先级决定是否画框和连线，`nametagColor` 独立决定是否显示标签。三者共用一次 `EspModel.projectBox(...)` 的投影结果，投影无效时全部跳过。
 
 1. **`tracers` 优先绘制实体框和连线。** 若 `tracers.shouldDraw(t.distance, t.player, true)` 通过，就用 `tracers.color()` 画框，并从屏幕底边中点连到框中心。筛选会检查 `distance` 和 `players_only`，视线参数固定为 `true`。
 2. **`player_esp` 可单独绘制实体框。** 若 `tracers` 未启用或未选中该目标，且 `players.shouldDraw(t.player, t.distance)` 和 `players.drawBox()` 均通过，就用 `players.color()` 画框。该分支按自身的 `distance` 和 `players_only` 筛选，仅在 `BOX` 或 `BOTH` 模式下画框。`OUTLINE` 模式没有单独的绘制逻辑，模块内的 `tracers` 设置也不会触发连线。
 
-**`nametags` 可以单独显示名称标签。** 目标名称非空且距离大于 0 时，渲染器在投影框上方居中显示名称，生命值大于 0 时追加血量和 `hp`。这里直接拼接文本，没有调用 `NametagsModule.lines(...)` 或 `NameTagsModel`，因此 `show_health` 和 `show_distance` 不影响这行文字。顶部的 `target_info` 控件另用 `TargetInfoModel`。
+**`nametags` 可以单独显示名称标签。** 原始名称非空且距离大于 0 时，渲染器用原名判断好友颜色，用 `nametagLabel` 生成经过 NameProtect 处理的显示名及可选血量，在投影框上方居中绘制。这里没有调用 `NametagsModule.lines(...)` 或 `NameTagsModel`，因此 `show_health` 和 `show_distance` 不影响这行文字。顶部的 `target_info` 由 `target_indicator` 独立控制。
 
 `NametagScaleModel` 分别提供距离缩放和淡出。**当前渲染器只应用淡出，字号不随距离变化。**
 
 - `scale(distance)` 默认在 4 格以内返回 1.5 倍，4 到 32 格之间线性降至 0.5 倍，之后保持 0.5 倍。`drawEsp` 未调用此方法，也未读取 `nametags` 的 `scale` 设置。
-- `nametagColor` 调用 `NAMETAG_SCALE.alpha(t.distance, ESP_RANGE / 2, ESP_RANGE)`。淡出系数在 32 格以内为 255，随后线性降至 64 格处的 0。渲染器将 `tags.color()` 的原始 Alpha 值与淡出系数相乘后除以 255 并四舍五入，保留原有 RGB。结果小于 4 时跳过标签，避免字体渲染器将其当作不透明文字。
+- `nametagColor` 先用 `friendColor(friends, t, tags.color())` 选色，再调用 `NAMETAG_SCALE.alpha(t.distance, ESP_RANGE / 2, ESP_RANGE)`。淡出系数在 32 格以内为 255，随后线性降至 64 格处的 0。最终透明度按 `(原色 Alpha × 淡出系数 + 127) / 255` 做整数除法，RGB 保持不变。结果小于 4 时跳过标签，避免字体渲染器将其当作不透明文字。
 
 ## 控件清单
 
@@ -83,15 +118,16 @@ ESP 不在 `HudWidgetRegistry` 和 `HudVisibilityModel.allMappings()` 中，无�
 
 `ModuleManager` 分发攻击事件时调用 `onAttack(GameApi)`。`ReachDisplayModule` 记录距离和时间用的是另一个重载 `onAttack(double, long)`。当前游戏代码尚未调用这个重载，也未调用 `DuelInfoModule.begin` 和 `setHealth` 更新决斗信息，或调用 `FriendsModule.addFriend` 填充好友名单。因此，仅开启这三个模块不会自动产生相应数据。
 
-`HudWidgetRegistry.Widget.translationKey` 统一由 `"hud.widget." + id` 生成。目前 `zh_cn.json` 与 `en_us.json` 没有 `hud.widget.*` 项；编辑器显示名若需本地化，应补齐两份资源。上表模块键是对应模块的真实 `module.<id>.name` / `.desc` 键，且模块启用状态确实控制对应控件的游戏内显示。
+[简体中文](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)和[英文](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json)语言文件各有 441 个顶层翻译键，键名集合相同。两份文件都包含表中各模块的 `module.<模块 ID>.name` 和 `module.<模块 ID>.desc`，均未定义注册表生成的 `hud.widget.<控件 ID>`。键名约定和校验方法见[本地化指南](LOCALIZATION.md)。
 
-### 雷达（`radar`）
+## 雷达（`radar`）
 
-`drawRadar` 从 `source.espTargets()` 取得候选目标，显示与否由 `RadarModule` 控制，无需开启 ESP 模块。雷达的探测范围以格为单位，控件尺寸和标记半径以 GUI 像素为单位。
+`drawRadar` 和 `drawEsp` 都从 `source.espTargets()` 取得候选目标。雷达由 [RadarModule](../modules/aac-core/src/main/java/dev/aac/core/modules/RadarModule.java) 独立控制，无需开启 ESP。它按水平距离筛选，不受 ESP 的 64 格三维距离上限、相机前方判断或屏幕投影结果限制。因此，身后的玩家也可能出现在雷达上。
 
 - **探测范围与目标类型**由 `range`、`players` 和 `mobs` 控制。模块启用时，`radarBlip` 调用 `RadarModule.blip(...)`，默认显示玩家、隐藏非玩家实体。`RadarModel.blip(...)` 按 XZ 平面的水平距离筛选目标，包含范围边界。`range` 默认为 32 格，可设为 8–128 格。开启 `mobs` 也只能显示数据源提供的非玩家实体，`VanillaBridge.espTargets()` 只返回其他玩家。
 - **控件尺寸**由 `radarSize` 读取 `radar.setting("scale").asNumber()` 后计算。边长为 `(int) Math.round(RADAR_BASE_SIZE * scale)`，其中 `RADAR_BASE_SIZE` 取注册表默认宽度 64，`scale` 默认为 1.0，可设为 0.5–2.0。编辑器的拖动区域随边长变化。未保存位置时，左上角为 `(W - size - 4, H - size - 4)`。
-- **外形和标记位置**由 `drawRadar` 分别计算。`radar.circle()` 根据 `mode` 选择圆形（默认 `CIRCLE`）或方形（`SQUARE`）。圆形背景半径为 `size / 2f`。两种外形都用 `RadarModel.blipPosition(...)` 将相对相机朝向的方位角和归一化距离映射到屏幕，标记的最大半径为 `size / 2f - 4f`，默认 28 像素。
+- **外形和标记位置**由 `drawRadar` 分别计算。`radar.circle()` 根据 `mode` 选择圆形（默认 `CIRCLE`）或方形（`SQUARE`）。圆形背景半径为 `size / 2f`。两种外形都用 [RadarModel](../modules/aac-core/src/main/java/dev/aac/core/modules/hud/RadarModel.java) 的 `blipPosition(...)` 将相对相机朝向的方位角和归一化距离映射到屏幕。正前方朝上，标记距中心最远为 `size / 2f - 4f`，默认 28 像素。
+- **标记颜色**由 `friendColor` 根据原名和目标类型决定。中心点为 `2×2` 像素，使用 `C_ACCENT`。目标点为 `3×3` 像素，好友高亮只改变点的颜色。雷达不绘制名字，NameProtect 不影响标记。
 
 编辑器预览已关闭的雷达时，`radarBlip` 仍通过 `setting("players")` 或 `setting("mobs")` 筛选目标，并将 `setting("range").asNumber()` 传给 `RadarModel.blip(...)`，无需临时开启模块。若找不到模块，预览使用边长 64 像素的方形背景和默认 32 格范围，跳过类型筛选。
 
@@ -101,11 +137,10 @@ ESP 不在 `HudWidgetRegistry` 和 `HudVisibilityModel.allMappings()` 中，无�
 
 五个新增控件都以屏幕左上角为锚点。指南针默认位于左列的 `(4, 52)`。时钟、攻击距离、决斗信息和好友列表排在第二列（`x = 140`），纵坐标依次为 20、36、52 和 96。各控件的起点固定。例如，第二行药水效果从 `y = 49` 开始，可能遮住指南针。重叠时，`hitAt` 优先选中后绘制的控件，可以先拖开药水列表再移动指南针。
 
-编辑器优先显示可用内容。`drawExtraHudWidgets` 在内容为空时补上以下文字，让五个控件始终有可拖动的预览框。
+编辑器优先显示可用内容。时钟即使关闭也按已选模式预览当前本地时间，模块缺失时按 `HH:mm` 显示。其余四个控件在缺少内容时由 `drawExtraHudWidgets` 补上占位文字。
 
 | 控件 | 使用占位文字的条件 | 占位文字 |
 | --- | --- | --- |
-| `clock` | 时钟模块缺失或未启用 | `00:00` |
 | `compass` | 无法取得 `GameApi`。只要能读取朝向，模块关闭时也会预览实际方位 | `S` |
 | `reach_display` | 模块缺失或 `line(...)` 返回空字符串 | `Reach --` |
 | `duel_info` | 模块缺失或 `lines()` 返回空列表 | `No duel` |
@@ -155,7 +190,7 @@ ESP 不在 `HudWidgetRegistry` 和 `HudVisibilityModel.allMappings()` 中，无�
 ## 新增 HUD 控件
 
 1. 在 `HudEditorState` 增加稳定的字符串 ID 常量。
-2. 在 `HudWidgetRegistry.createWidgets()` 注册该 ID、翻译键、默认偏移、宽高和锚点；如需新的锚点行为，同步更新 `HudWidgetLayout` 的锚点解析逻辑。
+2. 在 `HudWidgetRegistry.createWidgets()` 注册该 ID、默认偏移、宽高和锚点，翻译键由注册表生成。在 `HudVisibilityModel.createMappings()` 添加控件 ID 到模块 ID 的映射，否则编辑器也无法预览该控件。如需新的锚点行为，同步更新 `HudWidgetLayout` 的锚点解析逻辑。
 3. 在 `OverlayRenderer.drawHudInternal` 的合适层级调用绘制逻辑；让编辑器模式绘制控件边框并为拖动提供正确边界。若需要模型，在 `modules/aac-core/src/main/java/dev/aac/core/modules/hud/` 增加或复用模型，并明确模块开关是否控制绘制。
 4. 在 `assets/aac/lang/zh_cn.json` 和 `en_us.json` 添加 `hud.widget.<id>`；涉及模块名称/描述时，同时使用对应 `module.<id>.name`、`module.<id>.desc` 键。
 5. 为新模型逻辑、布局解析及交互补充或更新测试，运行相关模块测试，检查默认布局、保存加载和边界裁剪。

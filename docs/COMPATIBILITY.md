@@ -2,44 +2,53 @@
 
 本文记录 Minecraft 1.8.9 客户端的兼容性。`premain` 指通过 `-javaagent` 冷启动，`attach` 指游戏启动后通过 `agentmain` 热注入。
 
-`Modules.ids()` 包含 **99 个唯一模块 ID**，`en_us.json` 包含 **441 个顶层翻译键**。HUD 注册表包含 **13 个控件**：`watermark`、`coords`、`arraylist`、`potions`、`armor`、`target_info`、`radar`、`keystrokes`、`clock`、`compass`、`reach_display`、`duel_info`、`friends`。这些数量说明代码与资源的规模，不代表每项功能都已在各客户端逐项验证。
+[`Modules.ids()`](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 包含 **99 个唯一模块 ID**，[`en_us.json`](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 包含 **441 个顶层翻译键**。HUD 注册表包含 **13 个控件**：`watermark`、`coords`、`arraylist`、`potions`、`armor`、`target_info`、`radar`、`keystrokes`、`clock`、`compass`、`reach_display`、`duel_info`、`friends`。这些数量说明代码与资源的规模，不代表每项功能都已在各客户端逐项验证。
 
 ## 1.8.9 客户端 × 功能矩阵
 
-Vanilla 和 Forge + OptiFine 的冷启动、热 attach 和界面绘制沿用 [README](../README.md#当前状态) 与[历史记录](VERIFICATION_LOG.md#四客户端注入实测历史)，没有新测试日期。CB 与 Lunar 的[冷启动](VERIFICATION_LOG.md#2026-12-29-1758-cheatbreaker-与-lunar-client-实测记录)和热 attach 均在 2026-12-29 有独立日志。
+**CB 和 Lunar 在 2026-12-29 均通过冷启动和热 attach 实测。** Vanilla 和 Forge + OptiFine 沿用 [README](../README.md#当前状态) 中的[历史实测记录](VERIFICATION_LOG.md#四客户端注入实测历史)，原记录未注明日期。
 
 | 客户端与构建 | `premain` | 热 attach | HUD 与 ClickGUI | 本地聊天命令 |
 | --- | --- | --- | --- | --- |
 | Vanilla（官方） | 历史实测通过 | 历史实测通过 | 有绘制记录，13 个控件未逐项验收 | OBF 入口已接入 |
 | Forge + OptiFine | 历史实测通过 | 历史实测通过 | 有绘制记录，13 个控件未逐项验收 | SRG 入口已接入 |
-| CheatBreaker（CB 2026.11.0） | 通过 | 通过 | CB 字体与自定义正交投影初始化成功，本轮未核验画面 | 已插桩，输入与反馈待实测 |
-| Lunar Client（Genesis） | 通过 | 通过 | NAMED 覆盖层初始化成功，本轮未核验画面 | 暂无 NAMED 聊天发送入口 |
+| CheatBreaker（CB 2026.11.0） | 实测通过 | 实测通过 | CB 字体与自定义正交投影初始化成功，本轮未核验画面 | 已插桩，输入与反馈待实测 |
+| Lunar Client（Genesis） | 实测通过 | 实测通过 | NAMED 覆盖层初始化成功，本轮未核验画面 | 暂无 NAMED 聊天发送入口 |
 
 Forge + OptiFine 的结果只适用于组合实例。单独安装 OptiFine 的环境尚未验证。
 
-### 2026-12-29 热 attach 记录（UTC+8）
+### 2026-12-29 冷启动与热 attach 记录（UTC+8）
 
-两端都在未带 `-javaagent` 启动的进程上测试，attach 返回 0。两份日志均有 `agent start (hot-inject)` 和 `AAC agent installed (hot-inject)`。
+**冷启动。** [17:58 的采样](VERIFICATION_LOG.md#2026-12-29-1758-cheatbreaker-与-lunar-client-实测记录)显示，两端均完成桥接和覆盖层初始化。CB 记录了 `ticks=141`、`renders=674`，Lunar 记录了 `ticks=65`、`overlays=666`。[19:28–19:31 的复测](VERIFICATION_LOG.md#2026-12-29-19281931-最新-jar-实测)还确认 CB 聊天发送目标类已插桩。
+
+**热 attach。** 两端均在未带 `-javaagent` 启动的进程上用 JDK 17 执行 attach，退出码均为 0。两份日志均有 `agent start (hot-inject)` 和 `AAC agent installed (hot-inject)`。
 
 | 客户端与进程 | 时间 | 重转换和初始化日志 | 三次采样 |
 | --- | --- | --- | --- |
 | [CB，PID 73844](VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189)（Java 25） | 20:15–20:16 | `retransformed 2 class(es)`，`cb bridge installed`，`cb overlay ready` | `ticks` 92 → 190 → 289，`renders` 435 → 885 → 1335 |
 | [Lunar，PID 20080](VERIFICATION_LOG.md#热-attach-实测lunar-client-189)（JDK 17.0.19） | 20:31–20:32 | `retransformed 8 class(es)`，`mode=NAMED env=LUNAR`，`overlay ready` | `ticks` 97 → 197 → 297，`overlays` 1147 → 2377 → 3607，`renders=0` |
 
-CB 的 `renders` 统计 `clientRender`，Lunar 的 `overlays` 统计 `guiRender`。两次采样均未验证进世界后的 HUD、ClickGUI 或 3D 实际绘制。
+CB 的 `renders` 统计 `clientRender`，Lunar 的 `overlays` 统计 `guiRender`。两端的 tick 和对应渲染回调都在持续运行。进世界后的 HUD、ClickGUI 首帧和 3D 绘制仍待核验。
 
 ### 功能 Hook 接线矩阵
 
-下表描述源码中的接线范围，不代表对应客户端上的游戏内效果已通过实测。
+下表按源码列出各端的接线范围。“已接入”表示已有对应代码路径，游戏内效果仍需实测。“NAMED 候选”表示已注册目标，尚未确认 Lunar 实际加载的方法能否匹配。
 
 | 功能 | Vanilla | Forge | Lunar | CheatBreaker | 当前边界 |
 | --- | --- | --- | --- | --- | --- |
-| Xray `renderBlockCancel` | 已接入 | 已接入 | 已接入 | 未接入 | [CoreBridge](../modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java) 已接入白名单判定。设置变化后尚未自动重建区块，关闭后地形恢复待验证。 |
-| Chams `renderEntity` / `renderEntityReturn` | 已接入 | 已接入 | 已接入 | 未接入 | [VanillaBridge](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 已接入实体着色和正常返回时的 GL 状态恢复。异常退出后只能尝试延后清理。 |
-| AntiBot 的 ESP 过滤 | 已接入 | 已接入 | 已接入 | 未接入 | `VanillaBridge.espTargets()` 启用过滤后排除判定为机器人的玩家，准确性待验证。 |
+| NameProtect | Overlay | Overlay | Overlay | Overlay | 只替换 AAC 名称标签、目标信息、决斗信息和好友列表中匹配的真名。游戏侧尚未自动填入真名，原版聊天和 Tab 列表未接入。 |
+| Friends | Overlay | Overlay | Overlay | Overlay | 好友列表最多显示 8 名。启用 `highlight` 后，好友的名称标签和雷达点使用好友色。游戏侧尚未自动填充名单。 |
+| AntiBot 的 ESP 过滤 | 已接入 | 已接入 | 已接入 | 未接入 | 启用后，`VanillaBridge.espTargets()` 从 ESP 目标列表中排除判定为机器人的玩家。过滤准确性待实测。 |
+| 快捷栏（hotbar）动作 | 已接入 | 已接入 | 已接入 | 已接入 | CB 可按条件切换工具和武器，或选槽并使用物品。具体范围见下文的 CB 桥接表。 |
+| 盔甲更换与 Refill | 已接入 | 已接入 | 已接入 | 部分接入 | CB 只在玩家自己的容器内尝试装备盔甲，无法保证替换已穿戴的盔甲。补货仍需手动操作。 |
 | `packetSend` / `packetReceive` | 已接入 | 已接入 | NAMED 候选 | 未接入 | 出站只覆盖单参数 `sendPacket`，入站只通知聊天处理方法 `handleChat`。 |
-| `packetCancel` 与 Blink / FakeLag | 已接入 | 已接入 | NAMED 候选 | 未接入 | `packetSend` 通知后才判定取消。两模块共用出站队列，联机行为待实测。见[网络包 Hook](NETWORK_HOOKS.md)。 |
+| Blink / FakeLag 与 `packetCancel` | 已接入 | 已接入 | NAMED 候选 | 未接入 | 两模块共用真实出站包队列。`VanillaBridge` 成功入队后才取消原发送，联机时序待实测。 |
+| Xray | 已接入 | 已接入 | 已接入 | 未接入 | agent 调用 `renderBlockCancel`，由 [CoreBridge](../modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java) 按方块白名单判定。设置变化后不会自动重建区块。 |
+| Chams | 已接入 | 已接入 | 已接入 | 未接入 | agent 发出 `renderEntity` 和 `renderEntityReturn` 通知，[VanillaBridge](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 负责单次可见着色和正常返回时的 GL 状态恢复。 |
 | CB 聊天发送 hook | — | — | — | 已插桩，未实机输入 | `patched` 日志确认目标类已改写；`.help` 等命令及普通聊天行为仍待进世界实测，见[CB 聊天 Hook 调查](CB_CHAT_HOOK.md)。 |
+| 内部回调属性键去明文 | 共用 | 共用 | 共用 | 共用 | agent 和游戏侧在运行时构造分发键。受检 JAR 仍有 7 条配置与诊断属性命中。 |
+
+四端共用 [OverlayRenderer](../modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java)。验证 NameProtect 和 Friends 时需预先提供真名和好友名单。只设置别名而未提供真名时，名称仍按原文显示。名单为空时，游戏内不显示好友列表。
 
 ### 已核对的入口
 
@@ -56,22 +65,30 @@ CB 的 `renders` 统计 `clientRender`，Lunar 的 `overlays` 统计 `guiRender`
 
 Vanilla、Forge 和 Lunar 分别使用 OBF、SRG 和 NAMED 映射。`VanillaBridge` 可读取盔甲、药水效果、准星目标和附近玩家。Lunar 的网络入口仍需核对实际加载的类和方法，热 attach 成功不能确认所有候选都已命中。
 
-| CB 2026.11.0 桥接项 | 已接入 | 待验证 |
+| CB 2026.11.0 桥接项 | [CbBridge](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 中的实现 | 限制与待验证项 |
 | --- | --- | --- |
 | [按键](CB_KEYBINDING.md) | 已绑定玩家、世界、界面和 GameSettings，支持读取攻击、使用、前进和跳跃键。 | `keys=true/true` 只确认攻击键和前进键字段，四个动作仍需逐键核对。 |
 | [盔甲与药水](CB_ARMOR_POTIONS.md) | 已按运行时确认的字段读取盔甲槽、耐久和药水效果并接入 HUD。 | 对照游戏画面逐项核验。 |
+| 快捷栏选槽与使用 | `applyHotbar()` 为 `auto_gap`、`auto_heal`、`throw_pot`、`auto_eat`、`auto_item`、`throw_debuff`、`auto_pearl` 选择快捷栏物品并尝试使用。`auto_tool` 和 `auto_weapon` 可切换槽位。 | 只在世界中且没有打开界面时执行。九个槽位的选择、物品使用和按键释放仍待实测。 |
+| 盔甲更换与补货 | `manageInventory()` 根据 `auto_armor` 或 `armor_switch` 的判定，每个 tick 最多对一件候选盔甲尝试一次 Shift 点击。 | 当前没有先卸下旧盔甲的步骤。穿戴和替换效果均未实测。`refill` 只参与入口判断，尚未执行补货动作。 |
 | [实体列表](CB_WORLD_ENTITIES.md) | 已绑定列表字段。 | 核对附近实体和坐标。 |
 | [准星目标](CB_TARGET_FIELDS.md) | `CbBridge` 已实现指定字段绑定，失败时扫描候选，并尝试读取目标名称、生命与距离。 | 进世界确认实际命中字段、目标切换和无目标时的清空行为。 |
 
-Vanilla/OptiFine 和 Forge 的[聊天命令](COMMAND_HOOKS.md)包括 `.help`、`.toggle`、`.modules`、`.profile`、`.lang`。CB 的[聊天发送 hook](CB_CHAT_HOOK.md)已有 `patched` 日志，`CbBridge.chat()` 仍为空。命令拦截、反馈和普通聊天放行待实测。CB 的独立聊天入口和主循环回调不覆盖通用网络包或世界渲染。
+Vanilla 和 Forge + OptiFine 的[聊天命令](COMMAND_HOOKS.md)包括 `.help`、`.toggle`、`.modules`、`.profile`、`.lang`。CB 的[聊天发送 hook](CB_CHAT_HOOK.md)已有 `patched` 日志，`CbBridge.chat()` 仍为空。命令拦截、反馈和普通聊天放行待实测。CB 的独立聊天入口和主循环回调不覆盖通用网络包或世界渲染。
 
 ### 出站队列的适用条件
 
-`VanillaBridge` 仅在客户端线程、当前连接有效且成功入队后取消原发送。队列最多保存 512 个出站包，Blink 与 FakeLag 同时命中时只入队一次，满足两项释放条件后按入队顺序重发。队满时放行新包，断线、切换世界或更换连接时清空旧队列。实际联机时序和重连行为仍待验证。
+[网络 Hook](NETWORK_HOOKS.md) 在单参数 `sendPacket(Packet)` 入口先通知 `packetSend`，再同步调用 `packetCancel`。只有返回 `Boolean.TRUE` 才跳过原发送。`VanillaBridge` 仅在客户端线程、当前连接有效且成功入队时返回该值。
+
+Blink 和 FakeLag 共用一个最多保存 **512 个真实出站包引用**的队列。两者同时命中时只入队一次，队首的两项等待条件都解除后才按入队顺序重发。队满时新包直接放行，可能先于队内的包发出。断线、切换世界或更换连接会清空旧队列，重发失败的包不重试。实际联机时序和重连行为仍待验证。
 
 ## 世界渲染状态
 
-agent 已接入世界渲染 hook，方块渲染入口包含 `BlockPos` 参数 hook。Xray 的 `renderBlockCancel` 已由 `CoreBridge` 接线，适用于 Vanilla、Forge 和 Lunar；Chams 的实体入口与正常返回通知也已接入 `VanillaBridge`。两者都还没有完成进世界实测。Block ESP、Storage ESP、Item ESP、Bed Plates、Trajectories、Hitboxes 等 3D 绘制尚未完成。HUD Tracers 只在屏幕上绘制投影后的方框和追踪线，不代表世界 3D 渲染已完成。CB 尚未接入世界绘制。详见[已知问题](KNOWN_ISSUES.md)和[渲染 Hook](RENDER_HOOKS.md)。
+Vanilla、Forge 和 Lunar 共用以下[渲染 Hook](RENDER_HOOKS.md)。CB 尚未接入这些世界渲染入口。Xray 和 Chams 的画面效果均待进世界实测。
+
+- **Xray** 由 agent 先通知方块状态和位置（`renderBlock`、`renderBlockPos`），再调用 `renderBlockCancel`。在使用 `VanillaBridge` 的客户端上，`CoreBridge` 注册白名单判定函数。无法解析方块 ID 时保留原渲染。切换开关或修改设置后，区块刷新和关闭后的地形恢复仍待核验。
+- **Chams** 的实体入口与正常返回通知经 `GameRuntime` 和 `CoreBridge` 转给 `VanillaBridge`。目前只对可见模型着色一次，没有额外绘制遮挡色。异常退出时不会触发返回通知，后续同线程的 tick 或覆盖层回调只能尝试恢复遗留的 GL 状态。
+- **其他标记** 仍有绘制限制。Block ESP、Search 和 Spawner Finder 目前只在屏幕上绘制 2D 投影，HUD Tracers 也只绘制投影后的方框和追踪线。Storage ESP、Item ESP、Bed Plates、Trajectories 和 Hitboxes 的世界空间 3D 绘制尚未完成。详见[已知问题](KNOWN_ISSUES.md)。
 
 ## M4 / M5 规划与未验证组合
 
@@ -83,7 +100,7 @@ agent 已接入世界渲染 hook，方块渲染入口包含 `BlockPos` 参数 ho
 | M4 | Forge 的其他版本、CB 1.7.10、Lunar 新版 | 未验证 |
 | M5 | Minecraft 1.7.10 及其他除已记录 1.8.9 外的版本组合（至 26.x） | 未验证 |
 
-当前验证基线仅包括上表所列的四种 1.8.9 客户端环境。API 中存在某个版本或客户端标识，不代表该组合已经接入或通过测试。详见[路线图](ROADMAP.md)。
+实测范围仅限本文开头列出的四种 1.8.9 客户端环境。API 中存在某个版本或客户端标识，不代表该组合已经接入或通过测试。详见[路线图](ROADMAP.md)。
 
 ## 已知限制
 
@@ -92,6 +109,8 @@ agent 已接入世界渲染 hook，方块渲染入口包含 `BlockPos` 参数 ho
 - CB 与 Lunar 的热 attach 记录仅覆盖注入、初始化和回调。各项游戏内验证步骤见[游戏内验证计划](IN_WORLD_TEST_PLAN.md)。
 - Fabric、Badlion、Feather、单独安装的 OptiFine，以及 1.8.9 以外未列出的客户端和版本尚未进行真实集成测试。
 
-Panic 可以关闭模块，已安装的 hook 仍会保留。`aac.nolog=true` 可关闭 agent/core 文件日志，周期统计仍写入标准输出。
+Panic 触发后可关闭模块，已安装的 hook 仍会保留。`aac.nolog=true` 可关闭 agent/core 文件日志，周期统计仍写入标准输出。
 
-[核心微基准](BENCHMARKS.md)记录了模块 tick、HUD 格式化与 ESP 方框投影的测量结果，无法据此推算各客户端帧率。[反检测审计](ANTI_DETECTION_AUDIT.md#7-agent-jar-扫描结果2026-12-29)中的 JAR 严格扫描因明文属性键返回 1，源码中的属性键混淆尚未完成。[参考项目审计](REFERENCES.md)和[专题文档](refs/)用于核对设计与许可，兼容性结论以各客户端实测为准。
+**属性键去明文。** `Hooks`、`BytecodePatcher`、`GameRuntime` 和 `CoreBridge` 已改为在运行时构造内部回调属性键。[JAR 扫描记录](ANTI_DETECTION_AUDIT.md#7-agent-jar-扫描结果2026-12-29)中的 `property keys` 从 20 条降至 7 条，剩余命中来自 5 个不同的配置与诊断键，同一键在不同类中会分别计数。扫描结果仅适用于受检 JAR，不能据此推断客户端或服务端的检测结果。
+
+[核心微基准](BENCHMARKS.md)记录了模块 tick、HUD 格式化与 ESP 方框投影的测量结果，无法据此推算各客户端帧率。[参考项目审计](REFERENCES.md)和[专题文档](refs/)用于核对设计与许可，兼容性结论以各客户端实测为准。

@@ -14,7 +14,9 @@
 | 实体渲染 | Vanilla 已接入 Chams 单次着色，正常返回时恢复颜色、纹理开关和多边形模式。 | 异常退出依赖同线程后续清理，真实 GL 上下文中的恢复效果待验证。 |
 | 网络 | 非 CB 的 `CoreBridge` 注册两个可选监听器，Vanilla 统计入口次数和出站时间。 | 通知不能取消、替换或延迟发送。入口次数也不等于唯一包数。 |
 
-五个参考仓库的实现对照、风险等级与验收优先级见[反检测审计](ANTI_DETECTION_AUDIT.md)。[参考仓库审计](refs/ANTI_DETECTION_TECHNIQUES.md)记录了第三方源码依据，AAC 的分发键以下文第 3 节为准。
+五个参考仓库的实现对照、风险等级、扫描前后对比和验收优先级见[反检测审计](ANTI_DETECTION_AUDIT.md)。[参考仓库审计](refs/ANTI_DETECTION_TECHNIQUES.md)记录了第三方源码依据，AAC 的分发键以下文第 3 节为准；公开配置键见[运行协议](PROTOCOL.md)。
+
+规模口径沿用[运行协议](PROTOCOL.md)：[`Modules.ids()`](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java)列出 **99** 个唯一模块 ID；[`en_us.json`](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 和 [`zh_cn.json`](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)各有 **441** 个顶层翻译键。
 
 ## 1. 行为拟真模型
 
@@ -102,15 +104,21 @@ GUI 绘制、世界渲染和网络入口均有 OBF、SRG、NAMED 三套候选。
 
 ## 3. 分发属性与字节码改写
 
-[Hooks][hooks] 定义五个明文键。[HookSpec][spec] 选择分发方式，[BytecodePatcher][patcher] 把属性读取和 JDK 接口调用写入宿主方法。属性值必须是回调对象，`-D` 传入的字符串无法代替它们。`aac.nolog` 和 `aac.home` 则是配置项。
+[Hooks][hooks]、[GameRuntime][runtime] 和 [CoreBridge][bridge] 按字符码数组恢复六个内部属性键；[HookSpec][spec] 选择分发方式，[BytecodePatcher][patcher] 把属性读取和 JDK 接口调用写入宿主方法。属性值必须是回调对象，`-D` 传入的字符串无法代替它们。`aac.extendClassPath`、`aac.home`、`aac.nolog`、`aac.cbprobe` 和 `aac.debug` 是公开配置键，是否进入扫描器的“需处理”类别与它们的协议用途无关。
+
+### 3.1 分发键的去明文实现
+
+`BytecodePatcher.emitKeyString` 不向目标类写入属性键的明文字符串。它为键的每个字符发出 `BIPUSH` 或 `SIPUSH`，调用 `StringBuilder.append(char)`，最后调用 `toString()`；因此注入点在运行时生成键。`isPatched` 仍使用同一键值检查已经注入的类，以及检查内部构造器签名标记。
+
+`Hooks.reconstruct` 从字符码数组恢复六个键。`GameRuntime.keyFromCodes` 恢复运行时共享键；`CoreBridge.keyFromCodes` 恢复取消键、聊天键和 `aac.` 前缀，并用前缀拼接网络监听键。当前 JAR 扫描已验证：此前 20 条 `property keys` 降为 7 条，剩余命中是公开配置键。
 
 | 共享键 | 值与发布方 | 属性缺失、类型错误或回调抛错时 |
 | --- | --- | --- |
-| `aac.runtime` | [GameBootstrap][bootstrap] 发布实现 `BiConsumer<String, Object>` 的 [GameRuntime][runtime]。 | 普通内联通知直接强转并调用，异常可能中断宿主方法。 |
-| `aac.chat` | [CoreBridge.install][bridge] 在键为空时发布 `Function<String, Boolean>`。 | 继续原发送方法，原文可能发出。 |
-| `aac.blockCancel` | 非 CB 且键为空时，`CoreBridge.install` 发布 `Function<Object, Boolean>`。 | 若已到达决策点，继续原渲染方法并保留其结果。 |
-| `aac.packetSend` | 非 CB 的 `CoreBridge` 用 `putIfAbsent` 发布出站 `BiConsumer`。 | 跳过本次通知，原发送方法照常执行。 |
-| `aac.packetReceive` | 非 CB 的 `CoreBridge` 用 `putIfAbsent` 发布入站 `BiConsumer`。 | 跳过本次通知，原聊天处理方法照常执行。 |
+| `aac.runtime` | [GameBootstrap][bootstrap] 发布实现 `BiConsumer<String, Object>` 的 [GameRuntime][runtime]。键由字符码恢复。 | 普通内联通知直接强转并调用，异常可能中断宿主方法。 |
+| `aac.chat` | [CoreBridge.install][bridge] 在键为空时发布 `Function<String, Boolean>`。键由 `keyFromCodes` 恢复。 | 继续原发送方法，原文可能发出。 |
+| `aac.blockCancel` | 非 CB 且键为空时，`CoreBridge.install` 发布 `Function<Object, Boolean>`；键由 `keyFromCodes` 恢复。 | 若已到达决策点，继续原渲染方法并保留其结果。 |
+| `aac.packetSend` | 非 CB 的 `CoreBridge` 用 `putIfAbsent` 发布出站 `BiConsumer`；键由 `aac.` 前缀和 hook 名拼接。 | 跳过本次通知，原发送方法照常执行。 |
+| `aac.packetReceive` | 非 CB 的 `CoreBridge` 用 `putIfAbsent` 发布入站 `BiConsumer`；键由 `aac.` 前缀和 hook 名拼接。 | 跳过本次通知，原聊天处理方法照常执行。 |
 
 ### 3.1 普通通知与可选通知
 
@@ -120,7 +128,7 @@ GUI 绘制、世界渲染和网络入口均有 OBF、SRG、NAMED 三套候选。
 
 `VanillaBridge.PacketObservations` 按方向和包类型计数，每批最多保存 512 个出站时间戳，超量时累计丢弃的时间戳数。`updatePacketDecisions` 在 tick 中取走时间戳，供 Blink 和 FakeLag 更新诊断值。切换世界会舍弃本批时间戳。这里没有保存、重发或延迟写出包对象。
 
-### 3.2 聊天与命令反馈
+### 3.3 聊天与命令反馈
 
 `cheatbreakerChat1889()` 的目标是 `IlllIIIIlllIIIllllIIlIllI.IllIIIIllIIlIIIllIIllIlll(Ljava/lang/String;)V`。与 OBF、SRG 一样，`emitDecision` 把原始字符串传给回调。默认处理器在首个 tick 安装，调用 `RootState.handleChatMessage`。
 
@@ -128,7 +136,7 @@ GUI 绘制、世界渲染和网络入口均有 OBF、SRG、NAMED 三套候选。
 
 **原文和反馈分别判断。** 有非空反馈时，`RootState` 尝试通过 `GameApi.sendChat` 发送，并记录命令和反馈。[VanillaBridge][vanilla] 会尝试调用玩家发送方法，重入保护会放行反馈。[CbBridge][cb] 沿用 [GameApi][api] 的默认实现，所调用的 `chat` 为空方法。不能据此推断 CB 已显示反馈。另见[聊天命令说明](COMMAND_HOOKS.md)。
 
-### 3.3 方块取消与实体返回
+### 3.4 方块取消与实体返回
 
 `renderBlock → renderBlockPos → renderBlockCancel` 在同一次方法调用中依次执行。取消不会撤回已发出的通知。前两次普通通知如果失败，可能根本到不了受保护的决策点。
 
@@ -138,9 +146,9 @@ GUI 绘制、世界渲染和网络入口均有 OBF、SRG、NAMED 三套候选。
 
 异常退出不触发返回通知。`finishChams` 在同线程后续 tick 或覆盖层回调中尝试清理遗留状态，清理前的绘制仍可能受影响。GL 调用失败时，桥接会停用本实例的 Chams。客户端上的实际恢复效果尚待验证。
 
-### 3.4 匹配与重转换限制
+### 3.5 匹配与重转换限制
 
-[GameTransformer][transformer] 按类名取规则。`isPatched` 在整类字节中搜索上述五个键，任意一个命中就跳过整类。无关字符串也可能触发跳过，因此该检查不能证明每个目标都已改写。其余输入按方法名和描述符匹配，支持描述符 `*`。无匹配时 `patch` 返回 `null`。
+[GameTransformer][transformer] 按类名取规则。`isPatched` 在整类字节中搜索上述六个键，任意一个命中就跳过整类；这些键由补丁器在检查时按字符码恢复。无关字符串也可能触发跳过，因此该检查不能证明每个目标都已改写。其余输入按方法名和描述符匹配，支持描述符 `*`。无匹配时 `patch` 返回 `null`。
 
 补丁只改现有方法体，保留字段、方法签名和继承关系。ASM 使用 `COMPUTE_MAXS`，为可选通知和取消决策显式写入异常表及 `F_SAME1`、`F_SAME` 帧。常量池和方法指令仍有变化。
 
