@@ -68,7 +68,3 @@ java -cp modules/aac-launcher/build/libs/aac-launcher-<version>.jar dev.aac.laun
 - [ ] 附上发行 ZIP：`build/distributions/AAC-<version>.zip`；解压检查目录结构、版本号、launcher、工具、README 与 LICENSE。
 - [ ] 明确核对 ZIP 中的 agent：当前 `distZip` 收集普通 `jar` 任务产物，包内版本命名的 agent 不是自包含 JAR；如果发布 ZIP 要用于注入，先确认其内容满足该用途，避免将它误标为 `aac-agent.jar`。
 - [ ] 记录每个附件的文件名、大小和 SHA-256，并确认附件对应本次通过检查的版本。
-
-
-
-
