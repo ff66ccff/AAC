@@ -72,7 +72,7 @@ class MacrosModuleTest {
     @Test
     void shrinkingKeepsEarliestEntriesAndAllowsUpdatesAtCapacity() {
         module.add("home", "/warp home", 21);
-        module.add("spawn", "/spawn", 22);
+        module.add("spawn", "/warp spawn", 22);
         module.setMax(0);
         assertEquals(1, module.setting("max").asInt());
         assertEquals("home", module.byKey(21).name);
@@ -84,6 +84,28 @@ class MacrosModuleTest {
         assertNull(module.byKey(21));
         assertEquals("/base", module.byKey(24).command);
         assertEquals(Arrays.asList("/spawn", "/base"), module.expand("/spawn\n/home"));
+    }
+
+    @Test
+    void resizingAcrossThirtyTwoDropsOldBindingsAndReusesSpace() {
+        module.setMax(33);
+        for (int i = 1; i <= 32; i++) {
+            module.add("m" + i, "value" + i, i);
+        }
+        module.add("extra", "original", 1);
+        assertEquals("m1", module.byKey(1).name);
+        module.add("extra", "   ", 99);
+        assertNull(module.byKey(99));
+        assertEquals(Arrays.asList("original"), module.expand("/extra"));
+
+        module.setMax(31);
+        module.setMax(33);
+        assertNull(module.byKey(32));
+        assertEquals(Arrays.asList("value31", "/m32", "/extra"),
+                module.expand("/m31\n/m32\n/extra"));
+        module.add("first", "first new", 32);
+        module.add("second", "second new", 33);
+        assertEquals(Arrays.asList("first new", "second new"), module.expand("/first\n/second"));
     }
 
     @Test
