@@ -16,6 +16,8 @@ Examples:
 from __future__ import print_function
 
 import argparse
+import csv
+import heapq
 import json
 import os
 import re
@@ -206,7 +208,7 @@ def sequence_score(old_items, new_items, pairs):
     if not old_items or not new_items:
         return 0.0
     old = [(descriptor_shape(x['desc'], pairs), x['code_size'], len(x['name'])) for x in old_items]
-    new = [(descriptor_shape(x['desc'], pairs), x['code_size'], len(x['name'])) for x in new_items]
+    new = [(descriptor_shape(x['desc'], {}), x['code_size'], len(x['name'])) for x in new_items]
     score = 0.0
     for i, item in enumerate(old):
         same_shape = [j for j, candidate in enumerate(new) if candidate[0] == item[0]]
@@ -246,6 +248,26 @@ def score(old, new, pairs):
     return (0.24 * field_count + 0.24 * method_count + 0.18 * field_shape +
             0.18 * method_shape + 0.10 * size_score + 0.04 * name_score +
             0.02 * access)
+
+
+def resolve_pair(old_name, old_classes, new_classes, pairs):
+    """Add an unresolved class to pairs and return its match and top two scores."""
+    if old_name in pairs or old_name not in old_classes or not new_classes:
+        return None, 0, 0
+    old = old_classes[old_name]
+    candidates = heapq.nlargest(2, ((score(old, new, pairs), name)
+                                   for name, new in new_classes.items()))
+    best_score, best_name = candidates[0]
+    pairs[old_name] = best_name
+    return best_name, best_score, candidates[1][0] if len(candidates) > 1 else 0
+
+
+def read_expected_pairs(path):
+    """Yield expected pairs in report order, preserving duplicate rows."""
+    with open(path, encoding='utf-8', newline='') as f:
+        for row in csv.DictReader(f, delimiter='\t'):
+            if row['note'] == 'expected':
+                yield row['# oldClass'], row['candidateNewClass']
 
 
 def member_score(old_member, new_member, pairs, kind):
@@ -310,11 +332,7 @@ def build_member_report(old_classes, new_classes, pairs, names):
     # First resolve every class literal used by the supplied source files. This
     # expands the small hand-maintained class table with structural candidates.
     for name in names:
-        if name in old_classes and name not in pairs:
-            candidates = sorted((score(old_classes[name], new, pairs), new_name)
-                                for new_name, new in new_classes.items())
-            if candidates:
-                pairs[name] = candidates[-1][1]
+        resolve_pair(name, old_classes, new_classes, pairs)
     for member_name in sorted(names):
         owners = []
         for owner, cls in old_classes.items():

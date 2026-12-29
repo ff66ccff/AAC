@@ -15,8 +15,9 @@ from unittest.mock import patch
 
 with patch.object(sys, "dont_write_bytecode", True):
     if __package__:
-        from . import check_i18n, check_links
+        from . import cb_remap, check_i18n, check_links
     else:
+        import cb_remap
         import check_i18n
         import check_links
 
@@ -147,6 +148,66 @@ class LinkTests(TemporaryRepoTest):
         self.assertIn("docs/guide.md:2 -> missing.md#details", lines)
         self.assertIn("链接总数: 3", lines)
         self.assertIn("缺失链接: 1", lines)
+
+
+class CbRemapTests(unittest.TestCase):
+    @staticmethod
+    def make_class(desc):
+        method = {"name": "m", "desc": desc, "code_size": 4}
+        return {"access": 0, "fields": [], "methods": [method]}
+
+    def test_resolve_pair_uses_known_descriptors_and_returns_runner_up(self):
+        old = {"A": self.make_class("([LB;)V")}
+        new = {
+            "Z": self.make_class("([LOther;)V"),
+            "W": {"access": 0, "fields": [], "methods": []},
+            "X": self.make_class("([LY;)V"),
+        }
+        pairs = {"B": "Y"}
+        expected = cb_remap.score(old["A"], new["X"], pairs)
+        runner_up = cb_remap.score(old["A"], new["Z"], pairs)
+        name, best, second = cb_remap.resolve_pair("A", old, new, pairs)
+        self.assertEqual((name, best, second), ("X", expected, runner_up))
+        self.assertGreater(best, second)
+        self.assertEqual(pairs, {"B": "Y", "A": "X"})
+
+    def test_resolve_pair_translates_only_old_descriptors(self):
+        old = {"A": self.make_class("([LB;)V")}
+        for pairs, other in [({"B": "Y"}, "B"), ({"B": "Y", "Y": "Q"}, "Q")]:
+            with self.subTest(pairs=pairs, other=other):
+                new = {"X": self.make_class("([LY;)V"), "Z": self.make_class(f"([L{other};)V")}
+                name, best, second = cb_remap.resolve_pair("A", old, new, pairs)
+                self.assertEqual(name, "X")
+                self.assertGreater(best, second)
+
+    def test_resolve_pair_single_candidate(self):
+        cls = self.make_class("()V")
+        result = cb_remap.resolve_pair("A", {"A": cls}, {"X": cls}, {})
+        self.assertEqual(result, ("X", cb_remap.score(cls, cls, {}), 0))
+
+    def test_resolve_pair_tied_scores(self):
+        cls = self.make_class("()V")
+        name, best, second = cb_remap.resolve_pair("A", {"A": cls}, {"X": cls, "Y": cls}, {})
+        self.assertEqual(name, "Y")
+        self.assertEqual(best, second)
+
+    def test_resolve_pair_skips_known_or_missing_classes(self):
+        old = {"A": self.make_class("()V")}
+        new = {"X": self.make_class("()V")}
+        for name, candidates, pairs in [("A", new, {"A": "Y"}), ("B", new, {}), ("A", {}, {})]:
+            with self.subTest(name=name, candidates=candidates, pairs=pairs):
+                before = pairs.copy()
+                self.assertEqual(cb_remap.resolve_pair(name, old, candidates, pairs), (None, 0, 0))
+                self.assertEqual(pairs, before)
+
+    def test_expected_pairs_are_unique(self):
+        path = ROOT / "mapping/1.8.9/cb_remap.tsv"
+        pairs = list(cb_remap.read_expected_pairs(path))
+        self.assertTrue(pairs)
+        self.assertEqual(len({old for old, new in pairs}), len(pairs))
+        self.assertEqual(len({new for old, new in pairs}), len(pairs))
+        for old, new in pairs:
+            self.assertEqual(cb_remap.KNOWN_PAIRS[old], new)
 
 
 class ToolCliTests(unittest.TestCase):
