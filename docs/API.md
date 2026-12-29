@@ -113,3 +113,62 @@
 在游戏模块实现 `dev.aac.game.CoreBridge.Adapter`、`dev.aac.core.game.GameApi`，并在需要为 HUD 提供游戏数据时实现包级接口 `dev.aac.game.HudSource`。`CoreBridge.Adapter` 的准确签名为 `void install(Object minecraft)`、`void tick(Object minecraft)`、`default void renderOverlay(Object guiIngame)`；core/game 分离加载场景中由 `CoreBridge.install(Object minecraft)` 懒加载并转发 tick/overlay，测试或共享类加载器场景可用 `CoreBridge.setAdapter(Adapter a)` 注册。
 
 `GameApi` 的抽象方法应映射到对应客户端状态与操作；可选能力可覆盖默认实现。`HudSource` 提供 `void fillArmor(ArmorStatusModel model)`、`void fillPotions(PotionStatusModel model)`、`String targetName()`、`double targetHealth()`、`boolean hasTarget()`、`java.util.List<EspTarget> espTargets()`、`double eyeX()`、`double eyeY()`、`double eyeZ()`、`float cameraYaw()`、`float cameraPitch()`、`float fovDegrees()`。它在 `dev.aac.game` 中没有 `public` 修饰符，属于包级接口，因此实现类需位于同包；没有 HUD 数据映射时，桥接可按当前实现约定提供空数据/未知值。
+
+## 新增模型与工具（按包）
+
+以下仅列出源码中存在的类；签名摘录公开关键方法，包名按实际源码位置标注。
+
+### `dev.aac.core.human`
+
+- **RotationUtil**：提供 yaw/pitch 角度规范化、坐标转视角及角差计算。`wrapYaw(float yaw)`、`wrapYawDelta(float delta)`、`clampPitch(float pitch)`、`yawForPosition(double fromX, double fromZ, double toX, double toZ)`、`pitchForPosition(double fromY, double toY, double horizontal)`、`angleGcd(float a, float b)`、`shortestDelta(float from, float to)`。
+- **StrafeMath**：按 Minecraft yaw 约定计算水平加速度及带上限的空中移动。`accelerate(double motionX, double motionZ, double forward, double strafe, float yaw, double friction, double acceleration)`、`airAccelerate(double motionX, double motionZ, double forward, double strafe, float yaw, double speedCap)`。
+- **MouseSensitivity**：按 1.8.9 灵敏度曲线换算每像素角度与目标角度所需像素数。`fovScale(float sensitivity)`、`degreesPerPixel(float sensitivity, int guiScale)`、`pixelsForAngle(float sensitivity, int guiScale, double degrees)`、`clampSensitivity(float s)`。
+
+### `dev.aac.core.util`
+
+- **ChatFormat**：处理 Minecraft 聊天格式码，支持剥除格式/颜色并读取颜色。`stripFormatting(String s)`、`stripColor(String s)`、`codeColor(char code)`、`lastColorHex(String s)`。
+- **ColorUtil**：打包、解析、格式化及插值 ARGB 颜色。`argb(int a, int r, int g, int b)`、`red(int argb)`、`green(int argb)`、`blue(int argb)`、`alpha(int argb)`、`withAlpha(int argb, int alpha)`、`lerp(int fromArgb, int toArgb, float t)`、`parseHex(String hex)`、`toHex(int argb)`、`multiplyAlpha(int argb, float factor)`。
+
+### HUD（`dev.aac.core.modules.hud` 与 `dev.aac.core.hud`）
+
+- **`dev.aac.core.modules.hud.ScoreboardModel`**：保存至多 15 条记分板文本并提供只读行快照及宽度计算。`setLines(List<String> values)`、`lines()`、`size()`、`isEmpty()`、`lineAt(int index)`、`width(TextGuiModel.TextMeasurer measurer)`、`clear()`。
+- **`dev.aac.core.hud.ScoreboardParser`**：将原始记分板行解析为模型，并可提取行侧边数字。`parse(List<String> rawLines, boolean stripColors)`、`sideNumber(String line)`。
+- **`dev.aac.core.modules.hud.CompassModel`**：计算八方位标签、相对 yaw、罗盘标记位置和朝向标题。`cardinal(float yaw)`、`relativeYaw(float playerYaw, float targetYaw)`、`markerPosition(float playerYaw, float targetYaw, float width)`、`header(float yaw)`。
+- **`dev.aac.core.modules.hud.CoordsFpsModel`**：按坐标、朝向和 FPS 显示选项生成 HUD 文本行。`setShowCoords(boolean value)`、`setShowFps(boolean value)`、`setShowDirection(boolean value)`、`lines(double x, double y, double z, float yaw, int fps)`。
+- **`dev.aac.core.modules.hud.ReachDisplayModel`**：记录最近攻击距离并生成可淡出的距离行。`onAttack(double distance, long nanoTime)`、`tick(long nanoTime)`、`line(long nanoTime)`、`reset()`、`setShowSeconds(boolean value)`、`setFadeSeconds(double value)`。
+- **`dev.aac.core.hud.WatermarkModel`**：按显示选项生成客户端名称、FPS、延迟和时间行。`setShowName(boolean value)`、`setShowFps(boolean value)`、`setShowPing(boolean value)`、`setShowTime(boolean value)`、`lines(String clientName, int fps, int ping, long epochMillis, String timeZoneId)`。
+- **`dev.aac.core.hud.KeystrokesLayout`**：生成按键方框布局并查询按键是否按下。`boxes(int originX, int originY, int keySize, int gap)`、`isPressed(KeystrokesModel.Key key, KeystrokesModel model)`；嵌套 `KeyBox` 的构造器为 `KeyBox(String label, int x, int y, int width, int height)`。
+- **`dev.aac.core.modules.hud.CapeModel`**：根据披风枚举、自定义地址及鞘翅状态决定贴图地址和启用状态。`textureUrl(Cape cape, String customUrl)`、`isEnabled(Cape cape, boolean elytra)`。
+
+### inventory（`dev.aac.core.inventory` 与 `dev.aac.core.modules.inventory`）
+
+- **`dev.aac.core.inventory.InventorySlots`**：提供容器槽位分类、快捷栏容器槽映射、位置及距离计算。`isHotbar(int slot)`、`isMainInventory(int slot)`、`isArmor(int slot)`、`containerSlotForHotbar(int hotbarIndex)`、`hotbarCenter(int index, double screenX, double screenY, double slotPx)`、`distanceToSlot(int slot, int currentSlot)`。
+- **`dev.aac.core.modules.inventory.InventoryCleanerModel`**：分析物品条目并按每类保留数量计算待丢弃槽位。`slotsToDrop(List<Entry> entries, int keepCountPerType)`、`analyze(List<Entry> entries, int keepCountPerType)`；嵌套 `Entry` 构造器为 `Entry(int slot, String name, int count, boolean keep, boolean trash)`。
+- **`dev.aac.core.modules.inventory.ArmorEvaluator`**：为护甲评分、比较候选装备并生成最佳套装或升级计划。`score(Item item)`、`isBetter(Item candidate, Item current)`、`compare(Item a, Item b)`、`bestLoadout(List<Item> items)`、`upgradePlan(Map<Slot, Item> equipped, List<Item> inventory)`。
+
+### render（`dev.aac.core.modules.render` 与 `dev.aac.core.render`）
+
+- **`dev.aac.core.modules.render.CameraMath`**：构造视线向量、视图/透视矩阵并执行矩阵向量变换。`lookVector(float yaw, float pitch)`、`viewMatrix(double eyeX, double eyeY, double eyeZ, float yaw, float pitch)`、`perspective(float fovDegrees, float aspect, float near, float far)`、`multiply(float[] a, float[] b)`、`transform(float[] m, double x, double y, double z)`。
+- **`dev.aac.core.modules.render.EspModel`**：构造实体包围盒并投影为屏幕矩形，也支持示踪线和距离着色。`entityBox(double x, double y, double z, double width, double height)`、`projectBox(double x, double y, double z, double width, double height, float[] modelView, float[] projection, int screenW, int screenH)`、`tracerLine(float screenW, float screenH, int targetX, int targetY)`、`colorForDistance(double distance, int nearColor, int farColor, double maxDistance)`。
+- **`dev.aac.core.modules.render.BlockEspModel`**：从候选方块中查找最近目标、投影方块并判断矩形可见性。`nearest(int playerBlockX, int playerBlockY, int playerBlockZ, List<Block> candidates, double maxDistance)`、`projectBlock(int x, int y, int z, float[] modelView, float[] projection, int screenW, int screenH)`、`colorForBlock(double distance, int nearColor, int farColor, double maxDistance)`、`isVisible(EspModel.ScreenRect rectangle, int screenW, int screenH)`。
+- **`dev.aac.core.modules.render.XrayModel`**：规范化方块 id，并根据透视开关和方块透明性判断是否显示。`isVisible(String blockName, boolean isOpaqueBlock, boolean xrayEnabled)`、`normalizeId(String raw)`。
+- **`dev.aac.core.modules.render.BoxOutlineModel`**：从实体盒生成角点、边线段及投影线段。`corners(EspModel.EntityBox box)`、`edges()`、`edgeSegments(EspModel.EntityBox box)`、`projectEdgeSegments(EspModel.EntityBox box, float[] modelView, float[] projection, int screenW, int screenH)`。
+- **`dev.aac.core.render.ProjectileModel`**：按初始位置、速度及步进参数模拟箭矢轨迹。`arrow(double x, double y, double z, double vx, double vy, double vz, int maxTicks, double step)`。
+- **`dev.aac.core.modules.render.TrajectoryModel`**：按给定重力模拟抛射物轨迹。`simulate(double x, double y, double z, double vx, double vy, double vz, double gravity, int maxTicks, double step)`。
+- **`dev.aac.core.modules.render.RenderMath`**：提供向量插值、投影、包围盒扩展、距离和视锥判断。`interpolate(Vec3 prev, Vec3 cur, float partialTicks)`、`project(Vec3 point, float[] modelView, float[] projection, int viewportX, int viewportY, int viewportWidth, int viewportHeight)`、`projectIdentity(Vec3 point, int viewportWidth, int viewportHeight)`、`expandBox(float minX, float minY, float minZ, float maxX, float maxY, float maxZ, float amount)`、`distance(Vec3 a, Vec3 b)`、`inFrustum(float[] clip)`。
+
+### `dev.aac.core.modules.render`
+
+- **SilentAuraModel**：按视角、距离和视场角从目标中选择候选，并判断是否满足攻击距离。`pick(Target[] targets, double eyeX, double eyeY, double eyeZ, float yaw, float pitch, double range, double fovDegrees)`、`shouldAttack(Target target, double distance, double range)`。
+- **ChamsModel**：根据渲染类型决定可见/遮挡颜色、纹理和叠加通道，并生成渐变色。`visibilityColor(RenderType type, boolean visible, int visibleColor, int hiddenColor)`、`useTexture(RenderType type)`、`overlayPass(RenderType type)`、`gradient(int fromArgb, int toArgb, int count)`。
+- **StorageEspModel**：匹配允许显示的储物方块 id，并提供示踪颜色和默认距离。`matches(String blockId, Set<String> allowed)`、`tracerColor(String blockId)`、`defaultDistance()`。
+- **ItemEspModel**：规范化物品 id，并依据显示选项及珍贵物品集合决定是否显示。`shouldShow(String itemId, boolean showAllItems, boolean onlyValuable)`、`normalize(String raw)`。
+- **BedPlatesModel**：统计床附近防御材料并生成床位摘要。`analyze(List<Bed> beds, List<String> nearbyBlockNames)`、`summary(Defense d)`；嵌套 `Defense` 提供 `total()`。
+
+### `dev.aac.core.ui`
+
+- **ClickGuiState**：维护 ClickGUI 的开关、分类、搜索、选中模块及滚动状态，并计算可见模块/设置。`setOpen(boolean open)`、`toggleOpen()`、`selectCategory(Category c)`、`cycleCategory(int delta)`、`setSearch(String q)`、`visibleModules(List<AacModule> all)`、`visibleSettings(AacModule module, int rowsPerPage)`、`cycleModule(List<AacModule> list, int delta)`。
+- **HudEditorState**：维护 HUD 组件位置、拖拽状态，并支持位置序列化与加载。`position(String widgetId)`、`place(String widgetId, int x, int y, int widgetW, int widgetH, int screenW, int screenH)`、`beginDrag(String widgetId, int px, int py, int defX, int defY, int widgetW, int widgetH)`、`drag(int px, int py, int widgetW, int widgetH, int screenW, int screenH)`、`endDrag()`、`toMap()`、`load(Map<String, Object> in)`、`snapshot()`。
+- **HudWidgetRegistry**：按稳定顺序提供 HUD 组件定义、id 查找和 id 列表。`all()`、`byId(String id)`、`ids()`。
+- **HudWidgetLayout**：解析已保存或锚点默认的组件坐标，并将位置限制在屏幕范围。`resolve(String widgetId, int defaultX, int defaultY, int width, int height, int screenW, int screenH, HudEditorState stored)`、`resolveStored(HudEditorState stored, String widgetId, int width, int height, int screenW, int screenH)`。
+

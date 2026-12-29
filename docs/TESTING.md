@@ -34,31 +34,203 @@ Windows 的模块任务同样可使用 Gradle Wrapper 8.10.2 运行。
 ./gradlew :aac-agent:shadowJar
 ```
 
-以下是当前测试源码概况，统计范围为 `modules/aac-core/src/test/java/dev/aac/core/` 下实际存在的 `*Test.java` 文件；数量是测试类文件数，不是通过数。本页没有运行测试，也不据此声称测试通过。按当前 `Modules.java` 的实际内容，`createAll()` 与 `ids()` 各列出 **42** 个内置模块。
+## aac-core 测试概览
 
-| 包 | 主题 | 测试类文件数 |
-| --- | --- | ---: |
-| `dev.aac.core.human` | 随机数、点击时序、抖动、旋转路径、human profile 与鼠标灵敏度 | 7 |
-| `dev.aac.core.state` | 分类、设置、模块管理、profile 校验与存储、JSON、按键绑定和按键名称 | 8 |
-| `dev.aac.core.i18n` | 语言资源、JSON、语言切换与已注册模块及设置的翻译覆盖 | 4 |
-| `dev.aac.core.modules` | 内置模块行为、模块注册顺序与分类，以及战斗、移动、世界和模型逻辑 | 50 |
-| `dev.aac.core.modules.hud` | HUD 格式与布局、Armor、Keystrokes、NameTags、Potion、Radar、Scoreboard、TargetInfo、TargetIndicator 和 TextGUI 模型 | 11 |
-| `dev.aac.core.modules.render` | Block/Entity/Item/Storage ESP、方框轮廓、相机与渲染数学、Chams、SilentAura、轨迹和 Xray 模型 | 12 |
-| `dev.aac.core.modules.inventory` | 护甲评估与库存清理决策 | 2 |
-| `dev.aac.core.ui` | ClickGUI 状态、HUD 编辑状态、HUD widget 注册表与 widget 布局 | 4 |
-| `dev.aac.core.game` | 世界、攻击和受伤事件的边沿检测 | 1 |
-| `dev.aac.core.util` | 颜色打包、解析、插值、格式化与透明度处理 | 1 |
-| `dev.aac.core.command` | 内置命令、命令解析与命令注册 | 3 |
-| **总计** |  | **103** |
+`modules/aac-core/src/test/java/dev/aac/core/` 下共有 **14 个包、138 个测试类**。每个 `*Test.java` 文件计为一个测试类，子包单独统计。测试替身 `modules/FakeGame.java` 不计入总数。
 
-## 近期新增测试覆盖
+| 包 | 测试类数量 | 代表测试类 |
+| --- | ---: | --- |
+| `dev.aac.core.command` | 3 | `BuiltinCommandsTest`、`CommandParserTest`、`CommandRegistryTest` |
+| `dev.aac.core.game` | 1 | `EventDetectorTest` |
+| `dev.aac.core.hud` | 3 | `KeystrokesLayoutTest`、`ScoreboardParserTest`、`WatermarkModelTest` |
+| `dev.aac.core.human` | 9 | `ClickTimingTest`、`RotationUtilTest`、`StrafeMathTest` |
+| `dev.aac.core.i18n` | 4 | `I18nCoverageTest`、`LangTest`、`MiniJsonTest` |
+| `dev.aac.core.inventory` | 1 | `InventorySlotsTest` |
+| `dev.aac.core.modules` | 71 | `ModulesTest`、`BacktrackModuleTest`、`NoSlowModuleTest`、`FreeLookModuleTest` |
+| `dev.aac.core.modules.hud` | 15 | `CompassModelTest`、`CoordsFpsModelTest`、`ReachDisplayModelTest` |
+| `dev.aac.core.modules.inventory` | 2 | `ArmorEvaluatorTest`、`InventoryCleanerModelTest` |
+| `dev.aac.core.modules.render` | 13 | `ChamsModelTest`、`ItemEspModelTest`、`TrajectoryModelTest` |
+| `dev.aac.core.render` | 1 | `ProjectileModelTest` |
+| `dev.aac.core.state` | 9 | `BindManagerTest`、`ModuleManagerTest`、`ProfileStoreTest` |
+| `dev.aac.core.ui` | 4 | `ClickGuiStateTest`、`HudEditorStateTest`、`HudWidgetLayoutTest` |
+| `dev.aac.core.util` | 2 | `ChatFormatTest`、`ColorUtilTest` |
+| **合计** | **138** | |
 
-按当前测试文件名，近期新增或扩展的覆盖主要包括：
+<details>
+<summary>展开全部 138 个测试文件的相对路径</summary>
 
-- **模块行为**：**BacktrackModuleTest** 覆盖历史位置、STATIC/LEGIT 延迟范围及清理；**LagRangeModuleTest** 覆盖模式、距离边界、随机范围和命中概率；**JumpResetModuleTest** 覆盖落地移动条件、延迟、概率和状态重置；**SafeWalkModelTest** 覆盖边缘检测、朝向邻格、负坐标和空中行为；**FreeLookModelTest** 覆盖视角保存、增量应用、角度归一化、俯仰限制和恢复；**ModulesTest** 覆盖 42 个模块的稳定顺序、唯一 ID、分类、类型、注册和设置 ID。当前清单还包含 **AutoBlockModuleTest**、**NoSlowModuleTest**、**PitchLockModuleTest** 和 **SprintResetModuleTest**。
-- **渲染模型**：**XrayModelTest** 覆盖矿石 ID 默认集合、规范化、大小写和可见性；**BoxOutlineModelTest** 覆盖方框角点、12 条边、线段和正交投影；**ChamsModelTest** 覆盖可见/隐藏颜色、纹理、叠加层和颜色渐变；**ItemEspModelTest**、**SilentAuraModelTest** 和 **StorageEspModelTest** 覆盖物品、静默光环和储物方块模型；**BedPlatesModelTest** 以及现有的 **RenderMathTest**、**CameraMathTest**、**TrajectoryModelTest**、**BlockEspModelTest** 和 **EspModelTest** 覆盖对应渲染计算与模型决策。
-- **HUD 与界面**：**HudWidgetRegistryTest** 覆盖 widget 稳定顺序、翻译键、默认位置尺寸和不可变列表；**HudWidgetLayoutTest** 与 **HudLayoutTest** 覆盖锚点布局、堆叠、边界、像素网格和几何值对象；**ScoreboardModelTest** 覆盖行复制、15 行上限、快照、测量宽度和清空；**HudEditorStateTest** 覆盖放置、屏幕内限制、拖拽、重置和序列化；**TargetIndicatorModelTest** 覆盖目标指示模型。
-- **辅助逻辑与资源**：**MouseSensitivityTest** 覆盖灵敏度曲线、GUI 缩放及像素与角度换算；**ColorUtilTest** 覆盖 ARGB 通道、十六进制解析、插值、格式化和透明度；**InventoryCleanerModelTest** 覆盖按名称保留堆叠和清理顺序；**I18nCoverageTest** 检查所有已注册模块与设置在 **en_us**、**zh_cn** 两种语言中的翻译键覆盖。
+```text
+command/BuiltinCommandsTest.java
+command/CommandParserTest.java
+command/CommandRegistryTest.java
+game/EventDetectorTest.java
+hud/KeystrokesLayoutTest.java
+hud/ScoreboardParserTest.java
+hud/WatermarkModelTest.java
+human/AimNoiseTest.java
+human/ClickTimingTest.java
+human/HumanProfileTest.java
+human/JitterTest.java
+human/MouseSensitivityTest.java
+human/RngTest.java
+human/RotationPathTest.java
+human/RotationUtilTest.java
+human/StrafeMathTest.java
+i18n/I18nCoverageTest.java
+i18n/I18nTest.java
+i18n/LangTest.java
+i18n/MiniJsonTest.java
+inventory/InventorySlotsTest.java
+modules/AimAssistModuleTest.java
+modules/AimTargetSelectorTest.java
+modules/AntiAfkModuleTest.java
+modules/AntiBotModuleTest.java
+modules/AntiFireballModuleTest.java
+modules/AntiVoidModuleTest.java
+modules/ArmorStatusModuleTest.java
+modules/AutoArmorModuleTest.java
+modules/AutoBlockModuleTest.java
+modules/AutoClickerModuleTest.java
+modules/AutoEatModuleTest.java
+modules/AutoGapModuleTest.java
+modules/AutoHealModuleTest.java
+modules/AutoPearlModuleTest.java
+modules/AutoReconnectModuleTest.java
+modules/AutoRespawnModuleTest.java
+modules/AutoToolModuleTest.java
+modules/AutoTotemModuleTest.java
+modules/AutoWeaponModuleTest.java
+modules/BacktrackModuleTest.java
+modules/BedPlatesModuleTest.java
+modules/BlockInModuleTest.java
+modules/BlockOverlayModuleTest.java
+modules/BridgeAssistModuleTest.java
+modules/ChamsModuleTest.java
+modules/ChatSpammerModuleTest.java
+modules/ChestStealerModuleTest.java
+modules/ClearWaterModuleTest.java
+modules/EspTracersModuleTest.java
+modules/FakeLagModuleTest.java
+modules/FastBreakModuleTest.java
+modules/FastPlaceModuleTest.java
+modules/FreeLookModelTest.java
+modules/FreeLookModuleTest.java
+modules/FullbrightModuleTest.java
+modules/HitboxesModuleTest.java
+modules/HitColorModuleTest.java
+modules/HitSelectModuleTest.java
+modules/hud/ArmorStatusModelTest.java
+modules/hud/CapeModelTest.java
+modules/hud/CompassModelTest.java
+modules/hud/CoordsFpsModelTest.java
+modules/hud/HudFormatsTest.java
+modules/hud/HudLayoutTest.java
+modules/hud/KeystrokesModelTest.java
+modules/hud/NameTagsModelTest.java
+modules/hud/PotionStatusModelTest.java
+modules/hud/RadarModelTest.java
+modules/hud/ReachDisplayModelTest.java
+modules/hud/ScoreboardModelTest.java
+modules/hud/TargetIndicatorModelTest.java
+modules/hud/TargetInfoModelTest.java
+modules/hud/TextGuiModelTest.java
+modules/inventory/ArmorEvaluatorTest.java
+modules/inventory/InventoryCleanerModelTest.java
+modules/InventoryBlurModuleTest.java
+modules/ItemEspModuleTest.java
+modules/JumpResetModuleTest.java
+modules/LagRangeModuleTest.java
+modules/ModulesTest.java
+modules/NametagsModuleTest.java
+modules/NoFallModuleTest.java
+modules/NoHitDelayModuleTest.java
+modules/NoJumpDelayModuleTest.java
+modules/NoSlowModuleTest.java
+modules/PitchLockModuleTest.java
+modules/PotionStatusModuleTest.java
+modules/RadarModuleTest.java
+modules/ReachModuleTest.java
+modules/RefillModuleTest.java
+modules/render/BedPlatesModelTest.java
+modules/render/BlockEspModelTest.java
+modules/render/BoxOutlineModelTest.java
+modules/render/CameraMathTest.java
+modules/render/ChamsModelTest.java
+modules/render/EspModelTest.java
+modules/render/ItemEspModelTest.java
+modules/render/RenderMathTest.java
+modules/render/SilentAuraModelTest.java
+modules/render/SkeletonModelTest.java
+modules/render/StorageEspModelTest.java
+modules/render/TrajectoryModelTest.java
+modules/render/XrayModelTest.java
+modules/RightClickerModuleTest.java
+modules/SafeWalkModelTest.java
+modules/ScaffoldModuleTest.java
+modules/SprintModuleTest.java
+modules/SprintResetModuleTest.java
+modules/StorageEspModuleTest.java
+modules/StrafeModuleTest.java
+modules/TargetIndicatorModuleTest.java
+modules/TextGuiModuleTest.java
+modules/ThrowPotModuleTest.java
+modules/TimeChangerModuleTest.java
+modules/TimerModuleTest.java
+modules/TrajectoriesModuleTest.java
+modules/TriggerBotModuleTest.java
+modules/VelocityModuleTest.java
+modules/WeatherChangerModuleTest.java
+modules/WTapModuleTest.java
+modules/XrayModuleTest.java
+render/ProjectileModelTest.java
+state/BindManagerTest.java
+state/CategoryTest.java
+state/FriendsModelTest.java
+state/JsonTest.java
+state/KeyNamesTest.java
+state/ModuleManagerTest.java
+state/ProfileStoreTest.java
+state/ProfileValidatorTest.java
+state/SettingTest.java
+ui/ClickGuiStateTest.java
+ui/HudEditorStateTest.java
+ui/HudWidgetLayoutTest.java
+ui/HudWidgetRegistryTest.java
+util/ChatFormatTest.java
+util/ColorUtilTest.java
+```
+
+</details>
+
+## 最近新增测试覆盖
+
+### 战斗与移动
+
+- `BacktrackModuleTest` 检查按延迟回查历史位置的结果，以及历史记录不足时如何选取样本。`LagRangeModuleTest` 检查固定距离的边界、随机距离的取值范围和命中概率。
+- `AutoBlockModuleTest` 检查持剑、目标距离和使用键状态对格挡的影响，以及格挡成功后的冷却时间。
+- `JumpResetModuleTest`、`NoSlowModuleTest` 和 `SprintResetModuleTest` 分别检查落地移动、使用物品时按下疾跑键、向前疾跑时攻击等触发条件。三者都验证概率判定失败时不会开始冷却。
+
+### 视角与渲染
+
+- `PitchLockModuleTest` 检查俯仰角锁定和范围限制，包括上下限颠倒或相等的情况。`FreeLookModuleTest` 检查按住与切换两种模式、鼠标灵敏度和视角恢复。
+- `ChamsModuleTest` 检查渲染对象筛选和颜色透明度。`XrayModuleTest` 检查矿石列表与“显示全部”选项如何影响方块可见性。
+- `StorageEspModuleTest`、`ItemEspModuleTest` 和 `BedPlatesModuleTest` 都检查显示距离的边界，还分别检查储物方块识别、贵重物品筛选和床位标签的文字开关。
+- `TrajectoriesModuleTest` 检查线条与采样点的显示模式，以及步长和最大刻数是否传给轨迹模型。`ProjectileModelTest` 检查重力、水平阻力和越过世界下界时的采样终止条件。
+
+### HUD 与界面
+
+- `TargetIndicatorModuleTest` 检查目标指示器的模型和颜色能否随设置同步更新。`TextGuiModuleTest` 检查分类、排序、数量显示和紧凑模式。
+- `PotionStatusModuleTest` 和 `ArmorStatusModuleTest` 分别检查药水效果时长和护甲信息的显示选项，也检查模块停用或模型为空时是否隐藏所有行。
+- `CompassModelTest` 检查八个方位及刻度位置。`CoordsFpsModelTest` 和 `WatermarkModelTest` 检查切换显示选项后，坐标、朝向、帧率和水印各行的内容与顺序。
+- `ReachDisplayModelTest` 检查命中距离是否保留两位小数，以及淡出后是否清除记录。`ScoreboardParserTest` 检查空行过滤、格式码处理、分数提取和 15 行上限。
+- `KeystrokesLayoutTest` 检查按键排列、坐标和按下状态。`HudWidgetLayoutTest` 检查组件锚点和已保存的位置，确保组件不会超出屏幕边界。
+
+### 计算、物品栏与本地化
+
+- `RotationUtilTest` 检查角度归一化、最短转向角和俯仰角限制。`StrafeMathTest` 检查斜向移动归一化、摩擦减速和空中水平速度上限。
+- `InventorySlotsTest` 检查槽位范围、快捷栏索引与容器槽位的对应关系，以及快捷栏在屏幕上的位置。
+- `ChatFormatTest` 检查去除格式码和提取颜色的结果。`ColorUtilTest` 检查 ARGB 通道、十六进制颜色解析、插值和透明度调整。
+- `I18nCoverageTest` 逐一检查已注册模块及其设置在 `en_us` 和 `zh_cn` 中是否都有对应的翻译键。
 
 ## 测试基础设施
 
