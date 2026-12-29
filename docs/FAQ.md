@@ -45,20 +45,41 @@ A：重新核对实际补丁 JAR 中的 tick/render 目标，更新 HookPlan 中
 **Q：只看到 CB 被 patch 就算成功了吗？**  
 A：不算；还要确认 tick 日志持续增长，并分别重测 -javaagent 冷启动和 AacLauncher attach 热注入。
 
+**Q：如何在游戏聊天栏使用本地命令，例如 `.toggle sprint`？**
+A：在 1.8.9 Vanilla/OptiFine 或 Forge 的游戏聊天栏输入 `.toggle sprint`（也可用别名 `.t sprint`），命令会在本地切换模块并把反馈显示在本地聊天中，不会发给服务器；还支持 `.modules`、`.profile`、`.lang` 和 `.help`。Vanilla/OptiFine 的聊天 Hook 使用 OBF `bew#e(Ljava/lang/String;)V`，Forge 使用 SRG `net/minecraft/client/entity/EntityPlayerSP#func_71165_d(Ljava/lang/String;)V`。CheatBreaker 暂不支持这条聊天命令路径。
+
 **Q：为什么 ClickGUI 打不开？**  
 A：GUI 只在主菜单，或已经进入世界且当前没有其他 GUI 界面时处理输入；在设置、背包等其他界面中不会打开，已打开时也会关闭。
 
 **Q：如何打开或关闭 GUI？**  
 A：在符合上述条件时按右 Shift（RSHIFT）切换；GUI 打开后也可按 ESC 关闭。
 
+**Q：为什么默认 HUD 没显示？**
+A：HUD 控件按对应模块的开关显示，模块关闭时不会绘制。例如需要分别启用 `watermark`、`coords_fps`、`text_gui`、`keystrokes`，以及你要使用的 `potion_status`、`armor_status`、`target_indicator`、`radar` 或 `tracers`。也可以在 ClickGUI 中切换到包含这些模块开关状态的预设档案。HUD 编辑器模式会显示全部控件，方便拖动布局。
+
+**Q：如何进入 HUD 编辑器并保存布局？**
+A：打开 ClickGUI 后点击顶部的 `HUD` 按钮。左键按住控件并拖动，松开鼠标左键时会自动保存；在编辑器中点击鼠标右键会重置全部自定义位置并保存。按 RSHIFT 或 ESC 退出编辑器，布局默认保存到 `~/.aac/hud.json`；若设置了 `-Daac.home=...`，则保存在对应 AAC 根目录下。
+
+**Q：如何搜索模块？**
+A：在 ClickGUI 顶部点击 `Search...`，输入字母、数字、空格或连字符筛选模块；Backspace 删除最后一个字符，Enter 结束输入。ESC 会按全局规则关闭 ClickGUI。
+
 **Q：如何修改模块按键？**  
-A：打开 ClickGUI，选中模块，点击模块信息区域右侧的当前键位，看到等待输入后按目标键；按 ESC 可取消等待。
+A：打开 ClickGUI 并选中模块，点击模块信息区域右侧显示当前键名的按键绑定按钮；按钮变为 `[press key...]` 后按目标键即可写入。再次点击按钮或点击空白区域会取消监听并保留原绑定；ESC 是全局关闭键，不能作为普通模块绑定使用。
 
 **Q：如何切换档案？**  
 A：在 ClickGUI 顶部点击 P: 档案名，AAC 会按名称循环切换已保存的档案；关闭 GUI 时会保存当前档案。
 
+**Q：如何切换语言？**
+A：打开 ClickGUI，点击顶部显示当前语言的按钮（例如 `EN`），AAC 会循环切换可用语言并立即更新界面文字。
+
 **Q：档案文件放在哪里？**  
 A：默认在用户目录下的 ~/.aac/profiles；可用 -Daac.home=... 改变 AAC 根目录，档案会放在该目录的 profiles 子目录。
+
+**Q：CB 的按键和实体列表修复了吗？**
+A：按键桥接已接入攻击键和前进键字段，日志中的 `keys=x/y` 分别表示这两个字段是否找到；CB 构建变化时仍可能因字段名或类型变化而无响应。实体列表字段也已接入 `IlIIIIIlIIlIllIIIIllIIIll`，但列表是否非空、内容是否正确以及坐标和名称数据仍待目标 CB 构建实机确认，因此 CB 上的 HUD Tracers 可能没有实体，盔甲、药水和准星目标数据也暂不可依赖。
+
+**Q：为什么世界 ESP 目前只有 2D Tracers？**
+A：当前游戏侧只接通了 HUD 层绘制。`tracers` 把实体目标投影到屏幕，绘制 2D 框、屏幕线条和标签；Xray、Chams、Block ESP 等世界空间效果还没有稳定的 3D 世界渲染 hook，所以不能把它们当作已接通的世界 ESP。
 
 **Q：杀毒软件为什么可能误报？**  
 A：Java agent、JVM attach 和字节码改写容易被启发式规则标记；AAC 关注最小改动，但不提供规避检测保证。请核对来源、构建产物和源码后再决定是否信任。
