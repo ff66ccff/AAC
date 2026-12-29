@@ -10,8 +10,10 @@ import dev.aac.core.state.Category;
 import dev.aac.core.state.ModuleManager;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 class ModulesTest {
@@ -22,27 +24,37 @@ class ModulesTest {
             {"reach", "COMBAT"}, {"right_clicker", "COMBAT"}, {"triggerbot", "COMBAT"},
             {"anti_bot", "COMBAT"}, {"anti_fireball", "COMBAT"}, {"backtrack", "COMBAT"},
             {"lag_range", "COMBAT"}, {"jump_reset", "COMBAT"}, {"auto_block", "COMBAT"},
-            {"sprint_reset", "COMBAT"}, {"auto_weapon", "COMBAT"},
+            {"sprint_reset", "COMBAT"}, {"auto_weapon", "COMBAT"}, {"silent_aura", "COMBAT"},
             {"sprint", "MOVEMENT"}, {"strafe", "MOVEMENT"}, {"no_jump_delay", "MOVEMENT"},
             {"fake_lag", "MOVEMENT"}, {"bridge_assist", "MOVEMENT"}, {"scaffold", "MOVEMENT"},
             {"anti_afk", "MOVEMENT"}, {"auto_pearl", "MOVEMENT"}, {"block_in", "MOVEMENT"},
             {"timer", "MOVEMENT"}, {"no_slow", "MOVEMENT"}, {"anti_void", "MOVEMENT"},
-            {"no_fall", "MOVEMENT"},
+            {"no_fall", "MOVEMENT"}, {"safe_walk", "MOVEMENT"},
             {"fullbright", "RENDER"}, {"tracers", "RENDER"}, {"hitboxes", "RENDER"},
-            {"pitch_lock", "RENDER"},
-            {"chams", "RENDER"}, {"xray", "RENDER"}, {"storage_esp", "RENDER"},
-            {"item_esp", "RENDER"}, {"bed_plates", "RENDER"}, {"trajectories", "RENDER"},
-            {"freelook", "RENDER"}, {"nametags", "RENDER"}, {"clear_water", "RENDER"},
-            {"block_overlay", "RENDER"}, {"hit_color", "RENDER"}, {"inventory_blur", "RENDER"},
+            {"pitch_lock", "RENDER"}, {"chams", "RENDER"}, {"xray", "RENDER"},
+            {"storage_esp", "RENDER"}, {"item_esp", "RENDER"}, {"bed_plates", "RENDER"},
+            {"trajectories", "RENDER"}, {"freelook", "RENDER"}, {"nametags", "RENDER"},
+            {"clear_water", "RENDER"}, {"block_overlay", "RENDER"}, {"hit_color", "RENDER"},
+            {"inventory_blur", "RENDER"}, {"player_esp", "RENDER"}, {"block_esp", "RENDER"},
+            {"cape", "RENDER"}, {"search", "RENDER"},
             {"auto_armor", "INVENTORY"}, {"auto_tool", "INVENTORY"}, {"throw_pot", "INVENTORY"},
             {"auto_heal", "INVENTORY"}, {"auto_totem", "INVENTORY"}, {"auto_eat", "INVENTORY"},
             {"chest_stealer", "INVENTORY"}, {"refill", "INVENTORY"}, {"auto_gap", "INVENTORY"},
+            {"inventory_cleaner", "INVENTORY"},
             {"chat_spammer", "WORLD"}, {"fast_place", "WORLD"}, {"fastbreak", "WORLD"},
             {"time_changer", "WORLD"}, {"weather_changer", "WORLD"}, {"auto_respawn", "WORLD"},
             {"auto_reconnect", "WORLD"},
             {"target_indicator", "HUD"}, {"potion_status", "HUD"}, {"armor_status", "HUD"},
-            {"text_gui", "HUD"}, {"radar", "HUD"}
+            {"text_gui", "HUD"}, {"radar", "HUD"}, {"compass", "HUD"}, {"keystrokes", "HUD"},
+            {"clock", "HUD"}, {"coords_fps", "HUD"}, {"reach_display", "HUD"},
+            {"watermark", "HUD"}, {"scoreboard", "HUD"}
     };
+
+    private static Map<String, AacModule> byId(List<AacModule> all) {
+        Map<String, AacModule> map = new HashMap<String, AacModule>();
+        for (AacModule m : all) map.put(m.id(), m);
+        return map;
+    }
 
     @Test
     void createAllReturnsModulesInStableOrder() {
@@ -72,36 +84,51 @@ class ModulesTest {
 
     @Test
     void concreteModuleTypesAndTranslationKeys() {
-        List<AacModule> all = Modules.createAll();
-        assertTrue(all.get(0) instanceof AimAssistModule);
-        assertTrue(all.get(1) instanceof AutoClickerModule);
-        assertTrue(all.get(2) instanceof HitSelectModule);
-        assertTrue(all.get(3) instanceof WTapModule);
-        assertTrue(all.get(4) instanceof VelocityModule);
-        assertTrue(all.get(5) instanceof NoHitDelayModule);
-        assertTrue(all.get(6) instanceof ReachModule);
-        assertTrue(all.get(11) instanceof BacktrackModule);
-        assertTrue(all.get(12) instanceof LagRangeModule);
-        assertTrue(all.get(13) instanceof JumpResetModule);
-        assertTrue(all.get(14) instanceof AutoBlockModule);
-        assertTrue(all.get(15) instanceof SprintResetModule);
-        assertTrue(all.get(16) instanceof AutoWeaponModule);
-        assertTrue(all.get(17) instanceof SprintModule);
-        assertTrue(all.get(27) instanceof NoSlowModule);
-        assertTrue(all.get(28) instanceof AntiVoidModule);
-        assertTrue(all.get(29) instanceof NoFallModule);
-        assertTrue(all.get(33) instanceof PitchLockModule);
-        assertTrue(all.get(34) instanceof ChamsModule);
-        assertTrue(all.get(41) instanceof NametagsModule);
-        assertTrue(all.get(46) instanceof AutoArmorModule);
-        assertTrue(all.get(55) instanceof ChatSpammerModule);
-        assertTrue(all.get(61) instanceof AutoReconnectModule);
-        assertTrue(all.get(62) instanceof TargetIndicatorModule);
-        assertTrue(all.get(66) instanceof RadarModule);
-        for (AacModule m : all) {
-            assertEquals("module." + m.id() + ".name", m.nameKey());
-            assertEquals("module." + m.id() + ".desc", m.descKey());
-            assertTrue(!m.settings().isEmpty());
+        Map<String, AacModule> m = byId(Modules.createAll());
+        assertTrue(m.get("aim_assist") instanceof AimAssistModule);
+        assertTrue(m.get("auto_clicker") instanceof AutoClickerModule);
+        assertTrue(m.get("hit_select") instanceof HitSelectModule);
+        assertTrue(m.get("w_tap") instanceof WTapModule);
+        assertTrue(m.get("velocity") instanceof VelocityModule);
+        assertTrue(m.get("no_hit_delay") instanceof NoHitDelayModule);
+        assertTrue(m.get("reach") instanceof ReachModule);
+        assertTrue(m.get("backtrack") instanceof BacktrackModule);
+        assertTrue(m.get("lag_range") instanceof LagRangeModule);
+        assertTrue(m.get("jump_reset") instanceof JumpResetModule);
+        assertTrue(m.get("auto_block") instanceof AutoBlockModule);
+        assertTrue(m.get("sprint_reset") instanceof SprintResetModule);
+        assertTrue(m.get("auto_weapon") instanceof AutoWeaponModule);
+        assertTrue(m.get("silent_aura") instanceof SilentAuraModule);
+        assertTrue(m.get("sprint") instanceof SprintModule);
+        assertTrue(m.get("no_slow") instanceof NoSlowModule);
+        assertTrue(m.get("anti_void") instanceof AntiVoidModule);
+        assertTrue(m.get("no_fall") instanceof NoFallModule);
+        assertTrue(m.get("safe_walk") instanceof SafeWalkModule);
+        assertTrue(m.get("pitch_lock") instanceof PitchLockModule);
+        assertTrue(m.get("chams") instanceof ChamsModule);
+        assertTrue(m.get("nametags") instanceof NametagsModule);
+        assertTrue(m.get("player_esp") instanceof PlayerEspModule);
+        assertTrue(m.get("block_esp") instanceof BlockEspModule);
+        assertTrue(m.get("cape") instanceof CapeModule);
+        assertTrue(m.get("search") instanceof SearchModule);
+        assertTrue(m.get("auto_armor") instanceof AutoArmorModule);
+        assertTrue(m.get("auto_gap") instanceof AutoGapModule);
+        assertTrue(m.get("inventory_cleaner") instanceof InventoryCleanerModule);
+        assertTrue(m.get("chat_spammer") instanceof ChatSpammerModule);
+        assertTrue(m.get("auto_reconnect") instanceof AutoReconnectModule);
+        assertTrue(m.get("target_indicator") instanceof TargetIndicatorModule);
+        assertTrue(m.get("radar") instanceof RadarModule);
+        assertTrue(m.get("compass") instanceof CompassModule);
+        assertTrue(m.get("keystrokes") instanceof KeystrokesModule);
+        assertTrue(m.get("clock") instanceof ClockModule);
+        assertTrue(m.get("coords_fps") instanceof CoordsFpsModule);
+        assertTrue(m.get("reach_display") instanceof ReachDisplayModule);
+        assertTrue(m.get("watermark") instanceof WatermarkModule);
+        assertTrue(m.get("scoreboard") instanceof ScoreboardModule);
+        for (AacModule mod : m.values()) {
+            assertEquals("module." + mod.id() + ".name", mod.nameKey());
+            assertEquals("module." + mod.id() + ".desc", mod.descKey());
+            assertTrue(!mod.settings().isEmpty());
         }
     }
 
@@ -114,23 +141,15 @@ class ModulesTest {
         for (AacModule m : registered) {
             assertSame(m, manager.get(m.id()));
         }
-        int combat = 0, movement = 0, render = 0, inventory = 0, world = 0, hud = 0;
-        for (int i = 0; i < SPEC.length; i++) {
-            switch (SPEC[i][1]) {
-                case "COMBAT": combat++; break;
-                case "MOVEMENT": movement++; break;
-                case "RENDER": render++; break;
-                case "INVENTORY": inventory++; break;
-                case "WORLD": world++; break;
-                default: hud++; break;
-            }
+        Map<String, Integer> counts = new HashMap<String, Integer>();
+        for (String[] row : SPEC) {
+            Integer n = counts.get(row[1]);
+            counts.put(row[1], Integer.valueOf(n == null ? 1 : n.intValue() + 1));
         }
-        assertEquals(combat, manager.byCategory(Category.COMBAT).size());
-        assertEquals(movement, manager.byCategory(Category.MOVEMENT).size());
-        assertEquals(render, manager.byCategory(Category.RENDER).size());
-        assertEquals(inventory, manager.byCategory(Category.INVENTORY).size());
-        assertEquals(world, manager.byCategory(Category.WORLD).size());
-        assertEquals(hud, manager.byCategory(Category.HUD).size());
+        for (String cat : counts.keySet()) {
+            assertEquals(counts.get(cat).intValue(),
+                    manager.byCategory(Category.valueOf(cat)).size(), cat);
+        }
     }
 
     @Test

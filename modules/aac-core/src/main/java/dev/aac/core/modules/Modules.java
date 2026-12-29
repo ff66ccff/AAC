@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * Factory and registry entry point for AAC's built-in assist modules. Modules are listed in a
- * stable order: combat first, then movement, render, inventory and world modules.
+ * stable order: combat first, then movement, render, inventory, world and HUD modules.
  */
 public final class Modules {
     private Modules() {
@@ -37,6 +37,7 @@ public final class Modules {
         list.add(new AutoBlockModule());
         list.add(new SprintResetModule());
         list.add(new AutoWeaponModule());
+        list.add(new SilentAuraModule());
         // Movement
         list.add(new SprintModule());
         list.add(new StrafeModule());
@@ -51,6 +52,7 @@ public final class Modules {
         list.add(new NoSlowModule());
         list.add(new AntiVoidModule());
         list.add(new NoFallModule());
+        list.add(new SafeWalkModule());
         // Render
         list.add(new FullbrightModule());
         list.add(new EspTracersModule());
@@ -68,6 +70,10 @@ public final class Modules {
         list.add(new BlockOverlayModule());
         list.add(new HitColorModule());
         list.add(new InventoryBlurModule());
+        list.add(new PlayerEspModule());
+        list.add(new BlockEspModule());
+        list.add(new CapeModule());
+        list.add(new SearchModule());
         // Inventory
         list.add(new AutoArmorModule());
         list.add(new AutoToolModule());
@@ -78,6 +84,7 @@ public final class Modules {
         list.add(new ChestStealerModule());
         list.add(new RefillModule());
         list.add(new AutoGapModule());
+        list.add(new InventoryCleanerModule());
         // World
         list.add(new ChatSpammerModule());
         list.add(new FastPlaceModule());
@@ -92,6 +99,13 @@ public final class Modules {
         list.add(new ArmorStatusModule());
         list.add(new TextGuiModule());
         list.add(new RadarModule());
+        list.add(new CompassModule());
+        list.add(new KeystrokesModule());
+        list.add(new ClockModule());
+        list.add(new CoordsFpsModule());
+        list.add(new ReachDisplayModule());
+        list.add(new WatermarkModule());
+        list.add(new ScoreboardModule());
         return Collections.unmodifiableList(list);
     }
 
@@ -113,15 +127,20 @@ public final class Modules {
                 "aim_assist", "auto_clicker", "hit_select", "w_tap", "velocity", "no_hit_delay",
                 "reach", "right_clicker", "triggerbot", "anti_bot", "anti_fireball",
                 "backtrack", "lag_range", "jump_reset", "auto_block", "sprint_reset", "auto_weapon",
+                "silent_aura",
                 "sprint", "strafe", "no_jump_delay", "fake_lag", "bridge_assist", "scaffold",
                 "anti_afk", "auto_pearl", "block_in", "timer", "no_slow", "anti_void", "no_fall",
+                "safe_walk",
                 "fullbright", "tracers", "hitboxes", "pitch_lock",
                 "chams", "xray", "storage_esp", "item_esp", "bed_plates", "trajectories", "freelook",
                 "nametags", "clear_water", "block_overlay", "hit_color", "inventory_blur",
+                "player_esp", "block_esp", "cape", "search",
                 "auto_armor", "auto_tool", "throw_pot", "auto_heal", "auto_totem", "auto_eat",
-                "chest_stealer", "refill", "auto_gap",
+                "chest_stealer", "refill", "auto_gap", "inventory_cleaner",
                 "chat_spammer", "fast_place", "fastbreak", "time_changer", "weather_changer",
                 "auto_respawn", "auto_reconnect",
-                "target_indicator", "potion_status", "armor_status", "text_gui", "radar"));
+                "target_indicator", "potion_status", "armor_status", "text_gui", "radar",
+                "compass", "keystrokes", "clock", "coords_fps", "reach_display", "watermark",
+                "scoreboard"));
     }
 }

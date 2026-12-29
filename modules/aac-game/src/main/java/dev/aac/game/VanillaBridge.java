@@ -560,6 +560,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         applyNoFall();
         applyAntiVoid();
         applyAutoWeapon();
+        applyAutoBlock();
         applyConsumables();
         applyChatSpammer();
     }
@@ -810,9 +811,54 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     }
 
     /** Auto Heal / Throw Pot / Auto Eat / Auto Pearl. */
+    /** Sprint Reset: clear sprint right after an attack according to the module. */
+    private void applySprintReset() {
+        try {
+            dev.aac.core.state.AacModule srm = RootState.get().modules().get("sprint_reset");
+            if (!(srm instanceof dev.aac.core.modules.SprintResetModule) || !srm.isEnabled()) return;
+            dev.aac.core.modules.SprintResetModule sr = (dev.aac.core.modules.SprintResetModule) srm;
+            if (sr.shouldReset(isSprinting(), forwardKeyDown(), true, this)) {
+                setSprinting(false);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Auto Block: hold right-click with a sword while a target is in range. */
+    private void applyAutoBlock() {
+        try {
+            dev.aac.core.state.AacModule abm = RootState.get().modules().get("auto_block");
+            if (!(abm instanceof dev.aac.core.modules.AutoBlockModule) || !abm.isEnabled()) return;
+            dev.aac.core.modules.AutoBlockModule ab = (dev.aac.core.modules.AutoBlockModule) abm;
+            Object target = crosshairEntity();
+            double dist = target == null ? 0.0 : targetDistance(target);
+            String held = null;
+            Object[] inv = mainInventory();
+            if (inv != null) {
+                int slot = selectedSlot();
+                if (slot >= 0 && slot < inv.length && inv[slot] != null) held = stackName(inv[slot]);
+            }
+            boolean holdingSword = held != null && held.endsWith("Sword");
+            if (ab.shouldBlock(holdingSword, dist, useKeyDown(), this)) rightClick();
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void applyConsumables() {
         try {
             ensureInventory();
+            dev.aac.core.state.AacModule agm = RootState.get().modules().get("auto_gap");
+            if (agm instanceof dev.aac.core.modules.AutoGapModule && agm.isEnabled()) {
+                dev.aac.core.modules.AutoGapModule m = (dev.aac.core.modules.AutoGapModule) agm;
+                int gapples = countKind(1);
+                if (m.shouldEat(playerHealth(), gapples, this)) {
+                    int slot = findKind(1);
+                    if (slot >= 0) {
+                        setSelectedSlot(slot);
+                        rightClick();
+                    }
+                }
+            }
             dev.aac.core.state.AacModule ahm = RootState.get().modules().get("auto_heal");
             if (ahm instanceof dev.aac.core.modules.AutoHealModule && ahm.isEnabled()) {
                 dev.aac.core.modules.AutoHealModule m = (dev.aac.core.modules.AutoHealModule) ahm;
@@ -1331,6 +1377,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 if (fLeftClickCounter != null) fLeftClickCounter.setInt(minecraft, 0);
                 mClickMouse.invoke(minecraft);
                 RootState.get().modules().dispatchAttack(this);
+                applySprintReset();
             }
         } catch (Throwable ignored) {
         }
