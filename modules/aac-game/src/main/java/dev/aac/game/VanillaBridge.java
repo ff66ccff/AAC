@@ -33,8 +33,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
     private NameResolver names;
 
     private Field fPlayer, fWorld, fCurrentScreen, fGameSettings, fFpsCounter;
-    private Field fLeftClickCounter, fRightClickDelayTimer;
+    private Field fLeftClickCounter, fRightClickDelayTimer, fObjectMouseOver;
     private Method mClickMouse, mRightClickMouse;
+
+    // Crosshair target (objectMouseOver -> MovingObjectPosition.entityHit).
+    private Field fEntityHit;
 
     // Key bindings, bound on first use (gameSettings may be created after the bridge installs).
     private boolean keysBound;
@@ -78,12 +81,44 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
             RootState.get().setEnvironment(env);
             RootState.get().setGameApi(this);
             RootState.get().start();
+            wireModules();
             AacLog.info("bridge installed for " + mcClass.getName() + " mode=" + names.mode() + " env=" + env
                     + " player=" + (fPlayer != null) + " world=" + (fWorld != null)
-                    + " settings=" + (fGameSettings != null) + " click=" + (mClickMouse != null));
+                    + " settings=" + (fGameSettings != null) + " click=" + (mClickMouse != null)
+                    + " target=" + (fObjectMouseOver != null && fEntityHit != null));
         } catch (Throwable t) {
             AacLog.error("bridge install failed", t);
         }
+    }
+
+    /** Attaches the game-side parts of modules that need a target provider (aim assist). */
+    private void wireModules() {
+        try {
+            dev.aac.core.state.AacModule aim = RootState.get().modules().get("aim_assist");
+            if (aim instanceof dev.aac.core.modules.AimAssistModule) {
+                ((dev.aac.core.modules.AimAssistModule) aim).setTargetProvider(
+                        new dev.aac.core.modules.AimAssistModule.TargetProvider() {
+                            @Override
+                            public double[] target(GameApi game) {
+                                return crosshairTarget(game);
+                            }
+                        });
+            }
+        } catch (Throwable t) {
+            AacLog.warn("module wiring skipped: " + t);
+        }
+    }
+
+    /** Consults the Hit Select module; true when an attack is allowed right now. */
+    private boolean attackAllowed() {
+        try {
+            dev.aac.core.state.AacModule hitSelect = RootState.get().modules().get("hit_select");
+            if (hitSelect instanceof dev.aac.core.modules.HitSelectModule) {
+                return ((dev.aac.core.modules.HitSelectModule) hitSelect).shouldAttack(this);
+            }
+        } catch (Throwable ignored) {
+        }
+        return true;
     }
 
     private Environment detectEnvironment() {
@@ -106,8 +141,80 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
         fFpsCounter = mcField("fpsCounter");
         fLeftClickCounter = mcField("leftClickCounter");
         fRightClickDelayTimer = mcField("rightClickDelayTimer");
+        fObjectMouseOver = mcField("objectMouseOver");
         mClickMouse = mcMethod("clickMouse", "()V");
         mRightClickMouse = mcMethod("rightClickMouse", "()V");
+        bindEntityHit();
+    }
+
+    private void bindEntityHit() {
+        try {
+            String mop = names.className("net/minecraft/util/MovingObjectPosition");
+            String hitField = names.fieldName("net/minecraft/util/MovingObjectPosition", "entityHit");
+            if (mop == null || hitField == null) return;
+            Class<?> c = Class.forName(mop.replace('/', '.'), false, loader);
+            fEntityHit = findField(c, hitField);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** The entity under the crosshair, or null (block hit / miss). */
+    private Object crosshairEntity() {
+        if (fObjectMouseOver == null || fEntityHit == null) return null;
+        try {
+            Object mop = fObjectMouseOver.get(minecraft);
+            return mop == null ? null : fEntityHit.get(mop);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * Target rotation for the aim assist: the crosshair entity's eye position relative to the
+     * local player's eyes, in degrees {yaw, pitch} using the Minecraft convention.
+     */
+    double[] crosshairTarget(GameApi game) {
+        Object entity = crosshairEntity();
+        Object player = player();
+        if (entity == null || player == null) return null;
+        if (entity == player) return null;
+        try {
+            Class<?> ec = entity.getClass();
+            double ex = getDouble(findField(ec, names.fieldName(ENTITY, "posX")), entity);
+            double ey = getDouble(findField(ec, names.fieldName(ENTITY, "posY")), entity);
+            double ez = getDouble(findField(ec, names.fieldName(ENTITY, "posZ")), entity);
+            double eEye = ey + eyeHeight(entity);
+            double px = playerX();
+            double py = playerY() + eyeHeight(player);
+            double pz = playerZ();
+            double dx = ex - px;
+            double dy = eEye - py;
+            double dz = ez - pz;
+            double horizontal = Math.sqrt(dx * dx + dz * dz);
+            if (horizontal < 1.0e-4 && Math.abs(dy) < 1.0e-4) return null;
+            double yaw = Math.toDegrees(Math.atan2(dz, dx)) - 90.0;
+            while (yaw <= -180.0) yaw += 360.0;
+            while (yaw > 180.0) yaw -= 360.0;
+            double pitch = -Math.toDegrees(Math.atan2(dy, horizontal));
+            return new double[]{yaw, pitch};
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private float eyeHeight(Object entity) {
+        try {
+            String m = names.methodName(ENTITY, "getEyeHeight", "()F");
+            if (m != null) {
+                Method em = findMethod(entity.getClass(), m, new Class<?>[0]);
+                if (em != null) {
+                    Object v = em.invoke(entity);
+                    if (v instanceof Number) return ((Number) v).floatValue();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return 1.62f;
     }
 
     private Field mcField(String mcpName) {
@@ -458,12 +565,14 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
 
     @Override
     public void leftClick() {
+        if (!attackAllowed()) return;
         try {
             if (mClickMouse != null) {
                 // clickMouse only fires when the vanilla hit cooldown (leftClickCounter) is 0; the
                 // auto clicker's own humanized rate limiter decides when a click happens.
                 if (fLeftClickCounter != null) fLeftClickCounter.setInt(minecraft, 0);
                 mClickMouse.invoke(minecraft);
+                RootState.get().modules().dispatchAttack(this);
             }
         } catch (Throwable ignored) {
         }
