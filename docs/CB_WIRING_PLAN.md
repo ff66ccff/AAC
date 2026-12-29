@@ -32,9 +32,9 @@
 | `safe_walk` | 通过碰撞查询检查脚下支撑，必要时按住潜行字段；条件消失或停用时释放自动按下状态。 | 已接入执行路径；需进世界复测。 |
 | `no_slow` | 条件满足且当前未疾跑时调用玩家设置疾跑方法。 | 已接入执行路径；需进世界复测。 |
 | `anti_afk` | 按设置执行视角旋转、挥手和跳跃。 | 已接入执行路径；需进世界复测。 |
-| `auto_armor` | 模块被读取并传入 `manageInventory()`；该方法当前固定返回 `false`。 | 仅占位，未自动执行；需要 CB 窗口槽点击绑定。 |
-| `armor_switch` | 模块被读取并传入 `manageInventory()`；该方法当前固定返回 `false`。 | 仅占位，未自动执行；需要 CB 窗口槽点击绑定。 |
-| `refill` | 模块被读取并传入 `manageInventory()`；该方法当前固定返回 `false`。 | 仅占位，未自动执行；需要 CB 窗口槽点击绑定。 |
+| `auto_armor` | `manageInventory()` 扫描背包候选护甲，按护甲类型/属性调用 `shouldEquip()`；满足条件时通过 CB controller 的窗口槽点击方法执行一次 shift-click。仅当当前打开容器是玩家自身容器且相关字段/方法绑定成功时继续。 | 源码执行路径已接；CB 实机装备结果和绑定有效性仍待验证。 |
+| `armor_switch` | 与 `auto_armor` 共用玩家容器检查、护甲候选和窗口槽点击路径；按耐久比例调用 `shouldSwitch()`，每次最多执行一次 shift-click。 | 源码执行路径已接；CB 实机切换结果仍待验证。 |
+| `refill` | 模块会被读取并传入 `manageInventory()`，但该方法没有调用 refill 的选择/触发逻辑；仅启用 refill 时不会执行自动补货。 | 未接入自动执行。 |
 | `xray`、`chams`、packet hook | 当前 CB 接线未提供这些模块所需的渲染或网络 packet hook。 | CB 未接入。 |
 
 ## 其他动作与目标/聊天边界
@@ -51,7 +51,8 @@
 | --- | --- |
 | 准星目标 | 带 `-Daac.cbprobe=true` 进世界，分别瞄准空气、方块、不同实体，核对 `hasTarget()`、名称、血量、距离、切换和无目标回退。 |
 | 消耗与工具/武器 | 逐项启用 `auto_gap`、`auto_heal`、`throw_pot`、`auto_eat`、`auto_item`、`throw_debuff`、`auto_pearl`、`auto_tool`、`auto_weapon`，核对槽位选择、右击/切换及冷却。 |
-| 占位库存动作 | 绑定 CB 窗口槽点击后，才验证 `auto_armor`、`armor_switch`、`refill` 的库存交互。 |
+| 盔甲库存动作 | 核对 CB 窗口槽点击、玩家容器限制、候选护甲及 `auto_armor`/`armor_switch` 的实际装备结果；在其他容器打开时确认不会触发点击。 |
+| refill | 当前源码没有调用 refill 决策逻辑；实现后再验证补货阈值、槽位选择和点击行为。 |
 | safe_walk、疾跑与 anti_afk | 在世界内逐项验证支撑判断、潜行释放、疾跑条件、视角旋转、挥手和跳跃。 |
 | 盔甲与药水 | 穿脱装备、施加和清除药水效果，核对 HUD 槽位、名称、耐久、等级和倒计时。 |
 | 聊天 hook | 输入本地命令和普通聊天，核对 hook 命中、命令处理、聊天包路径及反馈显示。 |

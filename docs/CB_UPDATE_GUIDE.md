@@ -78,7 +78,7 @@ python tools/run_cb_1889.py --seconds 0 --jvm-arg=-javaagent:E:\AAC\modules\aac-
 findstr /C:"cbprobe" "%USERPROFILE%\.aac\logs\aac.log"
 ~~~
 
-确认清单：分别瞄准空气、方块和不同实体，核对 `hasTarget()`、`targetName()`、`targetHealth()`、`targetDistance()`、目标切换及回菜单后的空值回退；穿脱装备、施加/清除药水效果并核对 HUD；逐项验证消耗、工具、武器、safe_walk、疾跑和 anti_afk。`auto_armor`、`armor_switch`、`refill` 当前只到 `manageInventory()` 占位且该方法返回 `false`，需先绑定 CB 窗口槽点击才能验证自动操作。CB 的 xray、chams、packet hook 当前未接。具体准星接线见 [CB_TARGET_FIELDS.md](CB_TARGET_FIELDS.md)，模块状态见 [CB_WIRING_PLAN.md](CB_WIRING_PLAN.md)，盔甲与药水字段见 [CB_ARMOR_POTIONS.md](CB_ARMOR_POTIONS.md)。
+确认清单：分别瞄准空气、方块和不同实体，核对 `hasTarget()`、`targetName()`、`targetHealth()`、`targetDistance()`、目标切换及回菜单后的空值回退；穿脱装备、施加/清除药水效果并核对 HUD；逐项验证消耗、工具、武器、safe_walk、疾跑和 anti_afk。当前源码已为 `auto_armor`/`armor_switch` 加入 CB controller 窗口槽点击路径，并限制为玩家自身容器；需实机核对字段绑定、装备结果及打开其他容器时不触发点击。`refill` 目前虽被读取和传入 `manageInventory()`，但没有调用补货决策逻辑，尚不会自动补货。CB 的 xray、chams、packet hook 当前未接。具体准星接线见 [CB_TARGET_FIELDS.md](CB_TARGET_FIELDS.md)，模块状态见 [CB_WIRING_PLAN.md](CB_WIRING_PLAN.md)，盔甲与药水字段见 [CB_ARMOR_POTIONS.md](CB_ARMOR_POTIONS.md)。
 
 ## 6. 动作接线核对
 
@@ -90,7 +90,8 @@ findstr /C:"cbprobe" "%USERPROFILE%\.aac\logs\aac.log"
 - `auto_tool`：调用工具选择逻辑后切换 hotbar 槽。
 - `auto_weapon`：分类 hotbar 武器并按选择结果切槽。
 - `anti_afk`：按设置旋转视角、挥手和跳跃。
-- `auto_armor`、`armor_switch`、`refill`：仅读取模块并经过 `manageInventory()` 占位；该方法固定返回 `false`，不会自动操作库存，需 CB 窗口槽点击绑定。
+- `auto_armor`、`armor_switch`：`manageInventory()` 在玩家自身容器打开且反射绑定有效时扫描候选护甲，按模块条件调用 CB controller 窗口槽点击执行 shift-click；源码路径已接，实际 CB 装备/切换行为尚未验证。其他容器打开时该路径提前返回。
+- `refill`：虽被读取并传入 `manageInventory()`，当前没有调用 refill 决策逻辑，不会自动补货。
 - `xray`、`chams` 和 packet hook：CB 当前未接对应 hook。
 
 `leftClick()` 调用 CB 左击并分发攻击事件；`rightClick()` 调用 CB 右击并设置 4 tick 使用冷却。以上是源码接线状态，不等于各模块已实机验证。进入本地世界后逐项核对触发条件、按键释放、槽位选择和动作效果。整体状态见 [CB_WIRING_PLAN.md](CB_WIRING_PLAN.md)。
