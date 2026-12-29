@@ -10,7 +10,7 @@ A：AAC 仅用于学习与个人使用。请遵守所连接服务器、客户端
 A：当前实测集中在 Minecraft 1.8.9：官方 Vanilla、Forge + OptiFine、Lunar Client 和 CheatBreaker 都验证过 premain 与热 attach。
 
 **Q：CheatBreaker 的实测范围是什么？**  
-A：docs/CB_FINDINGS.md 记录的是 CheatBreaker 2026.11.0 构建；CB 的 HUD/ClickGUI 使用自身字体渲染，但并非所有模块数据桥接都已接入。
+A：[2026 年 12 月 29 日客户端实测记录](VERIFICATION_LOG.md#2026-12-29-1758-cheatbreaker-与-lunar-client-实测记录)记录了 CheatBreaker 2026.11.0 构建；CB 的 HUD/ClickGUI 使用自身字体渲染，但并非所有模块数据桥接都已接入。
 
 **Q：Fabric 或 Minecraft 1.20+ 能用吗？**  
 A：Fabric 以及 1.20+ 版本仍属于规划范围，当前未实测，不能把 API 中的名称当成已支持声明。
@@ -40,7 +40,7 @@ A：确认没有扩展 java.class.path，清理对应的 Genesis bake 缓存后�
 A：CB 完全混淆，类名会随构建变化；上一个版本记录的 owner、方法名和描述符不能直接套用到新构建。
 
 **Q：CB 更新后应检查什么？**  
-A：重新核对实际补丁 JAR 中的 tick/render 目标，更新 HookPlan 中的 CB 常量和适用映射，并以 docs/CB_FINDINGS.md 为当前核对记录。
+A：重新核对实际补丁 JAR 中的 tick/render 目标，更新 HookPlan 中的 CB 常量和适用映射，并参考[客户端实测记录](VERIFICATION_LOG.md#2026-12-29-1758-cheatbreaker-与-lunar-client-实测记录)。
 
 **Q：只看到 CB 被 patch 就算成功了吗？**  
 A：不算；还要确认 tick 日志持续增长，并分别重测 -javaagent 冷启动和 AacLauncher attach 热注入。
@@ -91,13 +91,13 @@ A：`CbBridge` 目前还没有从 CB 的 hit-result（准星命中结果）读�
 A：给 CB 的 JVM 参数加入 `-Daac.cbprobe=true`，启动后查看 AAC 日志中的 `cbprobe` 条目。桥接会在安装阶段和首次 tick 打印 Minecraft/玩家字段及可用对象信息，可据此重新核对当前构建的字段名与类型；探测记录可参考 `docs/CB_ARMOR_POTIONS.md`。
 
 **Q：为什么世界 ESP 目前只有 2D Tracers？**
-A：当前游戏侧只接通了 HUD 层绘制。`tracers` 把实体目标投影到屏幕，绘制 2D 框、屏幕线条和标签；Xray、Chams、Block ESP 等世界空间效果还没有稳定的 3D 世界渲染 hook，所以不能把它们当作已接通的世界 ESP。
+A：当前游戏侧只接通了 HUD 层绘制。`tracers` 把实体目标投影到屏幕，绘制 2D 框、屏幕线条和标签；Xray、Chams、Block ESP 等世界空间效果还没有完成，详情见[已知问题](KNOWN_ISSUES.md)。
 
 **Q：杀毒软件为什么可能误报？**  
 A：Java agent、JVM attach 和字节码改写容易被启发式规则标记；AAC 关注最小改动，但不提供规避检测保证。请核对来源、构建产物和源码后再决定是否信任。
 
 **Q：如何贡献代码？**  
-A：先阅读 CONTRIBUTING.md 和行为准则；新增版本或客户端通常需要映射、HookPlan、游戏桥接、自动测试以及真实客户端验收记录。
+A：先阅读[贡献指南](../CONTRIBUTING.md)和[行为准则](../CODE_OF_CONDUCT.md)；新增版本或客户端通常需要映射、HookPlan、游戏桥接、自动测试以及真实客户端验收记录。
 
 **Q：当前有多少模块和语言键？**
 
@@ -105,7 +105,7 @@ A：`Modules.ids()` 当前包含 99 个唯一模块 ID；`en_us.json` 有 438 �
 
 **Q：如何运行档案、语言和汇总检查？**
 
-A：在仓库根目录运行 `python tools/verify_profiles.py` 检查档案中的模块及设置 ID，运行 `python tools/check_i18n.py` 检查中英文资源键和模块/设置翻译覆盖。运行 `python tools/check_docs.py` 可核对文档中的模块数和语言键数；`python tools/check_all.py` 会执行前两项及 Java 源码静态检查，默认跳过 Gradle，如需同时运行核心测试则使用 `python tools/check_all.py --run-gradle`。更多说明见[使用示例](EXAMPLES.md)。
+A：在仓库根目录运行 `python tools/verify_profiles.py` 检查档案中的模块及设置 ID，运行 `python tools/check_i18n.py` 检查中英文资源键和模块/设置翻译覆盖，运行 `python tools/check_docs.py` 核对文档中的模块数和语言键数，运行 `python tools/check_links.py` 检查 README 与 `docs/*.md` 中的相对 Markdown 链接。`python tools/check_all.py` 会汇总运行这四项检查及 Java 源码静态检查，默认跳过 Gradle；如需同时运行核心测试，使用 `python tools/check_all.py --run-gradle`。更多说明见[使用示例](EXAMPLES.md)。
 
 **Q：如何做真实客户端验收？**  
 A：使用 tools/run_*_1889.py 启动对应客户端，分别验证冷启动和热 attach，并检查 agent.log、aac.log、patched、retransformed 及持续增长的 ticks。已有记录见[客户端实测记录](VERIFICATION_LOG.md)，操作步骤见[故障排查](TROUBLESHOOTING.md)。
