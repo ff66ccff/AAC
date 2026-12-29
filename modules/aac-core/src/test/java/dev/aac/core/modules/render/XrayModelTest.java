@@ -53,6 +53,13 @@ class XrayModelTest {
     }
 
     @Test
+    void enabledMatchesSpaceSeparatedNamesOnlyAfterNormalization() {
+        String raw = "Minecraft:Diamond Ore";
+        assertFalse(XrayModel.isVisible(raw, true, true));
+        assertTrue(XrayModel.isVisible(XrayModel.normalizeId(raw), true, true));
+    }
+
+    @Test
     void normalizeIdTrimsLowercasesAndReplacesEachSpace() {
         assertEquals("minecraft:iron_ore", XrayModel.normalizeId("\tMinecraft:IRON Ore  "));
         assertEquals("two__spaces", XrayModel.normalizeId("Two  Spaces"));
