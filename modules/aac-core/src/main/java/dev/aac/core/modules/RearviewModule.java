@@ -57,6 +57,19 @@ public final class RearviewModule extends AacModule {
         return (float) fovSetting.asNumber();
     }
 
+    /** Returns the camera yaw looking in the opposite direction of the player view. */
+    public float cameraYaw(float playerYaw) {
+        float yaw = playerYaw + 180.0f;
+        while (yaw > 180.0f) yaw -= 360.0f;
+        while (yaw <= -180.0f) yaw += 360.0f;
+        return yaw;
+    }
+
+    /** Returns the camera pitch used for the rear-facing view. */
+    public float cameraPitch(float playerPitch) {
+        return playerPitch;
+    }
+
     @Override
     protected void onDisable() {
         active = false;

@@ -4,6 +4,15 @@
 > 快照提交：`aad96fd`（WIP snapshot before pause）
 > 目标范围：Minecraft 1.8.9（Vanilla / Forge+OptiFine / Lunar Client / CheatBreaker）热注入与 premain 注入、P0/P1 功能、正式性能基准、反检测深化。不包含 P2 的 1.7.10+ 及其他客户端适配。
 
+## 2026-12-30 进度更新（收尾批次二：功能闭环 + UI 大改）
+
+- **功能接线清零**：99 个注册模块全部具备游戏入口（原 13 项待接线全部补齐：`auto_totem`、`block_overlay`、`cape`、`clear_water`、`freecam`、`freelook`、`rearview`、`inventory_blur`、`inventory_manager`、`projectiles`、`macros`、`scoreboard`，以及已在 Chams 接入的 `hit_color`）。`WIRING_STATUS.md` 已同步每项入口与限制；相机/披风/水体/模糊/投射物/计分板等单测通过，实际画面仍待进世界手测。
+- **CheatBreaker 补齐**：映射扩展至 **142 行（38 类 / 104 成员）**，`verify_cb_mapping.py` PASS；新增 CB 聊天输出/发送、ChatSpammer、`refill`、`inventory_manager`、AntiBot 过滤、网络 Hook（`packetSend/packetCancel/packetReceive/chatReceive`）、方块/实体/世界渲染 Hook（`renderBlock*/renderEntity*/worldRender`）、Xray/Chams/HitColor 与方块记录。Item/Storage/Projectiles/Scoreboard 仍因映射缺失留空，`CENSOR` 改写与实机联机行为待验证。
+- **UI 重构**：Injector 按 Astra 7 张概念图重构为 520×578 紧凑 AAC 卡片（极光/山脉/松林、AAC logo、真实客户端立方体选择、进度/成功/空/错误状态），真实 GUI/CLI 注入验证通过；ClickGUI 采用 Astra 隔离目录重构版（左侧分类栏 + 单列模块列表 + 右侧设置检查器），Java2D 预览 `oob=0/collisions=0`，Java 0 非 ASCII；`dist/AacInjector/` 已重新打包（`aac-agent.jar` 2,667,804 bytes、`AacInjector.exe` 937,669 bytes、`aac_inject.dll` 748,685 bytes）。
+- **隔离设计系统任务**：Astra `t-789` 正在 `E:\personal\Temp\opencode\aac-design-system` 产出 AAC UI Design System / 组件库 / 品牌 SVG 变体（纯视觉，不含源码）。
+- **验证**：Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` 全绿；`python tools/check_all.py` **PASS**（142 行映射、441 keys、99 modules、Java 静态检查、agent JAR 校验）。
+- **剩余人工项**：官方启动器（CB 官方 / Lunar Home）与 Vanilla/Forge 进世界回归；3D/ESP/Xray/Chams/相机/披风/水体/模糊/CB 联机时序在真实世界的画面与手感验证。
+
 ## 2026-12-30 进度更新（收尾批次一）
 
 - **CB 2026.12.3 重映射**：`mapping/1.8.9/cb_2026_12_3.tsv`（110 行） + `CbNames` 双构建表 + `verify_cb_mapping.py`（已接入 `check_all.py`）；离线脚本实机冒烟 `root started env=CHEATBREAKER`、`cb bridge installed` 全 true、`cb overlay ready`、`[AAC] started=true ticks/renders` 递增（`VERIFICATION_LOG.md`）。官方启动器进世界功能手测待做。

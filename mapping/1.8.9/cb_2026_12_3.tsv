@@ -112,3 +112,32 @@ getFoodLevel	method	IlIlIIIIlIIIIIlIllIIIIIIl	IllIIlIlIlllIllIlIlllIlll	()I	IlII
 needFood	method	IlIlIIIIlIIIIIlIllIIIIIIl	IlIIllllIIIIIlIIIIllIIIll	()Z	IlIIllIlIIIIIIlIlIIllIIII	IlIIIllllIIlIlIllIllllIII	()Z	confirmed	food level < 20
 drawString	method	IlllllIllIIlIllIIlIIllIll	IlIIIlIllIlIlIlIlIIIIIIll	(Ljava/lang/String;FFI)I	IlIIllIllllIIlIlIIlIIIIIl	IlIIIllllIIlIlIllIllllIII	(Ljava/lang/String;FFI)I	confirmed	22 bytes, no shadow
 getStringWidth	method	IlllllIllIIlIllIIlIIllIll	IlIIIlIllIlIlIlIlIIIIIIll	(Ljava/lang/String;)I	IlIIllIllllIIlIlIIlIIIIIl	IlIlllIlIllIIIIlIlllIIIII	(Ljava/lang/String;)I	confirmed	180 bytes
+IChatComponent	class		IllIlIlIlllIIllllllIlllII			IllIllllIIlIllIlllIIIIIII		confirmed	chat component interface used by GuiNewChat/EntityPlayerSP
+ChatComponentText	class		IlIIlllIIIlllIlIIllllIllI			IlllIllIlIIIIIIllllIlIIIl		confirmed	literal chat component for local chat output
+addChatMessage	method	IlllIIIIlllIIIllllIIlIllI	IlIIllllIIIIIlIIIIllIIIll	(LIllIlIlIlllIIllllllIlllII;)V	IllllIllllIlIllIIIIlIlIIl	IlIlllIlIllIIIIlIlllIIIII	(LIllIllllIIlIllIlllIIIIIII;)V	confirmed	EntityPlayerSP local chat display into GuiNewChat
+NetworkManager	class		IlllIllllIlllllIIIlllIIlI			IlllIIIlIIIlIIIllllIIIIlI		confirmed	extends SimpleChannelInboundHandler<Packet>; sends packets
+NetHandlerPlayClient	class		IlIllIIIIIIlIIIIIIIIlllIl			IlIIIllIIlllIIIIIIIllIllI		confirmed	implements INetHandlerPlayClient; 84 packet handlers
+S02PacketChat	class		IlIIIlIlIIIIlllllIllllIlI			IlllIllIlllIllIIIIlllIIIl		confirmed	inbound chat packet carrying IChatComponent and byte type
+Packet	class		IllllllIIlIllIIIIlIlIIllI			IlIIlIIlIIIlIIIIIIlllllII		confirmed	packet base interface with read/write/processPacket
+RenderManager	class		IllIlllIlIlllIllIlIIllIll			IlIlIllIlIIIlIIIIIlllIlIl		confirmed	entity render dispatcher declaring doRenderEntity
+BlockRendererDispatcher	class		IlIIlllIIlIIIlIlIlIlIlIll			IllIllIllIIIlIlIlIIIllIIl		confirmed	block render dispatcher declaring renderBlock
+Vec3i	class		IlIIllIlllIlIIIIIllIIllll			IlIlllIllllIlIIllIIlIllII		confirmed	BlockPos superclass holding x/y/z int fields
+NetworkPlayerInfo	class		IlIIIIIIIIIlIlllIIlllIIll			IlIlIlIlllIIIllIIIIIIlllI		confirmed	NetHandler player list entry carrying ping/responseTime
+networkManager	field	IlIIIlIlIllIllIllIIllIlIl	IlIIIllIlIlIlllIlIlIIllII	LIlllIllllIlllllIIIlllIIlI;	IllllIIIIIlIllllIIIlIlIll	IlIllIlllIIIlIIllIllllllI	LIlllIIIlIIIlIIIllllIIIIlI;	confirmed	Minecraft direct NetworkManager field; used for replay/connection check
+sendPacket	method	IlllIllllIlllllIIIlllIIlI	IlIIIlIllIlIlIlIlIIIIIIll	(LIllllllIIlIllIIIIlIlIIllI;)V	IlllIIIlIIIlIIIllllIIIIlI	IlIIIllllIIlIlIllIllllIII	(LIlIIlIIlIIIlIIIIIIlllllII;)V	confirmed	NetworkManager single-argument sendPacket(Packet)V; 82-byte method
+isChannelOpen	method	IlllIllllIlllllIIIlllIIlI	IlIlIlIIlIIllIIIlllIIlIII	()Z	IlllIIIlIIIlIIIllllIIIIlI	IlllIIllIIIIIIIIlIIIIllll	()Z	confirmed	returns channel != null && channel.isOpen()
+getNetHandler	method	IlIIIlIlIllIllIllIIllIlIl	IllIIIIllIIlIIIllIIllIlll	()LIlIllIIIIIIlIIIIIIIIlllIl;	IllllIIIIIlIllllIIIlIlIll	IlIIIlIIlIIIlllIlllllIIll	()LIlIIIllIIlllIIIIIIIllIllI;	confirmed	Minecraft getter for NetHandlerPlayClient
+handleChat	method	IlIllIIIIIIlIIIIIIIIlllIl	IlIIIlIllIlIlIlIlIIIIIIll	(LIlIIIlIlIIIIlllllIllllIlI;)V	IlIIIllIIlllIIIIIIIllIllI	IlIIIllllIIlIlIllIllllIII	(LIlllIllIlllIllIIIIlllIIIl;)V	confirmed	NetHandlerPlayClient inbound chat handler, 70-byte method
+getChatComponent	method	IlIIIlIlIIIIlllllIllllIlI	IlIIllllIIIIIlIIIIllIIIll	()LIllIlIlIlllIIllllllIlllII;	IlllIllIlllIllIIIIlllIIIl	IlIlllIlIllIIIIlIlllIIIII	()LIllIllllIIlIllIlllIIIIIII;	confirmed	S02PacketChat chat component getter
+chatComponent	field	IlIIIlIlIIIIlllllIllllIlI	IlIIllllIIIIIlIIIIllIIIll	LIllIlIlIlllIIllllllIlllII;	IlllIllIlllIllIIIIlllIIIl	IllllIllIIIlIlIIllllIIllI	LIllIllllIIlIllIlllIIIIIII;	confirmed	S02PacketChat chat component field fallback
+getUnformattedText	method	IllIlIlIlllIIllllllIlllII	IlIIllIIIIlIlIllIlIIlIlll	()Ljava/lang/String;	IllIllllIIlIllIlllIIIIIII	IlIllIllIlIIlIIIIIlIllIll	()Ljava/lang/String;	confirmed	IChatComponent plain text accessor used by ChatFilter
+doRenderEntity	method	IllIlllIlIlllIllIlIIllIll	IlIIIlIllIlIlIlIlIIIIIIll	(LIllIllIIllllIllIIlIllllIl;DDDFFZ)Z	IlIlIllIlIIIlIIIIIlllIlIl	IlIIIllllIIlIlIllIllllIII	(LIlIIIlIllIlllllIlIllIIlIl;DDDFFZ)Z	confirmed	RenderManager entity render entry, 380/385-byte method
+renderBlock	method	IlIIlllIIlIIIlIlIlIlIlIll	IlIIIlIllIlIlIlIlIIIIIIll	(LIlllIIllIIlIllIIlIllIlIlI;LIlllIIIIllIIllIIIIllllllI;LIlIlIIllIIllIlllllIllllIl;LIlIIIlllIIlIIllIllIIIIIIl;)Z	IllIllIllIIIlIlIlIIIllIIl	IlIIIllllIIlIlIllIllllIII	(LIlIIIllIIllIIllllIlIlllIl;LIllllIIlIllIllllIlllIlIlI;LIllllIIllIlIllIIIIllIIIll;LIllIIlllIIIIlIIIIlIlIllII;)Z	confirmed	BlockRendererDispatcher block render entry, 159-byte method
+renderWorldPass	method	IllllIIIIlIIIlIlIlIlllIIl	IlIIIlIllIlIlIlIlIIIIIIll	(IFJ)V	IlllIlllllIlIIlllIIllIIll	IlIIIllllIIlIlIllIllllIII	(IFJ)V	confirmed	EntityRenderer world pass (IFJ)V entry
+getX	method	IlIIllIlllIlIIIIIllIIllll	IlIlllIlIlIIIIIIllIIIllll	()I	IlIlllIllllIlIIllIIlIllII	IlIIIIIIIlIIIlIlIIIlIIllI	()I	confirmed	Vec3i x getter (constructor param 1)
+getY	method	IlIIllIlllIlIIIIIllIIllll	IlIIIIlIIlIlIlIllllIlIllI	()I	IlIlllIllllIlIIllIIlIllII	IlIlllIIIIIIlllIllIlIIIll	()I	confirmed	Vec3i y getter (constructor param 2)
+getZ	method	IlIIllIlllIlIIIIIllIIllll	IlIIIllIlIlIlllIlIlIIllII	()I	IlIlllIllllIlIIllIIlIllII	IlIllllIllIIIIIIIlllIlIlI	()I	confirmed	Vec3i z getter (constructor param 3)
+getUnlocalizedName	method	IlIIIlIllIlIlIIlIIllllIlI	IlIllIlIIllIIIllllllIIlIl	()Ljava/lang/String;	IllIlIIlIIllIllIlllIIllIl	IlIIllIlllIIllIllIIIIlIll	()Ljava/lang/String;	confirmed	Block unlocalized name used to derive Xray/BlockESP ids
+ticksExisted	field	IllIllIIllllIllIIlIllllIl	IlIIlIIIllIIIlIllIIllIIlI	I	IlIIIlIllIlllllIlIllIIlIl	IllIllIIllllIIlIIlllIIlll	I	confirmed	Entity age counter incremented by World.updateEntityWithOptionalForce
+playerInfoMap	field	IlIllIIIIIIlIIIIIIIIlllIl	IlIIIIlIIlIlIlIllllIlIllI	Ljava/util/Map;	IlIIIllIIlllIIIIIIIllIllI	IllIIlIIlIllIlIllIlIIlIIl	Ljava/util/Map;	confirmed	NetHandlerPlayClient Map<UUID, NetworkPlayerInfo>
+getResponseTime	method	IlIIIIIIIIIlIlllIIlllIIll	IlIIllIIIIlIlIllIlIIlIlll	()I	IlIlIlIlllIIIllIIIIIIlllI	IllIIlIIlIllIlIllIlIIlIIl	()I	confirmed	NetworkPlayerInfo ping/responseTime getter

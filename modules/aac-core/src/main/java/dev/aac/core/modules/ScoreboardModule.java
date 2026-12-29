@@ -6,6 +6,7 @@ import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
 import dev.aac.core.state.Setting;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** Provides configurable scoreboard parsing for the HUD. */
@@ -31,6 +32,35 @@ public final class ScoreboardModule extends AacModule {
         if (!isEnabled()) {
             return new ScoreboardModel();
         }
-        return ScoreboardParser.parse(rawLines, setting("strip_colors").asBool());
+        ScoreboardModel model = ScoreboardParser.parse(rawLines, setting("strip_colors").asBool());
+        if (!"CLEAN".equals(setting("mode").asModeName())) {
+            return model;
+        }
+        List<String> cleaned = new ArrayList<String>();
+        for (String line : model.lines()) {
+            cleaned.add(cleanLine(line));
+        }
+        model.setLines(cleaned);
+        return model;
+    }
+
+    /** Returns the configured HUD scale factor. */
+    public float scale() {
+        return (float) setting("scale").asNumber();
+    }
+
+    private static String cleanLine(String line) {
+        if (line == null) {
+            return "";
+        }
+        if (ScoreboardParser.sideNumber(line) == null) {
+            return line;
+        }
+        int colon = line.lastIndexOf(':');
+        int end = colon;
+        while (end > 0 && Character.isWhitespace(line.charAt(end - 1))) {
+            end--;
+        }
+        return line.substring(0, end);
     }
 }

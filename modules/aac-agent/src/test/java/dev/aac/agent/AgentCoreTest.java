@@ -107,7 +107,7 @@ class AgentCoreTest {
     @Test
     void cheatbreakerPlanTargetsObfTickAndGameLoop() {
         List<HookPlan.Target> t = HookPlan.cheatbreaker1889();
-        assertEquals(4, t.size());
+        assertTrue(t.size() >= 4);
         // 2026.11.0
         assertEquals("IlIIIlIlIllIllIllIIllIlIl", t.get(0).owner);
         assertEquals("IlIIlIllIlIIIlIlIlllllIlI", t.get(0).method);
@@ -123,6 +123,15 @@ class AgentCoreTest {
         assertEquals(Hooks.CLIENT_RENDER, t.get(3).hook);
         assertTrue(AacAgent.buildSpecs().containsKey(HookPlan.CB_MC_CLASS));
         assertTrue(AacAgent.buildSpecs().containsKey(HookPlan.CB_MC_CLASS_2026_12_3));
+        assertTrue(t.stream().anyMatch(x -> Hooks.PACKET_SEND.equals(x.hook)));
+        assertTrue(t.stream().anyMatch(x -> Hooks.PACKET_CANCEL.equals(x.hook)));
+        assertTrue(t.stream().anyMatch(x -> Hooks.PACKET_RECEIVE.equals(x.hook)));
+        assertTrue(t.stream().anyMatch(x -> Hooks.CHAT_RECEIVE.equals(x.hook)));
+        assertTrue(t.stream().anyMatch(x -> Hooks.RENDER_BLOCK.equals(x.hook)));
+        assertTrue(t.stream().anyMatch(x -> Hooks.RENDER_BLOCK_CANCEL.equals(x.hook)));
+        assertTrue(t.stream().anyMatch(x -> Hooks.RENDER_ENTITY.equals(x.hook)));
+        assertTrue(t.stream().anyMatch(x -> Hooks.RENDER_ENTITY_RETURN.equals(x.hook)));
+        assertTrue(t.stream().anyMatch(x -> Hooks.WORLD_RENDER.equals(x.hook)));
     }
 
     @Test

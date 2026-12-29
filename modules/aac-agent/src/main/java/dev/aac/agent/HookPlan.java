@@ -134,6 +134,42 @@ public final class HookPlan {
     public static final String CB_CHAT_CLASS_2026_12_3 = "IllllIllllIlIllIIIIlIlIIl";
     public static final String CB_CHAT_SEND_2026_12_3 = "IllllIllIIIlIlIIllllIIllI";
 
+    /** CheatBreaker 2026.11.0 network hooks (NetworkManager.sendPacket / NetHandlerPlayClient.handleChat). */
+    public static final String CB_NETWORK_CLASS = "IlllIllllIlllllIIIlllIIlI";
+    public static final String CB_NETWORK_SEND = "IlIIIlIllIlIlIlIlIIIIIIll";
+    public static final String CB_NETWORK_SEND_DESC = "(LIllllllIIlIllIIIIlIlIIllI;)V";
+    public static final String CB_NETWORK_HANDLER_CLASS = "IlIllIIIIIIlIIIIIIIIlllIl";
+    public static final String CB_HANDLE_CHAT = "IlIIIlIllIlIlIlIlIIIIIIll";
+    public static final String CB_HANDLE_CHAT_DESC = "(LIlIIIlIlIIIIlllllIllllIlI;)V";
+    /** CheatBreaker 2026.12.3 network hooks. */
+    public static final String CB_NETWORK_CLASS_2026_12_3 = "IlllIIIlIIIlIIIllllIIIIlI";
+    public static final String CB_NETWORK_SEND_2026_12_3 = "IlIIIllllIIlIlIllIllllIII";
+    public static final String CB_NETWORK_SEND_DESC_2026_12_3 = "(LIlIIlIIlIIIlIIIIIIlllllII;)V";
+    public static final String CB_NETWORK_HANDLER_CLASS_2026_12_3 = "IlIIIllIIlllIIIIIIIllIllI";
+    public static final String CB_HANDLE_CHAT_2026_12_3 = "IlIIIllllIIlIlIllIllllIII";
+    public static final String CB_HANDLE_CHAT_DESC_2026_12_3 = "(LIlllIllIlllIllIIIIlllIIIl;)V";
+
+    /** CheatBreaker 2026.11.0 world render hooks. */
+    public static final String CB_RENDER_BLOCK_CLASS = "IlIIlllIIlIIIlIlIlIlIlIll";
+    public static final String CB_RENDER_BLOCK_METHOD = "IlIIIlIllIlIlIlIlIIIIIIll";
+    public static final String CB_RENDER_BLOCK_DESC = "(LIlllIIllIIlIllIIlIllIlIlI;LIlllIIIIllIIllIIIIllllllI;LIlIlIIllIIllIlllllIllllIl;LIlIIIlllIIlIIllIllIIIIIIl;)Z";
+    public static final String CB_RENDER_ENTITY_CLASS = "IllIlllIlIlllIllIlIIllIll";
+    public static final String CB_RENDER_ENTITY_METHOD = "IlIIIlIllIlIlIlIlIIIIIIll";
+    public static final String CB_RENDER_ENTITY_DESC = "(LIllIllIIllllIllIIlIllllIl;DDDFFZ)Z";
+    public static final String CB_WORLD_PASS_CLASS = "IllllIIIIlIIIlIlIlIlllIIl";
+    public static final String CB_WORLD_PASS_METHOD = "IlIIIlIllIlIlIlIlIIIIIIll";
+    public static final String CB_WORLD_PASS_DESC = "(IFJ)V";
+    /** CheatBreaker 2026.12.3 world render hooks. */
+    public static final String CB_RENDER_BLOCK_CLASS_2026_12_3 = "IllIllIllIIIlIlIlIIIllIIl";
+    public static final String CB_RENDER_BLOCK_METHOD_2026_12_3 = "IlIIIllllIIlIlIllIllllIII";
+    public static final String CB_RENDER_BLOCK_DESC_2026_12_3 = "(LIlIIIllIIllIIllllIlIlllIl;LIllllIIlIllIllllIlllIlIlI;LIllllIIllIlIllIIIIllIIIll;LIllIIlllIIIIlIIIIlIlIllII;)Z";
+    public static final String CB_RENDER_ENTITY_CLASS_2026_12_3 = "IlIlIllIlIIIlIIIIIlllIlIl";
+    public static final String CB_RENDER_ENTITY_METHOD_2026_12_3 = "IlIIIllllIIlIlIllIllllIII";
+    public static final String CB_RENDER_ENTITY_DESC_2026_12_3 = "(LIlIIIlIllIlllllIlIllIIlIl;DDDFFZ)Z";
+    public static final String CB_WORLD_PASS_CLASS_2026_12_3 = "IlllIlllllIlIIlllIIllIIll";
+    public static final String CB_WORLD_PASS_METHOD_2026_12_3 = "IlIIIllllIIlIlIllIllllIII";
+    public static final String CB_WORLD_PASS_DESC_2026_12_3 = "(IFJ)V";
+
     /**
      * 1.8.9 HUD overlay hook: {@code GuiIngame#renderGameOverlay(float)}. The hook receives the
      * GuiIngame instance (whose {@code mc} field leads back to Minecraft). Works for every
@@ -257,7 +293,54 @@ public final class HookPlan {
                 HookSpec.Point.ENTRY, Hooks.CLIENT_TICK));
         out.add(new Target(CB_MC_CLASS_2026_12_3, CB_MC_UPDATE_DISPLAY_2026_12_3, "()V",
                 HookSpec.Point.ENTRY, Hooks.CLIENT_RENDER));
+        // Network send/receive entries for both builds. The decision hooks share the entry method
+        // with the notification hooks and are converted by AacAgent.add().
+        addCbNetwork(out, CB_NETWORK_CLASS, CB_NETWORK_SEND, CB_NETWORK_SEND_DESC,
+                CB_NETWORK_HANDLER_CLASS, CB_HANDLE_CHAT, CB_HANDLE_CHAT_DESC);
+        addCbNetwork(out, CB_NETWORK_CLASS_2026_12_3, CB_NETWORK_SEND_2026_12_3,
+                CB_NETWORK_SEND_DESC_2026_12_3, CB_NETWORK_HANDLER_CLASS_2026_12_3,
+                CB_HANDLE_CHAT_2026_12_3, CB_HANDLE_CHAT_DESC_2026_12_3);
+        // World render: block dispatcher, entity render manager and world pass for both builds.
+        addCbWorld(out, CB_RENDER_BLOCK_CLASS, CB_RENDER_BLOCK_METHOD, CB_RENDER_BLOCK_DESC,
+                CB_RENDER_ENTITY_CLASS, CB_RENDER_ENTITY_METHOD, CB_RENDER_ENTITY_DESC,
+                CB_WORLD_PASS_CLASS, CB_WORLD_PASS_METHOD, CB_WORLD_PASS_DESC);
+        addCbWorld(out, CB_RENDER_BLOCK_CLASS_2026_12_3, CB_RENDER_BLOCK_METHOD_2026_12_3,
+                CB_RENDER_BLOCK_DESC_2026_12_3, CB_RENDER_ENTITY_CLASS_2026_12_3,
+                CB_RENDER_ENTITY_METHOD_2026_12_3, CB_RENDER_ENTITY_DESC_2026_12_3,
+                CB_WORLD_PASS_CLASS_2026_12_3, CB_WORLD_PASS_METHOD_2026_12_3,
+                CB_WORLD_PASS_DESC_2026_12_3);
         return out;
+    }
+
+    private static void addCbNetwork(List<Target> out, String manager, String send, String sendDesc,
+                                     String handler, String chat, String chatDesc) {
+        Target sendTarget = new Target(manager, send, sendDesc, HookSpec.Point.ENTRY,
+                Hooks.PACKET_SEND, 1);
+        out.add(sendTarget);
+        out.add(new Target(manager, send, sendDesc, HookSpec.Point.ENTRY, Hooks.PACKET_CANCEL, 1));
+        Target receiveTarget = new Target(handler, chat, chatDesc, HookSpec.Point.ENTRY,
+                Hooks.PACKET_RECEIVE, 1);
+        out.add(receiveTarget);
+        out.add(new Target(handler, chat, chatDesc, HookSpec.Point.ENTRY, Hooks.CHAT_RECEIVE, 1));
+    }
+
+    private static void addCbWorld(List<Target> out, String blockClass, String blockMethod,
+                                   String blockDesc, String entityClass, String entityMethod,
+                                   String entityDesc, String worldClass, String worldMethod,
+                                   String worldDesc) {
+        out.add(new Target(blockClass, blockMethod, blockDesc, HookSpec.Point.ENTRY,
+                Hooks.RENDER_BLOCK, 1));
+        out.add(new Target(blockClass, blockMethod, blockDesc, HookSpec.Point.ENTRY,
+                Hooks.RENDER_BLOCK_POS, 2));
+        out.add(new Target(blockClass, blockMethod, blockDesc, HookSpec.Point.ENTRY,
+                Hooks.RENDER_BLOCK_CANCEL, 1));
+        Target entity = new Target(entityClass, entityMethod, entityDesc, HookSpec.Point.ENTRY,
+                Hooks.RENDER_ENTITY, 1);
+        out.add(entity);
+        out.add(new Target(entityClass, entityMethod, entityDesc, HookSpec.Point.BEFORE_RETURN,
+                Hooks.RENDER_ENTITY_RETURN, 1));
+        out.add(new Target(worldClass, worldMethod, worldDesc, HookSpec.Point.ENTRY,
+                Hooks.WORLD_RENDER));
     }
 
     /**

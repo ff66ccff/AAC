@@ -2,7 +2,7 @@
 
 Clean, isolated path for the Windows desktop utility window UI.
 
-- Source: `AacInjectorUi.cpp` (C++17, Win32 + GDI+, no runtime DLLs).
+- Source: `AacInjectorUi.cpp` (C++17, Win32 + GDI+, no runtime DLLs); current layout is a 520x578 logical compact AAC card with procedural aurora/mountain hero, real client selector, and focused injection/success/error/empty states (built from Astra concept art).
 - Usage text: `USAGE.txt` (copied to `dist/AacInjector/使用说明.txt` by the packager).
 - Reference material: `reference/` (`INJECTOR_UI_DESIGN.md`, `current_empty.png`, `current_list.png`, `REFERENCES.md`).
 - Task prompt: `PROMPT.md`.

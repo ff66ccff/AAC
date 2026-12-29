@@ -64,4 +64,17 @@ final class InventoryBlurModuleTest {
         assertEquals(8.5f, module.blurRadius(), 0.0f);
         assertEquals(0.0f, module.dimAlpha(), 0.0f);
     }
+
+    @Test
+    void renderAlphaRequiresEnabledModuleAndUsesDimOpacity() {
+        InventoryBlurModule module = new InventoryBlurModule();
+        assertEquals(0.0f, module.renderAlpha(), 0.0f);
+        module.setEnabled(true);
+        module.setting("mode").setMode("DIM");
+        module.setting("opacity").setNumber(0.75);
+        assertEquals(0.75f, module.renderAlpha(), 0.0001f);
+        module.setting("mode").setMode("BLUR");
+        module.setting("opacity").setNumber(0.6);
+        assertEquals(0.3f, module.renderAlpha(), 0.0001f);
+    }
 }

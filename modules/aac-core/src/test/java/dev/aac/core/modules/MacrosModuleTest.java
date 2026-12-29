@@ -131,6 +131,21 @@ class MacrosModuleTest {
     }
 
     @Test
+    void boundKeysListsDistinctKeysInInsertionOrderAcrossOverflow() {
+        module.setMax(40);
+        module.add("m1", "/one", 10);
+        module.add("m2", "/two", 20);
+        module.add("m3", "/three", 10);
+        for (int i = 4; i <= 35; i++) {
+            module.add("m" + i, "/v" + i, i);
+        }
+        assertEquals(java.util.Arrays.asList(10, 20, 4, 5), module.boundKeys().subList(0, 4));
+        assertTrue(module.boundKeys().contains(35));
+        module.setEnabled(true);
+        module.setEnabled(false);
+    }
+
+    @Test
     void clearRemovesKeysAndCommandsWithoutResettingSettings() {
         module.setMax(40);
         for (int i = 1; i <= 40; i++) {

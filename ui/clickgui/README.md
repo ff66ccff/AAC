@@ -6,7 +6,7 @@ Clean, isolated path for the in-game overlay menu (ClickGUI) rendering code.
 - Build: `modules/aac-game/build.gradle.kts` adds this directory as an extra main source set.
 - Integration: `OverlayRenderer` (in `modules/aac-game/.../OverlayRenderer.java`) implements
   `ClickGuiView.Host` (drawing primitives, text measurement, hit registration) and forwards input
-  events; `ClickGuiView` contains layout, palette, typography, and drawing for the 620x400 virtual canvas.
+  events; `ClickGuiView` contains layout, palette, typography, and drawing with responsive full (832x492) / compact (504x276) virtual layouts that scale to fit (Astra 2026-12-30 redesign: persistent category rail + single module list + settings inspector).
 - Reference material: `reference/` (`CLICKGUI_STYLE.md`, `current_smooth.png`, `REFERENCES.md`).
 - Task prompt: `PROMPT.md`.
 

@@ -57,6 +57,16 @@ public final class FreeLookModule extends AacModule {
         return state.isActive();
     }
 
+    /** Returns the real player yaw saved when free look became active. */
+    public float savedYaw() {
+        return state.savedYaw();
+    }
+
+    /** Returns the real player pitch saved when free look became active. */
+    public float savedPitch() {
+        return state.savedPitch();
+    }
+
     /** Restores the saved view and disables free look, or returns null when inactive. */
     public float[] restoreLook() {
         return state.isActive() ? state.restore() : null;

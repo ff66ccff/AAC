@@ -42,6 +42,32 @@ public final class InventorySortModel {
         return 1;
     }
 
+    /** Compares two items using the sort order, putting null entries last. */
+    public static int compare(Item left, Item right) {
+        if (left == right) {
+            return 0;
+        }
+        if (left == null) {
+            return 1;
+        }
+        if (right == null) {
+            return -1;
+        }
+        int comparison = Integer.compare(priority(right), priority(left));
+        if (comparison != 0) {
+            return comparison;
+        }
+        comparison = left.name.compareTo(right.name);
+        if (comparison != 0) {
+            return comparison;
+        }
+        comparison = Integer.compare(right.count, left.count);
+        if (comparison != 0) {
+            return comparison;
+        }
+        return Double.compare(right.durabilityPercent, left.durabilityPercent);
+    }
+
     /** Returns a sorted copy without changing the supplied list. */
     public List<Item> sort(List<Item> items) {
         List<Item> result = new ArrayList<Item>();
@@ -52,28 +78,7 @@ public final class InventorySortModel {
         Collections.sort(result, new Comparator<Item>() {
             @Override
             public int compare(Item left, Item right) {
-                if (left == right) {
-                    return 0;
-                }
-                if (left == null) {
-                    return 1;
-                }
-                if (right == null) {
-                    return -1;
-                }
-                int comparison = Integer.compare(priority(right), priority(left));
-                if (comparison != 0) {
-                    return comparison;
-                }
-                comparison = left.name.compareTo(right.name);
-                if (comparison != 0) {
-                    return comparison;
-                }
-                comparison = Integer.compare(right.count, left.count);
-                if (comparison != 0) {
-                    return comparison;
-                }
-                return Double.compare(right.durabilityPercent, left.durabilityPercent);
+                return InventorySortModel.compare(left, right);
             }
         });
         return result;

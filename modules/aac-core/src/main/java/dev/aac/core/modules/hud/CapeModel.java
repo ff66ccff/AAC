@@ -19,6 +19,11 @@ public final class CapeModel {
 
     /** Returns the texture URL for the selected cape source. */
     public static String textureUrl(Cape cape, String customUrl) {
+        return textureUrl(cape, customUrl, null);
+    }
+
+    /** Returns the texture URL for the selected cape source using a player name when needed. */
+    public static String textureUrl(Cape cape, String customUrl, String playerName) {
         switch (cape) {
             case NONE:
                 return "";
@@ -27,10 +32,31 @@ public final class CapeModel {
             case MOJANG:
                 return MOJANG_URL;
             case OPTIFINE:
-                return OPTIFINE_URL;
+                String name = sanitizePlayerName(playerName);
+                return name.isEmpty() ? OPTIFINE_URL
+                        : "http://s.optifine.net/capes/" + name + ".png";
             default:
                 return "";
         }
+    }
+
+    /** Returns a safe 16-character player name for URL construction, or an empty string. */
+    public static String sanitizePlayerName(String playerName) {
+        if (playerName == null) return "";
+        String trimmed = playerName.trim();
+        if (trimmed.length() == 0 || trimmed.length() > 16) return "";
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            boolean valid = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+                    || (c >= '0' && c <= '9') || c == '_';
+            if (!valid) return "";
+        }
+        return trimmed;
+    }
+
+    /** True when vanilla/OptiFine player info already supplies a cape and should be kept. */
+    public static boolean keepExistingCape(Cape cape, boolean hasExisting) {
+        return hasExisting && (cape == Cape.MOJANG || cape == Cape.OPTIFINE);
     }
 
     /** Returns whether the selected cape should be rendered. */

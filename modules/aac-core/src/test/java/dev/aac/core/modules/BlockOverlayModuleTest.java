@@ -67,5 +67,6 @@ final class BlockOverlayModuleTest {
 
         module.setting("width").setNumber(5.0);
         assertEquals(5.0F, module.lineWidth(), 0.0F);
+        assertEquals(0xFF00FFFF, module.outlineColor());
     }
 }

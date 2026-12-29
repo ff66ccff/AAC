@@ -106,6 +106,40 @@ final class CbNames {
     final String methodFontWidth;
     final String fieldFont;
     final String fieldInGameHasFocus;
+    final String networkManagerClass;
+    final String netHandlerClass;
+    final String chatPacketClass;
+    final String packetClass;
+    final String renderManagerClass;
+    final String blockRendererDispatcherClass;
+    final String vec3iClass;
+    final String networkPlayerInfoClass;
+    final String fieldNetManager;
+    final String methodNetSendPacket;
+    final String methodNetIsOpen;
+    final String methodGetNetHandler;
+    final String methodHandleChat;
+    final String methodChatGetComponent;
+    final String fieldChatComponent;
+    final String methodChatUnformatted;
+    final String methodDoRenderEntity;
+    final String methodRenderBlock;
+    final String methodRenderWorldPass;
+    final String methodBlockPosX;
+    final String methodBlockPosY;
+    final String methodBlockPosZ;
+    final String methodBlockUnlocalizedName;
+    final String fieldTicksExisted;
+    final String fieldPlayerInfoMap;
+    final String methodGetResponseTime;
+
+    // Chat display support (mapping rows IChatComponent, ChatComponentText and addChatMessage).
+    static final String CHAT_COMPONENT_2026_11_0 = "IllIlIlIlllIIllllllIlllII";
+    static final String CHAT_COMPONENT_2026_12_3 = "IllIllllIIlIllIlllIIIIIII";
+    static final String CHAT_TEXT_2026_11_0 = "IlIIlllIIIlllIlIIllllIllI";
+    static final String CHAT_TEXT_2026_12_3 = "IlllIllIlIIIIIIllllIlIIIl";
+    static final String METHOD_ADD_CHAT_MESSAGE_2026_11_0 = "IlIIllllIIIIIlIIIIllIIIll";
+    static final String METHOD_ADD_CHAT_MESSAGE_2026_12_3 = "IlIlllIlIllIIIIlIlllIIIII";
 
     private CbNames(String[] v) {
         this.mcClass = v[0];
@@ -201,6 +235,32 @@ final class CbNames {
         this.methodFontWidth = v[90];
         this.fieldFont = v[91];
         this.fieldInGameHasFocus = v[92];
+        this.networkManagerClass = v[93];
+        this.netHandlerClass = v[94];
+        this.chatPacketClass = v[95];
+        this.packetClass = v[96];
+        this.renderManagerClass = v[97];
+        this.blockRendererDispatcherClass = v[98];
+        this.vec3iClass = v[99];
+        this.networkPlayerInfoClass = v[100];
+        this.fieldNetManager = v[101];
+        this.methodNetSendPacket = v[102];
+        this.methodNetIsOpen = v[103];
+        this.methodGetNetHandler = v[104];
+        this.methodHandleChat = v[105];
+        this.methodChatGetComponent = v[106];
+        this.fieldChatComponent = v[107];
+        this.methodChatUnformatted = v[108];
+        this.methodDoRenderEntity = v[109];
+        this.methodRenderBlock = v[110];
+        this.methodRenderWorldPass = v[111];
+        this.methodBlockPosX = v[112];
+        this.methodBlockPosY = v[113];
+        this.methodBlockPosZ = v[114];
+        this.methodBlockUnlocalizedName = v[115];
+        this.fieldTicksExisted = v[116];
+        this.fieldPlayerInfoMap = v[117];
+        this.methodGetResponseTime = v[118];
     }
 
     static CbNames forMinecraftClass(String className) {
@@ -209,6 +269,22 @@ final class CbNames {
 
     static boolean isCheatBreakerClass(String className) {
         return MC_2026_11_0.equals(className) || MC_2026_12_3.equals(className);
+    }
+
+    private boolean is2026_12_3() {
+        return MC_2026_12_3.equals(mcClass);
+    }
+
+    String chatComponentClass() {
+        return is2026_12_3() ? CHAT_COMPONENT_2026_12_3 : CHAT_COMPONENT_2026_11_0;
+    }
+
+    String chatTextClass() {
+        return is2026_12_3() ? CHAT_TEXT_2026_12_3 : CHAT_TEXT_2026_11_0;
+    }
+
+    String methodAddChatMessage() {
+        return is2026_12_3() ? METHOD_ADD_CHAT_MESSAGE_2026_12_3 : METHOD_ADD_CHAT_MESSAGE_2026_11_0;
     }
 
     /** CheatBreaker 1.8.9 build 2026.11.0. */
@@ -306,6 +382,32 @@ final class CbNames {
             "IlIIIlIllIlIlIlIlIIIIIIll", // methodFontWidth
             "IlIIlIllIlIIIlIlIlllllIlI", // fieldFont
             "IlIIIIIIlllIlIIIllIlllIIl", // fieldInGameHasFocus
+            "IlllIllllIlllllIIIlllIIlI", // networkManagerClass
+            "IlIllIIIIIIlIIIIIIIIlllIl", // netHandlerClass
+            "IlIIIlIlIIIIlllllIllllIlI", // chatPacketClass
+            "IllllllIIlIllIIIIlIlIIllI", // packetClass
+            "IllIlllIlIlllIllIlIIllIll", // renderManagerClass
+            "IlIIlllIIlIIIlIlIlIlIlIll", // blockRendererDispatcherClass
+            "IlIIllIlllIlIIIIIllIIllll", // vec3iClass
+            "IlIIIIIIIIIlIlllIIlllIIll", // networkPlayerInfoClass
+            "IlIIIllIlIlIlllIlIlIIllII", // fieldNetManager
+            "IlIIIlIllIlIlIlIlIIIIIIll", // methodNetSendPacket
+            "IlIlIlIIlIIllIIIlllIIlIII", // methodNetIsOpen
+            "IllIIIIllIIlIIIllIIllIlll", // methodGetNetHandler
+            "IlIIIlIllIlIlIlIlIIIIIIll", // methodHandleChat
+            "IlIIllllIIIIIlIIIIllIIIll", // methodChatGetComponent
+            "IlIIllllIIIIIlIIIIllIIIll", // fieldChatComponent
+            "IlIIllIIIIlIlIllIlIIlIlll", // methodChatUnformatted
+            "IlIIIlIllIlIlIlIlIIIIIIll", // methodDoRenderEntity
+            "IlIIIlIllIlIlIlIlIIIIIIll", // methodRenderBlock
+            "IlIIIlIllIlIlIlIlIIIIIIll", // methodRenderWorldPass
+            "IlIlllIlIlIIIIIIllIIIllll", // methodBlockPosX
+            "IlIIIIlIIlIlIlIllllIlIllI", // methodBlockPosY
+            "IlIIIllIlIlIlllIlIlIIllII", // methodBlockPosZ
+            "IlIllIlIIllIIIllllllIIlIl", // methodBlockUnlocalizedName
+            "IlIIlIIIllIIIlIllIIllIIlI", // fieldTicksExisted
+            "IlIIIIlIIlIlIlIllllIlIllI", // fieldPlayerInfoMap
+            "IlIIllIIIIlIlIllIlIIlIlll", // methodGetResponseTime
     });
 
     /** CheatBreaker 1.8.9 build 2026.12.3. */
@@ -403,5 +505,31 @@ final class CbNames {
             "IlIlllIlIllIIIIlIlllIIIII", // methodFontWidth
             "IllIIlIIlIlIIlIIlIllIlIIl", // fieldFont
             "IlllIlIlIllIIllIlIIllllll", // fieldInGameHasFocus
+            "IlllIIIlIIIlIIIllllIIIIlI", // networkManagerClass
+            "IlIIIllIIlllIIIIIIIllIllI", // netHandlerClass
+            "IlllIllIlllIllIIIIlllIIIl", // chatPacketClass
+            "IlIIlIIlIIIlIIIIIIlllllII", // packetClass
+            "IlIlIllIlIIIlIIIIIlllIlIl", // renderManagerClass
+            "IllIllIllIIIlIlIlIIIllIIl", // blockRendererDispatcherClass
+            "IlIlllIllllIlIIllIIlIllII", // vec3iClass
+            "IlIlIlIlllIIIllIIIIIIlllI", // networkPlayerInfoClass
+            "IlIllIlllIIIlIIllIllllllI", // fieldNetManager
+            "IlIIIllllIIlIlIllIllllIII", // methodNetSendPacket
+            "IlllIIllIIIIIIIIlIIIIllll", // methodNetIsOpen
+            "IlIIIlIIlIIIlllIlllllIIll", // methodGetNetHandler
+            "IlIIIllllIIlIlIllIllllIII", // methodHandleChat
+            "IlIlllIlIllIIIIlIlllIIIII", // methodChatGetComponent
+            "IllllIllIIIlIlIIllllIIllI", // fieldChatComponent
+            "IlIllIllIlIIlIIIIIlIllIll", // methodChatUnformatted
+            "IlIIIllllIIlIlIllIllllIII", // methodDoRenderEntity
+            "IlIIIllllIIlIlIllIllllIII", // methodRenderBlock
+            "IlIIIllllIIlIlIllIllllIII", // methodRenderWorldPass
+            "IlIIIIIIIlIIIlIlIIIlIIllI", // methodBlockPosX
+            "IlIlllIIIIIIlllIllIlIIIll", // methodBlockPosY
+            "IlIllllIllIIIIIIIlllIlIlI", // methodBlockPosZ
+            "IlIIllIlllIIllIllIIIIlIll", // methodBlockUnlocalizedName
+            "IllIllIIllllIIlIIlllIIlll", // fieldTicksExisted
+            "IllIIlIIlIllIlIllIlIIlIIl", // fieldPlayerInfoMap
+            "IllIIlIIlIllIlIllIlIIlIIl", // methodGetResponseTime
     });
 }

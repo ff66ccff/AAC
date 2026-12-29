@@ -74,3 +74,10 @@ CB 的 `renders` 统计 `clientRender` 回调，Lunar 的 `overlays` 统计 `gui
 - [2026-12-29 实测记录](VERIFICATION_LOG.md)中，Lunar 和 CB 的 `avgTickMs` 在当天较早的采样中分别为 60.46 ms 和 52.66 ms，在 17:58 复测时分别为 56.28 ms 和 53.43 ms。该指标反映相邻 tick 回调的平均间隔，无法据此推算 AAC 的执行耗时。帧时间和模块开销仍需按[性能测量方法](PERFORMANCE.md)在相同场景下对比。
 
 **验收条件**包括逐项核对兼容性矩阵，排查可重复的帧时间和启动性能回归，为发现的问题提供修复或明确记录限制。
+
+
+## 2026-12-30 收尾状态补充
+
+- 99 个注册模块均已具备游戏入口；原 13 项待接线已清零，逐项限制见[接线状态](WIRING_STATUS.md)。
+- CB 2026.12.3 映射扩至 142 行并补齐聊天、背包动作、AntiBot、网络与方块/实体/世界渲染 Hook；Item/Storage/Projectiles/Scoreboard 与 `CENSOR` 改写仍受限。
+- Injector 与 ClickGUI 已完成重构与校验；尚待 M5 官方启动器/进世界回归及实机画面手测。

@@ -40,4 +40,17 @@ public final class ClearWaterModule extends AacModule {
     public int tint() {
         return color.asColor();
     }
+
+    /** Returns the fog tint as normalized {r, g, b} used while rendering water fog. */
+    public float[] fogColor() {
+        if (mode.asMode() == MODE_CLEAR) {
+            return new float[] {0.88f, 0.95f, 1.0f};
+        }
+        int argb = color.asColor();
+        return new float[] {
+                ((argb >> 16) & 255) / 255.0f,
+                ((argb >> 8) & 255) / 255.0f,
+                (argb & 255) / 255.0f
+        };
+    }
 }

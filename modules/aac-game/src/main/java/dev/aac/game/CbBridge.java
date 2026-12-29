@@ -6,6 +6,7 @@ import dev.aac.core.AacLog;
 import dev.aac.core.RootState;
 import dev.aac.core.game.GameApi;
 import dev.aac.core.modules.AntiAfkModule;
+import dev.aac.core.modules.AntiBotModule;
 import dev.aac.core.modules.ArmorSwitchModule;
 import dev.aac.core.modules.AutoArmorModule;
 import dev.aac.core.modules.AutoEatModule;
@@ -15,24 +16,52 @@ import dev.aac.core.modules.AutoItemModule;
 import dev.aac.core.modules.AutoPearlModule;
 import dev.aac.core.modules.AutoToolModule;
 import dev.aac.core.modules.AutoWeaponModule;
+import dev.aac.core.modules.BlinkModule;
+import dev.aac.core.modules.BlockOverlayModule;
+import dev.aac.core.modules.ChamsModule;
+import dev.aac.core.modules.ChatFilterModule;
+import dev.aac.core.modules.ChatSpammerModule;
+import dev.aac.core.modules.FakeLagModule;
+import dev.aac.core.modules.HitColorModule;
+import dev.aac.core.modules.HitboxesModule;
+import dev.aac.core.modules.InventoryManagerModule;
+import dev.aac.core.modules.ItemEspModule;
 import dev.aac.core.modules.NoSlowModule;
+import dev.aac.core.modules.ProjectilesModule;
 import dev.aac.core.modules.RefillModule;
 import dev.aac.core.modules.SafeWalkModule;
+import dev.aac.core.modules.StorageEspModule;
 import dev.aac.core.modules.ThrowDebuffModule;
 import dev.aac.core.modules.ThrowPotModule;
+import dev.aac.core.modules.TrajectoriesModule;
+import dev.aac.core.modules.XrayModule;
+import dev.aac.core.modules.inventory.InventorySortModel;
+import dev.aac.core.modules.render.CameraMath;
+import dev.aac.core.modules.render.XrayModel;
 import dev.aac.core.state.AacModule;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Properties;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 
 /**
@@ -70,7 +99,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private Method mBlockCollisions, mPhysicalKey;
     private Field fInventory, fCurrentItem, fMainInventory, fStackSize, fItem, fDamage;
     private Field fArmor, fTag, fCursor, fController, fOpenContainer, fPlayerContainer, fWindowId;
-    private Method mDisplayName, mMaxDamage, mDamage, mDamageable, mWindowClick;
+    private Method mDisplayName, mMaxDamage, mMaxStackSize, mDamage, mDamageable, mWindowClick;
+    private boolean chatBound;
+    private Method mAddChatMessage, mChatSend;
+    private Constructor<?> ctChatText;
+    private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
     private Field fHitResult, fHitKind, fBlockHit, fPlayers, fActiveEffects;
     private Method mHitPos, mStateAt, mBlock, mMaterial, mToolOptional, mSpeed, mHarvest;
     private Method mSpectator, mTeammate, mVisible;
@@ -88,7 +121,47 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     // World tracked-entity list, declared on World.
     private Field fWorldEntities;
 
+    // Network, chat packet, block state and exact entity age bindings.
+    private Field fNetManager, fPlayerInfoMap, fChatComponent, fTicksExisted;
+    private Method mNetSendPacket, mNetIsOpen, mGetNetHandler, mGetResponseTime;
+    private Method mChatGetComponent, mChatUnformatted;
+    private Class<?> packetType, entityPlayerType;
+    private final Map<Class<?>, Method[]> posMethodCache = new ConcurrentHashMap<Class<?>, Method[]>();
+    private volatile Method cachedStateGetBlock, cachedBlockName;
+    private volatile Class<?> cachedStateType, cachedBlockType;
+
+    // Network observation and Blink/FakeLag queue.
+    private final PacketObservations packets = new PacketObservations();
+    private static final int MAX_DELAYED_PACKETS = 512;
+    private final ArrayDeque<DelayedPacket> delayed = new ArrayDeque<DelayedPacket>(MAX_DELAYED_PACKETS);
+    private final LongSupplier nanoClock;
+    private volatile Thread clientThread;
+    private Object packetWorld, packetManager;
+    private BlinkModule packetBlink;
+    private boolean flushing, packetWarning;
+    private int blinkPending;
+    private long lastLeftClickTick;
+
+    // World render snapshots, block records and chams state.
+    private final CbBlockRecords blocks = new CbBlockRecords();
+    private static final int MAX_RENDERED_ENTITIES = 128;
+    private final List<Object> renderedEntities = new ArrayList<Object>(MAX_RENDERED_ENTITIES);
+    private final ThreadLocal<CbChamsPass> chamsPass = new ThreadLocal<CbChamsPass>();
+    private final AtomicBoolean chamsFailed = new AtomicBoolean();
+    private final AtomicBoolean worldGlFailed = new AtomicBoolean();
+    private volatile Class<?> chamsPlayerClass;
+    private WorldGl worldGl;
+    private static volatile Constructor<?> blockRecordCtor;
+
     private OverlayRenderer overlay;
+
+    public CbBridge() {
+        this(System::nanoTime);
+    }
+
+    CbBridge(LongSupplier nanoClock) {
+        this.nanoClock = nanoClock;
+    }
 
     @Override
     public void install(Object minecraft) {
@@ -98,6 +171,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             this.n = namesOf(minecraft);
             this.loader = mcClass.getClassLoader() != null ? mcClass.getClassLoader() : CbBridge.class.getClassLoader();
             bind();
+            installRuntimeHooks();
             if (Boolean.getBoolean("aac.cbprobe")) probeFields("install");
             overlay = new OverlayRenderer(minecraft, mcClass, loader, new NameResolver(NameResolver.Mode.CB, null), this);
             RootState.get().setEnvironment(Environment.CHEATBREAKER);
@@ -154,6 +228,87 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         }
         bindActions();
         bindKeys();
+        bindHooks();
+    }
+
+    private void bindHooks() {
+        packetType = classFor(n.packetClass);
+        Class<?> nm = classFor(n.networkManagerClass);
+        fNetManager = field(mcClass, n.fieldNetManager);
+        if (nm != null && packetType != null) {
+            mNetSendPacket = methodWith(nm, n.methodNetSendPacket, packetType);
+            if (mNetSendPacket != null && mNetSendPacket.getReturnType() != void.class) mNetSendPacket = null;
+            mNetIsOpen = methodWith(nm, n.methodNetIsOpen, null);
+            if (mNetIsOpen != null && mNetIsOpen.getReturnType() != boolean.class) mNetIsOpen = null;
+        }
+        mGetNetHandler = methodWith(mcClass, n.methodGetNetHandler, null);
+        Class<?> nh = classFor(n.netHandlerClass);
+        fPlayerInfoMap = field(nh, n.fieldPlayerInfoMap);
+        Class<?> npi = classFor(n.networkPlayerInfoClass);
+        mGetResponseTime = npi == null ? null : methodWith(npi, n.methodGetResponseTime, null);
+        Class<?> chatPacket = classFor(n.chatPacketClass);
+        mChatGetComponent = chatPacket == null ? null : methodWith(chatPacket, n.methodChatGetComponent, null);
+        fChatComponent = field(chatPacket, n.fieldChatComponent);
+        mChatUnformatted = methodWith(classFor(n.chatComponentClass()), n.methodChatUnformatted, null);
+        Class<?> entity = classFor(n.entityClass);
+        fTicksExisted = field(entity, n.fieldTicksExisted);
+        entityPlayerType = classFor(n.entityPlayerClass);
+    }
+
+    private static String propertyKey(int[] codes) {
+        char[] chars = new char[codes.length];
+        for (int i = 0; i < codes.length; i++) chars[i] = (char) codes[i];
+        return new String(chars);
+    }
+
+    private static final String PACKET_SEND_KEY = propertyKey(new int[]{97, 97, 99, 46, 112, 97, 99, 107, 101, 116, 83, 101, 110, 100});
+    private static final String PACKET_CANCEL_KEY = propertyKey(new int[]{97, 97, 99, 46, 112, 97, 99, 107, 101, 116, 67, 97, 110, 99, 101, 108});
+    private static final String PACKET_RECEIVE_KEY = propertyKey(new int[]{97, 97, 99, 46, 112, 97, 99, 107, 101, 116, 82, 101, 99, 101, 105, 118, 101});
+    private static final String CHAT_RECEIVE_KEY = propertyKey(new int[]{97, 97, 99, 46, 99, 104, 97, 116, 82, 101, 99, 101, 105, 118, 101});
+    private static final String BLOCK_CANCEL_KEY = propertyKey(new int[]{97, 97, 99, 46, 98, 108, 111, 99, 107, 67, 97, 110, 99, 101, 108});
+
+    /**
+     * Registers the CB network, chat and block-render decision callbacks. CoreBridge skips these
+     * properties for CB because its reflection names are vanilla-only; guard on bound class
+     * fields so fake test Minecraft objects without CB fields stay inert.
+     */
+    private void installRuntimeHooks() {
+        if (fPlayer == null || fWorld == null) return;
+        try {
+            Properties properties = System.getProperties();
+            BiConsumer<Object, Object> sendListener = new BiConsumer<Object, Object>() {
+                @Override public void accept(Object name, Object packet) {
+                    if ("packetSend".equals(name)) CoreBridge.packetSend(packet);
+                }
+            };
+            BiConsumer<Object, Object> receiveListener = new BiConsumer<Object, Object>() {
+                @Override public void accept(Object name, Object packet) {
+                    if ("packetReceive".equals(name)) CoreBridge.packetReceive(packet);
+                }
+            };
+            Function<Object, Boolean> cancel = new Function<Object, Boolean>() {
+                @Override public Boolean apply(Object packet) {
+                    return Boolean.valueOf(CoreBridge.cancelPacketSend(packet));
+                }
+            };
+            Function<Object, Boolean> chatFilter = new Function<Object, Boolean>() {
+                @Override public Boolean apply(Object packet) {
+                    return Boolean.valueOf(CoreBridge.filterReceivedChat(packet));
+                }
+            };
+            Function<Object, Boolean> blockCancel = new Function<Object, Boolean>() {
+                @Override public Boolean apply(Object state) {
+                    return Boolean.valueOf(shouldCancelBlockRender(state));
+                }
+            };
+            properties.putIfAbsent(PACKET_SEND_KEY, sendListener);
+            properties.putIfAbsent(PACKET_RECEIVE_KEY, receiveListener);
+            properties.putIfAbsent(PACKET_CANCEL_KEY, cancel);
+            properties.putIfAbsent(CHAT_RECEIVE_KEY, chatFilter);
+            properties.putIfAbsent(BLOCK_CANCEL_KEY, blockCancel);
+        } catch (Throwable t) {
+            warnOnce("runtime hooks", t);
+        }
     }
 
     private void bindActions() {
@@ -202,6 +357,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         if (fItem != null) mItemId = methodWith(fItem.getType(), n.methodGetIdFromItem, fItem.getType());
         mDisplayName = method(stack, n.methodDisplayName);
         mMaxDamage = method(stack, n.methodMaxDamage);
+        mMaxStackSize = method(stack, n.methodMaxStackSize);
         mDamage = method(stack, n.methodItemDamage);
         mDamageable = method(stack, n.methodDamageable);
 
@@ -317,6 +473,12 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
 
     @Override
     public void tick(Object minecraft) {
+        clientThread = Thread.currentThread();
+        finishChams();
+        blocks.nextTick();
+        synchronized (renderedEntities) {
+            renderedEntities.clear();
+        }
         if (OverlayRenderer.menuOpen) {
             releaseSneak();
             releaseUse();
@@ -335,6 +497,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             releaseUse();
             return;
         }
+        try {
+            flushPackets();
+        } catch (Throwable t) {
+            warnOnce("packet flush", t);
+        }
         boolean active = inWorld() && mcField(fScreen) == null;
         try {
             applySafeWalk(active);
@@ -347,6 +514,18 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         } catch (Throwable t) {
             warnOnce("hotbar", t);
             releaseUse();
+        }
+        try {
+            applyInventoryManagement();
+        } catch (Throwable t) {
+            warnOnce("inventory management", t);
+        }
+        if (inWorld()) {
+            try {
+                applyChatSpammer();
+            } catch (Throwable t) {
+                warnOnce("chat_spammer", t);
+            }
         }
         if (!active) return;
         try {
@@ -480,14 +659,10 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         ThrowDebuffModule debuff = enabled("throw_debuff", ThrowDebuffModule.class);
         AutoPearlModule pearl = enabled("auto_pearl", AutoPearlModule.class);
         AutoToolModule tool = enabled("auto_tool", AutoToolModule.class);
-        AutoArmorModule armor = enabled("auto_armor", AutoArmorModule.class);
-        ArmorSwitchModule swap = enabled("armor_switch", ArmorSwitchModule.class);
-        RefillModule refill = enabled("refill", RefillModule.class);
         AutoWeaponModule weapon = enabled("auto_weapon", AutoWeaponModule.class);
         boolean consume = gap != null || heal != null || pot != null || eat != null
                 || itemUse != null || debuff != null || pearl != null;
-        boolean manage = armor != null || swap != null || refill != null;
-        if ((!consume && !manage && weapon == null && tool == null) || tickCount() < nextUseTick || useKeyDown()) return;
+        if ((!consume && weapon == null && tool == null) || tickCount() < nextUseTick || useKeyDown()) return;
         if (fInventory == null || fMainInventory == null || fCurrentItem == null || fStackSize == null
                 || fItem == null || mItemId == null || mUsingItem == null) {
             warnOnce("hotbar bindings", null);
@@ -584,77 +759,316 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             }
         }
         if (tool != null && selectTool(tool, stacks, current)) return;
-        if (manage && manageInventory(inventory, stacks, current, armor, swap, refill)) return;
         if (weapon != null) {
             int best = weapon.bestSlot(kinds, damage, current);
             if (weapon.shouldSwitch(best, current, this)) setSelectedSlot(best);
         }
     }
 
+    private void applyInventoryManagement() {
+        if (!inWorld()) return;
+        AutoArmorModule armor = enabled("auto_armor", AutoArmorModule.class);
+        ArmorSwitchModule swap = enabled("armor_switch", ArmorSwitchModule.class);
+        RefillModule refill = enabled("refill", RefillModule.class);
+        InventoryManagerModule manager = enabled("inventory_manager", InventoryManagerModule.class);
+        if (armor == null && swap == null && refill == null && manager == null) return;
+        Object self = player();
+        Object screen = mcField(fScreen);
+        if (self == null || screen == null) return;
+        if (fInventory == null || fMainInventory == null || fOpenContainer == null
+                || fPlayerContainer == null || fWindowId == null || mWindowClick == null
+                || fController == null) return;
+        try {
+            Object container = fOpenContainer.get(self);
+            if (container == null || container != fPlayerContainer.get(self)
+                    || !screenShowsContainer(screen, container)) return;
+            Object inventory = fInventory.get(self);
+            if (inventory == null) return;
+            Object raw = fMainInventory.get(inventory);
+            if (!(raw instanceof Object[]) || ((Object[]) raw).length < 36) return;
+            manageInventory(inventory, (Object[]) raw, armor, swap, refill, manager);
+        } catch (Throwable t) {
+            warnOnce("inventory access", t);
+        }
+    }
+
+    private boolean screenShowsContainer(Object screen, Object container) {
+        for (Field f : allFields(screen.getClass())) {
+            if (Modifier.isStatic(f.getModifiers())) continue;
+            try {
+                if (!f.getType().isInstance(container)) continue;
+                f.setAccessible(true);
+                if (f.get(screen) == container) return true;
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
+    }
+
     // CB 2026.11.0's controller method is (windowId, slot, button, mode, player), and its
     // player container uses vanilla 1.8.9 slots: armor 5-8, inventory 9-35, hotbar 36-44.
-    // Restrict shift-clicks to the player's own container so an open chest is never touched.
-    private boolean manageInventory(Object inventory, Object[] stacks, int current,
-                                    AutoArmorModule armor, ArmorSwitchModule swap, RefillModule refill) {
-        if ((armor == null && swap == null) || inventory == null || stacks == null
-                || fArmor == null || fStackSize == null || fItem == null || mItemId == null
+    // Only touch the player's own container while a GUI showing it is open.
+    private boolean manageInventory(Object inventory, Object[] stacks,
+                                    AutoArmorModule armor, ArmorSwitchModule swap,
+                                    RefillModule refill, InventoryManagerModule manager) {
+        if (armor == null && swap == null && refill == null && manager == null) return false;
+        if (inventory == null || stacks == null || stacks.length < 36
+                || fStackSize == null || fItem == null || mItemId == null
                 || fOpenContainer == null || fPlayerContainer == null || fWindowId == null
-                || mWindowClick == null || fController == null) return false;
+                || mWindowClick == null || fController == null || fInventory == null) return false;
+        Object self = player();
+        Object screen = mcField(fScreen);
+        if (self == null || screen == null) return false;
         try {
-            Object self = player();
             Object container = fOpenContainer.get(self);
-            if (self == null || container == null || container != fPlayerContainer.get(self)) return false;
-            Object rawArmor = fArmor.get(inventory);
-            if (!(rawArmor instanceof Object[])) return false;
-            Object[] equipped = (Object[]) rawArmor;
-            if (equipped.length < 4 || stacks.length < 36) return false;
-
-            // One action per tick: find the best candidate for a slot before consulting
-            // the module cooldown, otherwise the first weaker candidate could consume it.
-            for (int armorSlot = 0; armorSlot < 4; armorSlot++) {
-                Object worn = equipped[armorSlot];
-                int wornId = itemId(worn);
-                ArmorStats wornStats = armorStats(worn, wornId, armorSlot);
-                Object best = null;
-                int bestContainerSlot = -1;
-                ArmorStats bestStats = null;
-                for (int i = 0; i < 36; i++) {
-                    Object candidate = stacks[i];
-                    if (candidate == null || fStackSize.getInt(candidate) <= 0) continue;
-                    int id = itemId(candidate);
-                    ArmorStats stats = armorStats(candidate, id, armorSlot);
-                    if (stats == null) continue;
-                    if (bestStats == null || AutoArmorModule.score(stats.defense, stats.tier,
-                            stats.durability, stats.maxDurability, false)
-                            > AutoArmorModule.score(bestStats.defense, bestStats.tier,
-                            bestStats.durability, bestStats.maxDurability, false)) {
-                        best = candidate;
-                        bestStats = stats;
-                        bestContainerSlot = i < 9 ? 36 + i : 9 + (i - 9);
-                    }
-                }
-                if (best == null || bestContainerSlot < 0) continue;
-                boolean equip = false;
-                if (armor != null) {
-                    equip = armor.shouldEquip(bestStats.name, bestStats.tier, bestStats.defense,
-                            bestStats.durability, bestStats.maxDurability, false,
-                            wornStats == null ? 0 : wornStats.defense,
-                            wornStats == null ? 0 : wornStats.durability,
-                            wornStats == null ? 0 : wornStats.maxDurability, false, this);
-                }
-                if (!equip && swap != null) {
-                    equip = swap.shouldSwitch(wornStats == null ? 0 : wornStats.percent,
-                            bestStats.percent, true, this);
-                }
-                if (!equip) continue;
-                int windowId = fWindowId.getInt(container);
-                mWindowClick.invoke(fController.get(minecraft), windowId, bestContainerSlot, 0, 1, self);
-                return true;
+            if (container == null || container != fPlayerContainer.get(self)
+                    || !screenShowsContainer(screen, container)
+                    || fInventory.get(self) != inventory) return false;
+            Object controller = fController.get(minecraft);
+            if (controller == null) return false;
+            int windowId = fWindowId.getInt(container);
+            Object rawArmor = fArmor == null ? null : fArmor.get(inventory);
+            if ((armor != null || swap != null) && rawArmor instanceof Object[]
+                    && ((Object[]) rawArmor).length >= 4) {
+                if (equipArmor(screen, windowId, self, container, controller, inventory,
+                        stacks, (Object[]) rawArmor, armor, swap)) return true;
             }
+            if (refill != null && refillHotbar(screen, windowId, self, container, controller,
+                    inventory, stacks, refill)) return true;
+            if (manager != null && manageInventoryModule(screen, windowId, self, container,
+                    controller, inventory, stacks, manager)) return true;
         } catch (Throwable t) {
             warnOnce("inventory click", t);
         }
         return false;
+    }
+
+    private boolean equipArmor(Object screen, int windowId, Object self, Object container,
+                               Object controller, Object inventory, Object[] stacks,
+                               Object[] equipped, AutoArmorModule armor, ArmorSwitchModule swap)
+            throws ReflectiveOperationException {
+        // Find the best candidate for a slot before consulting the module cooldown,
+        // otherwise the first weaker candidate could consume it.
+        for (int armorSlot = 0; armorSlot < 4; armorSlot++) {
+            Object worn = equipped[armorSlot];
+            int wornId = itemId(worn);
+            ArmorStats wornStats = armorStats(worn, wornId, armorSlot);
+            Object best = null;
+            int bestContainerSlot = -1;
+            ArmorStats bestStats = null;
+            for (int i = 0; i < 36; i++) {
+                Object candidate = stacks[i];
+                if (candidate == null || fStackSize.getInt(candidate) <= 0) continue;
+                int id = itemId(candidate);
+                ArmorStats stats = armorStats(candidate, id, armorSlot);
+                if (stats == null) continue;
+                if (bestStats == null || AutoArmorModule.score(stats.defense, stats.tier,
+                        stats.durability, stats.maxDurability, false)
+                        > AutoArmorModule.score(bestStats.defense, bestStats.tier,
+                        bestStats.durability, bestStats.maxDurability, false)) {
+                    best = candidate;
+                    bestStats = stats;
+                    bestContainerSlot = containerSlotForInventoryIndex(i);
+                }
+            }
+            if (best == null || bestContainerSlot < 0) continue;
+            boolean equip = false;
+            if (armor != null) {
+                equip = armor.shouldEquip(bestStats.name, bestStats.tier, bestStats.defense,
+                        bestStats.durability, bestStats.maxDurability, false,
+                        wornStats == null ? 0 : wornStats.defense,
+                        wornStats == null ? 0 : wornStats.durability,
+                        wornStats == null ? 0 : wornStats.maxDurability, false, this);
+            }
+            if (!equip && swap != null) {
+                equip = swap.shouldSwitch(wornStats == null ? 0 : wornStats.percent,
+                        bestStats.percent, true, this);
+            }
+            if (!equip) continue;
+            if (clickWindow(screen, windowId, bestContainerSlot, 0, 1, self, container,
+                    controller, inventory, true)) return true;
+        }
+        return false;
+    }
+
+    private boolean refillHotbar(Object screen, int windowId, Object self, Object container,
+                                 Object controller, Object inventory, Object[] stacks,
+                                 RefillModule module) throws ReflectiveOperationException {
+        if (fDamage == null || fTag == null) {
+            warnOnce("refill stack comparison", null);
+            return false;
+        }
+        if (!windowStateValid(screen, windowId, self, container, controller, inventory, true)) {
+            return false;
+        }
+        int threshold = module.setting("threshold").asInt();
+        for (int key = 0; key < 9; key++) {
+            Object held = stacks[key];
+            if (held == null || !stackable(held)) continue;
+            int size = fStackSize.getInt(held);
+            if (size <= 0 || size >= threshold) continue;
+            int[] counts = new int[36];
+            int best = -1;
+            for (int i = 9; i < 36; i++) {
+                Object other = stacks[i];
+                if (other == null) continue;
+                int count = fStackSize.getInt(other);
+                if (count > size && sameStack(held, other)) {
+                    counts[i] = count;
+                    if (best < 0 || count > counts[best]) best = i;
+                }
+            }
+            if (best < 0 || !module.shouldRefill(size, this)) continue;
+            int next = module.nextSlot(counts, "SMART".equals(module.mode()) ? best : 9, this);
+            if (next < 9 || next >= 36 || counts[next] <= size) return false;
+            if (clickWindow(screen, windowId, containerSlotForInventoryIndex(next), key, 2,
+                    self, container, controller, inventory, true)) return true;
+            return false;
+        }
+        return false;
+    }
+
+    private boolean stackable(Object stack) throws ReflectiveOperationException {
+        if (mMaxStackSize != null && ((Number) mMaxStackSize.invoke(stack)).intValue() <= 1) {
+            return false;
+        }
+        return !(mDamageable != null && (Boolean) mDamageable.invoke(stack)
+                && fDamage != null && fDamage.getInt(stack) > 0);
+    }
+
+    private boolean sameStack(Object a, Object b) throws ReflectiveOperationException {
+        if (a == null || b == null) return false;
+        Object ia = fItem.get(a);
+        Object ib = fItem.get(b);
+        if (ia == null || ia != ib) return false;
+        if (fDamage != null && fDamage.getInt(a) != fDamage.getInt(b)) return false;
+        return fTag == null || Objects.equals(fTag.get(a), fTag.get(b));
+    }
+
+    private boolean manageInventoryModule(Object screen, int windowId, Object self,
+            Object container, Object controller, Object inventory, Object[] stacks,
+            InventoryManagerModule module) throws ReflectiveOperationException {
+        long now = tickCount();
+        if (!module.ready(now)) return false;
+        for (int i = 9; i < 36; i++) {
+            Object stack = stacks[i];
+            if (stack == null) continue;
+            int count = fStackSize.getInt(stack);
+            if (count <= 0) continue;
+            int id = itemId(stack);
+            String name = normalizeItem(itemName(stack, id));
+            double durability = durabilityPercent(stack);
+            if (!module.shouldDrop(name, count, durability)) continue;
+            if (clickWindow(screen, windowId, containerSlotForInventoryIndex(i), 1, 4,
+                    self, container, controller, inventory, true)) {
+                module.markAction(now);
+                return true;
+            }
+            return false;
+        }
+        if (!module.shouldSort()) return false;
+        List<SortEntry> entries = new ArrayList<SortEntry>();
+        for (int i = 9; i < 36; i++) {
+            Object stack = stacks[i];
+            if (stack == null) continue;
+            int count = fStackSize.getInt(stack);
+            if (count <= 0) continue;
+            int id = itemId(stack);
+            String name = normalizeItem(itemName(stack, id));
+            double durability = durabilityPercent(stack);
+            String category = sortCategory(name, count, durability, module);
+            entries.add(new SortEntry(i, new InventorySortModel.Item(name, category, count, durability)));
+        }
+        if (entries.size() < 2) return false;
+        List<SortEntry> desired = new ArrayList<SortEntry>(entries);
+        Collections.sort(desired, new Comparator<SortEntry>() {
+            @Override public int compare(SortEntry left, SortEntry right) {
+                return InventorySortModel.compare(left.item, right.item);
+            }
+        });
+        for (int i = 0; i < desired.size(); i++) {
+            SortEntry target = desired.get(i);
+            if (target.slot == entries.get(i).slot) continue;
+            int slotA = containerSlotForInventoryIndex(entries.get(i).slot);
+            int slotB = containerSlotForInventoryIndex(target.slot);
+            if (swapSlots(screen, windowId, self, container, controller, inventory, slotA, slotB)) {
+                module.markAction(now);
+                return true;
+            }
+            return false;
+        }
+        return false;
+    }
+
+    private double durabilityPercent(Object stack) throws ReflectiveOperationException {
+        if (stack == null) return -1.0;
+        if (mDamageable != null && !(Boolean) mDamageable.invoke(stack)) return -1.0;
+        if (mMaxDamage == null) return -1.0;
+        Object value = mMaxDamage.invoke(stack);
+        int max = value instanceof Number ? ((Number) value).intValue() : 0;
+        if (max <= 0) return -1.0;
+        int damage = fDamage == null ? 0 : fDamage.getInt(stack);
+        return remaining(max, damage) * 100.0 / max;
+    }
+
+    private static String sortCategory(String name, int count, double durability,
+                                       InventoryManagerModule module) {
+        String key = name == null ? "" : name.toLowerCase(Locale.ROOT);
+        if (key.contains("sword") || key.contains("axe") || key.contains("bow")) return "weapon";
+        if (key.contains("helmet") || key.contains("chestplate") || key.contains("leggings")
+                || key.contains("boots")) return "armor";
+        if (module != null && module.shouldDrop(name, count, durability)) return "junk";
+        return "other";
+    }
+
+    private static final class SortEntry {
+        final int slot;
+        final InventorySortModel.Item item;
+
+        SortEntry(int slot, InventorySortModel.Item item) {
+            this.slot = slot;
+            this.item = item;
+        }
+    }
+
+    static int containerSlotForInventoryIndex(int index) {
+        return index < 9 ? 36 + index : index;
+    }
+
+    private boolean windowStateValid(Object screen, int windowId, Object self, Object container,
+            Object controller, Object inventory, boolean requireEmptyCursor)
+            throws ReflectiveOperationException {
+        if (!inWorld() || player() != self || mcField(fScreen) != screen) return false;
+        if (fOpenContainer.get(self) != container || fPlayerContainer.get(self) != container) {
+            return false;
+        }
+        if (fWindowId.getInt(container) != windowId) return false;
+        if (fController.get(minecraft) != controller || fInventory.get(self) != inventory) {
+            return false;
+        }
+        return !requireEmptyCursor || fCursor == null || fCursor.get(inventory) == null;
+    }
+
+    private boolean clickWindow(Object screen, int windowId, int slot, int button, int mode,
+            Object self, Object container, Object controller, Object inventory,
+            boolean requireEmptyCursor) throws ReflectiveOperationException {
+        if (!windowStateValid(screen, windowId, self, container, controller, inventory,
+                requireEmptyCursor)) return false;
+        mWindowClick.invoke(controller, windowId, slot, button, mode, self);
+        return true;
+    }
+
+    private boolean swapSlots(Object screen, int windowId, Object self, Object container,
+            Object controller, Object inventory, int slotA, int slotB)
+            throws ReflectiveOperationException {
+        if (slotA == slotB) return false;
+        if (!windowStateValid(screen, windowId, self, container, controller, inventory, true)) {
+            return false;
+        }
+        mWindowClick.invoke(controller, windowId, slotA, 0, 0, self);
+        mWindowClick.invoke(controller, windowId, slotB, 0, 0, self);
+        mWindowClick.invoke(controller, windowId, slotA, 0, 0, self);
+        return true;
     }
 
     private int itemId(Object stack) throws ReflectiveOperationException {
@@ -1105,6 +1519,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         try {
             if (mClickMouse != null) {
                 mClickMouse.invoke(minecraft);
+                lastLeftClickTick = tickCount();
                 RootState.get().modules().dispatchAttack(this);
             }
         } catch (Throwable ignored) {
@@ -1134,8 +1549,680 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     }
 
     @Override public long tickCount() { return RootState.get().ticks(); }
-    @Override public void chat(String text) { }
+
+    private void applyChatSpammer() {
+        ChatSpammerModule spammer = enabled("chat_spammer", ChatSpammerModule.class);
+        if (spammer == null) return;
+        String line = spammer.nextMessage(System.nanoTime());
+        if (line != null && !line.isEmpty()) sendChat(line);
+    }
+
+    private void ensureChatBindings(Object player) {
+        if (chatBound || player == null) return;
+        chatBound = true;
+        try {
+            Class<?> component = classFor(n.chatComponentClass());
+            Class<?> text = classFor(n.chatTextClass());
+            if (text != null) {
+                Constructor<?> ctor = text.getConstructor(String.class);
+                ctor.setAccessible(true);
+                ctChatText = ctor;
+            }
+            if (component != null) {
+                mAddChatMessage = methodWith(player.getClass(), n.methodAddChatMessage(), component);
+            }
+            mChatSend = methodWith(player.getClass(), n.methodChatSend, String.class);
+        } catch (Throwable t) {
+            warnOnce("chat bindings", t);
+        }
+    }
+
+    @Override
+    public void sendChat(String text) {
+        if (text == null) return;
+        Object p = player();
+        if (p == null || mcField(fWorld) == null) return;
+        ensureChatBindings(p);
+        try {
+            if (mChatSend != null) mChatSend.invoke(p, text);
+            else warnOnce("chat send", null);
+        } catch (Throwable t) {
+            warnOnce("chat send", t);
+        }
+    }
+
+    @Override
+    public void chat(String text) {
+        if (text == null) return;
+        Object p = player();
+        if (p == null || mcField(fWorld) == null) return;
+        ensureChatBindings(p);
+        try {
+            if (ctChatText != null && mAddChatMessage != null) {
+                mAddChatMessage.invoke(p, ctChatText.newInstance(text));
+            } else {
+                warnOnce("chat output", null);
+            }
+        } catch (Throwable t) {
+            warnOnce("chat output", t);
+        }
+    }
+
     @Override public void notify(String text) { chat(text); }
+
+    // ---- network callbacks and Blink/FakeLag ------------------------------
+
+    private static final class PacketObservations {
+        private final Map<String, Long> counts = new LinkedHashMap<String, Long>();
+
+        synchronized void record(String type, boolean outbound) {
+            String direction = outbound ? "send:" : "receive:";
+            String key = direction + type;
+            if (counts.size() >= 256 && !counts.containsKey(key)) key = direction + "other";
+            counts.put(key, counts.getOrDefault(key, 0L) + 1L);
+        }
+
+        synchronized String describe() {
+            return " packetEntries=" + counts;
+        }
+    }
+
+    private static final class DelayedPacket {
+        final Object packet;
+        final long queuedAt;
+        long lagNanos;
+        boolean waitingForBlink;
+
+        DelayedPacket(Object packet, long queuedAt, long lagMillis, boolean waitingForBlink) {
+            this.packet = packet;
+            this.queuedAt = queuedAt;
+            this.lagNanos = lagMillis * 1_000_000L;
+            this.waitingForBlink = waitingForBlink;
+        }
+    }
+
+    @Override
+    public void onPacketSend(Object packet) {
+        if (packet != null) packets.record(packet.getClass().getName(), true);
+    }
+
+    @Override
+    public void onPacketReceive(Object packet) {
+        if (packet != null) packets.record(packet.getClass().getName(), false);
+    }
+
+    private boolean checkPacketConnection() throws ReflectiveOperationException {
+        Object current = player() == null ? null : mcField(fWorld);
+        if (current != null && (fNetManager == null || mNetSendPacket == null || mNetIsOpen == null)) {
+            warnPacketOnce(new NoSuchMethodException("CB NetworkManager bindings"));
+            return false;
+        }
+        Object manager = fNetManager == null || current == null ? null : fNetManager.get(minecraft);
+        boolean open = manager != null && mNetIsOpen != null
+                && Boolean.TRUE.equals(mNetIsOpen.invoke(manager));
+        if (!open) manager = null;
+        if (packetWorld != current || packetManager != manager) {
+            clearPackets();
+            packetWorld = current;
+            packetManager = manager;
+        }
+        return manager != null;
+    }
+
+    private void clearPackets() {
+        delayed.clear();
+        if (packetBlink != null && blinkPending > 0) packetBlink.onWorldLeave(this);
+        packetBlink = null;
+        blinkPending = 0;
+        packetWorld = packetManager = null;
+    }
+
+    @Override
+    public boolean cancelPacketSend(Object packet) {
+        if (packet == null || Thread.currentThread() != clientThread || flushing) return false;
+        BlinkModule blink = enabled("blink", BlinkModule.class);
+        FakeLagModule lag = enabled("fake_lag", FakeLagModule.class);
+        if (blink == null && lag == null) return false;
+        try {
+            if (!checkPacketConnection() || packetType == null || !packetType.isInstance(packet)
+                    || delayed.size() >= MAX_DELAYED_PACKETS) return false;
+            long millis = 0;
+            if (lag != null) {
+                boolean combat = playerHurtTime() > 0 || (hasTarget()
+                        && (attackKeyDown() || lastLeftClickTick == tickCount()));
+                if (lag.shouldLag(combat, this)) millis = lag.lagMillis();
+            }
+            if (blink == null && millis == 0) return false;
+            long now = nanoClock.getAsLong();
+            DelayedPacket entry = new DelayedPacket(packet, now, millis, blink != null);
+            if (blink != null) {
+                blink.onPacket(now);
+                packetBlink = blink;
+                blinkPending++;
+            }
+            delayed.addLast(entry);
+            return true;
+        } catch (Throwable failure) {
+            warnPacketOnce(failure);
+            return false;
+        }
+    }
+
+    private void flushPackets() {
+        if (flushing) return;
+        if (delayed.isEmpty()) {
+            packetWorld = packetManager = null;
+            return;
+        }
+        try {
+            if (!checkPacketConnection() || delayed.isEmpty()) return;
+            long now = nanoClock.getAsLong();
+            releasePacketHolds(now);
+            while (!delayed.isEmpty()) {
+                DelayedPacket head = delayed.peekFirst();
+                if (head.waitingForBlink || now - head.queuedAt < head.lagNanos) break;
+                delayed.removeFirst();
+                flushing = true;
+                try {
+                    mNetSendPacket.invoke(packetManager, head.packet);
+                } catch (Throwable failure) {
+                    warnPacketOnce(failure);
+                } finally {
+                    flushing = false;
+                }
+                if (!delayed.isEmpty() && !checkPacketConnection()) break;
+            }
+        } catch (Throwable failure) {
+            clearPackets();
+            warnPacketOnce(failure);
+        }
+    }
+
+    private void releasePacketHolds(long now) {
+        BlinkModule blink = enabled("blink", BlinkModule.class);
+        int pending = 0;
+        if (blinkPending > 0 && blink != null && blink == packetBlink) {
+            blink.due(now);
+            pending = blink.pending();
+        }
+        boolean lagging = enabled("fake_lag", FakeLagModule.class) != null;
+        for (DelayedPacket entry : delayed) {
+            if (!lagging) entry.lagNanos = 0;
+            if (blinkPending > pending && entry.waitingForBlink) {
+                entry.waitingForBlink = false;
+                blinkPending--;
+            }
+            if (lagging && blinkPending == pending) break;
+        }
+        if (blinkPending == 0) packetBlink = null;
+    }
+
+    private void warnPacketOnce(Throwable failure) {
+        if (!packetWarning) {
+            packetWarning = true;
+            AacLog.warn("CB packet delay/replay failed: "
+                    + (failure.getCause() == null ? failure : failure.getCause()));
+        }
+    }
+
+    @Override
+    public boolean filterReceivedChat(Object packet) {
+        if (packet == null) return false;
+        try {
+            ChatFilterModule filter = enabled("chat_filter", ChatFilterModule.class);
+            if (filter == null || !filter.filterOwn()) return false;
+            String text = chatPacketText(packet);
+            if (text == null || !filter.matches(text)) return false;
+            return filter.apply(text).isEmpty();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private String chatPacketText(Object packet) {
+        if (packet == null) return null;
+        Object component = null;
+        try {
+            if (mChatGetComponent != null && mChatGetComponent.getDeclaringClass().isInstance(packet)) {
+                component = mChatGetComponent.invoke(packet);
+            }
+        } catch (Throwable ignored) {
+        }
+        if (component == null && fChatComponent != null) {
+            try {
+                component = fChatComponent.get(packet);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (component == null) return null;
+        if (component instanceof String) return (String) component;
+        try {
+            if (mChatUnformatted != null && mChatUnformatted.getDeclaringClass().isInstance(component)) {
+                Object text = mChatUnformatted.invoke(component);
+                if (text instanceof String) return (String) text;
+            }
+            Method plain = methodWith(component.getClass(), n.methodChatUnformatted, null);
+            if (plain != null) {
+                Object text = plain.invoke(component);
+                if (text instanceof String) return (String) text;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private boolean shouldCancelBlockRender(Object state) {
+        if (state == null) return false;
+        try {
+            RootState root = RootState.get();
+            Object raw = root.modules().get("xray");
+            if (!(raw instanceof XrayModule)) return false;
+            XrayModule xray = (XrayModule) raw;
+            GameApi game = root.game();
+            if (!xray.isEnabled() || game == null || !game.inWorld()) return false;
+            Object block = stateBlock(state);
+            if (block == null) return false;
+            String id = blockId(block);
+            if (id == null || id.isEmpty()) return false;
+            return !xray.shouldShow(id, true);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private Object stateBlock(Object state) throws ReflectiveOperationException {
+        if (state == null) return null;
+        Class<?> type = state.getClass();
+        Method getter = cachedStateGetBlock;
+        if (getter == null || cachedStateType != type) {
+            getter = methodWith(type, n.methodStateGetBlock, null);
+            cachedStateGetBlock = getter;
+            cachedStateType = type;
+        }
+        return getter == null ? null : getter.invoke(state);
+    }
+
+    private String blockId(Object block) throws ReflectiveOperationException {
+        if (block == null) return null;
+        Class<?> type = block.getClass();
+        Method getter = cachedBlockName;
+        if (getter == null || cachedBlockType != type) {
+            getter = methodWith(type, n.methodBlockUnlocalizedName, null);
+            cachedBlockName = getter;
+            cachedBlockType = type;
+        }
+        String name = getter == null ? null : (String) getter.invoke(block);
+        return legacyBlockId(name);
+    }
+
+    static String legacyBlockId(String name) {
+        if (name == null) return null;
+        String n = name;
+        if (n.startsWith("tile.")) n = n.substring(5);
+        if (n.startsWith("minecraft:")) return XrayModel.normalizeId(n);
+        String[] ores = {"diamond", "iron", "gold", "coal", "emerald", "redstone", "lapis"};
+        for (String ore : ores) {
+            if (("ore" + Character.toUpperCase(ore.charAt(0)) + ore.substring(1)).equals(n)) {
+                return "minecraft:" + ore + "_ore";
+            }
+        }
+        if (n.indexOf(':') >= 0) return XrayModel.normalizeId(n);
+        return n.isEmpty() ? null : XrayModel.normalizeId("minecraft:" + n);
+    }
+
+    // ---- world render callbacks -------------------------------------------
+
+    @Override
+    public void onRenderBlock(Object blockState) {
+        blocks.begin(stateName(blockState));
+    }
+
+    @Override
+    public void onRenderBlockPos(Object blockPos) {
+        blocks.finish(blockPos, this);
+    }
+
+    private String stateName(Object state) {
+        if (state == null) return null;
+        String text = null;
+        try {
+            text = String.valueOf(state);
+        } catch (Throwable ignored) {
+        }
+        String id = null;
+        try {
+            id = blockId(stateBlock(state));
+        } catch (Throwable ignored) {
+        }
+        if (id != null) {
+            if (text != null) {
+                int bracket = text.indexOf('[');
+                if (bracket >= 0) return id + text.substring(bracket);
+            }
+            return id;
+        }
+        if (text != null && !text.isEmpty()) return text;
+        return state.getClass().getName();
+    }
+
+    private int[] blockPos(Object pos) {
+        if (pos == null) return null;
+        try {
+            Class<?> type = pos.getClass();
+            Method[] methods = posMethodCache.get(type);
+            if (methods == null) {
+                Method x = methodWith(type, n.methodBlockPosX, null);
+                Method y = methodWith(type, n.methodBlockPosY, null);
+                Method z = methodWith(type, n.methodBlockPosZ, null);
+                if (x == null || y == null || z == null) return null;
+                methods = new Method[]{x, y, z};
+                posMethodCache.put(type, methods);
+            }
+            return new int[]{
+                    ((Number) methods[0].invoke(pos)).intValue(),
+                    ((Number) methods[1].invoke(pos)).intValue(),
+                    ((Number) methods[2].invoke(pos)).intValue()};
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static VanillaBridge.BlockRecord blockRecord(int x, int y, int z, String state) {
+        try {
+            Constructor<?> ctor = blockRecordCtor;
+            if (ctor == null) {
+                ctor = VanillaBridge.BlockRecord.class.getDeclaredConstructor(
+                        int.class, int.class, int.class, String.class);
+                ctor.setAccessible(true);
+                blockRecordCtor = ctor;
+            }
+            return (VanillaBridge.BlockRecord) ctor.newInstance(x, y, z, state);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    @Override
+    public List<VanillaBridge.BlockRecord> blockRecords() {
+        return blocks.snapshot();
+    }
+
+    private static final class CbBlockRecords {
+        private static final int LIMIT = 4096;
+        private final ArrayDeque<VanillaBridge.BlockRecord> records = new ArrayDeque<VanillaBridge.BlockRecord>(LIMIT);
+        private int previousCount;
+        private volatile long tick;
+
+        private static final class Pending {
+            long tick;
+            String state;
+        }
+
+        private final ThreadLocal<Pending> pending = ThreadLocal.withInitial(Pending::new);
+
+        void begin(String state) {
+            Pending last = pending.get();
+            last.tick = tick;
+            last.state = state;
+        }
+
+        void finish(Object pos, CbBridge bridge) {
+            Pending last = pending.get();
+            String state = last.state;
+            long started = last.tick;
+            last.state = null;
+            if (state == null || pos == null || started != tick) return;
+            int[] xyz = bridge.blockPos(pos);
+            if (xyz == null) return;
+            VanillaBridge.BlockRecord record = blockRecord(xyz[0], xyz[1], xyz[2], state);
+            if (record == null) return;
+            synchronized (this) {
+                if (started != tick) return;
+                if (records.size() == LIMIT) {
+                    records.removeFirst();
+                    if (previousCount > 0) previousCount--;
+                }
+                records.addLast(record);
+            }
+        }
+
+        synchronized void nextTick() {
+            tick++;
+            for (int i = 0; i < previousCount; i++) records.removeFirst();
+            previousCount = records.size();
+        }
+
+        synchronized List<VanillaBridge.BlockRecord> snapshot() {
+            return new ArrayList<VanillaBridge.BlockRecord>(records);
+        }
+    }
+
+    @Override
+    public void onRenderEntity(Object entity) {
+        if (entity == null) return;
+        synchronized (renderedEntities) {
+            if (renderedEntities.size() < MAX_RENDERED_ENTITIES) {
+                boolean seen = false;
+                for (int i = 0; i < renderedEntities.size(); i++) {
+                    if (renderedEntities.get(i) == entity) {
+                        seen = true;
+                        break;
+                    }
+                }
+                if (!seen) renderedEntities.add(entity);
+            }
+        }
+        if (chamsFailed.get()) return;
+        try {
+            ChamsModule chams = enabled("chams", ChamsModule.class);
+            if (chams != null) {
+                if (chamsPlayerClass == null && entityPlayerType != null) chamsPlayerClass = entityPlayerType;
+                boolean isPlayer = chamsPlayerClass != null && chamsPlayerClass.isInstance(entity);
+                if (!chams.shouldRender(isPlayer)) chams = null;
+            }
+            int hitColor = -1;
+            HitColorModule hit = enabled("hit_color", HitColorModule.class);
+            if (hit != null) {
+                int hurt = 0;
+                if (fHurtTime != null && fHurtTime.getDeclaringClass().isInstance(entity)) {
+                    try {
+                        hurt = fHurtTime.getInt(entity);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                hitColor = hit.colorFor(hurt > 0);
+            }
+            CbChamsPass pass = chamsPass.get();
+            if (pass == null) {
+                if (chams == null && hitColor < 0) return;
+                Class<?> gl = Class.forName("org.lwjgl.opengl.GL11", false, loader);
+                pass = new CbChamsPass(gl);
+                chamsPass.set(pass);
+            }
+            pass.enter(entity, chams, hitColor);
+        } catch (Throwable failure) {
+            disableChams(failure);
+            finishChams();
+        }
+    }
+
+    @Override
+    public void onRenderEntityReturn(Object entity) {
+        CbChamsPass pass = chamsPass.get();
+        if (entity == null || pass == null) return;
+        try {
+            pass.exit(entity);
+        } catch (Throwable failure) {
+            disableChams(failure);
+            finishChams();
+        }
+    }
+
+    private void disableChams(Throwable failure) {
+        if (chamsFailed.compareAndSet(false, true)) {
+            Throwable cause = failure instanceof java.lang.reflect.InvocationTargetException
+                    && failure.getCause() != null ? failure.getCause() : failure;
+            AacLog.warn("CB Chams disabled for this bridge: " + cause);
+        }
+    }
+
+    private void finishChams() {
+        CbChamsPass pass = chamsPass.get();
+        if (pass != null) pass.unwind();
+    }
+
+    @Override
+    public void onWorldRender(Object renderer) {
+        if (worldGlFailed.get()) return;
+        try {
+            dev.aac.core.state.ModuleManager modules = RootState.get().modules();
+            ItemEspModule itemEsp = enabled("item_esp", ItemEspModule.class);
+            StorageEspModule storageEsp = enabled("storage_esp", StorageEspModule.class);
+            HitboxesModule hitboxes = enabled("hitboxes", HitboxesModule.class);
+            TrajectoriesModule trajectories = enabled("trajectories", TrajectoriesModule.class);
+            BlockOverlayModule blockOverlay = enabled("block_overlay", BlockOverlayModule.class);
+            ProjectilesModule projectiles = enabled("projectiles", ProjectilesModule.class);
+            if (itemEsp == null && storageEsp == null && hitboxes == null && trajectories == null
+                    && blockOverlay == null && projectiles == null) return;
+            if (worldGl == null) worldGl = new WorldGl(loader);
+            if (!worldGl.begin()) return;
+            try {
+                double camX = eyeX(), camY = eyeY(), camZ = eyeZ();
+                if (blockOverlay != null) {
+                    try {
+                        int[] target = blockOverlayTarget();
+                        if (target != null) {
+                            double x0 = target[0] - camX, y0 = target[1] - camY, z0 = target[2] - camZ;
+                            worldGl.box(x0, y0, z0, x0 + 1.0, y0 + 1.0, z0 + 1.0,
+                                    blockOverlay.outlineColor(), blockOverlay.fillColor(),
+                                    blockOverlay.drawOutline(), blockOverlay.drawFill(),
+                                    blockOverlay.lineWidth());
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (projectiles != null) {
+                    try {
+                        for (EspTarget t : projectileTargets()) {
+                            if (t == null || !t.finite()) continue;
+                            double dx = t.x - camX, dy = t.y - camY, dz = t.z - camZ;
+                            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                            if (!projectiles.shouldDraw(t.name, distance)) continue;
+                            if (projectiles.drawBox()) {
+                                double half = Math.max(0.15, t.width) / 2.0;
+                                double height = Math.max(0.15, t.height);
+                                worldGl.box(t.x - camX - half, dy, t.z - camZ - half,
+                                        t.x - camX + half, dy + height, t.z - camZ + half,
+                                        projectiles.color(), true, false, 2f);
+                            }
+                            if (projectiles.drawLine()) {
+                                worldGl.line(0, 0, 0, dx, dy + Math.max(0.15, t.height) * 0.5, dz,
+                                        projectiles.color(), 2f);
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (storageEsp != null) {
+                    for (EspTarget t : storageTargets()) {
+                        if (t == null) continue;
+                        double dx = t.x - camX, dy = t.y - camY, dz = t.z - camZ;
+                        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                        String id = t.id.isEmpty() ? t.name : t.id;
+                        if (!storageEsp.shouldDraw(id, distance)) continue;
+                        double half = (t.width <= 0 ? 1.0 : t.width) / 2.0;
+                        double halfH = (t.height <= 0 ? 1.0 : t.height) / 2.0;
+                        worldGl.box(t.x - camX - half, t.y - camY - halfH, t.z - camZ - half,
+                                t.x - camX + half, t.y - camY + halfH, t.z - camZ + half,
+                                storageEsp.colorFor(id), storageEsp.drawOutline(), storageEsp.drawFill(), 2f);
+                    }
+                }
+                if (itemEsp != null) {
+                    for (EspTarget t : itemTargets()) {
+                        if (t == null) continue;
+                        double dx = t.x - camX, dy = t.y - camY, dz = t.z - camZ;
+                        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                        String id = t.id.isEmpty() ? dev.aac.core.modules.render.ItemEspModel.key(t.name) : t.id;
+                        if (!itemEsp.shouldShow(id, distance)) continue;
+                        double half = (t.width <= 0 ? 0.25 : t.width) / 2.0;
+                        double height = t.height <= 0 ? 0.25 : t.height;
+                        worldGl.box(t.x - camX - half, t.y - camY, t.z - camZ - half,
+                                t.x - camX + half, t.y - camY + height, t.z - camZ + half,
+                                itemEsp.color(), true, false, 2f);
+                    }
+                }
+                if (hitboxes != null) {
+                    float expand = hitboxes.expandAmount();
+                    for (EspTarget t : espTargets()) {
+                        if (t == null || !hitboxes.shouldDraw(t.player, true)) continue;
+                        double half = t.width / 2.0 + expand;
+                        worldGl.box(t.x - camX - half, t.y - camY - expand, t.z - camZ - half,
+                                t.x - camX + half, t.y - camY + t.height + expand, t.z - camZ + half,
+                                hitboxes.color(), true, false, 2f);
+                    }
+                }
+                if (trajectories != null) {
+                    boolean holding = true;
+                    if (trajectories.setting("only_while_holding").asBool()) {
+                        holding = false;
+                        Object p = player();
+                        if (p != null && fInventory != null && fMainInventory != null && fCurrentItem != null) {
+                            try {
+                                Object inv = fInventory.get(p);
+                                if (inv != null) {
+                                    Object[] invStacks = (Object[]) fMainInventory.get(inv);
+                                    int slot = fCurrentItem.getInt(inv);
+                                    holding = invStacks != null && slot >= 0 && slot < invStacks.length
+                                            && invStacks[slot] != null;
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }
+                    if (holding) {
+                        double[] look = CameraMath.lookVector(yaw(), pitch());
+                        double[] points = trajectories.sample(playerX(), playerY() + 1.52, playerZ(),
+                                look[0] * 1.5, look[1] * 1.5, look[2] * 1.5, 0.03);
+                        if (points.length >= 6) {
+                            double[] relative = new double[points.length];
+                            for (int i = 0; i < points.length; i += 3) {
+                                relative[i] = points[i] - camX;
+                                relative[i + 1] = points[i + 1] - camY;
+                                relative[i + 2] = points[i + 2] - camZ;
+                            }
+                            int color = 0xFF66CCFF;
+                            if (trajectories.drawLine()) worldGl.polyline(relative, color, 2f);
+                            if (trajectories.drawDots()) worldGl.points(relative, color, 3f);
+                        }
+                    }
+                }
+            } finally {
+                worldGl.end();
+            }
+        } catch (Throwable failure) {
+            if (worldGlFailed.compareAndSet(false, true)) {
+                Throwable cause = failure instanceof java.lang.reflect.InvocationTargetException
+                        && failure.getCause() != null ? failure.getCause() : failure;
+                AacLog.warn("CB 3D world render disabled for this bridge: " + cause);
+            }
+        }
+    }
+
+    private int[] blockOverlayTarget() {
+        try {
+            if (!inWorld() || fHitResult == null || fScreen == null) return null;
+            if (mcField(fScreen) != null) return null;
+            if (fHitKind == null || fBlockHit == null || mHitPos == null) return null;
+            Object hit = mcField(fHitResult);
+            if (hit == null) return null;
+            Object kind = fHitKind.get(hit);
+            if (kind == null || kind != fBlockHit.get(null)) return null;
+            Object pos = mHitPos.invoke(hit);
+            return blockPos(pos);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
 
     // ---- HudSource ---------------------------------------------------------
 
@@ -1388,16 +2475,152 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         return currentTarget() != null;
     }
 
+    static final class CbBotPlayer {
+        final EspTarget target;
+        UUID uuid;
+        int ticks = Integer.MAX_VALUE;
+        boolean armor = true;
+        boolean ping = true;
+        boolean onGround = true;
+
+        CbBotPlayer(EspTarget target) {
+            this.target = target;
+        }
+    }
+
+    private static final ClassValue<UuidMethod> UUID_METHODS = new ClassValue<UuidMethod>() {
+        @Override protected UuidMethod computeValue(Class<?> type) {
+            for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Method method : c.getDeclaredMethods()) {
+                    if (Modifier.isStatic(method.getModifiers())) continue;
+                    if (method.getParameterTypes().length != 0) continue;
+                    if (method.getReturnType() != UUID.class) continue;
+                    try {
+                        method.setAccessible(true);
+                        return new UuidMethod(method);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            return new UuidMethod(null);
+        }
+    };
+
+    private static final class UuidMethod {
+        final Method method;
+
+        UuidMethod(Method method) {
+            this.method = method;
+        }
+    }
+
+    static List<EspTarget> filterBotTargets(AntiBotModule module, GameApi game,
+                                            List<CbBotPlayer> candidates) {
+        List<EspTarget> out = new ArrayList<EspTarget>();
+        if (candidates == null || candidates.isEmpty()) return out;
+        Map<String, UUID> ids = new LinkedHashMap<String, UUID>();
+        Set<String> duplicates = new HashSet<String>();
+        for (CbBotPlayer p : candidates) {
+            if (p == null || p.uuid == null || p.target == null || !p.target.player
+                    || p.target.name == null) continue;
+            UUID first = ids.putIfAbsent(p.target.name, p.uuid);
+            if (first != null && !first.equals(p.uuid)) duplicates.add(p.target.name);
+        }
+        for (CbBotPlayer p : candidates) {
+            if (p == null || p.target == null) continue;
+            EspTarget target = p.target;
+            if (module != null && target.player) {
+                boolean duplicate = p.uuid != null && duplicates.contains(target.name);
+                boolean valid = target.name == null || PLAYER_NAME.matcher(target.name).matches();
+                AntiBotModule.Candidate candidate = new AntiBotModule.Candidate(target.name, valid,
+                        p.ticks, p.armor, p.ping, duplicate, p.onGround);
+                try {
+                    if (module.isBot(candidate, game)) continue;
+                } catch (Throwable ignored) {
+                }
+            }
+            out.add(target);
+        }
+        return out;
+    }
+
+    private void observeBotFacts(Object entity, CbBotPlayer candidate, boolean isPlayer) {
+        if (fOnGround != null) {
+            try {
+                candidate.onGround = fOnGround.getBoolean(entity);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (!isPlayer) return;
+        if (fInventory != null && fArmor != null && fStackSize != null) {
+            try {
+                Object inventory = fInventory.get(entity);
+                if (inventory != null) {
+                    Object raw = fArmor.get(inventory);
+                    if (raw instanceof Object[]) {
+                        boolean any = false;
+                        for (Object stack : (Object[]) raw) {
+                            if (stack != null && fStackSize.getInt(stack) > 0) {
+                                any = true;
+                                break;
+                            }
+                        }
+                        candidate.armor = any;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (fTicksExisted != null) {
+            try {
+                candidate.ticks = fTicksExisted.getInt(entity);
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            Method uuid = UUID_METHODS.get(entity.getClass()).method;
+            if (uuid != null) {
+                Object value = uuid.invoke(entity);
+                if (value instanceof UUID) candidate.uuid = (UUID) value;
+            }
+        } catch (Throwable ignored) {
+        }
+        Boolean ping = playerInfoPing(candidate.uuid);
+        if (ping != null) candidate.ping = ping.booleanValue();
+    }
+
+    private Boolean playerInfoPing(UUID uuid) {
+        if (uuid == null || mGetNetHandler == null || fPlayerInfoMap == null) return null;
+        try {
+            Object handler = mGetNetHandler.invoke(minecraft);
+            if (handler == null) return null;
+            Object raw = fPlayerInfoMap.get(handler);
+            if (!(raw instanceof Map)) return null;
+            Object entry = ((Map<?, ?>) raw).get(uuid);
+            if (entry == null) return Boolean.FALSE;
+            if (mGetResponseTime == null) return null;
+            Method getter = mGetResponseTime.getDeclaringClass().isInstance(entry)
+                    ? mGetResponseTime : methodWith(entry.getClass(), n.methodGetResponseTime, null);
+            if (getter == null) return null;
+            Object value = getter.invoke(entry);
+            if (value instanceof Number) return Boolean.valueOf(((Number) value).intValue() >= 0);
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
     public List<EspTarget> espTargets() {
         List<EspTarget> out = new ArrayList<EspTarget>();
         Object self = player();
         if (self == null) return out;
         ensureWorld();
         if (fWorldEntities == null) return out;
+        AntiBotModule antiBot = enabled("anti_bot", AntiBotModule.class);
+        List<CbBotPlayer> candidates = antiBot == null ? null : new ArrayList<CbBotPlayer>();
         try {
             Object raw = fWorldEntities.get(mcField(fWorld));
             if (!(raw instanceof Iterable)) return out;
-            Class<?> playerType = classFor(n.entityPlayerClass);
+            Class<?> playerType = entityPlayerType != null ? entityPlayerType : classFor(n.entityPlayerClass);
             double px = playerX(), py = playerY(), pz = playerZ();
             for (Object e : (Iterable<?>) raw) {
                 if (e == null || e == self) continue;
@@ -1407,12 +2630,19 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 double dist = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py) + (z - pz) * (z - pz));
                 String name = entityName(e);
                 boolean isPlayer = playerType != null && playerType.isInstance(e);
-                out.add(new EspTarget(x, y, z, 0.6, 1.8, name, 20.0, isPlayer, dist));
+                EspTarget target = new EspTarget(x, y, z, 0.6, 1.8, name, 20.0, isPlayer, dist);
+                if (candidates == null) {
+                    out.add(target);
+                } else {
+                    CbBotPlayer candidate = new CbBotPlayer(target);
+                    observeBotFacts(e, candidate, isPlayer);
+                    candidates.add(candidate);
+                }
             }
         } catch (Throwable t) {
-            return out;
+            // A changing world can interrupt iteration. Still filter completed snapshots.
         }
-        return out;
+        return candidates == null ? out : filterBotTargets(antiBot, this, candidates);
     }
 
     public double eyeX() { return playerX(); }

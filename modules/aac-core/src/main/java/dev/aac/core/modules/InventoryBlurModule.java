@@ -37,4 +37,39 @@ public final class InventoryBlurModule extends AacModule {
     public float dimAlpha() {
         return mode.asMode() == MODE_DIM ? (float) opacity.asNumber() : 0.0f;
     }
+
+    /** Returns the dim fallback alpha used when no GPU blur shader is available. */
+    public float renderAlpha() {
+        if (!isEnabled()) {
+            return 0.0f;
+        }
+        // BLUR mode falls back to a lighter translucent dim because blur needs a shader/FBO.
+        return mode.asMode() == MODE_DIM ? (float) opacity.asNumber()
+                : (float) (opacity.asNumber() * 0.5);
+    }
+
+    /** Returns the blend alpha used by the real framebuffer blur path. */
+    public float blurAlpha() {
+        if (!isEnabled() || mode.asMode() != MODE_BLUR) {
+            return 0.0f;
+        }
+        float alpha = (float) opacity.asNumber();
+        return alpha < 0.0f ? 0.0f : (alpha > 1.0f ? 1.0f : alpha);
+    }
+
+    /** Returns the number of down/up blur passes for the configured radius (1-4). */
+    public int blurLevels() {
+        if (mode.asMode() != MODE_BLUR) {
+            return 0;
+        }
+        int levels = 1 + (int) Math.round(radius.asNumber() / 4.0);
+        return Math.max(1, Math.min(4, levels));
+    }
+
+    /** Returns the size of a downscaled blur buffer dimension for a level. */
+    public static int scaledDimension(int size, int level) {
+        int shift = Math.max(0, level);
+        int scaled = size >> shift;
+        return scaled < 1 ? 1 : scaled;
+    }
 }

@@ -59,4 +59,17 @@ class ScoreboardModuleTest {
 
         assertEquals(Collections.singletonList("\u00a7aScore: 42"), model.lines());
     }
+
+    @Test
+    void cleanModeRemovesNumericSideScoresAndExposesScale() {
+        ScoreboardModule module = new ScoreboardModule();
+        module.setEnabled(true);
+        module.setting("mode").setMode("CLEAN");
+        module.setting("scale").setNumber(1.5);
+
+        ScoreboardModel model = module.parse(Arrays.asList("Title", "Player: 12", "Plain line"));
+
+        assertEquals(Arrays.asList("Title", "Player", "Plain line"), model.lines());
+        assertEquals(1.5f, module.scale(), 0.0001f);
+    }
 }

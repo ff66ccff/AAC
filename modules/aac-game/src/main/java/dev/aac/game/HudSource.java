@@ -42,6 +42,16 @@ interface HudSource {
         return java.util.Collections.emptyList();
     }
 
+    /** In-flight arrows, pearls and throwables for Projectiles ESP. */
+    default java.util.List<EspTarget> projectileTargets() {
+        return java.util.Collections.emptyList();
+    }
+
+    /** Raw sidebar scoreboard lines, top to bottom; empty when no sidebar is shown. */
+    default java.util.List<String> scoreboardLines() {
+        return java.util.Collections.emptyList();
+    }
+
     double eyeX();
     double eyeY();
     double eyeZ();

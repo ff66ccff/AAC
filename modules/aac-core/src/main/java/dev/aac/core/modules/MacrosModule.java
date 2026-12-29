@@ -5,8 +5,10 @@ import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
 import dev.aac.core.state.Setting;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 /** Stores key-bound macros and optionally expands commands in chat. */
@@ -79,6 +81,19 @@ public final class MacrosModule extends AacModule {
             }
         }
         return result;
+    }
+
+    /** Returns the distinct bound key codes in insertion order, without duplicates. */
+    public List<Integer> boundKeys() {
+        enforceLimit();
+        LinkedHashSet<Integer> keys = new LinkedHashSet<Integer>();
+        for (MacroModel.Macro macro : model.all()) {
+            keys.add(Integer.valueOf(macro.keyCode));
+        }
+        for (MacroModel.Macro macro : overflow.all()) {
+            keys.add(Integer.valueOf(macro.keyCode));
+        }
+        return Collections.unmodifiableList(new ArrayList<Integer>(keys));
     }
 
     /** Removes every macro without changing the settings. */

@@ -10,6 +10,7 @@
 #include <objidl.h>
 #include <gdiplus.h>
 
+#include <math.h>
 #include <stdarg.h>
 
 #include <stdio.h>
@@ -26,9 +27,12 @@
 
 namespace {
 
-const wchar_t* kAppTitle = L"AAC \u6ce8\u5165\u5668 - Minecraft 1.8.9";
+const wchar_t* kAppTitle = L"AAC Injector \u00b7 Aether Assist Client";
 const UINT WM_APP_INJECT_DONE = WM_APP + 1;
 const UINT_PTR kTimer = 1;
+const int kTimerIntervalMs = 33;      // ~30 FPS for smooth progress easing & subtle shimmer
+const int kRefreshEveryTicks = 45;    // ~1.5s automatic process list refresh
+const int kSuccessOverlayDuration = 68; // ~2.2s success transition overlay
 
 struct ClientInfo {
     DWORD pid = 0;
@@ -55,10 +59,16 @@ int g_selectedPid = 0;
 int g_listScroll = 0;
 int g_hoverRow = -1;
 int g_hoverAction = 0;
+int g_pressedAction = 0;
 int g_phase = 0;
 int g_timerTicks = 0;
 int g_statusKind = 0; // 0 info, 1 success, 2 error
 std::wstring g_statusText;
+volatile LONG g_injectStage = 0; // 0..5 updated from worker thread
+float g_visualProgress = 0.08f;
+int g_successOverlayTicks = 0;
+DWORD g_activeTargetPid = 0;
+std::wstring g_activeTargetName;
 float g_scale = 1.0f;
 ULONG_PTR g_gdiplusToken = 0;
 Gdiplus::FontFamily* g_fontFamily = nullptr;
@@ -246,14 +256,6 @@ std::vector<ClientInfo> scanClientsData() {
     return out;
 }
 
-std::wstring signatureOf(const std::vector<ClientInfo>& clients) {
-    std::wstring sig;
-    for (const ClientInfo& c : clients) {
-        sig += std::to_wstring(c.pid) + L"|" + c.name + L"|" + c.status + L"|" + c.detail + L"\n";
-    }
-    return sig;
-}
-
 std::wstring resolveJar() {
     std::wstring dir = exeDir();
     std::vector<std::wstring> candidates;
@@ -288,13 +290,9 @@ std::wstring readAllText(const std::wstring& path, bool utf8) {
     return w;
 }
 
-std::wstring logTail(const std::wstring& text, size_t maxChars) {
-    if (text.size() <= maxChars) return text;
-    return L"..." + text.substr(text.size() - maxChars);
-}
-
 InjectOutcome injectInto(DWORD pid, const std::wstring& dllPath, const std::wstring& jarPath) {
     InjectOutcome outcome;
+    InterlockedExchange(&g_injectStage, 0);
     std::wstring dir = exeDir();
     std::wstring logPath = dir + L"\\aac_inject.log";
     std::wstring cfgPath = dir + L"\\aac_inject.cfg";
@@ -318,6 +316,7 @@ InjectOutcome injectInto(DWORD pid, const std::wstring& dllPath, const std::wstr
     FILE* lf = _wfopen(logPath.c_str(), L"wb");
     if (lf != nullptr) fclose(lf);
 
+    InterlockedExchange(&g_injectStage, 1);
     DWORD access = PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION
                  | PROCESS_VM_WRITE | PROCESS_VM_READ | SYNCHRONIZE;
     HANDLE proc = OpenProcess(access, FALSE, pid);
@@ -334,6 +333,7 @@ InjectOutcome injectInto(DWORD pid, const std::wstring& dllPath, const std::wstr
         CloseHandle(proc);
         return outcome;
     }
+    InterlockedExchange(&g_injectStage, 2);
     HMODULE kernel32 = GetModuleHandleW(L"kernel32.dll");
     FARPROC loadLibrary = GetProcAddress(kernel32, "LoadLibraryW");
     HANDLE thread = CreateRemoteThread(proc, nullptr, 0,
@@ -360,6 +360,19 @@ InjectOutcome injectInto(DWORD pid, const std::wstring& dllPath, const std::wstr
     for (int i = 0; i < 100; i++) {
         Sleep(200);
         logText = readAllText(logPath, true);
+        LONG nextStage = 2;
+        if (logText.find(L"attached to VM") != std::wstring::npos || logText.find(L"capabilities") != std::wstring::npos) {
+            nextStage = 3;
+        }
+        if (logText.find(L"nativeAttach") != std::wstring::npos || logText.find(L"target owners") != std::wstring::npos) {
+            nextStage = 4;
+        }
+        if (logText.find(L"RetransformClasses") != std::wstring::npos) {
+            nextStage = 5;
+        }
+        if (nextStage > g_injectStage) {
+            InterlockedExchange(&g_injectStage, nextStage);
+        }
         if (logText.find(L"done") != std::wstring::npos) {
             done = true;
             break;
@@ -380,14 +393,29 @@ InjectOutcome injectInto(DWORD pid, const std::wstring& dllPath, const std::wstr
 
 namespace gp = Gdiplus;
 
+bool g_errorOverlay = false;
+
 static gp::Color col(int argb) {
     return gp::Color((BYTE)((argb >> 24) & 255), (BYTE)((argb >> 16) & 255),
                      (BYTE)((argb >> 8) & 255), (BYTE)(argb & 255));
 }
 
+static int withAlpha(int argb, int alpha) {
+    if (alpha < 0) alpha = 0;
+    if (alpha > 255) alpha = 255;
+    return (argb & 0x00FFFFFF) | ((alpha & 255) << 24);
+}
+
 static float clampf(float v, float lo, float hi) {
     return v < lo ? lo : (v > hi ? hi : v);
 }
+
+static float hash01(int i) {
+    float v = sinf((float)i * 12.9898f + 78.233f) * 43758.5453f;
+    return v - floorf(v);
+}
+
+// ----- Graphics primitives -----
 
 static void addRound(gp::GraphicsPath& path, float x, float y, float w, float h, float r) {
     float d = r * 2.0f;
@@ -398,7 +426,6 @@ static void addRound(gp::GraphicsPath& path, float x, float y, float w, float h,
     }
     if (d > w) d = w;
     if (d > h) d = h;
-    r = d / 2.0f;
     path.AddArc(x, y, d, d, 180.0f, 90.0f);
     path.AddArc(x + w - d, y, d, d, 270.0f, 90.0f);
     path.AddArc(x + w - d, y + h - d, d, d, 0.0f, 90.0f);
@@ -407,6 +434,7 @@ static void addRound(gp::GraphicsPath& path, float x, float y, float w, float h,
 }
 
 static void fillRound(gp::Graphics& g, float x, float y, float w, float h, float r, int argb) {
+    if (w <= 0 || h <= 0) return;
     gp::GraphicsPath path;
     addRound(path, x, y, w, h, r);
     gp::SolidBrush br(col(argb));
@@ -415,6 +443,7 @@ static void fillRound(gp::Graphics& g, float x, float y, float w, float h, float
 
 static void strokeRound(gp::Graphics& g, float x, float y, float w, float h, float r,
                         float width, int argb) {
+    if (w <= 0 || h <= 0) return;
     gp::GraphicsPath path;
     addRound(path, x, y, w, h, r);
     gp::Pen pen(col(argb), width);
@@ -423,16 +452,97 @@ static void strokeRound(gp::Graphics& g, float x, float y, float w, float h, flo
 
 static void fillRoundGradient(gp::Graphics& g, float x, float y, float w, float h, float r,
                               int argb1, int argb2, bool diagonal) {
+    if (w <= 0 || h <= 0) return;
     gp::GraphicsPath path;
     addRound(path, x, y, w, h, r);
-    gp::LinearGradientBrush br(gp::PointF(x, y),
-            diagonal ? gp::PointF(x + w, y + h) : gp::PointF(x + w, y), col(argb1), col(argb2));
+    gp::PointF p2 = diagonal ? gp::PointF(x + w, y + h) : gp::PointF(x + w, y);
+    gp::LinearGradientBrush br(gp::PointF(x, y), p2, col(argb1), col(argb2));
+    br.SetWrapMode(gp::WrapModeTileFlipXY);
     g.FillPath(&br, &path);
+}
+
+static void fillRoundTriGradient(gp::Graphics& g, float x, float y, float w, float h, float r,
+                                 int argb1, int argb2, int argb3, float x1, float y1, float x2, float y2,
+                                 float midPos = 0.5f) {
+    if (w <= 0 || h <= 0) return;
+    if (fabsf(x2 - x1) < 0.001f && fabsf(y2 - y1) < 0.001f) x2 = x1 + 1.0f;
+    gp::GraphicsPath path;
+    addRound(path, x, y, w, h, r);
+    gp::LinearGradientBrush br(gp::PointF(x1, y1), gp::PointF(x2, y2), col(argb1), col(argb3));
+    br.SetWrapMode(gp::WrapModeTileFlipXY);
+    gp::Color colors[3] = { col(argb1), col(argb2), col(argb3) };
+    gp::REAL positions[3] = { 0.0f, midPos, 1.0f };
+    br.SetInterpolationColors(colors, positions, 3);
+    g.FillPath(&br, &path);
+}
+
+static void strokeRoundTriGradient(gp::Graphics& g, float x, float y, float w, float h, float r,
+                                   float width, int argb1, int argb2, int argb3,
+                                   bool diagonal = true, float midPos = 0.5f) {
+    if (w <= 0 || h <= 0) return;
+    gp::GraphicsPath path;
+    addRound(path, x, y, w, h, r);
+    gp::PointF p2 = diagonal ? gp::PointF(x + w, y + h) : gp::PointF(x + w, y);
+    gp::LinearGradientBrush br(gp::PointF(x, y), p2, col(argb1), col(argb3));
+    br.SetWrapMode(gp::WrapModeTileFlipXY);
+    gp::Color colors[3] = { col(argb1), col(argb2), col(argb3) };
+    gp::REAL positions[3] = { 0.0f, midPos, 1.0f };
+    br.SetInterpolationColors(colors, positions, 3);
+    gp::Pen pen(&br, width);
+    g.DrawPath(&pen, &path);
+}
+
+static void fillPolyXGradient(gp::Graphics& g, const gp::PointF* pts, int n,
+                              float x0, int c0, float x1, int c1) {
+    if (n < 3) return;
+    if (fabsf(x1 - x0) < 0.001f) x1 = x0 + 1.0f;
+    gp::LinearGradientBrush br(gp::PointF(x0, 0.0f), gp::PointF(x1, 0.0f), col(c0), col(c1));
+    br.SetWrapMode(gp::WrapModeTileFlipXY);
+    g.FillPolygon(&br, pts, n);
+}
+
+static void strokePolyXGradient(gp::Graphics& g, const gp::PointF* pts, int n, bool closed,
+                                float x0, int c0, float x1, int c1, float width) {
+    if (n < 2) return;
+    if (fabsf(x1 - x0) < 0.001f) x1 = x0 + 1.0f;
+    gp::LinearGradientBrush br(gp::PointF(x0, 0.0f), gp::PointF(x1, 0.0f), col(c0), col(c1));
+    br.SetWrapMode(gp::WrapModeTileFlipXY);
+    gp::Pen pen(&br, width);
+    pen.SetLineJoin(gp::LineJoinRound);
+    if (closed) g.DrawPolygon(&pen, pts, n);
+    else g.DrawLines(&pen, pts, n);
+}
+
+static void drawRadialAura(gp::Graphics& g, float cx, float cy, float radius, int centerArgb, int edgeArgb) {
+    if (radius <= 1.0f) return;
+    gp::GraphicsPath path;
+    path.AddEllipse(cx - radius, cy - radius, radius * 2.0f, radius * 2.0f);
+    gp::PathGradientBrush pgb(&path);
+    pgb.SetCenterPoint(gp::PointF(cx, cy));
+    pgb.SetCenterColor(col(centerArgb));
+    gp::Color surround[1] = { col(edgeArgb) };
+    INT count = 1;
+    pgb.SetSurroundColors(surround, &count);
+    g.FillPath(&pgb, &path);
+}
+
+static void drawEllipseAura(gp::Graphics& g, float cx, float cy, float rx, float ry,
+                            int centerArgb, int edgeArgb) {
+    if (rx <= 1.0f || ry <= 1.0f) return;
+    gp::GraphicsPath path;
+    path.AddEllipse(cx - rx, cy - ry, rx * 2.0f, ry * 2.0f);
+    gp::PathGradientBrush pgb(&path);
+    pgb.SetCenterPoint(gp::PointF(cx, cy));
+    pgb.SetCenterColor(col(centerArgb));
+    gp::Color surround[1] = { col(edgeArgb) };
+    INT count = 1;
+    pgb.SetSurroundColors(surround, &count);
+    g.FillPath(&pgb, &path);
 }
 
 static void drawText(gp::Graphics& g, const std::wstring& text, float x, float y, float w, float h,
                      float size, int argb, bool bold, int align) {
-    if (text.empty() || w <= 0) return;
+    if (text.empty() || w <= 0 || h <= 0) return;
     gp::Font font(g_fontFamily, size, bold ? gp::FontStyleBold : gp::FontStyleRegular, gp::UnitPixel);
     gp::StringFormat fmt;
     fmt.SetAlignment(align == 1 ? gp::StringAlignmentCenter : (align == 2 ? gp::StringAlignmentFar : gp::StringAlignmentNear));
@@ -448,20 +558,575 @@ static void drawText(gp::Graphics& g, const std::wstring& text, float x, float y
     drawText(g, text, x, y, w, h, size, argb, bold, 0);
 }
 
+static void drawTextWrapped(gp::Graphics& g, const std::wstring& text, float x, float y, float w, float h,
+                            float size, int argb, bool bold, int align) {
+    if (text.empty() || w <= 0 || h <= 0) return;
+    gp::Font font(g_fontFamily, size, bold ? gp::FontStyleBold : gp::FontStyleRegular, gp::UnitPixel);
+    gp::StringFormat fmt;
+    fmt.SetAlignment(align == 1 ? gp::StringAlignmentCenter : (align == 2 ? gp::StringAlignmentFar : gp::StringAlignmentNear));
+    fmt.SetLineAlignment(gp::StringAlignmentCenter);
+    fmt.SetTrimming(gp::StringTrimmingEllipsisCharacter);
+    gp::SolidBrush br(col(argb));
+    g.DrawString(text.c_str(), (INT)text.size(), &font, gp::RectF(x, y, w, h), &fmt, &br);
+}
+
 static void drawCircle(gp::Graphics& g, float cx, float cy, float radius, int argb) {
+    if (radius <= 0.0f) return;
     gp::SolidBrush br(col(argb));
     g.FillEllipse(&br, cx - radius, cy - radius, radius * 2.0f, radius * 2.0f);
 }
 
-// Layout (logical 820x540 window).
-static const float kWinW = 820.0f, kWinH = 540.0f;
-static const float kHeaderH = 68.0f;
-static const float kListX = 24.0f, kListY = 112.0f, kListW = 772.0f, kListH = 294.0f;
-static const float kRowX = 36.0f, kRowW = 748.0f, kRowH = 58.0f, kRowStep = 68.0f, kRowsY = 124.0f;
-static const float kBtnX = 24.0f, kBtnY = 426.0f, kBtnW = 772.0f, kBtnH = 48.0f;
-static const float kRefreshX = 698.0f, kRefreshY = 78.0f, kRefreshW = 98.0f, kRefreshH = 28.0f;
-static const float kCloseX = 764.0f, kCloseY = 14.0f, kCloseW = 32.0f, kCloseH = 32.0f;
-static const float kMinX = 724.0f, kMinY = 14.0f, kMinW = 32.0f, kMinH = 32.0f;
+static void drawRing(gp::Graphics& g, float cx, float cy, float radius, float width, int argb) {
+    if (radius <= 0.0f) return;
+    gp::Pen pen(col(argb), width);
+    g.DrawEllipse(&pen, cx - radius, cy - radius, radius * 2.0f, radius * 2.0f);
+}
+
+static float measureTextWidth(gp::Graphics& g, const std::wstring& text, float size, bool bold) {
+    if (text.empty()) return 0.0f;
+    gp::Font font(g_fontFamily, size, bold ? gp::FontStyleBold : gp::FontStyleRegular, gp::UnitPixel);
+    gp::RectF box(0.0f, 0.0f, 2400.0f, 200.0f);
+    gp::RectF out(0.0f, 0.0f, 0.0f, 0.0f);
+    gp::StringFormat fmt;
+    fmt.SetFormatFlags(gp::StringFormatFlagsNoWrap | gp::StringFormatFlagsMeasureTrailingSpaces);
+    g.MeasureString(text.c_str(), (INT)text.size(), &font, box, &fmt, &out);
+    return out.Width;
+}
+
+static float measureSpacedWidth(gp::Graphics& g, const std::wstring& text, float size, bool bold, float spacing) {
+    if (text.empty()) return 0.0f;
+    gp::Font font(g_fontFamily, size, bold ? gp::FontStyleBold : gp::FontStyleRegular, gp::UnitPixel);
+    gp::StringFormat measureFmt(gp::StringFormat::GenericTypographic());
+    measureFmt.SetFormatFlags(gp::StringFormatFlagsNoWrap | gp::StringFormatFlagsMeasureTrailingSpaces);
+    float total = 0.0f;
+    for (size_t i = 0; i < text.size(); i++) {
+        gp::RectF box(0.0f, 0.0f, 600.0f, 200.0f);
+        gp::RectF out(0.0f, 0.0f, 0.0f, 0.0f);
+        g.MeasureString(text.c_str() + i, 1, &font, box, &measureFmt, &out);
+        total += out.Width;
+        if (i + 1 < text.size()) total += spacing;
+    }
+    return total;
+}
+
+// Draws a single-line text with manual letter spacing starting at x; returns the total width.
+static float drawSpacedTextAt(gp::Graphics& g, const std::wstring& text, float x, float y, float h,
+                              float size, int argb, bool bold, float spacing) {
+    if (text.empty()) return 0.0f;
+    gp::Font font(g_fontFamily, size, bold ? gp::FontStyleBold : gp::FontStyleRegular, gp::UnitPixel);
+    gp::StringFormat fmt(gp::StringFormat::GenericTypographic());
+    fmt.SetFormatFlags(gp::StringFormatFlagsNoWrap);
+    fmt.SetLineAlignment(gp::StringAlignmentCenter);
+    gp::StringFormat measureFmt(gp::StringFormat::GenericTypographic());
+    measureFmt.SetFormatFlags(gp::StringFormatFlagsNoWrap | gp::StringFormatFlagsMeasureTrailingSpaces);
+    std::vector<float> widths(text.size(), 0.0f);
+    float total = 0.0f;
+    for (size_t i = 0; i < text.size(); i++) {
+        gp::RectF box(0.0f, 0.0f, 600.0f, 200.0f);
+        gp::RectF out(0.0f, 0.0f, 0.0f, 0.0f);
+        g.MeasureString(text.c_str() + i, 1, &font, box, &measureFmt, &out);
+        widths[i] = out.Width;
+        total += widths[i] + spacing;
+    }
+    total -= spacing;
+    float cur = x;
+    gp::SolidBrush br(col(argb));
+    for (size_t i = 0; i < text.size(); i++) {
+        if (text[i] != L' ') {
+            g.DrawString(text.c_str() + i, 1, &font, gp::RectF(cur, y, widths[i] + 8.0f, h), &fmt, &br);
+        }
+        cur += widths[i] + spacing;
+    }
+    return total;
+}
+
+// Draws a single-line text with manual letter spacing, horizontally centered on cx.
+static void drawSpacedText(gp::Graphics& g, const std::wstring& text, float cx, float y, float h,
+                           float size, int argb, bool bold, float spacing) {
+    float total = measureSpacedWidth(g, text, size, bold, spacing);
+    drawSpacedTextAt(g, text, cx - total * 0.5f, y, h, size, argb, bold, spacing);
+}
+
+// ----- Brand mark from reference/branding/logo-mark.svg & logo.svg -----
+
+static void drawAacLogoMark(gp::Graphics& g, float x, float y, float size, bool withOuterGlow, float glowBoost) {
+    float s = size / 64.0f;
+    if (withOuterGlow) {
+        float pulse = clampf(glowBoost, 0.0f, 1.0f);
+        int a1 = (int)((0.20f + pulse * 0.18f) * 255.0f);
+        drawRadialAura(g, x + size * 0.5f, y + size * 0.5f, size * 1.42f,
+                       (a1 << 24) | 0x0067E8F9, 0x00070A14);
+        int a2 = (int)((0.12f + pulse * 0.14f) * 255.0f);
+        drawRadialAura(g, x + size * 0.62f, y + size * 0.64f, size * 1.12f,
+                       (a2 << 24) | 0x00A78BFA, 0x00070A14);
+    }
+
+    float tx = x + 0.5f * s;
+    float ty = y + 0.5f * s;
+    float tw = 63.0f * s;
+    float th = 63.0f * s;
+    float tr = 14.6f * s;
+
+    // Soft drop shadow beneath the tile.
+    fillRound(g, tx + 1.0f * s, ty + 2.2f * s, tw, th, tr, 0x55000000);
+
+    // Rounded midnight-blue tile surface (#17243A -> #0B1020 -> #16132A).
+    fillRoundTriGradient(g, tx, ty, tw, th, tr,
+                         0xFF1A2A44, 0xFF0B1020, 0xFF181430,
+                         tx, ty, tx + tw, ty + th);
+
+    // Inner aura + soft top sheen clipped to the tile.
+    {
+        gp::GraphicsPath clipPath;
+        addRound(clipPath, tx, ty, tw, th, tr);
+        gp::GraphicsState st = g.Save();
+        g.SetClip(&clipPath, gp::CombineModeIntersect);
+        drawRadialAura(g, x + 30.0f * s, y + 27.0f * s, 34.0f * s, 0x3067E8F9, 0x0010182A);
+        drawRadialAura(g, x + 43.0f * s, y + 41.0f * s, 27.0f * s, 0x1EA78BFA, 0x0010182A);
+        gp::LinearGradientBrush sheen(gp::PointF(x, y), gp::PointF(x, y + size * 0.52f),
+                                      col(0x1CFFFFFF), col(0x00FFFFFF));
+        g.FillRectangle(&sheen, x, y, size, size * 0.52f);
+        g.Restore(st);
+    }
+
+    // Corner brackets only on very large marks to keep small tiles clean.
+    if (size >= 120.0f) {
+        gp::Pen brPen(col(0x38B5D1EE), 1.0f * s);
+        brPen.SetStartCap(gp::LineCapRound);
+        brPen.SetEndCap(gp::LineCapRound);
+        brPen.SetLineJoin(gp::LineJoinRound);
+        auto P = [&](float u, float v) { return gp::PointF(x + u * s, y + v * s); };
+        gp::GraphicsPath bp;
+        bp.AddLine(P(12.0f, 17.75f), P(12.0f, 14.75f));
+        bp.AddArc(x + 12.0f * s, y + 12.0f * s, 5.5f * s, 5.5f * s, 180.0f, 90.0f);
+        bp.AddLine(P(14.75f, 12.0f), P(17.5f, 12.0f));
+        g.DrawPath(&brPen, &bp);
+    }
+
+    // Subtle cyan -> violet rim stroke.
+    strokeRoundTriGradient(g, tx, ty, tw, th, tr,
+                           (1.25f * s) > 1.0f ? (1.25f * s) : 1.0f,
+                           0xA867E8F9, 0x2867E8F9, 0x8EA78BFA);
+
+    // Inner diamond core translucent fill.
+    gp::PointF diamond[4] = {
+        gp::PointF(x + 32.0f * s, y + 26.0f * s),
+        gp::PointF(x + 42.59f * s, y + 34.0f * s),
+        gp::PointF(x + 32.0f * s, y + 44.0f * s),
+        gp::PointF(x + 21.41f * s, y + 34.0f * s)
+    };
+    {
+        gp::GraphicsPath corePath;
+        corePath.AddPolygon(diamond, 4);
+        gp::LinearGradientBrush coreBr(gp::PointF(x + 21.0f * s, y + 26.0f * s),
+                                       gp::PointF(x + 43.0f * s, y + 44.0f * s),
+                                       col(0x3867E8F9), col(0x0FA78BFA));
+        g.FillPath(&coreBr, &corePath);
+    }
+
+    // Angular "A" and central diamond with brand 3-stop gradient.
+    gp::LinearGradientBrush facetBr(gp::PointF(x + 14.0f * s, y + 47.0f * s),
+                                    gp::PointF(x + 46.0f * s, y + 17.0f * s),
+                                    col(0xFF34D399), col(0xFFA78BFA));
+    facetBr.SetWrapMode(gp::WrapModeTileFlipXY);
+    gp::Color facetColors[3] = { col(0xFF34D399), col(0xFF67E8F9), col(0xFFA78BFA) };
+    gp::REAL facetPos[3] = { 0.0f, 0.52f, 1.0f };
+    facetBr.SetInterpolationColors(facetColors, facetPos, 3);
+
+    float strokeW = 3.1f * s;
+    if (strokeW < 1.9f) strokeW = 1.9f;
+    gp::Pen pen(&facetBr, strokeW);
+    pen.SetStartCap(gp::LineCapRound);
+    pen.SetEndCap(gp::LineCapRound);
+    pen.SetLineJoin(gp::LineJoinRound);
+
+    gp::GraphicsPath aPath;
+    aPath.AddLine(gp::PointF(x + 14.0f * s, y + 48.0f * s), gp::PointF(x + 32.0f * s, y + 14.0f * s));
+    aPath.AddLine(gp::PointF(x + 32.0f * s, y + 14.0f * s), gp::PointF(x + 50.0f * s, y + 48.0f * s));
+    g.DrawPath(&pen, &aPath);
+
+    gp::GraphicsPath dPath;
+    dPath.AddPolygon(diamond, 4);
+    g.DrawPath(&pen, &dPath);
+}
+
+// ----- Icons -----
+
+static void drawRefreshIcon(gp::Graphics& g, float cx, float cy, float r, int argb, float strokeW = 1.35f) {
+    gp::Pen pen(col(argb), strokeW);
+    pen.SetStartCap(gp::LineCapRound);
+    pen.SetEndCap(gp::LineCapRound);
+    pen.SetLineJoin(gp::LineJoinRound);
+    const float endDeg = -35.0f;
+    g.DrawArc(&pen, cx - r, cy - r, r * 2.0f, r * 2.0f, 25.0f, 300.0f);
+    float rad = endDeg * 3.14159265f / 180.0f;
+    float ex = cx + cosf(rad) * r;
+    float ey = cy + sinf(rad) * r;
+    gp::GraphicsPath arrow;
+    arrow.AddLine(gp::PointF(ex - r * 0.62f, ey - r * 0.10f), gp::PointF(ex, ey));
+    arrow.AddLine(gp::PointF(ex, ey), gp::PointF(ex + r * 0.10f, ey - r * 0.62f));
+    g.DrawPath(&pen, &arrow);
+}
+
+static void drawCheckIcon(gp::Graphics& g, float cx, float cy, float size, float strokeW, int argb) {
+    gp::Pen pen(col(argb), strokeW);
+    pen.SetStartCap(gp::LineCapRound);
+    pen.SetEndCap(gp::LineCapRound);
+    pen.SetLineJoin(gp::LineJoinRound);
+    gp::GraphicsPath p;
+    p.AddLine(gp::PointF(cx - size * 0.42f, cy + size * 0.02f),
+              gp::PointF(cx - size * 0.12f, cy + size * 0.34f));
+    p.AddLine(gp::PointF(cx - size * 0.12f, cy + size * 0.34f),
+              gp::PointF(cx + size * 0.44f, cy - size * 0.30f));
+    g.DrawPath(&pen, &p);
+}
+
+static void drawAlertBadge(gp::Graphics& g, float cx, float cy, float r, int bgArgb, int fgArgb,
+                           float strokeW = 1.5f) {
+    drawCircle(g, cx, cy, r, bgArgb);
+    gp::Pen pen(col(fgArgb), strokeW);
+    pen.SetStartCap(gp::LineCapRound);
+    pen.SetEndCap(gp::LineCapRound);
+    g.DrawLine(&pen, cx, cy - r * 0.46f, cx, cy + r * 0.10f);
+    drawCircle(g, cx, cy + r * 0.44f, r * 0.13f, fgArgb);
+}
+
+static void drawBoltIcon(gp::Graphics& g, float cx, float cy, float size, int argb) {
+    gp::SolidBrush br(col(argb));
+    gp::PointF shape[7] = {
+        gp::PointF(cx + size * 0.12f, cy - size * 0.50f),
+        gp::PointF(cx - size * 0.34f, cy + size * 0.06f),
+        gp::PointF(cx - size * 0.04f, cy + size * 0.06f),
+        gp::PointF(cx - size * 0.14f, cy + size * 0.52f),
+        gp::PointF(cx + size * 0.34f, cy - size * 0.08f),
+        gp::PointF(cx + size * 0.04f, cy - size * 0.08f),
+        gp::PointF(cx + size * 0.24f, cy - size * 0.50f)
+    };
+    g.FillPolygon(&br, shape, 7);
+}
+
+static void drawArrowRight(gp::Graphics& g, float cx, float cy, float size, float strokeW, int argb) {
+    gp::Pen pen(col(argb), strokeW);
+    pen.SetStartCap(gp::LineCapRound);
+    pen.SetEndCap(gp::LineCapRound);
+    pen.SetLineJoin(gp::LineJoinRound);
+    float half = size * 0.5f;
+    g.DrawLine(&pen, cx - half, cy, cx + half, cy);
+    g.DrawLine(&pen, cx + half - size * 0.34f, cy - size * 0.34f, cx + half, cy);
+    g.DrawLine(&pen, cx + half - size * 0.34f, cy + size * 0.34f, cx + half, cy);
+}
+
+static void drawSparkle(gp::Graphics& g, float cx, float cy, float r, int argb) {
+    drawCircle(g, cx, cy, r * 1.4f, withAlpha(argb, 28));
+    float k = 0.20f;
+    gp::PointF pts[8] = {
+        gp::PointF(cx, cy - r), gp::PointF(cx + r * k, cy - r * k),
+        gp::PointF(cx + r, cy), gp::PointF(cx + r * k, cy + r * k),
+        gp::PointF(cx, cy + r), gp::PointF(cx - r * k, cy + r * k),
+        gp::PointF(cx - r, cy), gp::PointF(cx - r * k, cy - r * k)
+    };
+    gp::SolidBrush br(col(argb));
+    g.FillPolygon(&br, pts, 8);
+}
+
+// ----- Scene: midnight sky, aurora, stars, layered mountains and pine silhouettes -----
+
+static void drawAuroraBeam(gp::Graphics& g, float x1, float y1, float x2, float y2, float width, int argbCenter) {
+    const float kW[4] = { 3.5f, 2.1f, 1.35f, 0.60f };
+    const float kA[4] = { 0.09f, 0.20f, 0.42f, 0.78f };
+    int baseA = (argbCenter >> 24) & 255;
+    for (int i = 0; i < 4; i++) {
+        int a = (int)(baseA * kA[i] + 0.5f);
+        int transparent = withAlpha(argbCenter, 0);
+        gp::LinearGradientBrush br(gp::PointF(x1, y1), gp::PointF(x2, y2), col(transparent), col(transparent));
+        gp::Color cs[4] = { col(transparent), col(withAlpha(argbCenter, a)),
+                            col(withAlpha(argbCenter, (int)(a * 0.68f))), col(transparent) };
+        gp::REAL ps[4] = { 0.0f, 0.28f, 0.70f, 1.0f };
+        br.SetWrapMode(gp::WrapModeTileFlipXY);
+        br.SetInterpolationColors(cs, ps, 4);
+        gp::Pen pen(&br, width * kW[i]);
+        pen.SetStartCap(gp::LineCapRound);
+        pen.SetEndCap(gp::LineCapRound);
+        g.DrawLine(&pen, x1, y1, x2, y2);
+    }
+}
+
+static void drawAuroraRibbon(gp::Graphics& g, float x0, float y0, float c1x, float c1y,
+                             float c2x, float c2y, float x1, float y1, float width, int argbCenter) {
+    const float kW[3] = { 1.9f, 1.25f, 0.6f };
+    const float kA[3] = { 0.30f, 0.52f, 0.85f };
+    int baseA = (argbCenter >> 24) & 255;
+    for (int layer = 0; layer < 3; layer++) {
+        gp::GraphicsPath path;
+        path.AddBezier(x0, y0, c1x, c1y, c2x, c2y, x1, y1);
+        int a = (int)(baseA * kA[layer] + 0.5f);
+        int transparent = withAlpha(argbCenter, 0);
+        gp::LinearGradientBrush br(gp::PointF(x0, 0.0f), gp::PointF(x1, 0.0f), col(transparent), col(transparent));
+        gp::Color cs[5] = { col(transparent), col(withAlpha(argbCenter, (int)(a * 0.45f))),
+                            col(withAlpha(argbCenter, a)), col(withAlpha(argbCenter, (int)(a * 0.45f))), col(transparent) };
+        gp::REAL ps[5] = { 0.0f, 0.22f, 0.50f, 0.78f, 1.0f };
+        br.SetWrapMode(gp::WrapModeTileFlipXY);
+        br.SetInterpolationColors(cs, ps, 5);
+        gp::Pen pen(&br, width * kW[layer]);
+        pen.SetStartCap(gp::LineCapRound);
+        pen.SetEndCap(gp::LineCapRound);
+        g.DrawPath(&pen, &path);
+    }
+}
+
+struct ScenePt {
+    float x;
+    float y;
+};
+
+static float ridgeYAt(const ScenePt* ridge, int n, float x) {
+    if (x <= ridge[0].x) return ridge[0].y;
+    for (int i = 0; i + 1 < n; i++) {
+        if (x <= ridge[i + 1].x) {
+            float t = (x - ridge[i].x) / (ridge[i + 1].x - ridge[i].x);
+            return ridge[i].y + (ridge[i + 1].y - ridge[i].y) * t;
+        }
+    }
+    return ridge[n - 1].y;
+}
+
+static void drawPine(gp::Graphics& g, float x, float baseY, float h, int argb) {
+    gp::SolidBrush br(col(argb));
+    float w = h * 0.44f;
+    gp::PointF trunk[4] = {
+        gp::PointF(x - w * 0.06f, baseY - h * 0.14f), gp::PointF(x + w * 0.06f, baseY - h * 0.14f),
+        gp::PointF(x + w * 0.07f, baseY), gp::PointF(x - w * 0.07f, baseY)
+    };
+    g.FillPolygon(&br, trunk, 4);
+    for (int k = 0; k < 3; k++) {
+        float topY = baseY - h * (1.0f - k * 0.26f);
+        float botY = baseY - h * (0.42f - k * 0.18f);
+        float halfW = w * (0.48f + k * 0.26f);
+        gp::PointF tri[3] = { gp::PointF(x, topY), gp::PointF(x + halfW, botY), gp::PointF(x - halfW, botY) };
+        g.FillPolygon(&br, tri, 3);
+    }
+}
+
+static void paintScene(gp::Graphics& g, float base, float fadeStart, float fadeEnd) {
+    const float s = base / 205.0f;
+    auto S = [s](float x, float y) { return gp::PointF(x, y * s); };
+
+    // Sky gradient.
+    {
+        gp::LinearGradientBrush sky(gp::PointF(0.0f, 0.0f), gp::PointF(0.0f, base + 8.0f),
+                                    col(0xFF07112A), col(0xFF081422));
+        sky.SetWrapMode(gp::WrapModeTileFlipXY);
+        gp::Color sc[4] = { col(0xFF071027), col(0xFF0B1E38), col(0xFF0E2438), col(0xFF081322) };
+        gp::REAL sp[4] = { 0.0f, 0.40f, 0.72f, 1.0f };
+        sky.SetInterpolationColors(sc, sp, 4);
+        g.FillRectangle(&sky, 0.0f, 0.0f, 520.0f, base + 8.0f);
+    }
+
+    // Wide atmospheric glows: emerald left, cyan center, violet right.
+    drawEllipseAura(g, 58.0f, 112.0f * s, 195.0f, 160.0f * s, 0x701CBE9E, 0x001CBE9E);
+    drawEllipseAura(g, 152.0f, 36.0f * s, 150.0f, 112.0f * s, 0x4A38BDF8, 0x0038BDF8);
+    drawEllipseAura(g, 436.0f, 104.0f * s, 190.0f, 150.0f * s, 0x708B5CF6, 0x008B5CF6);
+    drawEllipseAura(g, 372.0f, 22.0f * s, 150.0f, 100.0f * s, 0x443B82F6, 0x003B82F6);
+    drawEllipseAura(g, 262.0f, 146.0f * s, 205.0f, 125.0f * s, 0x3A2DD4BF, 0x002DD4BF);
+    drawEllipseAura(g, 250.0f, 52.0f * s, 170.0f, 96.0f * s, 0x1F93C5FD, 0x0093C5FD);
+
+    // Sweeping aurora ribbons.
+    drawAuroraRibbon(g, 8.0f, 128.0f * s, 120.0f, 24.0f * s, 300.0f, 96.0f * s, 512.0f, 12.0f * s,
+                     30.0f, 0x4634D399);
+    drawAuroraRibbon(g, 120.0f, 8.0f * s, 240.0f, 74.0f * s, 366.0f, 4.0f * s, 506.0f, 98.0f * s,
+                     22.0f, 0x3B67E8F9);
+
+    // Diagonal aurora beams: left emerald/teal, right violet/indigo.
+    struct Beam { float x1, y1, x2, y2, w; int c; };
+    static const Beam kBeams[] = {
+        { 12.0f, -10.0f, 106.0f, 150.0f, 46.0f, 0x6A2DD4BF },
+        { 48.0f, -12.0f, 140.0f, 152.0f, 34.0f, 0x7A4FD1B5 },
+        { 86.0f, -10.0f, 174.0f, 146.0f, 28.0f, 0x6634D399 },
+        { 126.0f, -12.0f, 208.0f, 132.0f, 22.0f, 0x5267E8F9 },
+        { 164.0f, -10.0f, 232.0f, 112.0f, 18.0f, 0x3D67E8F9 },
+        { 242.0f, -14.0f, 224.0f, 94.0f, 20.0f, 0x2867E8F9 },
+        { 520.0f, 30.0f, 396.0f, 152.0f, 44.0f, 0x66A78BFA },
+        { 490.0f, 2.0f, 366.0f, 146.0f, 34.0f, 0x66818CF8 },
+        { 456.0f, -8.0f, 338.0f, 136.0f, 28.0f, 0x547C3AED },
+        { 420.0f, 12.0f, 312.0f, 130.0f, 24.0f, 0x4867E8F9 },
+        { 382.0f, 8.0f, 288.0f, 114.0f, 20.0f, 0x3667E8F9 }
+    };
+    for (const Beam& b : kBeams) {
+        drawAuroraBeam(g, b.x1, b.y1 * s, b.x2, b.y2 * s, b.w * (0.82f + 0.22f * s), b.c);
+    }
+
+    // Very subtle grain to soften gradient banding in the sky.
+    for (int i = 0; i < 320; i++) {
+        float gx = floorf(hash01(i * 11 + 101) * 520.0f);
+        float gy = floorf(hash01(i * 11 + 203) * (base * 0.92f));
+        int ga = 4 + (int)(hash01(i * 11 + 307) * 9.0f);
+        gp::SolidBrush gb(col(withAlpha(i % 2 == 0 ? 0xDCEBFF : 0x081226, ga)));
+        g.FillRectangle(&gb, gx, gy, 1.0f, 1.0f);
+    }
+
+    // Stars.
+    for (int i = 0; i < 68; i++) {
+        float x = hash01(i * 7 + 1) * 520.0f;
+        float y = hash01(i * 7 + 3) * base * 0.66f;
+        float r = 0.55f + hash01(i * 7 + 5) * 1.05f;
+        int a = 38 + (int)(hash01(i * 7 + 9) * 128.0f);
+        int pick = i % 5;
+        int c = pick == 0 ? 0xA5F3FC : (pick == 1 ? 0xDDD6FE : 0xDCEBFF);
+        drawCircle(g, x, y, r, withAlpha(c, a));
+    }
+
+    // Four-point sparkles.
+    struct Spark { float x, y, r, a; };
+    static const Spark kSparks[] = {
+        { 92.0f, 26.0f, 3.2f, 200.0f }, { 166.0f, 11.0f, 2.0f, 170.0f },
+        { 386.0f, 23.0f, 2.8f, 195.0f }, { 468.0f, 44.0f, 2.2f, 170.0f },
+        { 63.0f, 72.0f, 1.9f, 160.0f }, { 447.0f, 79.0f, 2.4f, 175.0f },
+        { 318.0f, 13.0f, 1.8f, 165.0f }, { 258.0f, 50.0f, 1.45f, 130.0f },
+        { 34.0f, 42.0f, 1.4f, 125.0f }
+    };
+    for (const Spark& sp : kSparks) {
+        drawSparkle(g, sp.x, sp.y * s, sp.r * (0.82f + 0.24f * s), withAlpha(0xE8F4FF, (int)sp.a));
+    }
+
+    // Mountain ridges (normalized to 520 x 205, vertically scaled by s).
+    static const ScenePt kFarLeft[] = {
+        { 0, 104 }, { 18, 92 }, { 34, 100 }, { 52, 82 }, { 68, 94 }, { 82, 86 }, { 98, 102 }, { 116, 96 },
+        { 134, 112 }, { 152, 108 }, { 174, 126 }, { 196, 138 }, { 218, 132 }, { 242, 152 }, { 262, 166 },
+        { 280, 186 }, { 292, 205 }
+    };
+    static const ScenePt kFarRight[] = {
+        { 252, 205 }, { 260, 186 }, { 272, 168 }, { 290, 150 }, { 310, 130 }, { 332, 134 }, { 352, 116 },
+        { 374, 120 }, { 394, 104 }, { 414, 110 }, { 432, 94 }, { 448, 102 }, { 466, 86 }, { 486, 108 },
+        { 502, 98 }, { 520, 112 }
+    };
+    static const ScenePt kMidLeft[] = {
+        { 0, 138 }, { 16, 126 }, { 36, 136 }, { 54, 120 }, { 72, 132 }, { 92, 124 }, { 112, 140 },
+        { 132, 134 }, { 154, 148 }, { 178, 144 }, { 202, 160 }, { 228, 168 }, { 252, 184 }, { 270, 205 }
+    };
+    static const ScenePt kMidRight[] = {
+        { 262, 205 }, { 274, 188 }, { 294, 174 }, { 314, 164 }, { 336, 150 }, { 358, 154 }, { 380, 142 },
+        { 402, 146 }, { 424, 130 }, { 444, 138 }, { 464, 126 }, { 484, 140 }, { 504, 130 }, { 520, 142 }
+    };
+    static const ScenePt kNearLeft[] = {
+        { 0, 166 }, { 24, 158 }, { 48, 164 }, { 74, 156 }, { 100, 168 }, { 128, 162 }, { 156, 174 },
+        { 184, 180 }, { 212, 192 }, { 240, 198 }, { 268, 205 }
+    };
+    static const ScenePt kNearRight[] = {
+        { 268, 205 }, { 290, 198 }, { 318, 190 }, { 346, 180 }, { 372, 176 }, { 398, 164 }, { 424, 170 },
+        { 448, 158 }, { 472, 168 }, { 496, 160 }, { 520, 170 }
+    };
+
+    auto toPoints = [&](const ScenePt* p, int n) {
+        std::vector<gp::PointF> out;
+        out.reserve(n);
+        for (int i = 0; i < n; i++) out.push_back(S(p[i].x, p[i].y));
+        return out;
+    };
+    auto drawLayer = [&](const ScenePt* ridge, int n, float bottomNorm,
+                         float x0, int c0, float x1, int c1,
+                         float hx0, int hc0, float hx1, int hc1, float hiW) {
+        std::vector<gp::PointF> top = toPoints(ridge, n);
+        std::vector<gp::PointF> poly = top;
+        poly.push_back(S(ridge[n - 1].x, bottomNorm));
+        poly.push_back(S(ridge[0].x, bottomNorm));
+        fillPolyXGradient(g, poly.data(), (int)poly.size(), x0, c0, x1, c1);
+        if ((hc0 >> 24) != 0 || (hc1 >> 24) != 0) {
+            strokePolyXGradient(g, top.data(), (int)top.size(), false, hx0, hc0, hx1, hc1, hiW);
+        }
+    };
+
+    const int nFarL = (int)(sizeof(kFarLeft) / sizeof(kFarLeft[0]));
+    const int nFarR = (int)(sizeof(kFarRight) / sizeof(kFarRight[0]));
+    const int nMidL = (int)(sizeof(kMidLeft) / sizeof(kMidLeft[0]));
+    const int nMidR = (int)(sizeof(kMidRight) / sizeof(kMidRight[0]));
+    const int nNearL = (int)(sizeof(kNearLeft) / sizeof(kNearLeft[0]));
+    const int nNearR = (int)(sizeof(kNearRight) / sizeof(kNearRight[0]));
+
+    drawLayer(kFarLeft, nFarL, 205.0f, 0.0f, 0xD02E6E8C, 292.0f, 0x24243F66,
+              0.0f, 0xA867E8F9, 290.0f, 0x0067E8F9, 1.05f);
+    drawLayer(kFarRight, nFarR, 205.0f, 520.0f, 0xD24A3F94, 252.0f, 0x24192345,
+              258.0f, 0x00A78BFA, 520.0f, 0xC8A78BFA, 1.05f);
+    drawLayer(kMidLeft, nMidL, 205.0f, 0.0f, 0xE81B4B66, 286.0f, 0x00102236,
+              0.0f, 0x8867E8F9, 286.0f, 0x0067E8F9, 0.9f);
+    drawLayer(kMidRight, nMidR, 205.0f, 520.0f, 0xE8362F70, 268.0f, 0x0013142C,
+              268.0f, 0x00A78BFA, 520.0f, 0x96A78BFA, 0.9f);
+
+    // Back row of pines for depth.
+    for (int i = 0; i < 30; i++) {
+        float x = -2.0f + i * 8.8f + hash01(i * 5 + 2) * 3.0f;
+        if (x > 286.0f) break;
+        float baseN = ridgeYAt(kMidLeft, nMidL, x) + 2.0f;
+        float h = 11.0f + hash01(i * 5 + 4) * 12.0f;
+        gp::PointF bp = S(x, baseN);
+        drawPine(g, bp.X, bp.Y + 2.0f * s, h * s, 0xCC102A3F);
+    }
+    for (int i = 0; i < 30; i++) {
+        float x = 522.0f - i * 8.8f - hash01(i * 5 + 32) * 3.0f;
+        if (x < 254.0f) break;
+        float baseN = ridgeYAt(kMidRight, nMidR, x) + 2.0f;
+        float h = 11.0f + hash01(i * 5 + 36) * 12.0f;
+        gp::PointF bp = S(x, baseN);
+        drawPine(g, bp.X, bp.Y + 2.0f * s, h * s, 0xCC1E2146);
+    }
+
+    // Near silhouettes.
+    drawLayer(kNearLeft, nNearL, 205.0f, 0.0f, 0xFF0B1728, 286.0f, 0xFF0A101D,
+              0.0f, 0x5567E8F9, 286.0f, 0x0067E8F9, 0.8f);
+    drawLayer(kNearRight, nNearR, 205.0f, 520.0f, 0xFF14152B, 266.0f, 0xFF0A101D,
+              266.0f, 0x00A78BFA, 520.0f, 0x66A78BFA, 0.8f);
+
+    // Dense foreground pine forest framing the left and right edges.
+    for (int i = 0; i < 44; i++) {
+        float x = -8.0f + i * 6.5f + hash01(i * 9 + 3) * 3.0f;
+        if (x > 282.0f) break;
+        float baseN = ridgeYAt(kNearLeft, nNearL, x) + 3.0f + hash01(i * 9 + 5) * 2.0f;
+        float edge = 1.0f - clampf((x - 150.0f) / 150.0f, 0.0f, 1.0f) * 0.35f;
+        float h = (17.0f + hash01(i * 9 + 7) * 18.0f) * edge;
+        gp::PointF bp = S(x, baseN);
+        drawPine(g, bp.X, bp.Y + 3.0f * s, h * s, 0xFF050B16);
+    }
+    for (int i = 0; i < 44; i++) {
+        float x = 528.0f - i * 6.5f - hash01(i * 9 + 43) * 3.0f;
+        if (x < 238.0f) break;
+        float baseN = ridgeYAt(kNearRight, nNearR, x) + 3.0f + hash01(i * 9 + 45) * 2.0f;
+        float edge = 1.0f - clampf((372.0f - x) / 150.0f, 0.0f, 1.0f) * 0.35f;
+        float h = (17.0f + hash01(i * 9 + 47) * 18.0f) * edge;
+        gp::PointF bp = S(x, baseN);
+        drawPine(g, bp.X, bp.Y + 3.0f * s, h * s, 0xFF050B16);
+    }
+
+    // Fade the landscape into the midnight card body.
+    {
+        gp::LinearGradientBrush fade(gp::PointF(0.0f, fadeStart), gp::PointF(0.0f, fadeEnd),
+                                     col(0x00070A14), col(0xFF070A14));
+        fade.SetWrapMode(gp::WrapModeTileFlipXY);
+        gp::Color fc[3] = { col(0x00070A14), col(0x99070A14), col(0xFF070A14) };
+        gp::REAL fp[3] = { 0.0f, 0.58f, 1.0f };
+        fade.SetInterpolationColors(fc, fp, 3);
+        g.FillRectangle(&fade, 0.0f, fadeStart, 520.0f, fadeEnd - fadeStart + 1.0f);
+        gp::SolidBrush body(col(0xFF070A14));
+        g.FillRectangle(&body, 0.0f, fadeEnd, 520.0f, 578.0f - fadeEnd + 2.0f);
+    }
+}
+
+// ----- Geometry constants -----
+
+static const float kWinW = 520.0f, kWinH = 578.0f, kWinR = 18.0f;
+static const float kCtrlY = 12.0f, kCtrlSize = 28.0f;
+static const float kCloseX = kWinW - 12.0f - kCtrlSize;
+static const float kMinX = kCloseX - kCtrlSize - 4.0f;
+static const float kHeroDragBottom = 160.0f;
+
+static const float kHeaderY = 163.0f, kHeaderH = 30.0f;
+static const float kRefreshX = 386.0f, kRefreshY = 163.0f, kRefreshW = 108.0f, kRefreshH = 30.0f;
+
+static const float kListX = 26.0f, kListY = 200.0f, kListW = 468.0f;
+static const float kRowH = 60.0f, kRowGap = 8.0f, kRowStep = kRowH + kRowGap;
+static const int kMaxVisibleRows = 4;
+static const float kListH = kMaxVisibleRows * kRowH + (kMaxVisibleRows - 1) * kRowGap; // 264
+
+static const float kStripX = 26.0f, kStripY = 472.0f, kStripW = 468.0f, kStripH = 28.0f;
+static const float kBtnX = 26.0f, kBtnY = 508.0f, kBtnW = 468.0f, kBtnH = 48.0f;
 
 enum HitAction {
     HIT_NONE = 0,
@@ -470,31 +1135,52 @@ enum HitAction {
     HIT_REFRESH = 3,
     HIT_INJECT = 4,
     HIT_ROW = 5,
-    HIT_HEADER = 6
+    HIT_HEADER = 6,
+    HIT_DISMISS = 7
 };
 
 static bool inRect(float x, float y, float rx, float ry, float rw, float rh) {
     return x >= rx && x <= rx + rw && y >= ry && y <= ry + rh;
 }
 
+static bool overlayActive() {
+    return g_busy || g_successOverlayTicks > 0 || g_errorOverlay;
+}
+
+static float currentRowW() {
+    return (int)g_clients.size() > kMaxVisibleRows ? 452.0f : 468.0f;
+}
+
 static int rowAt(float lx, float ly) {
-    if (g_busy || lx < kRowX || lx > kRowX + kRowW) return -1;
+    if (overlayActive()) return -1;
+    float rowW = currentRowW();
+    if (lx < kListX || lx > kListX + rowW) return -1;
     int visible = (int)g_clients.size() - g_listScroll;
-    if (visible > 4) visible = 4;
+    if (visible > kMaxVisibleRows) visible = kMaxVisibleRows;
     for (int i = 0; i < visible; i++) {
-        float y = kRowsY + i * kRowStep;
+        float y = kListY + i * kRowStep;
         if (ly >= y && ly <= y + kRowH) return g_listScroll + i;
     }
     return -1;
 }
 
 static int actionAt(float lx, float ly) {
-    if (inRect(lx, ly, kCloseX, kCloseY, kCloseW, kCloseH)) return HIT_CLOSE;
-    if (inRect(lx, ly, kMinX, kMinY, kMinW, kMinH)) return HIT_MIN;
+    if (inRect(lx, ly, kCloseX, kCtrlY, kCtrlSize, kCtrlSize)) return HIT_CLOSE;
+    if (inRect(lx, ly, kMinX, kCtrlY, kCtrlSize, kCtrlSize)) return HIT_MIN;
+    if (g_busy) {
+        if (ly < 60.0f) return HIT_HEADER;
+        return HIT_NONE;
+    }
+    if (g_successOverlayTicks > 0 || g_errorOverlay) {
+        if (inRect(lx, ly, kBtnX, kBtnY, kBtnW, kBtnH)) return HIT_DISMISS;
+        if (ly < 56.0f) return HIT_HEADER;
+        if (g_successOverlayTicks > 0) return HIT_DISMISS;
+        return HIT_NONE;
+    }
     if (inRect(lx, ly, kRefreshX, kRefreshY, kRefreshW, kRefreshH)) return HIT_REFRESH;
     if (inRect(lx, ly, kBtnX, kBtnY, kBtnW, kBtnH)) return HIT_INJECT;
     if (rowAt(lx, ly) >= 0) return HIT_ROW;
-    if (ly < kHeaderH) return HIT_HEADER;
+    if (ly < kHeroDragBottom) return HIT_HEADER;
     return HIT_NONE;
 }
 
@@ -505,10 +1191,20 @@ static int selectedIndex() {
     return -1;
 }
 
+static void ensureSelectedVisible() {
+    int idx = selectedIndex();
+    if (idx < 0) return;
+    if (idx < g_listScroll) g_listScroll = idx;
+    if (idx >= g_listScroll + kMaxVisibleRows) g_listScroll = idx - (kMaxVisibleRows - 1);
+    int maxScroll = (int)g_clients.size() > kMaxVisibleRows ? (int)g_clients.size() - kMaxVisibleRows : 0;
+    if (g_listScroll > maxScroll) g_listScroll = maxScroll;
+    if (g_listScroll < 0) g_listScroll = 0;
+}
+
 static std::wstring infoStatusText() {
     size_t n = g_clients.size();
-    if (n == 0) return L"\u672a\u68c0\u6d4b\u5230\u6b63\u5728\u8fd0\u884c\u7684\u6e38\u620f\u5ba2\u6237\u7aef";
-    return L"\u68c0\u6d4b\u5230 " + std::to_wstring(n) + L" \u4e2a\u6b63\u5728\u8fd0\u884c\u7684\u6e38\u620f\u5ba2\u6237\u7aef";
+    if (n == 0) return L"正在扫描运行中的客户端…";
+    return L"检测到 " + std::to_wstring(n) + L" 个运行中的客户端";
 }
 
 static std::wstring sanitizeStatus(std::wstring s) {
@@ -516,8 +1212,51 @@ static std::wstring sanitizeStatus(std::wstring s) {
         if (s[i] == L'\r' || s[i] == L'\n' || s[i] == L'\t') s[i] = L' ';
     }
     while (!s.empty() && s.back() == L' ') s.pop_back();
-    if (s.empty()) s = L"\u6ce8\u5165\u5931\u8d25\uff0c\u8bf7\u91cd\u8bd5";
+    if (s.empty()) s = L"注入失败，请重试";
     return s;
+}
+
+static std::wstring formatUiError(const std::wstring& raw) {
+    std::wstring clean = sanitizeStatus(raw);
+    if (clean.find(L"错误码 5") != std::wstring::npos ||
+        clean.find(L"拒绝访问") != std::wstring::npos ||
+        clean.find(L"无法打开目标进程") != std::wstring::npos) {
+        return L"权限不足：请确认游戏正在运行，并右键“以管理员身份运行”本注入器";
+    }
+    if (clean.find(L"aac_inject.dll") != std::wstring::npos) {
+        return L"缺少注入组件 aac_inject.dll，请确认与本程序在同一目录";
+    }
+    if (clean.find(L"aac-agent.jar") != std::wstring::npos) {
+        return L"未找到 aac-agent.jar，请将其置于本程序目录或先完成构建";
+    }
+    if (clean.find(L"注入超时") != std::wstring::npos) {
+        return L"注入超时，请确认已进入世界后重试（或以管理员身份运行）";
+    }
+    return clean;
+}
+
+static std::wstring stageLabel(LONG stage) {
+    switch (stage) {
+        case 0: return L"正在准备注入环境…";
+        case 1: return L"正在连接目标游戏进程…";
+        case 2: return L"正在加载注入组件…";
+        case 3: return L"正在初始化 JVMTI 环境…";
+        case 4: return L"正在加载 AAC Agent…";
+        case 5: return L"正在应用字节码补丁…";
+        default: return L"正在完成注入…";
+    }
+}
+
+static float stageTargetProgress(LONG stage) {
+    switch (stage) {
+        case 0: return 0.14f;
+        case 1: return 0.30f;
+        case 2: return 0.50f;
+        case 3: return 0.68f;
+        case 4: return 0.84f;
+        case 5: return 0.94f;
+        default: return 0.96f;
+    }
 }
 
 static void scanClients(bool force) {
@@ -532,7 +1271,7 @@ static void scanClients(bool force) {
     if (g_selectedPid == 0 && !g_clients.empty()) {
         g_selectedPid = (int)g_clients[0].pid;
     }
-    int maxScroll = (int)g_clients.size() > 4 ? (int)g_clients.size() - 4 : 0;
+    int maxScroll = (int)g_clients.size() > kMaxVisibleRows ? (int)g_clients.size() - kMaxVisibleRows : 0;
     if (g_listScroll > maxScroll) g_listScroll = maxScroll;
     if (g_listScroll < 0) g_listScroll = 0;
     if (g_statusKind == 0) g_statusText = infoStatusText();
@@ -583,7 +1322,7 @@ static void startInject(HWND hwnd) {
     int idx = selectedIndex();
     if (idx < 0 || idx >= (int)g_clients.size()) {
         g_statusKind = 2;
-        g_statusText = L"\u8bf7\u5148\u5728\u5217\u8868\u4e2d\u9009\u4e2d\u8981\u6ce8\u5165\u7684\u6e38\u620f\u5ba2\u6237\u7aef";
+        g_statusText = L"请先在列表中选中要注入的游戏客户端";
         InvalidateRect(hwnd, nullptr, FALSE);
         return;
     }
@@ -592,9 +1331,15 @@ static void startInject(HWND hwnd) {
     std::wstring dll = dir + L"\\aac_inject.dll";
     std::wstring jar = resolveJar();
     g_busy = true;
+    g_successOverlayTicks = 0;
+    g_errorOverlay = false;
     g_phase = 0;
+    g_visualProgress = 0.10f;
+    InterlockedExchange(&g_injectStage, 0);
+    g_activeTargetPid = pid;
+    g_activeTargetName = g_clients[idx].name;
     g_statusKind = 0;
-    g_statusText = format(L"\u6b63\u5728\u6ce8\u5165 PID %lu \u2026", (unsigned long)pid);
+    g_statusText = format(L"正在注入 PID %lu …", (unsigned long)pid);
     InjectJob* job = new InjectJob();
     job->hwnd = hwnd;
     job->pid = pid;
@@ -605,11 +1350,794 @@ static void startInject(HWND hwnd) {
         delete job;
         g_busy = false;
         g_statusKind = 2;
-        g_statusText = L"\u65e0\u6cd5\u542f\u52a8\u6ce8\u5165\u7ebf\u7a0b";
+        g_statusText = L"无法启动注入线程，请重试";
+        g_errorOverlay = true;
     } else {
         CloseHandle(thread);
     }
     InvalidateRect(hwnd, nullptr, FALSE);
+}
+
+static void dismissOverlay(HWND hwnd) {
+    if (g_busy) return;
+    bool changed = false;
+    if (g_successOverlayTicks > 0) {
+        g_successOverlayTicks = 0;
+        changed = true;
+    }
+    if (g_errorOverlay) {
+        g_errorOverlay = false;
+        changed = true;
+        scanClients(false);
+    }
+    if (changed) InvalidateRect(hwnd, nullptr, FALSE);
+}
+
+// ----- Client cube badges -----
+
+struct BadgeStyle {
+    int top1, top2;
+    int left1, left2;
+    int right1, right2;
+    int accent;
+    int kind; // 0 grass, 1 forge, 2 optifine, 3 lunar, 4 cheatbreaker
+};
+
+static BadgeStyle badgeStyleFor(const std::wstring& name) {
+    BadgeStyle b;
+    if (name.find(L"CheatBreaker") != std::wstring::npos) {
+        b = { (int)0xFFFFE0A3, (int)0xFFFB923C, (int)0xFFC2410C, (int)0xFF7C2D12, (int)0xFFD4501F, (int)0xFF9A3412, (int)0xFFFDE68A, 4 };
+    } else if (name.find(L"Lunar") != std::wstring::npos) {
+        b = { (int)0xFFE4DBFF, (int)0xFFA78BFA, (int)0xFF6238D6, (int)0xFF3B1F8F, (int)0xFF7450E8, (int)0xFF4B2FB0, (int)0xFFDDD6FE, 3 };
+    } else if (name.find(L"Forge") != std::wstring::npos) {
+        b = { (int)0xFFC7D8FF, (int)0xFF6D8DFB, (int)0xFF3F52B5, (int)0xFF232C68, (int)0xFF34459C, (int)0xFF1E2858, (int)0xFFF59E0B, 1 };
+    } else if (name.find(L"OptiFine") != std::wstring::npos) {
+        b = { (int)0xFF9FF8EC, (int)0xFF2DD4BF, (int)0xFF0E7C77, (int)0xFF064E4C, (int)0xFF0F8E88, (int)0xFF0A5F5D, (int)0xFFCCFBF1, 2 };
+    } else {
+        b = { (int)0xFFA8F07A, (int)0xFF4FC56B, (int)0xFF935F3E, (int)0xFF62391F, (int)0xFF7E4E32, (int)0xFF56311B, (int)0xFF86EFAC, 0 };
+    }
+    return b;
+}
+
+static gp::PointF quadPoint(const gp::PointF q[4], float u, float v) {
+    float ax = q[0].X + (q[1].X - q[0].X) * u;
+    float ay = q[0].Y + (q[1].Y - q[0].Y) * u;
+    float bx = q[3].X + (q[2].X - q[3].X) * u;
+    float by = q[3].Y + (q[2].Y - q[3].Y) * u;
+    return gp::PointF(ax + (bx - ax) * v, ay + (by - ay) * v);
+}
+
+static void fillFacePatch(gp::Graphics& g, const gp::PointF q[4], float u0, float v0,
+                          float u1, float v1, int argb) {
+    gp::PointF pts[4] = {
+        quadPoint(q, u0, v0), quadPoint(q, u1, v0),
+        quadPoint(q, u1, v1), quadPoint(q, u0, v1)
+    };
+    gp::SolidBrush br(col(argb));
+    g.FillPolygon(&br, pts, 4);
+}
+
+static void drawClientBadge(gp::Graphics& g, float cx, float cy, float s,
+                            const std::wstring& name, bool selected) {
+    BadgeStyle st = badgeStyleFor(name);
+
+    // Soft ground shadow + per-client ambient glow.
+    drawEllipseAura(g, cx, cy + s * 1.06f, s * 1.05f, s * 0.34f, 0x66000000, 0x00000000);
+    drawEllipseAura(g, cx, cy, s * 1.25f, s * 1.25f,
+                    selected ? withAlpha(st.accent, 46) : withAlpha(st.accent, 26),
+                    withAlpha(st.accent, 0));
+
+    float topY = cy - s * 0.92f;
+    float shoulderY = cy - s * 0.40f;
+    float midY = cy + s * 0.10f;
+    float sideY = cy + s * 0.48f;
+    float botY = cy + s * 1.0f;
+    float halfW = s * 0.86f;
+
+    // Face quads in consistent UV order: top = [L, T, R, B], left/right = [TL, TR, BR, BL].
+    gp::PointF topQ[4] = { {cx - halfW, shoulderY}, {cx, topY}, {cx + halfW, shoulderY}, {cx, midY} };
+    gp::PointF leftQ[4] = { {cx - halfW, shoulderY}, {cx, midY}, {cx, botY}, {cx - halfW, sideY} };
+    gp::PointF rightQ[4] = { {cx, midY}, {cx + halfW, shoulderY}, {cx + halfW, sideY}, {cx, botY} };
+
+    gp::LinearGradientBrush topBr(gp::PointF(cx - halfW, topY), gp::PointF(cx + halfW, topY),
+                                  col(st.top1), col(st.top2));
+    topBr.SetWrapMode(gp::WrapModeTileFlipXY);
+    g.FillPolygon(&topBr, topQ, 4);
+    gp::LinearGradientBrush leftBr(gp::PointF(cx - halfW, shoulderY), gp::PointF(cx, botY),
+                                   col(st.left1), col(st.left2));
+    leftBr.SetWrapMode(gp::WrapModeTileFlipXY);
+    g.FillPolygon(&leftBr, leftQ, 4);
+    gp::LinearGradientBrush rightBr(gp::PointF(cx, midY), gp::PointF(cx + halfW, sideY),
+                                    col(st.right1), col(st.right2));
+    rightBr.SetWrapMode(gp::WrapModeTileFlipXY);
+    g.FillPolygon(&rightBr, rightQ, 4);
+
+    // Pixel texture per client family.
+    if (st.kind == 0) {
+        fillFacePatch(g, topQ, 0.14f, 0.22f, 0.42f, 0.52f, 0x3A8CF27F);
+        fillFacePatch(g, topQ, 0.56f, 0.46f, 0.82f, 0.76f, 0x2E46B35F);
+        fillFacePatch(g, topQ, 0.32f, 0.08f, 0.46f, 0.20f, 0x2EFFFFFF);
+        fillFacePatch(g, leftQ, 0.02f, 0.00f, 0.30f, 0.18f, 0xD266D162);
+        fillFacePatch(g, leftQ, 0.28f, 0.00f, 0.52f, 0.13f, 0xCC57C457);
+        fillFacePatch(g, leftQ, 0.54f, 0.00f, 0.86f, 0.17f, 0xD264CE5F);
+        fillFacePatch(g, leftQ, 0.20f, 0.58f, 0.44f, 0.74f, 0x3078482D);
+        fillFacePatch(g, rightQ, 0.02f, 0.00f, 0.30f, 0.15f, 0xC25BBF52);
+        fillFacePatch(g, rightQ, 0.40f, 0.00f, 0.72f, 0.18f, 0xCC54B94D);
+        fillFacePatch(g, rightQ, 0.62f, 0.52f, 0.86f, 0.70f, 0x305F3822);
+    } else if (st.kind == 1) {
+        fillFacePatch(g, topQ, 0.16f, 0.18f, 0.40f, 0.44f, 0x40E6EFFF);
+        fillFacePatch(g, topQ, 0.48f, 0.34f, 0.86f, 0.72f, 0x28FFFFFF);
+        fillFacePatch(g, leftQ, 0.02f, 0.42f, 0.98f, 0.60f, 0xCCF59E0B);
+        fillFacePatch(g, rightQ, 0.02f, 0.42f, 0.98f, 0.60f, 0xCCD97706);
+        fillFacePatch(g, leftQ, 0.20f, 0.14f, 0.36f, 0.30f, 0x30FFFFFF);
+        fillFacePatch(g, rightQ, 0.68f, 0.66f, 0.86f, 0.82f, 0x30000000);
+    } else if (st.kind == 2) {
+        fillFacePatch(g, topQ, 0.34f, 0.16f, 0.60f, 0.48f, 0x66FFFFFF);
+        fillFacePatch(g, topQ, 0.52f, 0.58f, 0.86f, 0.86f, 0x2EFFFFFF);
+        fillFacePatch(g, leftQ, 0.22f, 0.24f, 0.48f, 0.42f, 0x30FFFFFF);
+        fillFacePatch(g, rightQ, 0.52f, 0.46f, 0.78f, 0.64f, 0x30000000);
+        // Central diamond glint on the top face.
+        gp::PointF d[4] = {
+            quadPoint(topQ, 0.50f, 0.10f), quadPoint(topQ, 0.68f, 0.48f),
+            quadPoint(topQ, 0.50f, 0.88f), quadPoint(topQ, 0.32f, 0.48f)
+        };
+        gp::Pen dp(col(0x88EFFFFB), 1.0f);
+        g.DrawPolygon(&dp, d, 4);
+    } else if (st.kind == 3) {
+        fillFacePatch(g, topQ, 0.18f, 0.18f, 0.42f, 0.46f, 0x44FFFFFF);
+        fillFacePatch(g, topQ, 0.56f, 0.46f, 0.84f, 0.74f, 0x26000000);
+        fillFacePatch(g, leftQ, 0.15f, 0.32f, 0.60f, 0.58f, 0x24000000);
+        // Crescent moon on the right face.
+        gp::PointF mp = quadPoint(rightQ, 0.50f, 0.46f);
+        drawCircle(g, mp.X, mp.Y, s * 0.25f, 0xE8F5F3FF);
+        drawCircle(g, mp.X + s * 0.10f, mp.Y - s * 0.04f, s * 0.22f, st.right1);
+        drawCircle(g, mp.X - s * 0.26f, mp.Y - s * 0.18f, 1.0f, 0xB0FFFFFF);
+        drawCircle(g, mp.X - s * 0.12f, mp.Y + s * 0.26f, 0.8f, 0x80FFFFFF);
+    } else {
+        fillFacePatch(g, topQ, 0.16f, 0.18f, 0.40f, 0.44f, 0x44FFF2CC);
+        fillFacePatch(g, topQ, 0.54f, 0.48f, 0.82f, 0.76f, 0x2E000000);
+        fillFacePatch(g, leftQ, 0.10f, 0.30f, 0.42f, 0.52f, 0x28FFE0B2);
+        // Lightning bolt on the right face.
+        gp::PointF bp = quadPoint(rightQ, 0.50f, 0.48f);
+        float bs = s * 0.44f;
+        gp::PointF bolt[7] = {
+            gp::PointF(bp.X + bs * 0.12f, bp.Y - bs * 0.50f),
+            gp::PointF(bp.X - bs * 0.34f, bp.Y + bs * 0.06f),
+            gp::PointF(bp.X - bs * 0.04f, bp.Y + bs * 0.06f),
+            gp::PointF(bp.X - bs * 0.14f, bp.Y + bs * 0.52f),
+            gp::PointF(bp.X + bs * 0.34f, bp.Y - bs * 0.08f),
+            gp::PointF(bp.X + bs * 0.04f, bp.Y - bs * 0.08f),
+            gp::PointF(bp.X + bs * 0.24f, bp.Y - bs * 0.50f)
+        };
+        gp::SolidBrush boltBr(col(0xF2FFFBEB));
+        g.FillPolygon(&boltBr, bolt, 7);
+    }
+
+    // Crisp edges and top rim light.
+    gp::Pen edge(col(0x66050A14), 1.0f);
+    edge.SetLineJoin(gp::LineJoinRound);
+    g.DrawPolygon(&edge, topQ, 4);
+    g.DrawPolygon(&edge, leftQ, 4);
+    g.DrawPolygon(&edge, rightQ, 4);
+    gp::Pen rim(col(0x44FFFFFF), 0.9f);
+    rim.SetLineJoin(gp::LineJoinRound);
+    gp::PointF rimPts[3] = { topQ[0], topQ[1], topQ[2] };
+    g.DrawLines(&rim, rimPts, 3);
+    g.DrawLine(&rim, leftQ[0].X, leftQ[0].Y, leftQ[1].X, leftQ[1].Y);
+    g.DrawLine(&rim, rightQ[0].X, rightQ[0].Y, rightQ[1].X, rightQ[1].Y);
+}
+
+static void drawEmptyStackIcon(gp::Graphics& g, float cx, float cy) {
+    drawEllipseAura(g, cx, cy, 82.0f, 58.0f, 0x2867E8F9, 0x0067E8F9);
+    struct Plane { float yOff, w, h; int fill, line; float lw; };
+    const Plane planes[3] = {
+        { 18.0f, 56.0f, 26.0f, (int)0x1815304A, (int)0xAA2A7797, 1.25f },
+        { 4.0f, 48.0f, 22.0f, (int)0x30152E45, (int)0xCC3499B8, 1.4f },
+        { -12.0f, 40.0f, 18.0f, (int)0xCC152C3E, (int)0xFF67E8F9, 1.7f }
+    };
+    for (int i = 0; i < 3; i++) {
+        const Plane& p = planes[i];
+        float y = cy + p.yOff;
+        gp::PointF pts[4] = {
+            gp::PointF(cx, y - p.h * 0.5f), gp::PointF(cx + p.w * 0.5f, y),
+            gp::PointF(cx, y + p.h * 0.5f), gp::PointF(cx - p.w * 0.5f, y)
+        };
+        if (i == 2) {
+            gp::LinearGradientBrush br(pts[3], pts[1], col(0xFF1A3A4C), col(0xFF112232));
+            g.FillPolygon(&br, pts, 4);
+        } else {
+            gp::SolidBrush br(col(p.fill));
+            g.FillPolygon(&br, pts, 4);
+        }
+        gp::Pen pen(col(p.line), p.lw);
+        pen.SetLineJoin(gp::LineJoinRound);
+        g.DrawPolygon(&pen, pts, 4);
+    }
+    // Small inner facet on the top plane.
+    gp::PointF inner[4] = {
+        gp::PointF(cx, cy - 18.5f), gp::PointF(cx + 11.0f, cy - 12.0f),
+        gp::PointF(cx, cy - 5.5f), gp::PointF(cx - 11.0f, cy - 12.0f)
+    };
+    gp::Pen ip(col(0xAA9FF3FF), 1.0f);
+    g.DrawPolygon(&ip, inner, 4);
+    drawCircle(g, cx, cy - 12.0f, 1.7f, 0xFFB6F5FF);
+}
+
+// ----- Component painting -----
+
+static void paintBase(gp::Graphics& g) {
+    fillRoundTriGradient(g, 0.0f, 0.0f, kWinW, kWinH, 0.0f,
+                         0xFF081327, 0xFF080F1D, 0xFF070A14,
+                         0.0f, 0.0f, 0.0f, kWinH, 0.42f);
+}
+
+static void paintTopBar(gp::Graphics& g) {
+    bool minHover = (g_hoverAction == HIT_MIN);
+    bool minPress = (g_pressedAction == HIT_MIN && minHover);
+    if (minHover) {
+        fillRound(g, kMinX, kCtrlY, kCtrlSize, kCtrlSize, 8.0f, minPress ? 0x40152036 : 0x24FFFFFF);
+        strokeRound(g, kMinX, kCtrlY, kCtrlSize, kCtrlSize, 8.0f, 1.0f, 0x33FFFFFF);
+    }
+    bool closeHover = (g_hoverAction == HIT_CLOSE);
+    bool closePress = (g_pressedAction == HIT_CLOSE && closeHover);
+    if (closeHover) {
+        fillRound(g, kCloseX, kCtrlY, kCtrlSize, kCtrlSize, 8.0f, closePress ? 0x88C8324A : 0x44E03E4E);
+        strokeRound(g, kCloseX, kCtrlY, kCtrlSize, kCtrlSize, 8.0f, 1.0f, 0x80F87171);
+    }
+    float minOff = minPress ? 1.0f : 0.0f;
+    float closeOff = closePress ? 1.0f : 0.0f;
+
+    gp::Pen minPen(col(minHover ? 0xFFFFFFFF : 0xFFD3E1F3), 1.55f);
+    minPen.SetStartCap(gp::LineCapRound);
+    minPen.SetEndCap(gp::LineCapRound);
+    g.DrawLine(&minPen, kMinX + 9.0f, kCtrlY + 14.5f + minOff, kMinX + 19.0f, kCtrlY + 14.5f + minOff);
+
+    gp::Pen closePen(col(closeHover ? 0xFFFFFFFF : 0xFFD3E1F3), 1.55f);
+    closePen.SetStartCap(gp::LineCapRound);
+    closePen.SetEndCap(gp::LineCapRound);
+    g.DrawLine(&closePen, kCloseX + 9.5f, kCtrlY + 9.5f + closeOff, kCloseX + 18.5f, kCtrlY + 18.5f + closeOff);
+    g.DrawLine(&closePen, kCloseX + 18.5f, kCtrlY + 9.5f + closeOff, kCloseX + 9.5f, kCtrlY + 18.5f + closeOff);
+}
+
+static void paintHeroBrand(gp::Graphics& g) {
+    const float markSize = 60.0f;
+    const float markY = 30.0f;
+    const float wordSize = 42.0f;
+    const float spacing = 1.2f;
+    const float gap = 14.0f;
+    float wordW = measureSpacedWidth(g, L"AAC", wordSize, true, spacing);
+    float total = markSize + gap + wordW;
+    float startX = kWinW * 0.5f - total * 0.5f;
+    float markX = startX;
+    float wordX = startX + markSize + gap;
+
+    drawAacLogoMark(g, markX, markY, markSize, true, 0.55f);
+
+    // Wordmark with a soft dark drop shadow.
+    drawSpacedTextAt(g, L"AAC", wordX, markY + 1.8f, markSize, wordSize, 0x66000000, true, spacing);
+    drawSpacedTextAt(g, L"AAC", wordX, markY, markSize, wordSize, 0xFFF8FBFF, true, spacing);
+
+    // Subtitle.
+    const std::wstring sub = L"Aether Assist Client  \u00b7  Minecraft 1.8.9";
+    drawText(g, sub, 30.0f, 99.0f, kWinW - 60.0f, 17.0f, 10.6f, 0x99000000, false, 1);
+    drawText(g, sub, 30.0f, 98.0f, kWinW - 60.0f, 17.0f, 10.6f, 0xFFD6E2F2, false, 1);
+}
+
+static void paintSectionHeader(gp::Graphics& g) {
+    // Title + running count pill.
+    const std::wstring title = L"选择客户端";
+    float cy = kHeaderY + kHeaderH * 0.5f;
+    drawText(g, title, kListX + 1.0f, kHeaderY, 160.0f, kHeaderH, 15.5f, 0xFFF5F9FF, true);
+    float tw = measureTextWidth(g, title, 15.5f, true);
+    std::wstring count = std::to_wstring(g_clients.size());
+    float cw = measureTextWidth(g, count, 9.6f, true);
+    float pillW = clampf(cw + 17.0f, 25.0f, 44.0f);
+    float pillX = kListX + 1.0f + tw + 8.0f;
+    float pillH = 20.0f;
+    float pillY = cy - pillH * 0.5f;
+    fillRound(g, pillX, pillY, pillW, pillH, 10.0f, 0xFF16233A);
+    strokeRound(g, pillX, pillY, pillW, pillH, 10.0f, 1.0f, 0xFF2B3C58);
+    drawText(g, count, pillX, pillY, pillW, pillH, 9.6f, 0xFFD8E4F6, true, 1);
+
+    // Refresh control (icon + label + F5 keycap).
+    bool hover = (g_hoverAction == HIT_REFRESH);
+    bool press = (g_pressedAction == HIT_REFRESH && hover);
+    float yoff = press ? 1.0f : 0.0f;
+    if (hover) {
+        fillRound(g, kRefreshX, kRefreshY, kRefreshW, kRefreshH, 9.0f,
+                  press ? 0xFF111C2F : 0xFF16243B);
+        strokeRound(g, kRefreshX, kRefreshY, kRefreshW, kRefreshH, 9.0f, 1.0f,
+                    press ? 0x5534D399 : 0x6667E8F9);
+    }
+    float rcy = cy + yoff;
+    drawRefreshIcon(g, kRefreshX + 14.0f, rcy, 5.0f, hover ? 0xFF67E8F9 : 0xFFA9BBD4, 1.45f);
+    drawText(g, L"刷新", kRefreshX + 25.0f, kRefreshY + yoff, 38.0f, kRefreshH, 10.2f,
+             hover ? 0xFFFFFFFF : 0xFFC7D5E8, false);
+    float keyX = kRefreshX + kRefreshW - 32.0f;
+    float keyY = rcy - 9.0f;
+    fillRound(g, keyX, keyY, 26.0f, 18.0f, 5.0f, 0xFF0C1526);
+    strokeRound(g, keyX, keyY, 26.0f, 18.0f, 5.0f, 1.0f, hover ? 0x80506E8C : 0xFF2D3D58);
+    drawText(g, L"F5", keyX, keyY, 26.0f, 18.0f, 8.0f, hover ? 0xFFB9CCE4 : 0xFF8DA2BF, false, 1);
+}
+
+static void drawStatusPill(gp::Graphics& g, float x, float y, float w, float h,
+                           const std::wstring& text, int style, bool showCheck, bool emphasize) {
+    float cy = y + h * 0.5f;
+    int contentColor = 0xFF8EA2BF;
+    if (style == 1) {
+        // Selected (teal highlight).
+        fillRoundGradient(g, x, y, w, h, h * 0.5f, 0xFF103B3C, 0xFF123049, false);
+        strokeRound(g, x, y, w, h, h * 0.5f, 1.25f, 0xFF379C97);
+        contentColor = 0xFF93F6D4;
+        if (emphasize) strokeRound(g, x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f, h * 0.5f + 2.0f, 3.0f, 0x1467E8F9);
+    } else if (style == 2) {
+        // Injected (emerald success).
+        fillRound(g, x, y, w, h, h * 0.5f, 0xFF0C2A20);
+        strokeRound(g, x, y, w, h, h * 0.5f, 1.15f, emphasize ? 0xFF34D399 : 0xFF1F7254);
+        contentColor = 0xFF7AEBC0;
+        if (emphasize) strokeRound(g, x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f, h * 0.5f + 2.0f, 3.0f, 0x1E34D399);
+    } else {
+        fillRound(g, x, y, w, h, h * 0.5f, 0xB3141D2E);
+        strokeRound(g, x, y, w, h, h * 0.5f, 1.0f, 0xFF2A3A56);
+        contentColor = 0xFF93A7C4;
+    }
+
+    float tsize = 9.8f;
+    bool bold = style != 0;
+    float tw = measureTextWidth(g, text, tsize, bold);
+    float iconW = 11.0f;
+    float gap = 5.0f;
+    float group = iconW + gap + tw;
+    float startX = x + (w - group) * 0.5f;
+    float icx = startX + iconW * 0.5f;
+    if (showCheck) {
+        drawCheckIcon(g, icx, cy, 10.5f, 1.9f, contentColor);
+    } else {
+        gp::Pen ring(col(0xFF6A7E9E), 1.4f);
+        g.DrawEllipse(&ring, icx - 5.0f, cy - 5.0f, 10.0f, 10.0f);
+        drawCircle(g, icx, cy, 1.6f, 0x556A7E9E);
+    }
+    drawText(g, text, startX + iconW + gap - 1.0f, y, tw + 8.0f, h, tsize, contentColor, bold);
+}
+
+static int pillStyleFor(bool selected, bool injected) {
+    if (selected) return injected ? 2 : 1;
+    if (injected) return 2;
+    return 0;
+}
+
+static void paintEmptyState(gp::Graphics& g) {
+    float x = kListX, y = kListY, w = kListW, h = kListH;
+    fillRoundGradient(g, x, y, w, h, 16.0f, 0xB80B1322, 0x990A101C, true);
+    strokeRound(g, x, y, w, h, 16.0f, 1.0f, 0xFF22304A);
+    strokeRound(g, x + 1.0f, y + 1.0f, w - 2.0f, h - 2.0f, 15.0f, 1.0f, 0x08FFFFFF);
+
+    const float cx = x + w * 0.5f;
+    drawEmptyStackIcon(g, cx, y + 72.0f);
+    drawText(g, L"未检测到游戏客户端", x + 24.0f, y + 116.0f, w - 48.0f, 26.0f,
+             15.0f, 0xFFF1F5FB, true, 1);
+    drawText(g, L"请先启动 Minecraft / Lunar / CheatBreaker", x + 24.0f, y + 145.0f, w - 48.0f, 18.0f,
+             9.9f, 0xFF93A6C2, false, 1);
+    drawText(g, L"进入世界后将自动出现在此列表", x + 24.0f, y + 163.0f, w - 48.0f, 18.0f,
+             9.9f, 0xFF93A6C2, false, 1);
+
+    const std::wstring hint = L"每 1.5 秒自动刷新  \u00b7  也可按 F5";
+    float tw = measureTextWidth(g, hint, 8.8f, false);
+    float chipW = tw + 48.0f;
+    float chipH = 26.0f;
+    float chipX = cx - chipW * 0.5f;
+    float chipY = y + 197.0f;
+    fillRound(g, chipX, chipY, chipW, chipH, 13.0f, 0xCC0F1A2C);
+    strokeRound(g, chipX, chipY, chipW, chipH, 13.0f, 1.0f, 0xFF2A3C58);
+    drawRefreshIcon(g, chipX + 18.0f, chipY + chipH * 0.5f, 4.3f, 0xFF67E8F9, 1.3f);
+    drawText(g, hint, chipX + 30.0f, chipY, chipW - 38.0f, chipH, 8.8f, 0xFF94A8C4, false);
+}
+
+static void paintClientList(gp::Graphics& g) {
+    if (g_clients.empty()) {
+        paintEmptyState(g);
+        return;
+    }
+    float rowW = currentRowW();
+    int visible = (int)g_clients.size() - g_listScroll;
+    if (visible > kMaxVisibleRows) visible = kMaxVisibleRows;
+    const float pillW = 84.0f, pillH = 28.0f;
+
+    for (int i = 0; i < visible; i++) {
+        int idx = g_listScroll + i;
+        const ClientInfo& c = g_clients[idx];
+        float y = kListY + i * kRowStep;
+        bool selected = ((int)c.pid == g_selectedPid);
+        bool hovered = (g_hoverRow == idx && !overlayActive());
+
+        if (selected) {
+            // Outer glow layers + gradient rim + tinted glass fill + accent rail.
+            strokeRound(g, kListX - 3.0f, y - 3.0f, rowW + 6.0f, kRowH + 6.0f, 17.0f, 6.0f, 0x0F34D399);
+            strokeRound(g, kListX - 1.5f, y - 1.5f, rowW + 3.0f, kRowH + 3.0f, 15.5f, 3.0f, 0x2467E8F9);
+            fillRoundTriGradient(g, kListX, y, rowW, kRowH, 14.0f,
+                                 0xFF143048, 0xFF0E1C32, 0xFF1A1738,
+                                 kListX, y, kListX + rowW, y + kRowH);
+            // Subtle top sheen clipped to the row.
+            {
+                gp::GraphicsPath clipPath;
+                addRound(clipPath, kListX, y, rowW, kRowH, 14.0f);
+                gp::GraphicsState st = g.Save();
+                g.SetClip(&clipPath, gp::CombineModeIntersect);
+                gp::LinearGradientBrush sheen(gp::PointF(kListX, y), gp::PointF(kListX, y + kRowH * 0.55f),
+                                              col(0x18FFFFFF), col(0x00FFFFFF));
+                g.FillRectangle(&sheen, kListX, y, rowW, kRowH * 0.55f);
+                g.Restore(st);
+            }
+            strokeRoundTriGradient(g, kListX, y, rowW, kRowH, 14.0f, 1.45f,
+                                   0xFF34D399, 0xFF67E8F9, 0xFFA78BFA);
+            fillRoundTriGradient(g, kListX + 3.2f, y + 12.0f, 3.2f, kRowH - 24.0f, 1.6f,
+                                 0xFF34D399, 0xFF67E8F9, 0xFFA78BFA,
+                                 kListX + 4.8f, y + 12.0f, kListX + 4.8f, y + kRowH - 12.0f, 0.5f);
+        } else {
+            fillRoundGradient(g, kListX, y, rowW, kRowH, 14.0f,
+                              hovered ? 0xFF17263C : 0xFF0E1524,
+                              hovered ? 0xFF0F1B2E : 0xFF0B111E, true);
+            strokeRound(g, kListX, y, rowW, kRowH, 14.0f, hovered ? 1.25f : 1.0f,
+                        hovered ? 0xFF4C7DA6 : 0xFF1D2A42);
+            if (hovered) {
+                strokeRound(g, kListX + 1.0f, y + 1.0f, rowW - 2.0f, kRowH - 2.0f, 13.0f, 1.0f, 0x0EFFFFFF);
+            }
+        }
+
+        // Isometric client cube badge.
+        drawClientBadge(g, kListX + 42.0f, y + kRowH * 0.5f, 18.0f, c.name, selected);
+        if (hovered && !selected) {
+            drawEllipseAura(g, kListX + 42.0f, y + kRowH * 0.5f, 30.0f, 30.0f, 0x16FFFFFF, 0x00FFFFFF);
+        }
+
+        // Name + PID / running state.
+        float textX = kListX + 72.0f;
+        float textW = rowW - 72.0f - pillW - 26.0f;
+        drawText(g, c.name, textX, y + 10.0f, textW, 20.0f, 14.2f,
+                 selected ? 0xFFF8FBFF : 0xFFE4ECF8, true);
+        wchar_t sub[128];
+        swprintf(sub, 128, L"PID %lu  \u00b7  运行中", (unsigned long)c.pid);
+        drawText(g, sub, textX, y + 31.0f, textW, 16.0f, 9.6f,
+                 selected ? 0xFFA5BDD9 : 0xFF8599B6, false);
+
+        // State pill.
+        bool injected = (c.status == L"已注入");
+        std::wstring pillText;
+        bool showCheck = true;
+        if (selected && !injected) pillText = L"已选择";
+        else if (injected) pillText = L"已注入";
+        else { pillText = L"未注入"; showCheck = false; }
+        int style = pillStyleFor(selected, injected);
+        float px = kListX + rowW - pillW - 14.0f;
+        float py = y + (kRowH - pillH) * 0.5f;
+        drawStatusPill(g, px, py, pillW, pillH, pillText, style, showCheck, selected);
+    }
+
+    // Slim scrollbar when more than four clients exist.
+    if ((int)g_clients.size() > kMaxVisibleRows) {
+        float trackX = 486.0f, trackY = kListY + 2.0f, trackW = 4.0f, trackH = kListH - 4.0f;
+        fillRound(g, trackX, trackY, trackW, trackH, 2.0f, 0xFF15213A);
+        int total = (int)g_clients.size();
+        float thumbH = trackH * (float)kMaxVisibleRows / (float)total;
+        if (thumbH < 34.0f) thumbH = 34.0f;
+        int maxScroll = total - kMaxVisibleRows;
+        float ratio = maxScroll > 0 ? (float)g_listScroll / (float)maxScroll : 0.0f;
+        float thumbY = trackY + (trackH - thumbH) * ratio;
+        fillRoundTriGradient(g, trackX, thumbY, trackW, thumbH, 2.0f,
+                             0xFF4FD8C2, 0xFF67E8F9, 0xFFA78BFA,
+                             trackX, thumbY, trackX, thumbY + thumbH, 0.5f);
+    }
+}
+
+static void paintStatusStrip(gp::Graphics& g) {
+    const float x = kStripX, y = kStripY, w = kStripW, h = kStripH;
+    const float cy = y + h * 0.5f;
+    int sel = selectedIndex();
+
+    if (g_statusKind == 1) {
+        fillRound(g, x, y, w, h, 9.0f, 0xCC0B241C);
+        strokeRound(g, x, y, w, h, 9.0f, 1.0f, 0xFF1F6E4F);
+        drawCircle(g, x + 16.0f, cy, 8.0f, 0x2634D399);
+        drawCheckIcon(g, x + 16.0f, cy, 8.8f, 1.8f, 0xFF34D399);
+        drawText(g, L"注入成功 \u00b7 已切回游戏，按 Home 打开功能菜单",
+                 x + 30.0f, y, w - 44.0f - 78.0f, h, 9.5f, 0xFF86EFC2, true);
+        if (sel >= 0 && sel < (int)g_clients.size()) {
+            std::wstring pid = L"PID " + std::to_wstring((unsigned long)g_clients[sel].pid);
+            drawText(g, pid, x + w - 86.0f, y, 74.0f, h, 8.9f, 0xFF6FC9A2, false, 2);
+        }
+    } else if (g_statusKind == 2) {
+        fillRound(g, x, y, w, h, 9.0f, 0xCC28121B);
+        strokeRound(g, x, y, w, h, 9.0f, 1.0f, 0xFF7A2A3C);
+        drawAlertBadge(g, x + 16.0f, cy, 7.6f, 0xFF5C1B28, 0xFFFCA5A5, 1.35f);
+        drawText(g, g_statusText.empty() ? L"注入失败，请重试" : g_statusText,
+                 x + 30.0f, y, w - 42.0f, h, 9.3f, 0xFFFDB0B8, false);
+    } else {
+        fillRound(g, x, y, w, h, 9.0f, 0xA60E1626);
+        strokeRound(g, x, y, w, h, 9.0f, 1.0f, 0xFF1F2C44);
+        if (sel >= 0 && sel < (int)g_clients.size()) {
+            const ClientInfo& c = g_clients[sel];
+            drawCircle(g, x + 15.0f, cy, 5.4f, 0x2A67E8F9);
+            drawCircle(g, x + 15.0f, cy, 2.8f, 0xFF67E8F9);
+            float maxNameW = w - 15.0f - 26.0f - 14.0f - 104.0f;
+            float nameW = measureTextWidth(g, c.name, 9.7f, true);
+            float drawNameW = nameW < maxNameW ? nameW : maxNameW;
+            drawText(g, c.name, x + 25.0f, y, maxNameW, h, 9.7f, 0xFFE4EDF9, true);
+            std::wstring pid = L"  \u00b7  PID " + std::to_wstring((unsigned long)c.pid);
+            drawText(g, pid, x + 25.0f + drawNameW, y, 106.0f, h, 9.2f, 0xFF90A5C3, false);
+            bool injected = (c.status == L"已注入");
+            drawText(g, injected ? L"已注入 \u00b7 可重新注入" : L"双击或按 Enter 注入",
+                     x + w - 16.0f - 136.0f, y, 136.0f, h, 8.8f, 0xFF7F93B0, false, 2);
+        } else {
+            drawCircle(g, x + 15.0f, cy, 2.8f, 0xFF5F7394);
+            drawText(g, L"等待检测到游戏客户端", x + 25.0f, y, w - 180.0f, h, 9.6f, 0xFF93A7C4, false);
+            drawText(g, L"每 1.5 秒自动刷新", x + w - 16.0f - 140.0f, y, 140.0f, h, 8.8f, 0xFF7387A5, false, 2);
+        }
+    }
+}
+
+static void paintCta(gp::Graphics& g, const std::wstring& label, bool enabled, bool hover, bool press,
+                     bool withBolt) {
+    const float x = kBtnX, y = kBtnY, w = kBtnW, h = kBtnH, r = 14.0f;
+    float yoff = (enabled && press) ? 1.2f : 0.0f;
+    if (enabled) {
+        if (hover && !press) {
+            strokeRound(g, x - 3.0f, y - 3.0f, w + 6.0f, h + 6.0f, r + 3.0f, 6.0f, 0x1E67E8F9);
+            strokeRound(g, x - 1.5f, y - 1.5f, w + 3.0f, h + 3.0f, r + 1.5f, 3.0f, 0x3367E8F9);
+        }
+        int c1 = press ? 0xFF27B789 : (hover ? 0xFF54E5B2 : 0xFF34D399);
+        int c2 = press ? 0xFF4CD0E4 : (hover ? 0xFF8AEFFF : 0xFF67E8F9);
+        int c3 = press ? 0xFF8E75E6 : (hover ? 0xFFBCA8FF : 0xFFA78BFA);
+        fillRoundTriGradient(g, x, y + yoff, w, h, r, c1, c2, c3, x, y + yoff, x + w, y + yoff, 0.5f);
+        // Glossy top highlight clipped to the button.
+        {
+            gp::GraphicsPath clipPath;
+            addRound(clipPath, x, y + yoff, w, h, r);
+            gp::GraphicsState st = g.Save();
+            g.SetClip(&clipPath, gp::CombineModeIntersect);
+            gp::LinearGradientBrush gloss(gp::PointF(x, y + yoff), gp::PointF(x, y + yoff + h * 0.55f),
+                                          col(press ? 0x14FFFFFF : 0x3DFFFFFF), col(0x00FFFFFF));
+            g.FillRectangle(&gloss, x, y + yoff, w, h * 0.55f);
+            g.Restore(st);
+        }
+        strokeRound(g, x + 0.7f, y + yoff + 0.7f, w - 1.4f, h - 1.4f, r - 0.7f, 1.0f,
+                    hover ? 0x66FFFFFF : 0x38FFFFFF);
+        strokeRound(g, x, y + yoff, w, h, r, 1.0f, 0x24061B2A);
+    } else {
+        fillRound(g, x, y, w, h, r, 0xFF0F1728);
+        strokeRound(g, x, y, w, h, r, 1.0f, 0xFF24324B);
+    }
+
+    int ink = enabled ? 0xFF06131F : 0xFF5C6F8E;
+    float tsize = 13.4f;
+    float tw = measureTextWidth(g, label, tsize, true);
+    float boltW = withBolt ? 13.0f : 0.0f;
+    float boltGap = withBolt ? 8.0f : 0.0f;
+    float arrowW = 17.0f;
+    float arrowGap = 8.0f;
+    float total = boltW + boltGap + tw + arrowGap + arrowW;
+    float startX = x + (w - total) * 0.5f;
+    float cy = y + h * 0.5f + yoff;
+    if (withBolt) {
+        drawBoltIcon(g, startX + boltW * 0.5f, cy, 15.0f, ink);
+    }
+    drawText(g, label, startX + boltW + boltGap - 1.0f, y + yoff, tw + 10.0f, h, tsize, ink, true);
+    drawArrowRight(g, startX + total - arrowW * 0.5f, cy, 15.0f, 2.0f, ink);
+}
+
+static void paintMainView(gp::Graphics& g) {
+    paintScene(g, 200.0f, 128.0f, 190.0f);
+    paintHeroBrand(g);
+    paintSectionHeader(g);
+    paintClientList(g);
+    paintStatusStrip(g);
+
+    int sel = selectedIndex();
+    bool canInject = !g_clients.empty() && sel >= 0;
+    std::wstring label = L"注入所选客户端";
+    if (g_clients.empty()) label = L"等待检测到客户端";
+    else if (sel < 0) label = L"请先选择客户端";
+    else if (g_statusKind == 2) label = L"重试注入";
+    else if (g_clients[sel].status == L"已注入") label = L"重新注入所选客户端";
+    bool hover = canInject && g_hoverAction == HIT_INJECT;
+    bool press = hover && g_pressedAction == HIT_INJECT;
+    paintCta(g, label, canInject, hover, press, true);
+}
+
+// ----- Focused overlay states: injecting / success / error -----
+
+static void paintProgressBar(gp::Graphics& g, float x, float y, float w, float h, float progress) {
+    fillRound(g, x, y, w, h, h * 0.5f, 0xFF131D30);
+    strokeRound(g, x - 0.5f, y - 0.5f, w + 1.0f, h + 1.0f, (h + 1.0f) * 0.5f, 1.0f, 0xFF22314A);
+
+    float p = clampf(progress, 0.05f, 0.995f);
+    float fillW = w * p;
+    // Outer glow.
+    fillRoundTriGradient(g, x, y - 3.0f, fillW, h + 6.0f, (h + 6.0f) * 0.5f,
+                         0x3034D399, 0x3A67E8F9, 0x30A78BFA, x, y, x + w, y, 0.5f);
+    // Gradient core matching full-bar palette.
+    fillRoundTriGradient(g, x, y, fillW, h, h * 0.5f,
+                         0xFF34D399, 0xFF67E8F9, 0xFFA78BFA, x, y, x + w, y, 0.52f);
+
+    // Moving sheen inside the filled region.
+    {
+        gp::GraphicsPath clipPath;
+        addRound(clipPath, x, y, fillW, h, h * 0.5f);
+        gp::GraphicsState st = g.Save();
+        g.SetClip(&clipPath, gp::CombineModeIntersect);
+        float cycle = fmodf(g_phase * 0.022f, 1.35f) - 0.18f;
+        float sheenX = x + fillW * cycle;
+        float sheenW = 76.0f;
+        gp::LinearGradientBrush sh(gp::PointF(sheenX - sheenW * 0.5f, y), gp::PointF(sheenX + sheenW * 0.5f, y),
+                                   col(0x00FFFFFF), col(0x00FFFFFF));
+        gp::Color sc[3] = { col(0x00FFFFFF), col(0xB8FFFFFF), col(0x00FFFFFF) };
+        gp::REAL sp[3] = { 0.0f, 0.5f, 1.0f };
+        sh.SetWrapMode(gp::WrapModeTileFlipXY);
+        sh.SetInterpolationColors(sc, sp, 3);
+        g.FillRectangle(&sh, sheenX - sheenW * 0.5f, y, sheenW, h);
+        g.Restore(st);
+    }
+    // Luminous leading tip.
+    float tipX = x + fillW;
+    if (tipX > x + 2.0f && tipX < x + w - 1.0f) {
+        drawCircle(g, tipX, y + h * 0.5f, 6.0f, 0x38FFFFFF);
+        drawCircle(g, tipX, y + h * 0.5f, 2.2f, 0xFFFFFFFF);
+    }
+}
+
+static void drawOverlayBackdrop(gp::Graphics& g) {
+    paintScene(g, 372.0f, 230.0f, 344.0f);
+}
+
+static void drawOverlayWordmark(gp::Graphics& g) {
+    const float cx = kWinW * 0.5f;
+    drawSpacedTextAt(g, L"AAC", cx - measureSpacedWidth(g, L"AAC", 30.0f, true, 1.2f) * 0.5f,
+                     186.0f + 1.4f, 30.0f, 30.0f, 0x66000000, true, 1.2f);
+    drawSpacedText(g, L"AAC", cx, 186.0f, 30.0f, 30.0f, 0xFFF8FBFF, true, 1.2f);
+    const std::wstring sub = L"Aether Assist Client  \u00b7  Minecraft 1.8.9";
+    drawText(g, sub, 30.0f, 220.0f, kWinW - 60.0f, 16.0f, 10.3f, 0xAA000000, false, 1);
+    drawText(g, sub, 30.0f, 219.0f, kWinW - 60.0f, 16.0f, 10.3f, 0xFFD0DEEE, false, 1);
+}
+
+static void paintBusyOverlay(gp::Graphics& g) {
+    const float cx = kWinW * 0.5f;
+    float pulse = 0.5f + 0.5f * sinf((float)g_phase * 0.13f);
+
+    // Logo mark centered in the sky.
+    const float markSize = 80.0f;
+    drawAacLogoMark(g, cx - markSize * 0.5f, 100.0f, markSize, true, 0.5f + pulse * 0.5f);
+    drawOverlayWordmark(g);
+
+    // Headline + target.
+    drawText(g, L"正在注入…", 40.0f, 336.0f, kWinW - 80.0f, 30.0f, 22.0f, 0xFFF8FBFF, true, 1);
+    if (!g_activeTargetName.empty()) {
+        std::wstring target = g_activeTargetName + L"  \u00b7  PID " + std::to_wstring((unsigned long)g_activeTargetPid);
+        drawText(g, target, 50.0f, 370.0f, kWinW - 100.0f, 18.0f, 10.2f, 0xFF9AB0CE, false, 1);
+    }
+
+    // Progress block.
+    const float barX = 70.0f, barW = 380.0f;
+    float progress = clampf(g_visualProgress, 0.05f, 0.995f);
+    int pct = (int)(progress * 100.0f + 0.5f);
+    if (pct > 99) pct = 99;
+
+    // Row: target name + phase label + percentage.
+    float rowY = 418.0f, rowH = 20.0f;
+    float pctW = 54.0f;
+    drawText(g, std::to_wstring(pct) + L"%", barX + barW - pctW, rowY, pctW, rowH, 11.4f, 0xFF9EE8F5, true, 2);
+
+    std::wstring leftName = g_activeTargetName.empty() ? L"AAC Injector" : g_activeTargetName;
+    float maxNameW = 170.0f;
+    drawText(g, leftName, barX, rowY, maxNameW, rowH, 10.2f, 0xFFEAF2FD, true);
+    float nw = measureTextWidth(g, leftName, 10.2f, true);
+    if (nw > maxNameW) nw = maxNameW;
+    float phaseX = barX + nw + 10.0f;
+    float phaseW = barX + barW - pctW - 10.0f - phaseX;
+    if (phaseW > 40.0f) {
+        drawText(g, stageLabel(g_injectStage), phaseX, rowY, phaseW, rowH, 9.8f, 0xFF8FA5C4, false);
+    }
+
+    paintProgressBar(g, barX, 448.0f, barW, 6.0f, progress);
+
+    // Six stage pips.
+    {
+        const int stages = 6;
+        const float pipW = 22.0f, pipGap = 6.0f, pipH = 3.0f;
+        float total = stages * pipW + (stages - 1) * pipGap;
+        float px = cx - total * 0.5f, py = 466.0f;
+        LONG stage = g_injectStage;
+        if (stage < 0) stage = 0;
+        if (stage > 5) stage = 5;
+        for (int i = 0; i < stages; i++) {
+            float x = px + i * (pipW + pipGap);
+            if (i < stage) {
+                fillRound(g, x, py, pipW, pipH, pipH * 0.5f, 0xFF34D399);
+            } else if (i == stage) {
+                float glow = 0.5f + 0.5f * sinf((float)g_phase * 0.2f);
+                fillRound(g, x - 2.0f, py - 2.0f, pipW + 4.0f, pipH + 4.0f, (pipH + 4.0f) * 0.5f,
+                          withAlpha(0x67E8F9, (int)(34 + glow * 42)));
+                fillRound(g, x, py, pipW, pipH, pipH * 0.5f, 0xFF67E8F9);
+            } else {
+                fillRound(g, x, py, pipW, pipH, pipH * 0.5f, 0xFF1B2740);
+            }
+        }
+    }
+
+    drawText(g, L"请勿关闭游戏或本窗口  \u00b7  AAC Injector", 40.0f, 512.0f, kWinW - 80.0f, 18.0f,
+             9.0f, 0xFF6F83A1, false, 1);
+}
+
+static void paintSuccessOverlay(gp::Graphics& g) {
+    const float cx = kWinW * 0.5f;
+    float pulse = 0.5f + 0.5f * sinf((float)g_phase * 0.16f);
+
+    // Green glow behind the check ring.
+    drawEllipseAura(g, cx, 144.0f, 132.0f, 126.0f, 0x3C34D399, 0x0034D399);
+    drawEllipseAura(g, cx + 28.0f, 164.0f, 90.0f, 82.0f, 0x18A78BFA, 0x00A78BFA);
+
+    drawRing(g, cx, 144.0f, 52.0f + pulse * 2.0f, 1.2f, withAlpha(0x34D399, 40));
+    drawCircle(g, cx, 144.0f, 45.0f, 0x2034D399);
+    drawCircle(g, cx, 144.0f, 41.0f, 0xFF0D2A22);
+    drawRing(g, cx, 144.0f, 41.0f, 2.2f, 0xFF34D399);
+    drawRing(g, cx, 144.0f, 37.0f, 1.0f, 0x2EFFFFFF);
+    drawCheckIcon(g, cx, 144.0f, 31.0f, 4.0f, 0xFF5EEAD4);
+
+    drawOverlayWordmark(g);
+
+    drawText(g, L"注入成功", 40.0f, 328.0f, kWinW - 80.0f, 32.0f, 22.0f, 0xFFF8FBFF, true, 1);
+    if (!g_activeTargetName.empty()) {
+        std::wstring tag = g_activeTargetName + L"  \u00b7  PID " + std::to_wstring((unsigned long)g_activeTargetPid);
+        drawText(g, tag, 50.0f, 366.0f, kWinW - 100.0f, 18.0f, 10.2f, 0xFFA6B9D4, false, 1);
+    }
+    drawText(g, L"已切回游戏窗口 \u00b7 按 Home 键打开功能菜单", 40.0f, 392.0f, kWinW - 80.0f, 18.0f,
+             10.0f, 0xFF86EFC2, false, 1);
+    drawText(g, L"点击任意位置或按 Esc 返回客户端列表", 40.0f, 424.0f, kWinW - 80.0f, 16.0f,
+             8.8f, 0xFF7084A2, false, 1);
+
+    bool hover = (g_hoverAction == HIT_DISMISS);
+    bool press = (g_pressedAction == HIT_DISMISS && hover);
+    paintCta(g, L"完成", true, hover, press, false);
+}
+
+static void paintErrorOverlay(gp::Graphics& g) {
+    const float cx = kWinW * 0.5f;
+
+    // Subtle rose cast + ring.
+    drawEllipseAura(g, cx, 144.0f, 136.0f, 128.0f, 0x34FB7185, 0x00FB7185);
+    drawRing(g, cx, 144.0f, 51.0f, 1.2f, 0x30FB7185);
+    drawCircle(g, cx, 144.0f, 45.0f, 0x26FB7185);
+    drawCircle(g, cx, 144.0f, 41.0f, 0xFF30161F);
+    drawRing(g, cx, 144.0f, 41.0f, 2.2f, 0xFFFB7185);
+    drawRing(g, cx, 144.0f, 37.0f, 1.0f, 0x26FFFFFF);
+    {
+        gp::Pen ex(col(0xFFFFE4E6), 4.2f);
+        ex.SetStartCap(gp::LineCapRound);
+        ex.SetEndCap(gp::LineCapRound);
+        g.DrawLine(&ex, cx, 144.0f - 17.0f, cx, 144.0f + 3.0f);
+        drawCircle(g, cx, 144.0f + 15.5f, 2.9f, 0xFFFFE4E6);
+    }
+
+    drawOverlayWordmark(g);
+
+    drawText(g, L"注入失败", 40.0f, 320.0f, kWinW - 80.0f, 30.0f, 22.0f, 0xFFF8FBFF, true, 1);
+    std::wstring msg = g_statusText.empty() ? L"注入失败，请重试" : g_statusText;
+    drawTextWrapped(g, msg, 62.0f, 352.0f, kWinW - 124.0f, 74.0f, 10.3f, 0xFFD3DDEC, false, 1);
+    if (!g_activeTargetName.empty()) {
+        std::wstring tag = g_activeTargetName + L"  \u00b7  PID " + std::to_wstring((unsigned long)g_activeTargetPid);
+        drawText(g, tag, 50.0f, 432.0f, kWinW - 100.0f, 18.0f, 9.8f, 0xFF93A7C4, false, 1);
+    }
+    drawText(g, L"按 Esc / Enter 或点击下方按钮返回列表", 40.0f, 456.0f, kWinW - 80.0f, 16.0f,
+             8.8f, 0xFF7084A2, false, 1);
+
+    bool hover = (g_hoverAction == HIT_DISMISS);
+    bool press = (g_pressedAction == HIT_DISMISS && hover);
+    paintCta(g, L"返回列表", true, hover, press, false);
+}
+
+static void paintOverlay(gp::Graphics& g) {
+    drawOverlayBackdrop(g);
+    if (g_busy) paintBusyOverlay(g);
+    else if (g_successOverlayTicks > 0) paintSuccessOverlay(g);
+    else if (g_errorOverlay) paintErrorOverlay(g);
 }
 
 static void paintWindow(HWND hwnd, HDC hdc) {
@@ -625,145 +2153,39 @@ static void paintWindow(HWND hwnd, HDC hdc) {
         gp::Graphics g(mem);
         g.SetSmoothingMode(gp::SmoothingModeAntiAlias);
         g.SetTextRenderingHint(gp::TextRenderingHintAntiAliasGridFit);
-        gp::SolidBrush bg(col(0xFF09090B));
+        g.SetPixelOffsetMode(gp::PixelOffsetModeHalf);
+
+        gp::SolidBrush bg(col(0xFF070A14));
         g.FillRectangle(&bg, 0, 0, W, H);
         g.ScaleTransform(g_scale, g_scale);
-        g.SetClip(gp::RectF(0, 0, kWinW, kWinH));
 
-        // Ambient background glow and outer border.
-        {
-            gp::GraphicsPath glow;
-            addRound(glow, -40, -90, 520, 300, 150);
-            gp::LinearGradientBrush gl(gp::PointF(0, -90), gp::PointF(0, 210),
-                    col(0x228B5CF6), col(0x0009090B));
-            g.FillPath(&gl, &glow);
-        }
-        strokeRound(g, 0.5f, 0.5f, kWinW - 1.0f, kWinH - 1.0f, 14.0f, 1.0f, 0xFF27272A);
+        // Clip to the rounded card silhouette so scene art never bleeds to square corners.
+        gp::GraphicsPath cardClip;
+        addRound(cardClip, 0.0f, 0.0f, kWinW, kWinH, kWinR);
+        gp::GraphicsState clipState = g.Save();
+        g.SetClip(&cardClip, gp::CombineModeIntersect);
 
-        // Header brand.
-        fillRoundGradient(g, 24, 16, 40, 40, 10, 0xFF8B5CF6, 0xFF6366F1, true);
-        drawText(g, L"A", 24, 16, 40, 40, 22, 0xFFFFFFFF, true, 1);
-        drawText(g, L"AAC INJECTOR", 76, 13, 420, 26, 16, 0xFFFAFAFA, true);
-        drawText(g, L"Aether Assist Client  \u00b7  Minecraft 1.8.9", 77, 36, 420, 18, 9.5f, 0xFFA1A1AA, false);
-
-        // Window controls.
-        if (g_hoverAction == HIT_MIN) fillRound(g, kMinX, kMinY, kMinW, kMinH, 8, 0xFF18181B);
-        if (g_hoverAction == HIT_CLOSE) fillRound(g, kCloseX, kCloseY, kCloseW, kCloseH, 8, 0xFF7F1D1D);
-        {
-            gp::Pen pen(col(g_hoverAction == HIT_CLOSE ? 0xFFFAFAFA : 0xFFA1A1AA), 1.6f);
-            pen.SetStartCap(gp::LineCapRound);
-            pen.SetEndCap(gp::LineCapRound);
-            g.DrawLine(&pen, kMinX + 10, kMinY + 16, kMinX + 22, kMinY + 16);
-            g.DrawLine(&pen, kCloseX + 10, kCloseY + 10, kCloseX + 22, kCloseY + 22);
-            g.DrawLine(&pen, kCloseX + 22, kCloseY + 10, kCloseX + 10, kCloseY + 22);
-        }
-
-        // Status row.
-        int dotColor = g_statusKind == 1 ? 0xFF22C55E : (g_statusKind == 2 ? 0xFFEF4444 : 0xFF8B5CF6);
-        drawCircle(g, 29, 92, 4, dotColor);
-        int statusColor = g_statusKind == 1 ? 0xFF4ADE80 : (g_statusKind == 2 ? 0xFFF87171 : 0xFFD4D4D8);
-        drawText(g, g_statusText.empty() ? infoStatusText() : g_statusText, 40, 78, 645, 28, 10.5f, statusColor, g_statusKind != 0);
-
-        // Refresh button.
-        bool refreshHover = g_hoverAction == HIT_REFRESH;
-        fillRound(g, kRefreshX, kRefreshY, kRefreshW, kRefreshH, 8, refreshHover ? 0xFF1F2028 : 0xFF18181B);
-        strokeRound(g, kRefreshX, kRefreshY, kRefreshW, kRefreshH, 8, 1, refreshHover ? 0xFF3F3F46 : 0xFF27272A);
-        drawText(g, L"\u5237\u65b0\u5217\u8868", kRefreshX, kRefreshY, kRefreshW, kRefreshH, 10, 0xFFFAFAFA, false, 1);
-
-        // Client list panel.
-        fillRound(g, kListX, kListY, kListW, kListH, 12, 0xFF0D0F13);
-        strokeRound(g, kListX, kListY, kListW, kListH, 12, 1, 0xFF1F2129);
-        if (g_clients.empty()) {
-            fillRound(g, kWinW / 2 - 28, kListY + 58, 56, 56, 16, 0xFF18181B);
-            strokeRound(g, kWinW / 2 - 28, kListY + 58, 56, 56, 16, 1, 0xFF27272A);
-            drawText(g, L"MC", kWinW / 2 - 28, kListY + 58, 56, 56, 16, 0xFF8B5CF6, true, 1);
-            drawText(g, L"\u672a\u68c0\u6d4b\u5230\u6b63\u5728\u8fd0\u884c\u7684\u6e38\u620f\u5ba2\u6237\u7aef",
-                     kListX + 20, kListY + 132, kListW - 40, 26, 13, 0xFFFAFAFA, true, 1);
-            drawText(g, L"\u8bf7\u5148\u6253\u5f00 Minecraft / Lunar / CheatBreaker \u5e76\u8fdb\u5165\u4e16\u754c",
-                     kListX + 20, kListY + 160, kListW - 40, 22, 9.5f, 0xFFA1A1AA, false, 1);
+        paintBase(g);
+        if (overlayActive()) {
+            paintOverlay(g);
         } else {
-            int visible = (int)g_clients.size() - g_listScroll;
-            if (visible > 4) visible = 4;
-            for (int i = 0; i < visible; i++) {
-                int idx = g_listScroll + i;
-                const ClientInfo& c = g_clients[idx];
-                float y = kRowsY + i * kRowStep;
-                bool selected = (int)c.pid == g_selectedPid;
-                bool hovered = g_hoverRow == idx && !g_busy;
-                if (selected) {
-                    strokeRound(g, kRowX - 2, y - 2, kRowW + 4, kRowH + 4, 12, 3.5f, 0x338B5CF6);
-                }
-                fillRound(g, kRowX, y, kRowW, kRowH, 10, selected ? 0xFF1C192B : (hovered ? 0xFF1A1C22 : 0xFF18181B));
-                strokeRound(g, kRowX, y, kRowW, kRowH, 10, selected ? 1.6f : 1.0f,
-                            selected ? 0xFF8B5CF6 : (hovered ? 0xFF3F3F46 : 0xFF27272A));
-
-                // Client glyph tile.
-                int c1 = 0xFF3B82F6, c2 = 0xFF22C55E;
-                wchar_t letter = L'M';
-                if (c.name.find(L"CheatBreaker") != std::wstring::npos) {
-                    c1 = 0xFFEF4444; c2 = 0xFFF97316; letter = L'C';
-                } else if (c.name.find(L"Lunar") != std::wstring::npos) {
-                    c1 = 0xFF8B5CF6; c2 = 0xFF6366F1; letter = L'L';
-                } else if (c.name.find(L"Forge") != std::wstring::npos) {
-                    c1 = 0xFF0EA5E9; c2 = 0xFF6366F1; letter = L'F';
-                } else if (c.name.find(L"OptiFine") != std::wstring::npos) {
-                    c1 = 0xFF10B981; c2 = 0xFF22C55E; letter = L'O';
-                }
-                fillRoundGradient(g, kRowX + 14, y + 9, 40, 40, 9, c1, c2, true);
-                wchar_t text[2] = {letter, 0};
-                drawText(g, text, kRowX + 14, y + 9, 40, 40, 16, 0xFFFFFFFF, true, 1);
-
-                drawText(g, c.name, kRowX + 68, y + 10, kRowW - 240, 21, 12.5f, 0xFFFAFAFA, true);
-                wchar_t sub[160];
-                swprintf(sub, 160, L"PID %lu  \u00b7  \u8fd0\u884c\u4e2d", (unsigned long)c.pid);
-                drawText(g, sub, kRowX + 68, y + 31, kRowW - 240, 17, 9.2f, 0xFFA1A1AA, false);
-
-                bool injected = (c.status == L"\u5df2\u6ce8\u5165");
-                float pillW = 72.0f, pillH = 24.0f;
-                float px = kRowX + kRowW - pillW - 14;
-                float py = y + (kRowH - pillH) / 2.0f;
-                fillRound(g, px, py, pillW, pillH, 12, injected ? 0xFF10231A : 0xFF1C1C22);
-                strokeRound(g, px, py, pillW, pillH, 12, 1, injected ? 0xFF1F7A4D : 0xFF3F3F46);
-                if (injected) drawCircle(g, px + 14, py + pillH / 2.0f, 3.2f, 0xFF4ADE80);
-                drawText(g, c.status, px + (injected ? 18 : 0), py, pillW - (injected ? 24 : 0), pillH, 9.6f,
-                         injected ? 0xFF4ADE80 : 0xFFA1A1AA, injected, injected ? 0 : 1);
-            }
-            if ((int)g_clients.size() > 4) {
-                drawText(g, L"\u6eda\u8f6e\u67e5\u770b\u66f4\u591a", kListX + kListW - 110, kListY + kListH - 18,
-                         100, 14, 8.5f, 0xFF52525B, false, 2);
-            }
+            paintMainView(g);
         }
+        paintTopBar(g);
 
-        // Primary action button.
-        bool canInject = selectedIndex() >= 0 && !g_busy;
-        bool btnHover = canInject && g_hoverAction == HIT_INJECT;
-        if (g_busy) {
-            fillRound(g, kBtnX, kBtnY, kBtnW, kBtnH, 10, 0xFF18181B);
-            strokeRound(g, kBtnX, kBtnY, kBtnW, kBtnH, 10, 1, 0xFF27272A);
-            fillRoundGradient(g, kBtnX + 1, kBtnY + 1, (kBtnW - 2) * ((g_phase % 60) + 1) / 60.0f, kBtnH - 2, 9,
-                              0xFF8B5CF6, 0xFF6366F1, true);
-            drawText(g, L"\u6b63\u5728\u6ce8\u5165\u2026", kBtnX, kBtnY, kBtnW, kBtnH, 12.5f, 0xFFFFFFFF, true, 1);
-        } else if (canInject) {
-            if (btnHover) strokeRound(g, kBtnX - 3, kBtnY - 3, kBtnW + 6, kBtnH + 6, 13, 4, 0x338B5CF6);
-            fillRoundGradient(g, kBtnX, kBtnY, kBtnW, kBtnH, 10,
-                              btnHover ? 0xFF9D75F8 : 0xFF8B5CF6,
-                              btnHover ? 0xFF7B7FF6 : 0xFF6366F1, true);
-            drawText(g, L"\u6ce8\u5165\u6240\u9009\u5ba2\u6237\u7aef", kBtnX, kBtnY, kBtnW, kBtnH, 12.5f, 0xFFFFFFFF, true, 1);
-        } else {
-            fillRound(g, kBtnX, kBtnY, kBtnW, kBtnH, 10, 0xFF15161A);
-            strokeRound(g, kBtnX, kBtnY, kBtnW, kBtnH, 10, 1, 0xFF27272A);
-            drawText(g, L"\u6ce8\u5165\u6240\u9009\u5ba2\u6237\u7aef", kBtnX, kBtnY, kBtnW, kBtnH, 12.5f, 0xFF52525B, true, 1);
-        }
-
-        // Footer hint.
-        drawText(g, L"\u6309 Home \u952e\u6253\u5f00\u6e38\u620f\u5185\u529f\u80fd\u83dc\u5355  \u00b7  \u652f\u6301 1.8.9 Vanilla / Forge / Lunar / CheatBreaker",
-                 24, 486, kWinW - 48, 24, 9.2f, 0xFF71717A, false, 1);
+        // Outer AAC gradient rim + fine inner highlight.
+        strokeRoundTriGradient(g, 0.5f, 0.5f, kWinW - 1.0f, kWinH - 1.0f, kWinR - 0.5f, 1.0f,
+                               0x9967E8F9, 0xFF26344E, 0x88A78BFA);
+        strokeRound(g, 1.5f, 1.5f, kWinW - 3.0f, kWinH - 3.0f, kWinR - 1.0f, 1.0f, 0x0DFFFFFF);
+        g.Restore(clipState);
     }
     BitBlt(hdc, 0, 0, W, H, mem, 0, 0, SRCCOPY);
     SelectObject(mem, old);
     DeleteObject(bmp);
     DeleteDC(mem);
 }
+
+// ----- Input handling -----
 
 static void onMouseMove(HWND hwnd, LPARAM lparam) {
     float lx = (float)(short)LOWORD(lparam) / g_scale;
@@ -787,19 +2209,23 @@ static void onMouseDown(HWND hwnd, LPARAM lparam) {
     float lx = (float)(short)LOWORD(lparam) / g_scale;
     float ly = (float)(short)HIWORD(lparam) / g_scale;
     int action = actionAt(lx, ly);
-    if (action == HIT_CLOSE) {
-        PostMessageW(hwnd, WM_CLOSE, 0, 0);
-    } else if (action == HIT_MIN) {
-        ShowWindow(hwnd, SW_MINIMIZE);
-    } else if (action == HIT_REFRESH) {
-        if (!g_busy) {
-            scanClients(true);
-            g_statusKind = 0;
-            g_statusText = infoStatusText();
+
+    if (action == HIT_DISMISS) {
+        if (inRect(lx, ly, kBtnX, kBtnY, kBtnW, kBtnH)) {
+            g_pressedAction = HIT_DISMISS;
+            SetCapture(hwnd);
             InvalidateRect(hwnd, nullptr, FALSE);
+        } else {
+            dismissOverlay(hwnd);
         }
-    } else if (action == HIT_INJECT) {
-        startInject(hwnd);
+        return;
+    }
+
+    if (action == HIT_CLOSE || action == HIT_MIN || action == HIT_REFRESH || action == HIT_INJECT) {
+        if (action == HIT_INJECT && (overlayActive() || selectedIndex() < 0)) return;
+        g_pressedAction = action;
+        SetCapture(hwnd);
+        InvalidateRect(hwnd, nullptr, FALSE);
     } else if (action == HIT_ROW) {
         int row = rowAt(lx, ly);
         if (row >= 0 && row < (int)g_clients.size()) {
@@ -816,11 +2242,40 @@ static void onMouseDown(HWND hwnd, LPARAM lparam) {
     }
 }
 
+static void onMouseUp(HWND hwnd, LPARAM lparam) {
+    if (g_pressedAction == 0) return;
+    int pressed = g_pressedAction;
+    g_pressedAction = 0;
+    ReleaseCapture();
+    float lx = (float)(short)LOWORD(lparam) / g_scale;
+    float ly = (float)(short)HIWORD(lparam) / g_scale;
+    int action = actionAt(lx, ly);
+    InvalidateRect(hwnd, nullptr, FALSE);
+    if (action != pressed) return;
+
+    if (action == HIT_CLOSE) {
+        PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    } else if (action == HIT_MIN) {
+        ShowWindow(hwnd, SW_MINIMIZE);
+    } else if (action == HIT_REFRESH) {
+        if (!overlayActive()) {
+            scanClients(true);
+            g_statusKind = 0;
+            g_statusText = infoStatusText();
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+    } else if (action == HIT_INJECT) {
+        startInject(hwnd);
+    } else if (action == HIT_DISMISS) {
+        dismissOverlay(hwnd);
+    }
+}
+
 static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
     switch (msg) {
         case WM_CREATE: {
             g_statusText = infoStatusText();
-            SetTimer(hwnd, kTimer, 50, nullptr);
+            SetTimer(hwnd, kTimer, kTimerIntervalMs, nullptr);
             scanClients(true);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
@@ -847,7 +2302,17 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
         case WM_LBUTTONDOWN:
             onMouseDown(hwnd, lparam);
             return 0;
+        case WM_LBUTTONUP:
+            onMouseUp(hwnd, lparam);
+            return 0;
+        case WM_CAPTURECHANGED:
+            if (g_pressedAction != 0) {
+                g_pressedAction = 0;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            return 0;
         case WM_LBUTTONDBLCLK: {
+            if (overlayActive()) return 0;
             float lx = (float)(short)LOWORD(lparam) / g_scale;
             float ly = (float)(short)HIWORD(lparam) / g_scale;
             int row = rowAt(lx, ly);
@@ -858,8 +2323,9 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
             return 0;
         }
         case WM_MOUSEWHEEL: {
+            if (overlayActive()) return 0;
             int delta = (short)HIWORD(wparam);
-            int maxScroll = (int)g_clients.size() > 4 ? (int)g_clients.size() - 4 : 0;
+            int maxScroll = (int)g_clients.size() > kMaxVisibleRows ? (int)g_clients.size() - kMaxVisibleRows : 0;
             int before = g_listScroll;
             g_listScroll -= delta / 120;
             if (g_listScroll < 0) g_listScroll = 0;
@@ -868,15 +2334,37 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
             return 0;
         }
         case WM_KEYDOWN:
-            if (wparam == VK_F5) {
-                if (!g_busy) {
+            if (wparam == VK_ESCAPE) {
+                if (!g_busy && (g_successOverlayTicks > 0 || g_errorOverlay)) {
+                    dismissOverlay(hwnd);
+                }
+            } else if (wparam == VK_F5) {
+                if (!overlayActive()) {
                     scanClients(true);
                     g_statusKind = 0;
                     g_statusText = infoStatusText();
                     InvalidateRect(hwnd, nullptr, FALSE);
                 }
             } else if (wparam == VK_RETURN) {
-                startInject(hwnd);
+                if (g_successOverlayTicks > 0 || g_errorOverlay) {
+                    dismissOverlay(hwnd);
+                } else if (!overlayActive()) {
+                    startInject(hwnd);
+                }
+            } else if (wparam == VK_UP || wparam == VK_DOWN) {
+                if (!overlayActive() && !g_clients.empty()) {
+                    int idx = selectedIndex();
+                    if (idx < 0) idx = 0;
+                    else if (wparam == VK_UP && idx > 0) idx--;
+                    else if (wparam == VK_DOWN && idx + 1 < (int)g_clients.size()) idx++;
+                    g_selectedPid = (int)g_clients[idx].pid;
+                    ensureSelectedVisible();
+                    if (g_statusKind != 0) {
+                        g_statusKind = 0;
+                        g_statusText = infoStatusText();
+                    }
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                }
             }
             return 0;
         case WM_SETCURSOR: {
@@ -886,8 +2374,19 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
             float lx = p.x / g_scale;
             float ly = p.y / g_scale;
             int action = actionAt(lx, ly);
-            if (action == HIT_MIN || action == HIT_CLOSE || action == HIT_REFRESH ||
-                    (action == HIT_INJECT && selectedIndex() >= 0 && !g_busy) || action == HIT_ROW) {
+            bool hand = false;
+            if (action == HIT_MIN || action == HIT_CLOSE) {
+                hand = true;
+            } else if (!g_busy) {
+                if (g_successOverlayTicks > 0 || g_errorOverlay) {
+                    hand = (action == HIT_DISMISS);
+                } else {
+                    hand = (action == HIT_REFRESH ||
+                            (action == HIT_INJECT && !g_clients.empty() && selectedIndex() >= 0) ||
+                            action == HIT_ROW);
+                }
+            }
+            if (hand) {
                 SetCursor(LoadCursorW(nullptr, IDC_HAND));
                 return TRUE;
             }
@@ -896,28 +2395,47 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
         case WM_TIMER:
             if (wparam == kTimer) {
                 g_timerTicks++;
+                g_phase++;
+                if (g_phase > 1000000) g_phase = 0;
                 if (g_busy) {
-                    g_phase++;
+                    float target = stageTargetProgress(g_injectStage);
+                    if (g_visualProgress < target) {
+                        g_visualProgress += (target - g_visualProgress) * 0.14f + 0.002f;
+                        if (g_visualProgress > target) g_visualProgress = target;
+                    } else if (g_visualProgress < 0.96f) {
+                        g_visualProgress += 0.0008f;
+                    }
                     InvalidateRect(hwnd, nullptr, FALSE);
-                } else if (g_timerTicks % 30 == 0) {
-                    int before = g_selectedPid;
+                } else if (g_successOverlayTicks > 0) {
+                    g_successOverlayTicks--;
+                    if (g_successOverlayTicks <= 0) {
+                        g_successOverlayTicks = 0;
+                        InvalidateRect(hwnd, nullptr, FALSE);
+                    } else {
+                        InvalidateRect(hwnd, nullptr, FALSE);
+                    }
+                } else if (!g_errorOverlay && g_timerTicks % kRefreshEveryTicks == 0) {
                     scanClients(false);
-                    if (before != g_selectedPid) InvalidateRect(hwnd, nullptr, FALSE);
-                    else InvalidateRect(hwnd, nullptr, FALSE);
+                    InvalidateRect(hwnd, nullptr, FALSE);
                 }
             }
             return 0;
         case WM_APP_INJECT_DONE: {
             InjectOutcome* outcome = (InjectOutcome*)lparam;
             g_busy = false;
-            DWORD targetPid = (DWORD)g_selectedPid;
+            DWORD targetPid = g_activeTargetPid != 0 ? g_activeTargetPid : (DWORD)g_selectedPid;
             if (outcome != nullptr) {
                 if (outcome->ok) {
                     g_statusKind = 1;
-                    g_statusText = L"\u6ce8\u5165\u6210\u529f \u00b7 \u56de\u5230\u6e38\u620f\u6309 Home \u6253\u5f00\u529f\u80fd\u83dc\u5355";
+                    g_statusText = L"注入成功 \u00b7 回到游戏按 Home 打开功能菜单";
+                    g_visualProgress = 1.0f;
+                    g_successOverlayTicks = kSuccessOverlayDuration;
+                    g_errorOverlay = false;
                 } else {
                     g_statusKind = 2;
-                    g_statusText = sanitizeStatus(outcome->text);
+                    g_statusText = formatUiError(outcome->text);
+                    g_successOverlayTicks = 0;
+                    g_errorOverlay = true;
                 }
                 delete outcome;
             }
@@ -983,11 +2501,28 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int show) {
     if (dpi <= 0) dpi = 96;
     g_scale = clampf(dpi / 96.0f, 1.0f, 2.5f);
 
+    // Keep the compact window inside the available work area (e.g. 150% DPI on small displays).
+    RECT work;
+    work.left = 0; work.top = 0; work.right = GetSystemMetrics(SM_CXSCREEN); work.bottom = GetSystemMetrics(SM_CYSCREEN);
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+    float workW = (float)(work.right - work.left);
+    float workH = (float)(work.bottom - work.top);
+    float fitScale = std::min((workW - 32.0f) / kWinW, (workH - 32.0f) / kWinH);
+    if (fitScale > 0.5f && fitScale < g_scale) g_scale = fitScale;
+
     Gdiplus::GdiplusStartupInput gdiInput;
     if (Gdiplus::GdiplusStartup(&g_gdiplusToken, &gdiInput, nullptr) != Gdiplus::Ok) {
         return 1;
     }
     g_fontFamily = new Gdiplus::FontFamily(L"Microsoft YaHei UI");
+    if (!g_fontFamily->IsAvailable()) {
+        delete g_fontFamily;
+        g_fontFamily = new Gdiplus::FontFamily(L"Segoe UI");
+    }
+    if (!g_fontFamily->IsAvailable()) {
+        delete g_fontFamily;
+        g_fontFamily = Gdiplus::FontFamily::GenericSansSerif()->Clone();
+    }
 
     WNDCLASSEXW wc;
     memset(&wc, 0, sizeof(wc));
@@ -1002,10 +2537,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int show) {
 
     int W = (int)(kWinW * g_scale + 0.5f);
     int H = (int)(kWinH * g_scale + 0.5f);
-    int sx = (GetSystemMetrics(SM_CXSCREEN) - W) / 2;
-    int sy = (GetSystemMetrics(SM_CYSCREEN) - H) / 2;
-    if (sx < 0) sx = 0;
-    if (sy < 0) sy = 0;
+    int sx = work.left + (int)((workW - W) * 0.5f);
+    int sy = work.top + (int)((workH - H) * 0.5f);
+    if (sx < work.left) sx = work.left;
+    if (sy < work.top) sy = work.top;
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName, kAppTitle, WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU,
             sx, sy, W, H, nullptr, nullptr, instance, nullptr);
     if (hwnd == nullptr) {
@@ -1013,7 +2548,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int show) {
         Gdiplus::GdiplusShutdown(g_gdiplusToken);
         return 1;
     }
-    HRGN rgn = CreateRoundRectRgn(0, 0, W + 1, H + 1, (int)(16 * g_scale), (int)(16 * g_scale));
+    int rgnDiam = (int)(kWinR * 2.0f * g_scale + 0.5f);
+    HRGN rgn = CreateRoundRectRgn(0, 0, W + 1, H + 1, rgnDiam, rgnDiam);
     SetWindowRgn(hwnd, rgn, TRUE);
     ShowWindow(hwnd, show);
     UpdateWindow(hwnd);

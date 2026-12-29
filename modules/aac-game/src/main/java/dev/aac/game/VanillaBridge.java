@@ -16,15 +16,28 @@ import dev.aac.core.modules.AutoPearlModule;
 import dev.aac.core.modules.AutoReconnectModule;
 import dev.aac.core.modules.AutoRespawnModule;
 import dev.aac.core.modules.AutoToolModule;
+import dev.aac.core.modules.AutoTotemModule;
 import dev.aac.core.modules.BlinkModule;
+import dev.aac.core.modules.BlockOverlayModule;
+import dev.aac.core.modules.CapeModule;
 import dev.aac.core.modules.ChatFilterModule;
 import dev.aac.core.modules.BlockInModule;
 import dev.aac.core.modules.ChamsModule;
 import dev.aac.core.modules.ChestStealerModule;
+import dev.aac.core.modules.ClearWaterModule;
 import dev.aac.core.modules.FakeLagModule;
 import dev.aac.core.modules.FastBreakModule;
 import dev.aac.core.modules.FastPlaceModule;
+import dev.aac.core.modules.FreeCamModule;
+import dev.aac.core.modules.FreeLookModule;
+import dev.aac.core.modules.RearviewModule;
+import dev.aac.core.modules.hud.CapeModel;
 import dev.aac.core.modules.InventoryCleanerModule;
+import dev.aac.core.modules.InventoryManagerModule;
+import dev.aac.core.modules.MacrosModule;
+import dev.aac.core.modules.ProjectilesModule;
+import dev.aac.core.modules.ScoreboardModule;
+import dev.aac.core.modules.inventory.InventorySortModel;
 import dev.aac.core.modules.MLGModule;
 import dev.aac.core.modules.NoClickDelayModule;
 import dev.aac.core.modules.RefillModule;
@@ -40,25 +53,32 @@ import dev.aac.core.modules.render.ChamsModel;
 import dev.aac.core.state.AacModule;
 import dev.aac.mapping.Mappings;
 
+import java.awt.image.BufferedImage;
+import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import javax.imageio.ImageIO;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 
@@ -99,6 +119,75 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private Class<?> mcClass;
     private ClassLoader loader;
     private NameResolver names;
+    private static final String CHAT_PROPERTY = keyFromCodes(
+            97, 97, 99, 46, 99, 104, 97, 116);
+    private boolean chatWrapped;
+    private final ThreadLocal<Boolean> expandingChat = new ThreadLocal<>();
+    // clear_water fog fields on EntityRenderer.
+    private boolean clearWaterBound;
+    private Field fFogRed, fFogGreen, fFogBlue;
+    private boolean fogApplied;
+    private Object fogRenderer;
+    private float savedFogRed, savedFogGreen, savedFogBlue;
+    private boolean waterMaterialBound;
+    private Object waterMaterialObject;
+    private Method mIsInsideOfMaterial;
+
+    // Camera features (freecam/freelook/rearview/clear_water) and render view entity.
+    private static final int CAMERA_NONE = 0;
+    private static final int CAMERA_FREECAM = 1;
+    private static final int CAMERA_REARVIEW = 2;
+    private static final int CAMERA_FREELOOK = 3;
+    private static final int CAMERA_CLEARWATER = 4;
+    private boolean cameraBound;
+    private Field fRenderViewEntity;
+    private Method mSetRenderViewEntity, mGetRenderViewEntity;
+    private Method mMarkBlockRange;
+    private Field fThirdPersonView, fFovSetting;
+    private boolean cameraEntityBound, cameraEntityFailed, cameraWarned;
+    private Constructor<?> ctCameraEntity;
+    private Object cameraEntity, cameraEntityWorld;
+    private Field fCamPosX, fCamPosY, fCamPosZ, fCamPrevPosX, fCamPrevPosY, fCamPrevPosZ;
+    private Field fCamYaw, fCamPitch, fCamPrevYaw, fCamPrevPitch;
+    private Field fCamRotYawHead, fCamPrevRotYawHead, fCamWorldObj;
+    private Method mIsInvisible, mSetInvisible, mEntityGetEyeHeight;
+    private int cameraMode = CAMERA_NONE;
+    private boolean cameraViewInstalled;
+    private boolean framePlayerHidden;
+    private boolean savedFrameInvisible;
+    private boolean frameFovOverridden;
+    private float savedFovValue = Float.NaN;
+    private boolean freeCamWasActive, freeLookWasActive, rearviewWasActive;
+    private double freeCamLastX, freeCamLastY, freeCamLastZ;
+    private double freeCamPrevX, freeCamPrevY, freeCamPrevZ;
+    private float freeLookBaselineYaw, freeLookBaselinePitch;
+    private float freeLookCumYaw, freeLookCumPitch;
+    private float freeLookViewYaw, freeLookViewPitch;
+    private double viewCamX, viewCamY, viewCamZ;
+    private float viewCamYaw, viewCamPitch;
+    private int cameraChunkX = Integer.MIN_VALUE, cameraChunkZ = Integer.MIN_VALUE;
+    private boolean keyboardBound, keyboardFailed;
+    private Method kIsKeyDown;
+    private Field fKeyCode;
+    private boolean potionBound, potionFailed;
+    private Field fActivePotionsMap;
+    private Constructor<?> ctPotionEffect;
+    private int waterBreathingId = 13;
+
+    // Cape texture override on NetworkPlayerInfo.locationCape.
+    private Object capeInfo;
+    private Field capeInfoField;
+    private Object capeOriginalLocation, capeActiveLocation;
+    private String capeActiveUrl;
+    private final Map<String, Object> capeTextures = new LinkedHashMap<>();
+    private final Map<String, CapeDownload> capeDownloads = new LinkedHashMap<>();
+    private final Set<String> capeFailedUrls = new HashSet<>();
+
+    private static String keyFromCodes(int... codes) {
+        char[] chars = new char[codes.length];
+        for (int i = 0; i < codes.length; i++) chars[i] = (char) codes[i];
+        return new String(chars);
+    }
 
     private Field fPlayer, fWorld, fCurrentScreen, fInGameHasFocus, fGameSettings, fFpsCounter;
     private Field fLeftClickCounter, fRightClickDelayTimer, fObjectMouseOver;
@@ -120,6 +209,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private Class<?> playerClass;
     private Field fPosX, fPosY, fPosZ, fYaw, fPitch, fHurtTime, fHealth, fOnGround, fFallDistance;
     private Field fMotionX, fMotionY, fMotionZ;
+    private Field fPrevPosX, fPrevPosY, fPrevPosZ, fPrevRotationYaw, fPrevRotationPitch;
     private Method mIsSprinting, mSetSprinting, mGetHealth;
 
     // Chat helpers, bound on first use.
@@ -168,6 +258,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             RootState.get().setGameApi(this);
             RootState.get().start();
             wireModules();
+            installChatExpansion();
             AacLog.info("bridge installed for " + mcClass.getName() + " mode=" + names.mode() + " env=" + env
                     + " player=" + (fPlayer != null) + " world=" + (fWorld != null)
                     + " settings=" + (fGameSettings != null) + " click=" + (mClickMouse != null)
@@ -192,6 +283,60 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             }
         } catch (Throwable t) {
             AacLog.warn("module wiring skipped: " + t);
+        }
+    }
+
+    /**
+     * Wraps the existing local-command chat decision so typed chat lines can be expanded by
+     * MacrosModule before the original send runs. The guard prevents re-expansion when the
+     * expanded lines are sent back through the same chat method.
+     */
+    @SuppressWarnings("unchecked")
+    private void installChatExpansion() {
+        if (chatWrapped) return;
+        chatWrapped = true;
+        try {
+            Object existing = System.getProperties().get(CHAT_PROPERTY);
+            if (!(existing instanceof Function)) return;
+            final Function<Object, Object> prior = (Function<Object, Object>) existing;
+            Function<Object, Boolean> wrapper = new Function<Object, Boolean>() {
+                @Override
+                public Boolean apply(Object message) {
+                    if (Boolean.TRUE.equals(expandingChat.get())) {
+                        return Boolean.valueOf(Boolean.TRUE.equals(prior.apply(message)));
+                    }
+                    try {
+                        if (message instanceof String) {
+                            MacrosModule macros = enabled(RootState.get().modules().get("macros"),
+                                    MacrosModule.class);
+                            if (macros != null) {
+                                String text = (String) message;
+                                List<String> expanded = macros.expand(text);
+                                if (!(expanded.size() == 1 && text.equals(expanded.get(0)))
+                                        && canSendChat()) {
+                                    expandingChat.set(Boolean.TRUE);
+                                    try {
+                                        for (String line : expanded) {
+                                            if (line != null && !line.isEmpty()) sendRawChat(line);
+                                        }
+                                    } finally {
+                                        expandingChat.remove();
+                                    }
+                                    return Boolean.TRUE;
+                                }
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    try {
+                        return Boolean.valueOf(Boolean.TRUE.equals(prior.apply(message)));
+                    } catch (Throwable ignored) {
+                        return Boolean.FALSE;
+                    }
+                }
+            };
+            System.getProperties().put(CHAT_PROPERTY, wrapper);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -289,6 +434,44 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
 
     @Override
     public void sendChat(String text) {
+        if (text == null) return;
+        if (Boolean.TRUE.equals(expandingChat.get())) {
+            sendRawChat(text);
+            return;
+        }
+        MacrosModule macros = enabled(RootState.get().modules().get("macros"), MacrosModule.class);
+        List<String> lines = macros == null ? Collections.singletonList(text) : macros.expand(text);
+        expandingChat.set(Boolean.TRUE);
+        try {
+            for (String line : lines) {
+                if (line != null && !line.isEmpty()) sendRawChat(line);
+            }
+        } finally {
+            expandingChat.remove();
+        }
+    }
+
+    /** Sends a macro/key-bound chat line without running it through macro expansion. */
+    void sendChatDirect(String text) {
+        if (text == null) return;
+        boolean already = Boolean.TRUE.equals(expandingChat.get());
+        if (!already) expandingChat.set(Boolean.TRUE);
+        try {
+            sendRawChat(text);
+        } finally {
+            if (!already) expandingChat.remove();
+        }
+    }
+
+    private boolean canSendChat() {
+        Object p = player();
+        if (p == null) return false;
+        ensurePlayer(p);
+        ensureExtras();
+        return mSendChatMessage != null;
+    }
+
+    private void sendRawChat(String text) {
         Object p = player();
         if (p == null || text == null) return;
         ensurePlayer(p);
@@ -622,11 +805,15 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     public void tick(Object minecraft) {
         clientThread = Thread.currentThread();
         finishChams();
+        endCameraFrame();
+        updateCameraFeatures(false);
+        updateCape();
         blocks.nextTick();
         synchronized (renderedEntities) {
             renderedEntities.clear();
         }
         applyFullbright();
+        restoreClearWaterIfDisabled();
         if (OverlayRenderer.menuOpen) {
             suppressPlayerInput();
             return;
@@ -1703,8 +1890,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         ChestStealerModule chest = enabled(RootState.get().modules().get("chest_stealer"), ChestStealerModule.class);
         RefillModule refill = enabled(RootState.get().modules().get("refill"), RefillModule.class);
         InventoryCleanerModule cleaner = enabled(RootState.get().modules().get("inventory_cleaner"), InventoryCleanerModule.class);
+        AutoTotemModule totem = enabled(RootState.get().modules().get("auto_totem"), AutoTotemModule.class);
+        InventoryManagerModule manager = enabled(RootState.get().modules().get("inventory_manager"),
+                InventoryManagerModule.class);
         if (item == null && debuff == null && pearl == null && armor == null && swap == null
-                && chest == null && refill == null && cleaner == null) return;
+                && chest == null && refill == null && cleaner == null && totem == null && manager == null) return;
         try {
             if (!available(fCurrentScreen != null, "Minecraft.currentScreen")) return;
             Object screen = fCurrentScreen.get(minecraft);
@@ -1712,8 +1902,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 if ((item != null || debuff != null || pearl != null) && lastRightClickTick != tickCount()) {
                     inventoryActions().useHotbar(item, debuff, pearl);
                 }
-            } else if (armor != null || swap != null || chest != null || refill != null || cleaner != null) {
-                inventoryActions().handleWindow(screen, armor, swap, chest, refill, cleaner);
+            } else if (armor != null || swap != null || chest != null || refill != null || cleaner != null
+                    || totem != null || manager != null) {
+                inventoryActions().handleWindow(screen, armor, swap, chest, refill, cleaner, totem, manager);
             }
         } catch (Throwable failure) {
             warnInventoryOnce("inventory access", failure);
@@ -2177,15 +2368,18 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 "windowClick", "(IIIILnet/minecraft/entity/player/EntityPlayer;)Lnet/minecraft/item/ItemStack;");
 
         private void handleWindow(Object screen, AutoArmorModule armor, ArmorSwitchModule swap,
-                                  ChestStealerModule chest, RefillModule refill, InventoryCleanerModule cleaner)
+                                  ChestStealerModule chest, RefillModule refill, InventoryCleanerModule cleaner,
+                                  AutoTotemModule totem, InventoryManagerModule manager)
                 throws ReflectiveOperationException {
             if (chest != null || refill != null) available(guiChest != null, "GuiChest");
-            if (armor != null || swap != null || refill != null || cleaner != null) {
+            if (armor != null || swap != null || refill != null || cleaner != null || totem != null
+                    || manager != null) {
                 available(guiInventory != null, "GuiInventory");
             }
             boolean isChest = screen.getClass() == guiChest;
             if (isChest ? chest == null && refill == null : screen.getClass() != guiInventory
-                    || (armor == null && swap == null && refill == null && cleaner == null)) return;
+                    || (armor == null && swap == null && refill == null && cleaner == null && totem == null
+                    && manager == null)) return;
             Object[] inv = mainInventory();
             if (!available(inv != null && inv.length == 36 && fStackItem != null && count != null
                     && controller != null && windowClick != null && guiContainer != null && openContainer != null
@@ -2200,16 +2394,18 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (!window.valid()) return;
             // A decision may mutate the window immediately. Never reuse a snapshot after a click.
             if (!isChest && (armor != null || swap != null) && equipArmor(window, armor, swap)) return;
+            if (!isChest && totem != null && equipTotem(window, totem)) return;
             if (refill != null && refillHotbar(window, refill)) return;
             if (isChest && chest != null) takeChestSlot(window, chest);
             // Never discard newly looted items in a chest or touch crafting, armor or hotbar slots.
-            if (!isChest && cleaner != null) cleanInventory(window, cleaner);
+            if (!isChest && cleaner != null && cleanInventory(window, cleaner)) return;
+            if (!isChest && manager != null) manageInventory(window, manager);
         }
 
         /** Vanilla layouts end in 27 storage and 9 hotbar slots. Validate ownership before using offsets. */
         private final class Window {
             final Object screen, container, self, inventory, control, chest;
-            final int id, storage, hotbar;
+            final int id, storage, hotbar, offhand;
             final List<?> slotList;
             final Object[] stacks;
 
@@ -2222,8 +2418,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 chest = isChest ? chestInventory.get(container) : null;
                 id = windowId.getInt(container);
                 slotList = (List<?>) slots.get(container);
-                storage = slotList.size() - 36;
+                storage = isChest ? slotList.size() - 36 : 9;
                 hotbar = storage + 27;
+                offhand = !isChest && slotList.size() == 46 ? 45 : -1;
                 stacks = new Object[slotList.size()];
             }
 
@@ -2231,19 +2428,26 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 return inWorld() && player() == self && fCurrentScreen.get(minecraft) == screen
                         && guiContainer.get(screen) == container && openContainer.get(self) == container
                         && windowId.getInt(container) == id && controller.get(minecraft) == control
-                        && fInventoryPlayer.get(self) == inventory && carried.get(inventory) == null;
+                        && fInventoryPlayer.get(self) == inventory;
             }
 
             boolean valid() throws ReflectiveOperationException {
-                if (control == null || !current()) return false;
+                if (control == null || !current() || carried.get(inventory) != null) return false;
                 if (screen.getClass() == guiChest) {
                     if (id <= 0 || chest == null || chest == inventory || storage < 9 || storage > 54 || storage % 9 != 0) return false;
-                } else if (id != 0 || storage != 9) return false;
+                } else if (id != 0 || slotList.size() < 45 || slotList.size() > 46) return false;
                 for (int i = chest == null ? 5 : 0; i < stacks.length; i++) {
                     Object slot = slotList.get(i);
+                    if (slot == null) return false;
+                    if (i == offhand) {
+                        // 1.9+ style offhand slot; only its stack is needed.
+                        stacks[i] = getStack.invoke(slot);
+                        if (stacks[i] != null && count.getInt(stacks[i]) <= 0) return false;
+                        continue;
+                    }
                     boolean fromChest = chest != null && i < storage;
                     int expected = fromChest ? i : i < storage ? 44 - i : i < hotbar ? i - storage + 9 : i - hotbar;
-                    if (slot == null || owner.get(slot) != (fromChest ? chest : inventory)
+                    if (owner.get(slot) != (fromChest ? chest : inventory)
                             || index.getInt(slot) != expected || number.getInt(slot) != i) return false;
                     stacks[i] = getStack.invoke(slot);
                     if (stacks[i] != null && count.getInt(stacks[i]) <= 0) return false;
@@ -2251,10 +2455,177 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 return true;
             }
 
+            void refresh(int slot) throws ReflectiveOperationException {
+                if (slot < 0 || slot >= stacks.length) return;
+                stacks[slot] = getStack.invoke(slotList.get(slot));
+            }
+
+            Object carriedStack() throws IllegalAccessException {
+                return carried.get(inventory);
+            }
+
             void click(int slot, int button, int mode) throws ReflectiveOperationException {
                 if (slot < 0 || slot >= stacks.length || !current() || slots.get(container) != slotList
                         || slotList.size() != stacks.length || getStack.invoke(slotList.get(slot)) != stacks[slot]) return;
                 windowClick.invoke(control, id, slot, button, mode, self);
+            }
+
+            boolean swap(int a, int b) throws ReflectiveOperationException {
+                if (a == b || !current()) return false;
+                Object firstStack = stacks[a], secondStack = stacks[b];
+                if (firstStack == null && secondStack == null) return false;
+                int first = firstStack != null ? a : b;
+                int second = first == a ? b : a;
+                Object moved = first == a ? firstStack : secondStack;
+                click(first, 0, 0);
+                if (!stackMatches(moved, carriedStack())) {
+                    refresh(first);
+                    return false;
+                }
+                refresh(first);
+                click(second, 0, 0);
+                Object placed = getStack.invoke(slotList.get(second));
+                refresh(second);
+                if (!stackMatches(moved, placed)) {
+                    if (stackMatches(moved, carriedStack())) click(first, 0, 0);
+                    refresh(first);
+                    return false;
+                }
+                Object other = first == a ? secondStack : firstStack;
+                if (other != null) {
+                    if (!stackMatches(other, carriedStack())) return false;
+                    click(first, 0, 0);
+                    Object restored = getStack.invoke(slotList.get(first));
+                    refresh(first);
+                    return stackMatches(other, restored) && carriedStack() == null;
+                }
+                return carriedStack() == null;
+            }
+        }
+
+        private boolean stackMatches(Object expected, Object actual) throws IllegalAccessException {
+            if (expected == actual) return true;
+            if (expected == null || actual == null) return false;
+            return fStackItem.get(expected) == fStackItem.get(actual)
+                    && count.getInt(expected) == count.getInt(actual)
+                    && damage.getInt(expected) == damage.getInt(actual)
+                    && java.util.Objects.equals(tag.get(expected), tag.get(actual));
+        }
+
+        private boolean isTotem(String id) {
+            return id != null && id.toLowerCase(Locale.ROOT).contains("totem");
+        }
+
+        private boolean equipTotem(Window w, AutoTotemModule module) throws ReflectiveOperationException {
+            if (w.offhand < 0) {
+                available(false, "auto_totem offhand slot (1.9+ inventory container)");
+                return false;
+            }
+            if (!available(fStackItem != null && count != null && registry != null && registryKey != null,
+                    "auto_totem item identity")) return false;
+            Object offhand = w.stacks[w.offhand];
+            boolean offhandHas = offhand != null && count.getInt(offhand) > 0;
+            int totems = 0;
+            int source = -1;
+            for (int i = w.storage; i < w.hotbar; i++) {
+                Object stack = w.stacks[i];
+                if (stack == null || count.getInt(stack) <= 0) continue;
+                if (!isTotem(itemId(stack))) continue;
+                totems += count.getInt(stack);
+                if (source < 0) source = i;
+            }
+            float health = playerHealth();
+            if (!module.shouldEquipTotem(health, totems, offhandHas, VanillaBridge.this) || source < 0) {
+                return false;
+            }
+            Object candidate = w.stacks[source];
+            w.click(source, 0, 0);
+            if (!stackMatches(candidate, w.carriedStack())) {
+                w.refresh(source);
+                return false;
+            }
+            w.refresh(source);
+            w.click(w.offhand, 0, 0);
+            Object placed = getStack.invoke(w.slotList.get(w.offhand));
+            w.refresh(w.offhand);
+            if (stackMatches(candidate, placed) && w.carriedStack() == null) return true;
+            if (stackMatches(candidate, w.carriedStack())) {
+                w.click(source, 0, 0);
+                w.refresh(source);
+            }
+            return false;
+        }
+
+        private void manageInventory(Window w, InventoryManagerModule module) throws ReflectiveOperationException {
+            if (!module.ready(tickCount())) return;
+            if (!available(fStackItem != null && count != null && registry != null && registryKey != null
+                    && damage != null && maxDamage != null && damageable != null && tag != null,
+                    "inventory_manager stack data")) return;
+            for (int i = w.storage; i < w.hotbar; i++) {
+                Object stack = w.stacks[i];
+                if (stack == null || count.getInt(stack) <= 0) continue;
+                String id = itemId(stack);
+                if (id.isEmpty()) continue;
+                double durability = durabilityPercent(stack);
+                if (!module.shouldDrop(id, count.getInt(stack), durability)) continue;
+                w.click(i, 1, 4);
+                module.markAction(tickCount());
+                return;
+            }
+            if (!module.shouldSort()) return;
+            List<SortEntry> entries = new ArrayList<>();
+            for (int i = w.storage; i < w.hotbar; i++) {
+                Object stack = w.stacks[i];
+                if (stack == null || count.getInt(stack) <= 0) continue;
+                String id = itemId(stack);
+                double durability = durabilityPercent(stack);
+                String category = sortCategory(id, count.getInt(stack), durability, module);
+                entries.add(new SortEntry(i, new InventorySortModel.Item(id,
+                        category, count.getInt(stack), durability)));
+            }
+            if (entries.size() < 2) return;
+            List<SortEntry> desired = new ArrayList<>(entries);
+            Collections.sort(desired, new java.util.Comparator<SortEntry>() {
+                @Override
+                public int compare(SortEntry left, SortEntry right) {
+                    return InventorySortModel.compare(left.item, right.item);
+                }
+            });
+            for (int i = 0; i < desired.size(); i++) {
+                SortEntry target = desired.get(i);
+                if (target.slot == entries.get(i).slot) continue;
+                int currentSlot = entries.get(i).slot;
+                if (w.swap(currentSlot, target.slot)) module.markAction(tickCount());
+                return;
+            }
+        }
+
+        private double durabilityPercent(Object stack) throws ReflectiveOperationException {
+            if (stack == null || fStackItem == null || damage == null || maxDamage == null) return -1.0;
+            if (!Boolean.TRUE.equals(damageable.invoke(stack))) return -1.0;
+            int max = (Integer) maxDamage.invoke(stack);
+            if (max <= 0) return -1.0;
+            int left = Math.max(0, max - damage.getInt(stack));
+            return left * 100.0 / max;
+        }
+
+        private String sortCategory(String id, int stackCount, double durability,
+                                    InventoryManagerModule module) {
+            String name = id == null ? "" : id.toLowerCase(Locale.ROOT);
+            if (name.contains("sword") || name.contains("axe") || name.contains("bow")) return "weapon";
+            if (name.contains("helmet") || name.contains("chestplate") || name.contains("leggings")
+                    || name.contains("boots")) return "armor";
+            if (module != null && module.shouldDrop(id, stackCount, durability)) return "junk";
+            return "other";
+        }
+
+        private final class SortEntry {
+            final int slot;
+            final InventorySortModel.Item item;
+
+            SortEntry(int slot, InventorySortModel.Item item) {
+                this.slot = slot;
+                this.item = item;
             }
         }
 
@@ -2308,9 +2679,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                     && damage.getInt(a) == damage.getInt(b) && java.util.Objects.equals(tag.get(a), tag.get(b));
         }
 
-        private void cleanInventory(Window w, InventoryCleanerModule module) throws ReflectiveOperationException {
+        private boolean cleanInventory(Window w, InventoryCleanerModule module) throws ReflectiveOperationException {
             if (!available(stackable != null && tag != null && damage != null && registry != null
-                    && registryKey != null, "inventory_cleaner stack identity/tags")) return;
+                    && registryKey != null, "inventory_cleaner stack identity/tags")) return false;
             List<InventoryCleanerModel.Entry> entries = new ArrayList<>();
             for (int i = w.storage; i < w.hotbar; i++) {
                 Object stack = w.stacks[i];
@@ -2321,7 +2692,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                         count.getInt(stack), false, false));
             }
             int[] drops = module.slotsToDrop(entries);
-            if (drops.length > 0 && drops[0] >= w.storage && drops[0] < w.hotbar) w.click(drops[0], 1, 4);
+            if (drops.length > 0 && drops[0] >= w.storage && drops[0] < w.hotbar) {
+                w.click(drops[0], 1, 4);
+                return true;
+            }
+            return false;
         }
 
         final Field armorType = mappedField(ARMOR, "armorType");
@@ -2791,6 +3166,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
 
     @Override
     public void onWorldRender(Object renderer) {
+        updateCameraFeatures(true);
+        rememberClearWaterRenderer(renderer);
         if (worldGlFailed.get()) return;
         try {
             dev.aac.core.state.ModuleManager modules = RootState.get().modules();
@@ -2802,11 +3179,49 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                     enabled(modules.get("hitboxes"), dev.aac.core.modules.HitboxesModule.class);
             dev.aac.core.modules.TrajectoriesModule trajectories =
                     enabled(modules.get("trajectories"), dev.aac.core.modules.TrajectoriesModule.class);
-            if (itemEsp == null && storageEsp == null && hitboxes == null && trajectories == null) return;
+            BlockOverlayModule blockOverlay = enabled(modules.get("block_overlay"), BlockOverlayModule.class);
+            ProjectilesModule projectiles = enabled(modules.get("projectiles"), ProjectilesModule.class);
+            if (itemEsp == null && storageEsp == null && hitboxes == null && trajectories == null
+                    && blockOverlay == null && projectiles == null) return;
             if (worldGl == null) worldGl = new WorldGl(loader);
             if (!worldGl.begin()) return;
             try {
                 double camX = eyeX(), camY = eyeY(), camZ = eyeZ();
+                if (blockOverlay != null) {
+                    try {
+                        BlockRecord target = blockOverlayTarget();
+                        if (target != null) {
+                            double x0 = target.x - camX, y0 = target.y - camY, z0 = target.z - camZ;
+                            worldGl.box(x0, y0, z0, x0 + 1.0, y0 + 1.0, z0 + 1.0,
+                                    blockOverlay.outlineColor(), blockOverlay.fillColor(),
+                                    blockOverlay.drawOutline(), blockOverlay.drawFill(),
+                                    blockOverlay.lineWidth());
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (projectiles != null) {
+                    try {
+                        for (EspTarget t : projectileTargets()) {
+                            if (t == null || !t.finite()) continue;
+                            double dx = t.x - camX, dy = t.y - camY, dz = t.z - camZ;
+                            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                            if (!projectiles.shouldDraw(t.name, distance)) continue;
+                            if (projectiles.drawBox()) {
+                                double half = Math.max(0.15, t.width) / 2.0;
+                                double height = Math.max(0.15, t.height);
+                                worldGl.box(t.x - camX - half, dy, t.z - camZ - half,
+                                        t.x - camX + half, dy + height, t.z - camZ + half,
+                                        projectiles.color(), true, false, 2f);
+                            }
+                            if (projectiles.drawLine()) {
+                                worldGl.line(0, 0, 0, dx, dy + Math.max(0.15, t.height) * 0.5, dz,
+                                        projectiles.color(), 2f);
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
                 if (storageEsp != null) {
                     for (EspTarget t : storageTargets()) {
                         if (t == null) continue;
@@ -2887,9 +3302,1085 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         }
     }
 
+    private BlockRecord blockOverlayTarget() {
+        try {
+            if (!inWorld() || fObjectMouseOver == null || fCurrentScreen == null) return null;
+            if (fCurrentScreen.get(minecraft) != null) return null;
+            InventoryActions inv = inventoryActions();
+            if (inv.hitType == null || inv.hitPos == null) return null;
+            Object hit = fObjectMouseOver.get(minecraft);
+            if (hit == null) return null;
+            Object type = inv.hitType.get(hit);
+            if (!(type instanceof Enum) || !"BLOCK".equals(((Enum<?>) type).name())) return null;
+            Object pos = inv.hitPos.invoke(hit);
+            if (pos == null) return null;
+            PositionReader reader = POSITION_READERS.get(pos.getClass());
+            return reader == null ? null : reader.read(pos, "");
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private void ensureClearWaterBound(Object renderer) {
+        if (clearWaterBound || renderer == null) return;
+        clearWaterBound = true;
+        try {
+            Class<?> type = renderer.getClass();
+            fFogRed = findField(type, names.fieldName("net/minecraft/client/renderer/EntityRenderer", "fogColorRed"));
+            fFogGreen = findField(type, names.fieldName("net/minecraft/client/renderer/EntityRenderer", "fogColorGreen"));
+            fFogBlue = findField(type, names.fieldName("net/minecraft/client/renderer/EntityRenderer", "fogColorBlue"));
+            if (fFogRed != null && fFogGreen != null && fFogBlue != null) {
+                savedFogRed = fFogRed.getFloat(renderer);
+                savedFogGreen = fFogGreen.getFloat(renderer);
+                savedFogBlue = fFogBlue.getFloat(renderer);
+            }
+        } catch (Throwable ignored) {
+            fFogRed = fFogGreen = fFogBlue = null;
+        }
+    }
+
+    private void rememberClearWaterRenderer(Object renderer) {
+        if (renderer == null) return;
+        ensureClearWaterBound(renderer);
+        fogRenderer = renderer;
+    }
+
+    /**
+     * Applies the configured water tint once the world pass has recomputed vanilla fog colors.
+     * The render view entity gets a temporary Water Breathing effect while clear_water is active
+     * so vanilla setupFog/updateFogColor use the clear water density (0.01) and bright color;
+     * this hook still applies the module tint before the translucent water/particle passes.
+     */
+    private void applyClearWaterTint() {
+        try {
+            ClearWaterModule module = enabled(RootState.get().modules().get("clear_water"),
+                    ClearWaterModule.class);
+            if (module == null || !module.enabledForRender() || !inWorld()) return;
+            if (fogRenderer == null || fFogRed == null || fFogGreen == null || fFogBlue == null) return;
+            Object view = currentRenderViewEntity();
+            if (view == null) view = player();
+            if (!isInWaterMaterial(view)) return;
+            float[] rgb = module.fogColor();
+            if (rgb == null || rgb.length < 3) return;
+            fFogRed.setFloat(fogRenderer, rgb[0]);
+            fFogGreen.setFloat(fogRenderer, rgb[1]);
+            fFogBlue.setFloat(fogRenderer, rgb[2]);
+            fogApplied = true;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void restoreClearWaterIfDisabled() {
+        try {
+            if (!fogApplied) return;
+            ClearWaterModule module = enabled(RootState.get().modules().get("clear_water"),
+                    ClearWaterModule.class);
+            if (module != null && inWorld()) return;
+            if (fogRenderer != null && fFogRed != null && fFogGreen != null && fFogBlue != null) {
+                fFogRed.setFloat(fogRenderer, savedFogRed);
+                fFogGreen.setFloat(fogRenderer, savedFogGreen);
+                fFogBlue.setFloat(fogRenderer, savedFogBlue);
+            }
+            fogApplied = false;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void ensureWaterMaterialBound() {
+        if (waterMaterialBound) return;
+        waterMaterialBound = true;
+        try {
+            Class<?> material = runtimeClass("net/minecraft/block/material/Material");
+            Class<?> entity = runtimeClass(ENTITY);
+            if (material != null && entity != null) {
+                String desc = "(Lnet/minecraft/block/material/Material;)Z";
+                String method = names.methodName(ENTITY, "isInsideOfMaterial", desc);
+                Class<?>[] params = paramTypes(desc);
+                if (method != null && params != null) {
+                    mIsInsideOfMaterial = findMethod(entity, method, params);
+                }
+                String field = names.fieldName("net/minecraft/block/material/Material", "water");
+                Field f = field == null ? null : findField(material, field);
+                if (f != null) waterMaterialObject = f.get(null);
+            }
+        } catch (Throwable ignored) {
+            mIsInsideOfMaterial = null;
+            waterMaterialObject = null;
+        }
+    }
+
+    private boolean isInWaterMaterial(Object entity) {
+        try {
+            ensureWaterMaterialBound();
+            if (entity == null || mIsInsideOfMaterial == null || waterMaterialObject == null) return false;
+            return Boolean.TRUE.equals(mIsInsideOfMaterial.invoke(entity, waterMaterialObject));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    // ---- camera features (freecam / freelook / rearview / clear_water) ------
+
+    private void ensureCameraBound() {
+        if (cameraBound || names == null || minecraft == null) return;
+        cameraBound = true;
+        try {
+            fRenderViewEntity = mcField("renderViewEntity");
+            mSetRenderViewEntity = mcMethod("setRenderViewEntity", "(Lnet/minecraft/entity/Entity;)V");
+            mGetRenderViewEntity = mcMethod("getRenderViewEntity", "()Lnet/minecraft/entity/Entity;");
+            mMarkBlockRange = mappedMethod(WORLD, "markBlockRangeForRenderUpdate", "(IIIIII)V");
+            Object gs = fGameSettings == null ? null : fGameSettings.get(minecraft);
+            if (gs != null) {
+                String fovField = names.fieldName(GAME_SETTINGS, "fovSetting");
+                fFovSetting = fovField == null ? null : findField(gs.getClass(), fovField);
+                String tpField = names.fieldName(GAME_SETTINGS, "thirdPersonView");
+                fThirdPersonView = tpField == null ? null : findField(gs.getClass(), tpField);
+            }
+            Class<?> entityClass = runtimeClass(ENTITY);
+            if (entityClass != null) {
+                String inv = names.methodName(ENTITY, "isInvisible", "()Z");
+                mIsInvisible = inv == null ? null : findMethod(entityClass, inv, new Class<?>[0]);
+                String setInv = names.methodName(ENTITY, "setInvisible", "(Z)V");
+                mSetInvisible = setInv == null ? null : findMethod(entityClass, setInv, new Class<?>[]{boolean.class});
+                String eye = names.methodName(ENTITY, "getEyeHeight", "()F");
+                mEntityGetEyeHeight = eye == null ? null : findMethod(entityClass, eye, new Class<?>[0]);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private boolean bindCameraEntity() {
+        if (cameraEntityBound) return ctCameraEntity != null;
+        cameraEntityBound = true;
+        if (cameraEntityFailed || names == null) return false;
+        try {
+            Class<?> cls = runtimeClass("net/minecraft/client/entity/EntityOtherPlayerMP");
+            if (cls == null) {
+                cameraEntityFailed = true;
+                return false;
+            }
+            for (Constructor<?> c : cls.getDeclaredConstructors()) {
+                Class<?>[] p = c.getParameterTypes();
+                if (p.length == 2 && p[0].getName().contains("World")) {
+                    c.setAccessible(true);
+                    ctCameraEntity = c;
+                    break;
+                }
+            }
+            if (ctCameraEntity == null) {
+                cameraEntityFailed = true;
+                warnCameraOnce("camera features disabled: EntityOtherPlayerMP constructor missing", null);
+                return false;
+            }
+            fCamPosX = findField(cls, names.fieldName(ENTITY, "posX"));
+            fCamPosY = findField(cls, names.fieldName(ENTITY, "posY"));
+            fCamPosZ = findField(cls, names.fieldName(ENTITY, "posZ"));
+            fCamPrevPosX = findField(cls, names.fieldName(ENTITY, "prevPosX"));
+            fCamPrevPosY = findField(cls, names.fieldName(ENTITY, "prevPosY"));
+            fCamPrevPosZ = findField(cls, names.fieldName(ENTITY, "prevPosZ"));
+            fCamYaw = findField(cls, names.fieldName(ENTITY, "rotationYaw"));
+            fCamPitch = findField(cls, names.fieldName(ENTITY, "rotationPitch"));
+            fCamPrevYaw = findField(cls, names.fieldName(ENTITY, "prevRotationYaw"));
+            fCamPrevPitch = findField(cls, names.fieldName(ENTITY, "prevRotationPitch"));
+            String head = names.fieldName(ENTITY, "rotationYawHead");
+            fCamRotYawHead = head == null ? null : findField(cls, head);
+            String prevHead = names.fieldName(ENTITY, "prevRotationYawHead");
+            fCamPrevRotYawHead = prevHead == null ? null : findField(cls, prevHead);
+            fCamWorldObj = findField(cls, names.fieldName(ENTITY, "worldObj"));
+            return true;
+        } catch (Throwable failure) {
+            cameraEntityFailed = true;
+            warnCameraOnce("camera features disabled: " + failure, failure);
+            return false;
+        }
+    }
+
+    private void warnCameraOnce(String message, Throwable failure) {
+        if (cameraWarned) return;
+        cameraWarned = true;
+        AacLog.warn(message);
+    }
+
+    private Object ensureCameraEntity() {
+        if (cameraEntityFailed || names == null) return null;
+        Object world = world();
+        Object player = player();
+        if (world == null || player == null) return null;
+        if (cameraEntity != null && cameraEntityWorld == world) return cameraEntity;
+        if (!bindCameraEntity()) return null;
+        try {
+            ensurePlayer(player);
+            Object profile = playerProfile(player);
+            if (profile == null) {
+                cameraEntityFailed = true;
+                warnCameraOnce("camera features disabled: local player has no GameProfile", null);
+                return null;
+            }
+            Object entity = ctCameraEntity.newInstance(world, profile);
+            cameraEntity = entity;
+            cameraEntityWorld = world;
+            if (fCamWorldObj != null) fCamWorldObj.set(entity, world);
+            return entity;
+        } catch (Throwable failure) {
+            cameraEntity = null;
+            cameraEntityWorld = null;
+            cameraEntityFailed = true;
+            warnCameraOnce("camera features disabled: " + failure, failure);
+            return null;
+        }
+    }
+
+    private Object playerProfile(Object player) {
+        try {
+            String method = names.methodName(PLAYER, "getGameProfile", "()Lcom/mojang/authlib/GameProfile;");
+            if (method != null) {
+                Method m = findMethod(player == null ? null : player.getClass(), method, new Class<?>[0]);
+                if (m != null) {
+                    Object v = m.invoke(player);
+                    if (v != null) return v;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private String playerName(Object player) {
+        try {
+            String method = names.methodName(ENTITY, "getName", "()Ljava/lang/String;");
+            if (method != null) {
+                Method m = findMethod(player == null ? null : player.getClass(), method, new Class<?>[0]);
+                if (m != null) {
+                    Object v = m.invoke(player);
+                    if (v instanceof String) return (String) v;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Object profile = playerProfile(player);
+            if (profile != null) {
+                Method m = profile.getClass().getMethod("getName");
+                Object v = m.invoke(profile);
+                if (v instanceof String) return (String) v;
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    private Object currentRenderViewEntity() {
+        try {
+            if (mGetRenderViewEntity != null) return mGetRenderViewEntity.invoke(minecraft);
+            if (fRenderViewEntity != null) return fRenderViewEntity.get(minecraft);
+        } catch (Throwable ignored) {
+        }
+        return player();
+    }
+
+    private void setRenderViewEntity(Object entity) {
+        try {
+            if (mSetRenderViewEntity != null) {
+                mSetRenderViewEntity.invoke(minecraft, entity);
+            } else if (fRenderViewEntity != null) {
+                fRenderViewEntity.set(minecraft, entity);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void installCameraView(Object entity) {
+        if (entity == null || minecraft == null) return;
+        if (currentRenderViewEntity() != entity) setRenderViewEntity(entity);
+        cameraViewInstalled = true;
+    }
+
+    private void restoreCameraView() {
+        if (!cameraViewInstalled) return;
+        cameraViewInstalled = false;
+        Object player = player();
+        if (player != null) setRenderViewEntity(player);
+        else if (currentRenderViewEntity() == cameraEntity) setRenderViewEntity(null);
+    }
+
+    void endCameraFrame() {
+        restoreCameraView();
+        restoreFramePlayerVisibility();
+        restoreFrameFov();
+    }
+
+    private int thirdPersonView() {
+        try {
+            Object gs = fGameSettings == null ? null : fGameSettings.get(minecraft);
+            if (gs != null && fThirdPersonView != null) return fThirdPersonView.getInt(gs);
+        } catch (Throwable ignored) {
+        }
+        return 0;
+    }
+
+    private void applyFrameFov(float fov) {
+        try {
+            Object gs = fGameSettings == null ? null : fGameSettings.get(minecraft);
+            if (gs == null || fFovSetting == null) return;
+            if (!frameFovOverridden) {
+                savedFovValue = fFovSetting.getFloat(gs);
+                frameFovOverridden = true;
+            }
+            fFovSetting.setFloat(gs, fov);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void restoreFrameFov() {
+        if (!frameFovOverridden) return;
+        frameFovOverridden = false;
+        try {
+            Object gs = fGameSettings == null ? null : fGameSettings.get(minecraft);
+            if (gs != null && fFovSetting != null && !Float.isNaN(savedFovValue)) {
+                fFovSetting.setFloat(gs, savedFovValue);
+            }
+        } catch (Throwable ignored) {
+        }
+        savedFovValue = Float.NaN;
+    }
+
+    private boolean playerIsInvisible(Object player) {
+        try {
+            if (mIsInvisible != null && player != null) {
+                return Boolean.TRUE.equals(mIsInvisible.invoke(player));
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private void setEntityInvisible(Object entity, boolean invisible) {
+        try {
+            if (mSetInvisible != null && entity != null) {
+                mSetInvisible.invoke(entity, Boolean.valueOf(invisible));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void setFramePlayerHidden(boolean hide) {
+        Object player = player();
+        if (player == null) return;
+        if (hide) {
+            if (!framePlayerHidden) {
+                savedFrameInvisible = playerIsInvisible(player);
+                framePlayerHidden = true;
+            }
+            setEntityInvisible(player, true);
+        } else if (framePlayerHidden) {
+            restoreFramePlayerVisibility();
+        }
+    }
+
+    private void restoreFramePlayerVisibility() {
+        if (!framePlayerHidden) return;
+        framePlayerHidden = false;
+        Object player = player();
+        if (player != null) setEntityInvisible(player, savedFrameInvisible);
+    }
+
+    private static void setDoubleField(Field field, Object target, double value) {
+        try {
+            if (field != null) field.setDouble(target, value);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void setFloatField(Field field, Object target, float value) {
+        try {
+            if (field != null) field.setFloat(target, value);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void setBoolField(Field field, Object target, boolean value) {
+        try {
+            if (field != null) field.setBoolean(target, value);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void setCameraPose(Object entity, double x, double y, double z,
+                               double prevX, double prevY, double prevZ,
+                               float yaw, float pitch, float prevYaw, float prevPitch) {
+        setDoubleField(fCamPosX, entity, x);
+        setDoubleField(fCamPosY, entity, y);
+        setDoubleField(fCamPosZ, entity, z);
+        setDoubleField(fCamPrevPosX, entity, prevX);
+        setDoubleField(fCamPrevPosY, entity, prevY);
+        setDoubleField(fCamPrevPosZ, entity, prevZ);
+        setFloatField(fCamYaw, entity, yaw);
+        setFloatField(fCamPitch, entity, pitch);
+        setFloatField(fCamPrevYaw, entity, prevYaw);
+        setFloatField(fCamPrevPitch, entity, prevPitch);
+        setFloatField(fCamRotYawHead, entity, yaw);
+        setFloatField(fCamPrevRotYawHead, entity, prevYaw);
+    }
+
+    private double prevPlayerX() {
+        Object p = player();
+        ensurePlayer(p);
+        return getDouble(fPrevPosX, p);
+    }
+
+    private double prevPlayerY() {
+        Object p = player();
+        ensurePlayer(p);
+        return getDouble(fPrevPosY, p);
+    }
+
+    private double prevPlayerZ() {
+        Object p = player();
+        ensurePlayer(p);
+        return getDouble(fPrevPosZ, p);
+    }
+
+    private float prevYaw() {
+        Object p = player();
+        ensurePlayer(p);
+        return getFloat(fPrevRotationYaw, p);
+    }
+
+    private float prevPitch() {
+        Object p = player();
+        ensurePlayer(p);
+        return getFloat(fPrevRotationPitch, p);
+    }
+
+    private static float wrapDegrees(float angle) {
+        float wrapped = angle % 360.0f;
+        if (wrapped > 180.0f) wrapped -= 360.0f;
+        if (wrapped <= -180.0f) wrapped += 360.0f;
+        return wrapped;
+    }
+
+    private void resetPlayerView(float yaw, float pitch) {
+        Object player = player();
+        if (player == null) return;
+        ensurePlayer(player);
+        setYaw(yaw);
+        setPitch(pitch);
+        setFloat(fPrevRotationYaw, player, yaw);
+        setFloat(fPrevRotationPitch, player, pitch);
+    }
+
+    private void ensureKeyboardBound() {
+        if (keyboardBound) return;
+        keyboardBound = true;
+        if (names == null) return;
+        try {
+            Class<?> keyboard = Class.forName("org.lwjgl.input.Keyboard", false, loader);
+            kIsKeyDown = keyboard.getMethod("isKeyDown", int.class);
+        } catch (Throwable ignored) {
+            keyboardFailed = true;
+        }
+        try {
+            ensureKeys();
+            if (kbForward != null) {
+                String codeField = names.fieldName(KEY_BINDING, "keyCode");
+                fKeyCode = codeField == null ? null : findField(kbForward.getClass(), codeField);
+            }
+        } catch (Throwable ignored) {
+            fKeyCode = null;
+        }
+    }
+
+    private boolean rawKeyDown(Object keyBinding) {
+        if (keyBinding == null) return false;
+        ensureKeyboardBound();
+        if (kIsKeyDown != null && fKeyCode != null) {
+            try {
+                int code = fKeyCode.getInt(keyBinding);
+                if (code <= 0) return false;
+                return Boolean.TRUE.equals(kIsKeyDown.invoke(null, Integer.valueOf(code)));
+            } catch (Throwable ignored) {
+            }
+        }
+        return keyDown(keyBinding);
+    }
+
+    private void zeroKeyPressed(Object keyBinding) {
+        if (keyBinding == null || fKeyPressed == null) return;
+        try {
+            fKeyPressed.setBoolean(keyBinding, false);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void freezePlayerForFreeCam() {
+        Object p = player();
+        if (p == null) return;
+        ensurePlayer(p);
+        ensureKeys();
+        ensureKeyboardBound();
+        zeroKeyPressed(kbForward);
+        zeroKeyPressed(kbBack);
+        zeroKeyPressed(kbLeft);
+        zeroKeyPressed(kbRight);
+        zeroKeyPressed(kbJump);
+        zeroKeyPressed(kbSneak);
+        zeroKeyPressed(kbAttack);
+        zeroKeyPressed(kbUse);
+        suppressPlayerInput();
+        setFloat(fMotionX, p, 0.0f);
+        setFloat(fMotionY, p, 0.0f);
+        setFloat(fMotionZ, p, 0.0f);
+        setFloat(fFallDistance, p, 0.0f);
+        setBoolField(fOnGround, p, true);
+    }
+
+    private void ensurePotionBound() {
+        if (potionBound) return;
+        potionBound = true;
+        if (names == null) {
+            potionFailed = true;
+            return;
+        }
+        try {
+            fActivePotionsMap = mappedField(LIVING, "activePotionsMap");
+            Class<?> potion = runtimeClass("net/minecraft/potion/Potion");
+            if (potion != null) {
+                String field = names.fieldName("net/minecraft/potion/Potion", "waterBreathing");
+                Field f = field == null ? null : findField(potion, field);
+                if (f != null) {
+                    Object value = f.get(null);
+                    if (value != null) {
+                        String getId = names.methodName("net/minecraft/potion/Potion", "getId", "()I");
+                        if (getId != null) {
+                            Method m = findMethod(potion, getId, new Class<?>[0]);
+                            if (m != null) {
+                                Object id = m.invoke(value);
+                                if (id instanceof Number) waterBreathingId = ((Number) id).intValue();
+                            }
+                        }
+                    }
+                }
+            }
+            Class<?> effect = runtimeClass("net/minecraft/potion/PotionEffect");
+            if (effect != null) {
+                ctPotionEffect = effect.getConstructor(int.class, int.class, int.class);
+                ctPotionEffect.setAccessible(true);
+            }
+            if (fActivePotionsMap == null || ctPotionEffect == null) potionFailed = true;
+        } catch (Throwable ignored) {
+            potionFailed = true;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void configureCameraPotion(Object entity, boolean enable) {
+        if (entity == null) return;
+        ensurePotionBound();
+        if (potionFailed || fActivePotionsMap == null || ctPotionEffect == null) return;
+        try {
+            Object raw = fActivePotionsMap.get(entity);
+            if (!(raw instanceof Map)) return;
+            Map<Object, Object> effects = (Map<Object, Object>) raw;
+            Integer key = Integer.valueOf(waterBreathingId);
+            if (enable) {
+                if (!effects.containsKey(key)) {
+                    effects.put(key, ctPotionEffect.newInstance(key, Integer.valueOf(72000), Integer.valueOf(0)));
+                }
+            } else {
+                effects.remove(key);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void markChunksAround(double x, double z) {
+        if (mMarkBlockRange == null) return;
+        Object world = world();
+        if (world == null) return;
+        try {
+            int cx = ((int) Math.floor(x)) >> 4;
+            int cz = ((int) Math.floor(z)) >> 4;
+            mMarkBlockRange.invoke(world,
+                    Integer.valueOf((cx - 1) << 4), Integer.valueOf(0), Integer.valueOf((cz - 1) << 4),
+                    Integer.valueOf(((cx + 2) << 4) - 1), Integer.valueOf(256),
+                    Integer.valueOf(((cz + 2) << 4) - 1));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void updateCameraChunks(double x, double z) {
+        int cx = ((int) Math.floor(x)) >> 4;
+        int cz = ((int) Math.floor(z)) >> 4;
+        if (cx == cameraChunkX && cz == cameraChunkZ) return;
+        cameraChunkX = cx;
+        cameraChunkZ = cz;
+        markChunksAround(x, z);
+    }
+
+    private void updateCameraFeatures(boolean frame) {
+        try {
+            if (names == null || minecraft == null) return;
+            ensureCameraBound();
+            if (!inWorld()) {
+                if (cameraMode != CAMERA_NONE || freeCamWasActive || freeLookWasActive || rearviewWasActive) {
+                    deactivateCameraState();
+                }
+                freeCamWasActive = false;
+                freeLookWasActive = false;
+                rearviewWasActive = false;
+                restoreCape();
+                restoreClearWaterIfDisabled();
+                return;
+            }
+            Object player = player();
+            if (player == null) return;
+            ensurePlayer(player);
+            dev.aac.core.state.ModuleManager modules = RootState.get().modules();
+            FreeCamModule freeCam = enabled(modules.get("freecam"), FreeCamModule.class);
+            FreeLookModule freeLook = enabled(modules.get("freelook"), FreeLookModule.class);
+            RearviewModule rearview = enabled(modules.get("rearview"), RearviewModule.class);
+            ClearWaterModule clearWater = enabled(modules.get("clear_water"), ClearWaterModule.class);
+            boolean freeCamActive = freeCam != null && freeCam.isActive();
+            boolean freeLookActive = freeLook != null && freeLook.isActive();
+            boolean rearActive = rearview != null && rearview.isActive();
+
+            if (freeCamActive) {
+                if (!freeCamWasActive) {
+                    freeCamWasActive = true;
+                    double ex = playerX();
+                    double ey = playerY();
+                    double ez = playerZ();
+                    freeCam.setPosition(ex, ey, ez);
+                    freeCamLastX = freeCamPrevX = ex;
+                    freeCamLastY = freeCamPrevY = ey;
+                    freeCamLastZ = freeCamPrevZ = ez;
+                }
+                if (!frame && gameplayActive() && !OverlayRenderer.menuOpen) {
+                    ensureKeyboardBound();
+                    double forward = (rawKeyDown(kbForward) ? 1.0 : 0.0) - (rawKeyDown(kbBack) ? 1.0 : 0.0);
+                    double strafe = (rawKeyDown(kbRight) ? 1.0 : 0.0) - (rawKeyDown(kbLeft) ? 1.0 : 0.0);
+                    double vertical = (rawKeyDown(kbJump) ? 1.0 : 0.0) - (rawKeyDown(kbSneak) ? 1.0 : 0.0);
+                    freeCamPrevX = freeCamLastX;
+                    freeCamPrevY = freeCamLastY;
+                    freeCamPrevZ = freeCamLastZ;
+                    freeCam.step(yaw(), forward, strafe, vertical);
+                    double[] pos = freeCam.position();
+                    freeCamLastX = pos[0];
+                    freeCamLastY = pos[1];
+                    freeCamLastZ = pos[2];
+                }
+                freezePlayerForFreeCam();
+            } else if (freeCamWasActive) {
+                freeCamWasActive = false;
+            }
+
+            if (freeLookActive) {
+                if (!freeLookWasActive) {
+                    freeLookWasActive = true;
+                    freeLookBaselineYaw = freeLook.savedYaw();
+                    freeLookBaselinePitch = freeLook.savedPitch();
+                    freeLookCumYaw = 0.0f;
+                    freeLookCumPitch = 0.0f;
+                    freeLookViewYaw = freeLookBaselineYaw;
+                    freeLookViewPitch = freeLookBaselinePitch;
+                    resetPlayerView(freeLookBaselineYaw, freeLookBaselinePitch);
+                }
+                if (frame) {
+                    float currentYaw = yaw();
+                    float currentPitch = pitch();
+                    float dy = wrapDegrees(currentYaw - freeLookBaselineYaw);
+                    float dp = currentPitch - freeLookBaselinePitch;
+                    if (Math.abs(dy) > 1.0e-4f || Math.abs(dp) > 1.0e-4f) {
+                        freeLookCumYaw += dy;
+                        freeLookCumPitch += dp;
+                    }
+                    float[] view = freeLook.onMouse(freeLookCumYaw, freeLookCumPitch, this);
+                    if (view != null && view.length >= 2) {
+                        freeLookViewYaw = view[0];
+                        freeLookViewPitch = view[1];
+                    }
+                    resetPlayerView(freeLookBaselineYaw, freeLookBaselinePitch);
+                }
+            } else if (freeLookWasActive) {
+                freeLookWasActive = false;
+                resetPlayerView(freeLookBaselineYaw, freeLookBaselinePitch);
+                freeLookCumYaw = 0.0f;
+                freeLookCumPitch = 0.0f;
+            }
+
+            if (rearActive) {
+                rearviewWasActive = true;
+            } else if (rearviewWasActive) {
+                rearviewWasActive = false;
+            }
+
+            int desired = CAMERA_NONE;
+            if (freeCamActive) desired = CAMERA_FREECAM;
+            else if (rearActive) desired = CAMERA_REARVIEW;
+            else if (freeLookActive) desired = CAMERA_FREELOOK;
+            else if (clearWater != null && clearWater.enabledForRender() && isInWaterMaterial(player)) {
+                desired = CAMERA_CLEARWATER;
+            }
+            if (desired == CAMERA_NONE) {
+                deactivateCameraState();
+                return;
+            }
+            Object entity = ensureCameraEntity();
+            if (entity == null) {
+                deactivateCameraState();
+                return;
+            }
+            applyCameraMode(desired, player, entity, freeCam, freeLook, rearview, clearWater, frame);
+        } catch (Throwable failure) {
+            warnCameraOnce("camera feature update failed: " + failure, failure);
+            deactivateCameraState();
+        }
+    }
+
+    private void applyCameraMode(int mode, Object player, Object entity,
+                                 FreeCamModule freeCam, FreeLookModule freeLook, RearviewModule rearview,
+                                 ClearWaterModule clearWater, boolean frame) {
+        cameraMode = mode;
+        double x, y, z, prevX, prevY, prevZ;
+        float yaw, pitch, prevYawValue, prevPitchValue;
+        double eye = eyeHeight(player);
+        double camEye = 1.62;
+        try {
+            if (mEntityGetEyeHeight != null) {
+                Object v = mEntityGetEyeHeight.invoke(entity);
+                if (v instanceof Number) camEye = ((Number) v).floatValue();
+            }
+        } catch (Throwable ignored) {
+        }
+        if (mode == CAMERA_FREECAM) {
+            double[] pos = freeCam.position();
+            x = pos[0];
+            y = pos[1];
+            z = pos[2];
+            prevX = freeCamPrevX;
+            prevY = freeCamPrevY;
+            prevZ = freeCamPrevZ;
+            yaw = this.yaw();
+            pitch = this.pitch();
+            prevYawValue = prevYaw();
+            prevPitchValue = prevPitch();
+        } else if (mode == CAMERA_REARVIEW) {
+            double[] offset = rearview.cameraOffset(yaw());
+            double[] prevOffset = rearview.cameraOffset(prevYaw());
+            x = playerX() + offset[0];
+            y = playerY() + offset[1];
+            z = playerZ() + offset[2];
+            prevX = prevPlayerX() + prevOffset[0];
+            prevY = prevPlayerY() + prevOffset[1];
+            prevZ = prevPlayerZ() + prevOffset[2];
+            yaw = rearview.cameraYaw(this.yaw());
+            pitch = rearview.cameraPitch(this.pitch());
+            prevYawValue = rearview.cameraYaw(prevYaw());
+            prevPitchValue = rearview.cameraPitch(prevPitch());
+        } else if (mode == CAMERA_FREELOOK) {
+            double correction = eye - camEye;
+            x = playerX();
+            y = playerY() + correction;
+            z = playerZ();
+            prevX = prevPlayerX();
+            prevY = prevPlayerY() + correction;
+            prevZ = prevPlayerZ();
+            yaw = freeLookViewYaw;
+            pitch = freeLookViewPitch;
+            prevYawValue = yaw;
+            prevPitchValue = pitch;
+        } else {
+            double correction = eye - camEye;
+            x = playerX();
+            y = playerY() + correction;
+            z = playerZ();
+            prevX = prevPlayerX();
+            prevY = prevPlayerY() + correction;
+            prevZ = prevPlayerZ();
+            yaw = this.yaw();
+            pitch = this.pitch();
+            prevYawValue = prevYaw();
+            prevPitchValue = prevPitch();
+        }
+        setCameraPose(entity, x, y, z, prevX, prevY, prevZ, yaw, pitch, prevYawValue, prevPitchValue);
+        viewCamX = x;
+        viewCamY = y + camEye;
+        viewCamZ = z;
+        viewCamYaw = yaw;
+        viewCamPitch = pitch;
+        if (!frame) return;
+        installCameraView(entity);
+        boolean hide = thirdPersonView() == 0 && (mode == CAMERA_FREELOOK || mode == CAMERA_CLEARWATER);
+        setFramePlayerHidden(hide);
+        if (mode == CAMERA_REARVIEW && rearview != null) {
+            applyFrameFov(rearview.fov());
+        } else {
+            restoreFrameFov();
+        }
+        boolean clearPlumbing = clearWater != null && clearWater.enabledForRender();
+        configureCameraPotion(entity, clearPlumbing);
+        updateCameraChunks(x, z);
+    }
+
+    private void deactivateCameraState() {
+        int previous = cameraMode;
+        cameraMode = CAMERA_NONE;
+        endCameraFrame();
+        if (cameraEntity != null) configureCameraPotion(cameraEntity, false);
+        if (previous != CAMERA_NONE) {
+            if (inWorld() && player() != null) markChunksAround(playerX(), playerZ());
+            cameraChunkX = Integer.MIN_VALUE;
+            cameraChunkZ = Integer.MIN_VALUE;
+        }
+        resetViewToPlayer();
+    }
+
+    private void resetViewToPlayer() {
+        Object player = player();
+        if (player == null) {
+            viewCamX = viewCamY = viewCamZ = 0.0;
+            viewCamYaw = viewCamPitch = 0.0f;
+            return;
+        }
+        ensurePlayer(player);
+        viewCamX = playerX();
+        viewCamY = playerY() + eyeHeight(player);
+        viewCamZ = playerZ();
+        viewCamYaw = yaw();
+        viewCamPitch = pitch();
+    }
+
+    // ---- cape texture override ---------------------------------------------
+
+    private void updateCape() {
+        try {
+            if (names == null || minecraft == null) return;
+            if (!inWorld()) {
+                restoreCape();
+                return;
+            }
+            CapeModule cape = enabled(RootState.get().modules().get("cape"), CapeModule.class);
+            if (cape == null || !cape.isEnabled(false)) {
+                restoreCape();
+                return;
+            }
+            Object player = player();
+            if (player == null) {
+                restoreCape();
+                return;
+            }
+            Object info = capePlayerInfo(player);
+            if (info == null) {
+                restoreCape();
+                return;
+            }
+            if (capeInfo != info || capeInfoField == null) {
+                restoreCape();
+                String fieldName = names.fieldName("net/minecraft/client/network/NetworkPlayerInfo", "locationCape");
+                Field field = fieldName == null ? null : findField(info.getClass(), fieldName);
+                if (field == null) return;
+                capeInfo = info;
+                capeInfoField = field;
+                try {
+                    capeOriginalLocation = field.get(info);
+                } catch (Throwable ignored) {
+                    capeOriginalLocation = null;
+                }
+            }
+            CapeModel.Cape type = cape.capeType();
+            if (type == CapeModel.Cape.NONE) {
+                restoreCape();
+                return;
+            }
+            if (CapeModel.keepExistingCape(type, capeOriginalLocation != null)) {
+                setCapeLocation(capeOriginalLocation);
+                capeActiveLocation = null;
+                capeActiveUrl = null;
+                return;
+            }
+            String url = cape.textureUrlForPlayer(playerName(player));
+            if (url == null) url = "";
+            url = url.trim();
+            if (url.isEmpty() || (!url.startsWith("http://") && !url.startsWith("https://"))) {
+                restoreCape();
+                return;
+            }
+            Object location = capeTextures.get(url);
+            if (location == null) {
+                location = loadCapeTexture(url);
+                if (location != null) capeTextures.put(url, location);
+            }
+            if (location == null) {
+                restoreCape();
+                return;
+            }
+            setCapeLocation(location);
+            capeActiveLocation = location;
+            capeActiveUrl = url;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void setCapeLocation(Object location) {
+        try {
+            if (capeInfoField != null && capeInfo != null) capeInfoField.set(capeInfo, location);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void restoreCape() {
+        try {
+            if (capeInfoField != null && capeInfo != null) {
+                capeInfoField.set(capeInfo, capeOriginalLocation);
+            }
+        } catch (Throwable ignored) {
+        }
+        capeInfo = null;
+        capeInfoField = null;
+        capeOriginalLocation = null;
+        capeActiveLocation = null;
+        capeActiveUrl = null;
+    }
+
+    private Object capePlayerInfo(Object player) {
+        try {
+            String method = names.methodName("net/minecraft/client/entity/AbstractClientPlayer",
+                    "getPlayerInfo", "()Lnet/minecraft/client/network/NetworkPlayerInfo;");
+            if (method != null) {
+                Method m = findMethod(player.getClass(), method, new Class<?>[0]);
+                if (m != null) {
+                    Object info = m.invoke(player);
+                    if (info != null) return info;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            String fieldName = names.fieldName("net/minecraft/client/entity/AbstractClientPlayer", "playerInfo");
+            Field field = fieldName == null ? null : findField(player.getClass(), fieldName);
+            return field == null ? null : field.get(player);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private Object createCapeResourceLocation(String url) {
+        try {
+            Class<?> type = runtimeClass("net/minecraft/util/ResourceLocation");
+            if (type == null) return null;
+            Constructor<?> ctor = type.getConstructor(String.class, String.class);
+            ctor.setAccessible(true);
+            String hash = Integer.toHexString(url.hashCode()) + "_"
+                    + Integer.toHexString((url + "#" + url.length()).hashCode());
+            return ctor.newInstance("aac", "cape_" + hash);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static final class CapeDownload {
+        volatile BufferedImage image;
+        volatile boolean failed;
+    }
+
+    private Object loadCapeTexture(String url) {
+        try {
+            if (capeFailedUrls.contains(url)) return null;
+            CapeDownload download = capeDownloads.get(url);
+            if (download == null) {
+                download = new CapeDownload();
+                capeDownloads.put(url, download);
+                final String targetUrl = url;
+                final CapeDownload task = download;
+                Thread thread = new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        downloadCapeImage(targetUrl, task);
+                    }
+                }, "AAC-Cape-Download");
+                thread.setDaemon(true);
+                thread.start();
+                return null;
+            }
+            if (download.failed) {
+                capeDownloads.remove(url);
+                capeFailedUrls.add(url);
+                return null;
+            }
+            BufferedImage image = download.image;
+            if (image == null) return null;
+            Object resource = createCapeResourceLocation(url);
+            if (resource == null) return null;
+            Method getManager = mcMethod("getTextureManager",
+                    "()Lnet/minecraft/client/renderer/texture/TextureManager;");
+            if (getManager == null) return null;
+            Object manager = getManager.invoke(minecraft);
+            if (manager == null) return null;
+            Class<?> textureClass = runtimeClass("net/minecraft/client/renderer/texture/DynamicTexture");
+            if (textureClass == null) return null;
+            Constructor<?> ctor = textureClass.getConstructor(BufferedImage.class);
+            ctor.setAccessible(true);
+            Object texture = ctor.newInstance(image);
+            String desc = "(Lnet/minecraft/util/ResourceLocation;"
+                    + "Lnet/minecraft/client/renderer/texture/ITextureObject;)Z";
+            String loadName = names.methodName("net/minecraft/client/renderer/texture/TextureManager",
+                    "loadTexture", desc);
+            Class<?>[] params = paramTypes(desc);
+            if (loadName == null || params == null) return null;
+            Method load = findMethod(manager.getClass(), loadName, params);
+            if (load == null) return null;
+            Object ok = load.invoke(manager, resource, texture);
+            if (!Boolean.TRUE.equals(ok)) {
+                capeDownloads.remove(url);
+                capeFailedUrls.add(url);
+                return null;
+            }
+            capeDownloads.remove(url);
+            return resource;
+        } catch (Throwable ignored) {
+            capeDownloads.remove(url);
+            capeFailedUrls.add(url);
+            return null;
+        }
+    }
+
+    private static void downloadCapeImage(String url, CapeDownload task) {
+        HttpURLConnection connection = null;
+        InputStream stream = null;
+        try {
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(10000);
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0");
+            connection.setInstanceFollowRedirects(true);
+            if (connection.getResponseCode() / 100 != 2) {
+                task.failed = true;
+                return;
+            }
+            stream = connection.getInputStream();
+            BufferedImage image = ImageIO.read(stream);
+            if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0
+                    || image.getWidth() > 1024 || image.getHeight() > 1024) {
+                task.failed = true;
+                return;
+            }
+            task.image = image;
+        } catch (Throwable ignored) {
+            task.failed = true;
+        } finally {
+            try {
+                if (stream != null) stream.close();
+            } catch (Throwable ignored) {
+            }
+            if (connection != null) connection.disconnect();
+        }
+    }
+
     @Override
     public void onRenderEntity(Object entity) {
         if (entity == null) return;
+        if (entity == player()) updateCape();
+        applyClearWaterTint();
         collectEntity(entity);
         if (chamsFailed.get()) return;
         ChamsPass pass = chamsPass.get();
@@ -3122,6 +4613,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         fPosZ = pf(ENTITY, "posZ");
         fYaw = pf(ENTITY, "rotationYaw");
         fPitch = pf(ENTITY, "rotationPitch");
+        fPrevPosX = pf(ENTITY, "prevPosX");
+        fPrevPosY = pf(ENTITY, "prevPosY");
+        fPrevPosZ = pf(ENTITY, "prevPosZ");
+        fPrevRotationYaw = pf(ENTITY, "prevRotationYaw");
+        fPrevRotationPitch = pf(ENTITY, "prevRotationPitch");
         fMotionX = pf(ENTITY, "motionX");
         fMotionY = pf(ENTITY, "motionY");
         fMotionZ = pf(ENTITY, "motionZ");
@@ -3826,6 +5322,172 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         }
     }
 
+    @Override
+    public List<EspTarget> projectileTargets() {
+        try {
+            Object w = world();
+            if (w == null) return new ArrayList<>();
+            if (fLoadedEntities == null) {
+                String field = names.fieldName(WORLD, "loadedEntityList");
+                fLoadedEntities = field == null ? null : findField(w.getClass(), field);
+            }
+            Object raw = fLoadedEntities == null ? null : fLoadedEntities.get(w);
+            return projectileTargetsFrom(raw, names, eyeX(), eyeY(), eyeZ());
+        } catch (Throwable ignored) {
+            return new ArrayList<>();
+        }
+    }
+
+    static List<EspTarget> projectileTargetsFrom(Object raw, NameResolver names) {
+        return projectileTargetsFrom(raw, names, 0.0, 0.0, 0.0);
+    }
+
+    static List<EspTarget> projectileTargetsFrom(Object raw, NameResolver names,
+                                                 double eyeX, double eyeY, double eyeZ) {
+        List<EspTarget> out = new ArrayList<>();
+        if (!(raw instanceof Iterable) || names == null) return out;
+        try {
+            int inspected = 0;
+            for (Object entity : (Iterable<?>) raw) {
+                if (++inspected > 512) break;
+                if (entity == null) continue;
+                String label = projectileLabel(entity.getClass(), names);
+                if (label == null) continue;
+                Class<?> type = entity.getClass();
+                double x = reflectedNumber(entity, type, names, ENTITY, "posX");
+                double y = reflectedNumber(entity, type, names, ENTITY, "posY");
+                double z = reflectedNumber(entity, type, names, ENTITY, "posZ");
+                double width = reflectedNumber(entity, type, names, ENTITY, "width");
+                double height = reflectedNumber(entity, type, names, ENTITY, "height");
+                if (width <= 0.0) width = 0.5;
+                if (height <= 0.0) height = 0.5;
+                double dx = x - eyeX, dy = y + height * 0.5 - eyeY, dz = z - eyeZ;
+                double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                out.add(new EspTarget(x, y, z, width, height, label, 0.0, false, distance, ""));
+            }
+        } catch (Throwable ignored) {
+            return new ArrayList<>();
+        }
+        return out;
+    }
+
+    private static String projectileLabel(Class<?> type, NameResolver names) {
+        String arrow = names.className("net/minecraft/entity/projectile/EntityArrow");
+        String snowball = names.className("net/minecraft/entity/projectile/EntitySnowball");
+        String egg = names.className("net/minecraft/entity/projectile/EntityEgg");
+        String pearl = names.className("net/minecraft/entity/item/EntityEnderPearl");
+        for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+            String runtime = c.getName().replace('.', '/');
+            String simple = c.getSimpleName();
+            if ((arrow != null && runtime.equals(arrow)) || simple.contains("Arrow")) return "Arrow";
+            if ((snowball != null && runtime.equals(snowball)) || simple.contains("Snowball")) return "Snowball";
+            if ((egg != null && runtime.equals(egg)) || simple.equals("EntityEgg")) return "Egg";
+            if ((pearl != null && runtime.equals(pearl)) || simple.contains("EnderPearl")) return "Ender Pearl";
+        }
+        return null;
+    }
+
+    @Override
+    public List<String> scoreboardLines() {
+        try {
+            ScoreboardModule module = enabled(RootState.get().modules().get("scoreboard"),
+                    ScoreboardModule.class);
+            if (module == null || !inWorld()) return new ArrayList<>();
+            Object w = world();
+            return scoreboardLinesFrom(w, names);
+        } catch (Throwable ignored) {
+            return new ArrayList<>();
+        }
+    }
+
+    static List<String> scoreboardLinesFrom(Object world, NameResolver names) {
+        List<String> out = new ArrayList<>();
+        if (world == null || names == null) return out;
+        try {
+            Method getScoreboard = findMethod(world.getClass(),
+                    names.methodName(WORLD, "getScoreboard", "()Lnet/minecraft/scoreboard/Scoreboard;"),
+                    new Class<?>[0]);
+            Object scoreboard = getScoreboard == null ? null : getScoreboard.invoke(world);
+            if (scoreboard == null) return out;
+            Method getObjective = findMethod(scoreboard.getClass(),
+                    names.methodName("net/minecraft/scoreboard/Scoreboard",
+                            "getObjectiveInDisplaySlot", "(I)Lnet/minecraft/scoreboard/ScoreObjective;"),
+                    new Class<?>[]{int.class});
+            if (getObjective == null) {
+                getObjective = findMethod(scoreboard.getClass(), "getObjectiveInDisplaySlot",
+                        new Class<?>[]{int.class});
+            }
+            if (getObjective == null) return out;
+            Object objective = getObjective.invoke(scoreboard, Integer.valueOf(1));
+            if (objective == null) return out;
+            String title = null;
+            Method displayName = findMethod(objective.getClass(),
+                    names.methodName("net/minecraft/scoreboard/ScoreObjective",
+                            "getDisplayName", "()Ljava/lang/String;"), new Class<?>[0]);
+            if (displayName != null) {
+                Object value = displayName.invoke(objective);
+                if (value instanceof String) title = (String) value;
+            }
+            if (title != null && !title.trim().isEmpty()) out.add(title);
+            Class<?> objectiveType = getObjective.getReturnType();
+            Method sorted = findMethod(scoreboard.getClass(),
+                    names.methodName("net/minecraft/scoreboard/Scoreboard",
+                            "getSortedScores", "(Lnet/minecraft/scoreboard/ScoreObjective;)Ljava/util/Collection;"),
+                    new Class<?>[]{objectiveType});
+            if (sorted == null) {
+                sorted = findMethod(scoreboard.getClass(), "getSortedScores",
+                        new Class<?>[]{objectiveType});
+            }
+            if (sorted == null) return out;
+            Object raw = sorted.invoke(scoreboard, objective);
+            if (!(raw instanceof Iterable)) return out;
+            List<ScoreLine> lines = new ArrayList<>();
+            Method scoreName = null, scorePoints = null;
+            for (Object score : (Iterable<?>) raw) {
+                if (score == null) continue;
+                if (scoreName == null) {
+                    scoreName = findMethod(score.getClass(),
+                            names.methodName("net/minecraft/scoreboard/Score",
+                                    "getPlayerName", "()Ljava/lang/String;"), new Class<?>[0]);
+                    scorePoints = findMethod(score.getClass(),
+                            names.methodName("net/minecraft/scoreboard/Score",
+                                    "getScorePoints", "()I"), new Class<?>[0]);
+                }
+                if (scoreName == null) break;
+                String name = invokeString(scoreName, score);
+                if (name == null) continue;
+                int points = 0;
+                if (scorePoints != null) {
+                    Object value = scorePoints.invoke(score);
+                    if (value instanceof Number) points = ((Number) value).intValue();
+                }
+                lines.add(new ScoreLine(name, points));
+            }
+            Collections.sort(lines, new java.util.Comparator<ScoreLine>() {
+                @Override
+                public int compare(ScoreLine left, ScoreLine right) {
+                    return Integer.compare(right.points, left.points);
+                }
+            });
+            for (ScoreLine line : lines) {
+                out.add(line.name + ": " + line.points);
+            }
+        } catch (Throwable ignored) {
+            return new ArrayList<>();
+        }
+        return out;
+    }
+
+    private static final class ScoreLine {
+        final String name;
+        final int points;
+
+        ScoreLine(String name, int points) {
+            this.name = name;
+            this.points = points;
+        }
+    }
+
     static List<EspTarget> itemTargetsFrom(Object raw, NameResolver names) {
         List<EspTarget> out = new ArrayList<>();
         if (!(raw instanceof Iterable) || names == null) return out;
@@ -4013,22 +5675,23 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     }
 
     @Override
-    public double eyeX() { return playerX(); }
+    public double eyeX() { return cameraMode != CAMERA_NONE ? viewCamX : playerX(); }
 
     @Override
     public double eyeY() {
+        if (cameraMode != CAMERA_NONE) return viewCamY;
         Object p = player();
         return playerY() + (p == null ? 1.62 : eyeHeight(p));
     }
 
     @Override
-    public double eyeZ() { return playerZ(); }
+    public double eyeZ() { return cameraMode != CAMERA_NONE ? viewCamZ : playerZ(); }
 
     @Override
-    public float cameraYaw() { return yaw(); }
+    public float cameraYaw() { return cameraMode != CAMERA_NONE ? viewCamYaw : yaw(); }
 
     @Override
-    public float cameraPitch() { return pitch(); }
+    public float cameraPitch() { return cameraMode != CAMERA_NONE ? viewCamPitch : pitch(); }
 
     @Override
     public float fovDegrees() {

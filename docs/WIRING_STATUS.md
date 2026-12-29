@@ -7,13 +7,8 @@
 | 项目 | 数量 | 口径 |
 | --- | ---: | --- |
 | 已注册模块 | 99 | `Modules.ids()` 的列表长度与不同 ID 数均为 99；`createAll()` 也创建 99 个模块，`MisplaceModule` 类未加入注册列表。 |
-| VanillaBridge 显式接线 | 59 | 包括 `onWorldRender` 中的 Item ESP、Storage ESP、Hitboxes 和 Trajectories。 |
-| OverlayRenderer 门控 | 24 | 13 个 HUD 控件、3 个实体标记、3 个方块标记、Item ESP、Storage ESP、Bed Plates，以及 `name_protect` 和 `panic`。 |
-| CoreBridge 方块取消 | 1 | 非 CB 路径的 `xray`。 |
-| 显式接线去重合计 | 82 | `59 + 24 + 1 − 2`。`item_esp` 和 `storage_esp` 各有 2D 和 3D 入口。 |
-| 自驱动模块 | 5 | 在 `onTick(GameApi)` 中调用动作 API。 |
-| 去重后已覆盖 | 86 | `82 + 5 − 1`。`aim_assist` 也已在 VanillaBridge 接线。 |
-| 待接线或只有配置、模型 | 13 | `99 − 86`，逐项见文末。 |
+| 已有游戏入口（去重） | 99 | 入口包括 `VanillaBridge` 显式接线、`OverlayRenderer` 门控/绘制、`CoreBridge` 方块取消、自驱动模块，以及 CB 分支的额外接线。 |
+| 待接线或只有配置、模型 | 0 | 原 13 项已全部补上入口：`projectiles`、`scoreboard`、`macros`、`auto_totem`、`inventory_manager`、`block_overlay`、`inventory_blur`、`clear_water`、`freecam`、`freelook`、`rearview`、`cape`，以及已在 Chams 路径接入的 `hit_color`。限制与待实测项见文末。 |
 
 统计以注册 ID 为单位。HUD 映射取自 `HudVisibilityModel`，同一模块在多个绘制位置使用也只计一次。CB 的接线是上述 ID 的子集，能力表单独列出限制。
 
@@ -31,15 +26,15 @@ HookPlan 与 Hooks 共定义并装配 15 个不同名称；此数不按 OBF、SR
 | Hook | 当前注册情况 |
 | --- | --- |
 | `clientTick` | Vanilla/OptiFine OBF、Forge SRG、Lunar NAMED；CB 专用 runTick。 |
-| `clientRender` | CB 专用 runGameLoop。 |
+| `clientRender` | CB 专用 `updateDisplay`（调用 `Display.update` 的帧末入口），使用对称 `glOrtho` 并保存/恢复 CB GL 状态。 |
 | `guiRender` | OBF、SRG、NAMED 的 `GuiIngame#renderGameOverlay` 与 `GuiScreen#drawScreen`。 |
 | `guiInput` | Lunar NAMED 的 `GuiScreen#handleInput`。 |
 | `chatSend` | Vanilla/OptiFine OBF、Forge SRG 的玩家聊天方法，以及 CB 专用聊天目标；Lunar 无目标。 |
-| `renderBlock`、`renderBlockPos`、`renderBlockCancel` | OBF、SRG、NAMED 的 `BlockRendererDispatcher#renderBlock` 入口；前两者传方块状态/位置，第三者按判定结果提前返回 false。 |
-| `renderEntity`、`renderEntityReturn` | OBF、SRG、NAMED 的 `RenderManager#doRenderEntity` 入口与正常返回前。异常退出不会触发返回 Hook。 |
-| `worldRender` | OBF、SRG、NAMED 的 `EntityRenderer#renderWorldPass(IFJ)V` 入口。CB 没有该目标。 |
-| `packetSend`、`packetCancel`、`packetReceive` | OBF、SRG、NAMED；发送通知与取消共用 NetworkManager 单参数 sendPacket 入口，`packetReceive` 在客户端聊天包 `handleChat` 上通知；CB 网络计划为空。 |
-| `chatReceive` | OBF、SRG、NAMED；与 `packetReceive` 共用 `NetHandlerPlayClient#handleChat` 入口，调用独立 `aac.chatReceive` 判定，返回 true 时取消原 `handleChat`；CB 未装配网络 Hook。 |
+| `renderBlock`、`renderBlockPos`、`renderBlockCancel` | OBF、SRG、NAMED 与 CB 2026.11.0/12.3 的 `BlockRendererDispatcher#renderBlock` 入口；前两者传方块状态/位置，第三者按判定结果提前返回 false。 |
+| `renderEntity`、`renderEntityReturn` | OBF、SRG、NAMED 与 CB 的 `RenderManager#doRenderEntity` 入口与正常返回前。异常退出不会触发返回 Hook。 |
+| `worldRender` | OBF、SRG、NAMED 与 CB 的 `EntityRenderer#renderWorldPass(IFJ)V` 入口。 |
+| `packetSend`、`packetCancel`、`packetReceive` | OBF、SRG、NAMED 与 CB；发送通知与取消共用 NetworkManager 单参数 `sendPacket` 入口，`packetReceive` 在客户端聊天包 `handleChat` 上通知。 |
+| `chatReceive` | OBF、SRG、NAMED 与 CB；与 `packetReceive` 共用 `NetHandlerPlayClient#handleChat` 入口，调用独立 `aac.chatReceive` 判定，返回 true 时取消原 `handleChat`。 |
 
 ## A. VanillaBridge 显式接线（59）
 
@@ -152,27 +147,30 @@ Vanilla、Forge 和 Lunar 的 `renderWorldPass` 入口通过 `worldRender` 回�
 | 安装与探针 | 绑定 CB 1.8.9 混淆字段/方法；`aac.cbprobe=true` 时在 install、post 和首次出现玩家的 tick 阶段记录探针。安装后设置 GameApi 并启动 RootState。 |
 | 游戏、视角与目标 | 读取 Minecraft、世界、玩家、坐标、偏航/俯仰、生命、受击时间和界面；动态目标绑定读取准星实体名称、生命、距离及目标状态。 |
 | 输入与动作 | 按构建名表绑定攻击、使用、前进、跳跃和潜行键，跳跃字段缺失时才尝试按键码补查前进和跳跃；支持左右键点击、冲刺、潜行、跳跃、挥手和快捷栏读写。点击后分发攻击事件。 |
-| CB 专用模块路径 | `tick()` 在 `RootState.tick()` 后显式处理 `safe_walk`、`no_slow`、`anti_afk`，并由 `applyHotbar` 处理 `auto_gap`、`auto_heal`、`throw_pot`、`auto_eat`、`auto_item`、`throw_debuff`、`auto_pearl`、`auto_tool`、`auto_weapon`；消耗品按热栏物品和玩家状态选槽并按住使用键，工具/武器路径可切槽。`manageInventory(...)` 先确认当前打开的是玩家自身容器，再按盔甲评分和模块条件每 tick 至多执行一次盔甲槽 shift-click；`auto_armor`、`armor_switch` 因此有动作路径，缺少反射绑定时会放弃操作。`refill` 虽参与 `manage` 门控并传入该方法，但方法没有补货逻辑，而且仅启用 `refill` 时会被 `(armor == null && swap == null)` 拦下，不会执行整理动作。RootState 自驱动模块也可调用 CB 的 GameApi。 |
+| CB 专用模块路径 | `tick()` 在 `RootState.tick()` 后显式处理 `safe_walk`、`no_slow`、`anti_afk`，并由 `applyHotbar` 处理 `auto_gap`、`auto_heal`、`throw_pot`、`auto_eat`、`auto_item`、`throw_debuff`、`auto_pearl`、`auto_tool`、`auto_weapon`；消耗品按热栏物品和玩家状态选槽并按住使用键，工具/武器路径可切槽。`manageInventory(...)` 先确认当前打开的是玩家自身容器，再按盔甲评分和模块条件每 tick 至多执行一次盔甲槽 shift-click；`auto_armor`、`armor_switch` 因此有动作路径，缺少反射绑定时会放弃操作。`refill` 已实现从主背包向快捷栏的补货 shift-click，并修复了仅启用 `refill` 时被门控拦下的问题；`inventory_manager` 已实现按 `shouldDrop`/排序模型丢弃垃圾与整理，所有窗口点击都校验当前屏幕/容器一致、光标为空与槽位身份。RootState 自驱动模块也可调用 CB 的 GameApi。 |
 | 点击 | `leftClick()` 调用左击方法并分发攻击事件，`rightClick()` 设置 4 tick 使用冷却。CB 没有复用 VanillaBridge 的攻击距离、延迟和挖掘、放置门控。 |
 | HUD 数据 | 读取四个护甲槽、活动药水效果、准星目标数据；不正的药水时长被过滤。 |
 | ESP 数据 | 尝试遍历世界实体，跳过自身，读取坐标和名称，按 `livingBaseClass` 继承链估计玩家标记，可能包含非玩家生物；尺寸固定为 0.6×1.8、生命值固定为 20，没有 VanillaBridge 的 AntiBot 事实采样。 |
 | Overlay 与世界渲染 | `clientRender` 驱动覆盖层，可读取实体列表。CB 缺少物品、容器快照及方块记录，不能提供 Item/Storage ESP 和 Bed Plates 等 2D 标记。未接入世界方块、实体和 `worldRender` 回调，Chams、Xray 和上述 3D 绘制均未接入。 |
-| 聊天与网络 | Agent 有 CB `chatSend` 目标，但 CbBridge 的 `chat()` 为空；网络计划返回空列表，也没有 packetCancel/Blink/FakeLag 包通路。 |
+| 聊天与网络 | `CbBridge.chat()`/`sendChat()` 已通过 CB 的 `EntityPlayerSP#addChatMessage` 与 `sendChatMessage` 输出/发送，ChatSpammer 已接线；`NetworkManager.sendPacket` 与 `NetHandlerPlayClient.handleChat` 已有 CB 映射与 Hook，支持 `packetSend/packetCancel/packetReceive/chatReceive`，Blink/FakeLag 队列与 ChatFilter HIDE 取消已接入。CENSOR 改写仍受取消型入口限制。 |
+| 世界渲染与方块 | CB 已接入 `renderWorldPass`、`RenderManager.doRenderEntity`、`BlockRendererDispatcher.renderBlock` Hook，支持方块记录（Block ESP/Search/Spawner/Bed Plates 数据源）、Xray 方块取消、Chams/HitColor 着色、WorldGl 3D（Block Overlay/Hitboxes/Trajectories）。Item/Storage ESP、Projectiles、Scoreboard 因缺少 `EntityItem`/tile-entity/投射物/计分板已验证映射仍为空。 |
 
-## 待接线、纯配置或尚无游戏入口（13）
+## 原 13 项接线结果与剩余限制
 
-| ID | 当前缺口 |
+原“待接线、纯配置或尚无游戏入口”列表已清零；以下为各模块当前入口与仍需注意的限制。
+
+| ID | 当前入口与限制 |
 | --- | --- |
-| `auto_totem` | 无生命/物品栏判定与自动交换执行。 |
-| `block_overlay` | 无选中方块轮廓应用入口。 |
-| `cape` | 无披风纹理加载与玩家渲染接线。 |
-| `clear_water` | 无水体渲染参数应用。 |
-| `freecam`、`freelook`、`rearview` | 无相应按键/相机偏移、更新与恢复接线。 |
-| `hit_color` | 无受击颜色应用入口。 |
-| `inventory_blur` | 无 GUI 背景模糊绘制入口。 |
-| `inventory_manager` | 无容器枚举和整理执行；现有 inventory cleaner 不等于该模块。 |
-| `projectiles` | 尚未接入在途投射物和箭的标记。`trajectories` 绘制的是预测轨迹。 |
-| `macros` | 宏存储和展开模型没有接到按键事件或聊天发送。 |
-| `scoreboard` | 无计分板输入和 HUD 绘制调用。 |
+| `projectiles` | Vanilla/Forge/Lunar：`World.loadedEntityList` 扫描箭头/雪球/蛋/末影珍珠，2D 投影与 3D 包围框/追踪线；CB 缺投射物实体映射。 |
+| `scoreboard` | Vanilla/Forge/Lunar：读取侧边栏 objective/scores 并按模块设置绘制 HUD；CB 缺计分板映射。 |
+| `macros` | 键位轮询触发宏命令，聊天发送支持宏展开；客户端需在无界面/无 ClickGUI 时触发。 |
+| `auto_totem` | 玩家容器窗口中拾取图腾并放入副手槽 45；1.8.9 原版 `ContainerPlayer` 只有 45 槽且无副手时安全跳过。CB 已接窗口动作。 |
+| `inventory_manager` | Vanilla 与 CB 均按 `shouldDrop` 丢弃垃圾并按 `InventorySortModel` 整理；带冷却与安全窗口点击校验。 |
+| `block_overlay` | Vanilla/Forge/Lunar 与 CB 在 `onWorldRender` 读取当前方块命中并绘制 OUTLINE/FILL/BOTH。 |
+| `inventory_blur` | Vanilla 使用 framebuffer 多 pass 近似模糊，DIM 为全屏暗化；CB 或无 FBO 映射时回退暗化。 |
+| `clear_water` | 依赖临时相机实体获得水下呼吸分支并将雾色设为模块色调；雾密度最低为原版 0.01，`updateFogColor` 的执行顺序使部分地形水下雾色仍受原版影响。 |
+| `freecam` / `freelook` / `rearview` | 使用临时相机实体切换 `renderViewEntity` 并恢复；已接 WASD/视角/键位状态与 `HudSource` 相机数据。未拦截出站包，极端鼠标按键边缘可能透出一次原版点击；仍需进世界手测相机手感。 |
+| `cape` | 通过 `NetworkPlayerInfo.locationCape` + 异步下载纹理/`DynamicTexture` 覆写披风显示；离线或缺少 `playerInfo` 时跳过；1.8.9 无鞘翅层。 |
+| `hit_color` | 已在 VanillaBridge Chams 可见着色路径中与 Chams 共享状态保存/恢复。 |
 
-[功能矩阵](FEATURE_MATRIX.md)按功能行列出同一批模块。进世界后的画面与操作应按[游戏内验证计划](IN_WORLD_TEST_PLAN.md)单独记录。
+所有 99 个注册模块至少已有一种客户端入口，但除单测/离线冒烟外，画面、相机、GL 状态恢复、网络时序和 CB 实机行为仍需按[游戏内验证计划](IN_WORLD_TEST_PLAN.md)进世界手测。

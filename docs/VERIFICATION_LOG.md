@@ -373,3 +373,18 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 - CB `inGameHasFocus` 映射新增并验证（`verify_cb_mapping.py`: PASS 113 rows）；`OverlayRenderer.menuOpen` 在 Vanilla/CB tick 中暂停模块并清零移动输入（**官方客户端内手感待手测**）。
 - 键位绑定 ESC/DELETE → NONE 逻辑已改（单测/手测入口待补）；SilentAura 改为从世界实体列表选最近 FOV 内目标并调用 `attackEntity`（**进世界联机/单人实测待做**）。
 - `gradle :aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` 通过；`python tools/check_all.py` 全 PASS。
+
+
+## 2026-12-30 功能闭环与 UI 重构校验
+
+在仓库根目录实际执行：
+
+| 命令/项 | 结果 |
+| --- | --- |
+| `gradle -q :aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` | **PASS**（exit 0；仅既有 javac source/target 8 过时警告） |
+| `python tools/verify_cb_mapping.py` | **PASS**：142 mapping rows（38 classes, 104 members）old/new CB verified |
+| `python tools/check_all.py` | **PASS**（Python 语法、test_tools 30 tests、profiles、CB mapping、i18n 441 keys/99 modules、links/docs、Java 静态检查、scan_detection PASS-INFO、agent JAR 校验） |
+| `python tools/native_inject.py --package` | **PASS**：`dist/AacInjector/` 更新为 `AacInjector.exe` 937,669 bytes、`aac_inject.dll` 748,685 bytes、`aac-agent.jar` 2,667,804 bytes、`使用说明.txt` 2,815 bytes |
+| Injector GUI/CLI | 真实 `--list-out`（header + 5 dummy clients 与空列表）、`--inject` SmokeSleep 成功、缺失 jar/超时/错误状态、100%/125%/150% DPI 截图通过；截图 `E:\personal\Temp\opencode\aac_astra_impl_*.png` |
+| ClickGUI 预览 | Astra 隔离重写版 Java2D 预览多分辨率 `oob=0`、`collisions=0`；预览 `E:\personal\Temp\opencode\aac-ui-astra\clickgui\preview\*.png` |
+| 进世界实机 | **未做**：官方 CB/Lunar Home/Vanilla/Forge 交互进世界与画面/相机/联机时序仍待人工验证 |

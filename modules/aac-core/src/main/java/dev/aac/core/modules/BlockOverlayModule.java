@@ -37,6 +37,11 @@ public final class BlockOverlayModule extends AacModule {
         return mode.asMode() == MODE_FILL || mode.asMode() == MODE_BOTH;
     }
 
+    /** Returns the configured outline color. */
+    public int outlineColor() {
+        return color.asColor();
+    }
+
     /** Returns the configured fill color with opacity applied. */
     public int fillColor() {
         return ColorUtil.multiplyAlpha(color.asColor(), (float) opacity.asNumber());

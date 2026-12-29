@@ -79,4 +79,20 @@ class InventoryManagerModuleTest {
         module.setEnabled(false);
         assertFalse(module.shouldDrop("feather", 1, -1));
     }
+
+    @Test
+    void actionDelayTracksTicksAndResetsOnDisableOrWorldLeave() {
+        module.setEnabled(true);
+        module.setting("delay").setNumber(3);
+        assertTrue(module.ready(10));
+        module.markAction(10);
+        assertFalse(module.ready(12));
+        assertTrue(module.ready(13));
+        module.onWorldLeave(null);
+        assertTrue(module.ready(13));
+        module.markAction(20);
+        module.setEnabled(false);
+        module.setEnabled(true);
+        assertTrue(module.ready(20));
+    }
 }

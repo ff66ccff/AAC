@@ -1,5 +1,6 @@
 package dev.aac.core.modules;
 
+import dev.aac.core.game.GameApi;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
 import dev.aac.core.state.Setting;
@@ -22,6 +23,7 @@ public final class InventoryManagerModule extends AacModule {
     private final Setting dropJunk = add(Setting.bool("drop_junk", true));
     private final Setting keepBlocks = add(Setting.bool("keep_blocks", true));
     private final Setting delay = add(Setting.number("delay", 2, 0, 20, 1));
+    private long lastActionTick = -1L;
 
     @Override
     public String id() {
@@ -54,9 +56,27 @@ public final class InventoryManagerModule extends AacModule {
         return containsAny(name, JUNK);
     }
 
+    /** Returns whether the configured action delay has elapsed at the given tick. */
+    public boolean ready(long tick) {
+        if (!isEnabled()) {
+            return false;
+        }
+        return lastActionTick < 0L || tick < lastActionTick || tick - lastActionTick >= delay.asInt();
+    }
+
+    /** Records a performed inventory action so the next one waits for the delay. */
+    public void markAction(long tick) {
+        lastActionTick = tick;
+    }
+
     @Override
     protected void onDisable() {
-        // No transient inventory state is retained between enable sessions.
+        lastActionTick = -1L;
+    }
+
+    @Override
+    public void onWorldLeave(GameApi game) {
+        lastActionTick = -1L;
     }
 
     private static boolean containsAny(String name, String[] keywords) {

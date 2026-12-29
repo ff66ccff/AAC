@@ -35,7 +35,7 @@
 | M4 全部 3D 渲染 | Storage/Item 3D、BedPlates、Trajectories、Hitboxes | 2–3 天 | 四模块进世界可见且 GL 无残留 | 实现+单测完成；进世界 GL 未验证 |
 | M5 实机回归 | CB 官方启动器 + Lunar Home（含原生注入）+ Vanilla/Forge | 2–3 天 | `VERIFICATION_LOG` 逐行记录 | 待做（需人工/桌面启动器交互与进世界） |
 | M6 反检测审计 | 11 个反作弊项目对照 + 低风险修复 | 1–2 天 | 全部有状态标注 | 完成（静态；线程名中性化） |
-| M7 收尾 | 基准/扫描复测、文档/STATUS/CHANGELOG/REFERENCES 同步 | 1 天 | `check_all` 全 PASS | 部分完成（基准/check_all/CHANGELOG 已同步） |
+| M7 收尾 | 基准/扫描复测、文档/STATUS/CHANGELOG/REFERENCES 同步 | 1 天 | `check_all` 全 PASS | 完成本轮文档同步与全量校验；基准为既有记录 |
 
 ---
 
@@ -86,3 +86,11 @@
 1. Lunar Home 启动前确认可用内存（`allocatedMemory=12912 MB`，建议先在启动器调低到 4–6 GB 或确认可用内存）；记录 `main.log` 中本次 PID、JVM 参数、`[Launch] Directory`。
 2. CB 官方启动器启动后从进程列表 / 启动器日志确认 1.8.9 游戏 JVM PID（不是 Electron 主进程）；确认 patch 为 2026-12-29 新构建。
 3. 测试用单人世界/私有服、备份或清空 `~/.aac/logs`、`-Daac.cbprobe=true` 仅诊断轮开启。
+
+
+## 2026-12-30 收尾批次二更新
+
+- 原 13 项待接线模块已全部补齐入口（含 `hit_color` 既有 Chams 接线）；`WIRING_STATUS.md`、`KNOWN_ISSUES.md`、`FEATURE_MATRIX.md`、`STATUS.md`、`VERIFICATION_LOG.md`、`CHANGELOG.md` 已同步。
+- CB 映射扩展至 142 行（38 类 / 104 成员），补齐聊天、Refill/InventoryManager、AntiBot、网络与方块/实体/世界渲染 Hook；Item/Storage/Projectiles/Scoreboard 仍受映射缺失限制。
+- UI：Injector 按 Astra 概念重构并经真实 GUI/CLI 验证；ClickGUI 采用 Astra 隔离目录重构版；`dist/AacInjector/` 已重新打包。
+- 仍需人工完成 M5：CB 官方启动器、Lunar Home、Vanilla/Forge 实机进世界回归，以及 3D/ESP/Xray/Chams/相机/披风/水体/模糊/CB 联机时序实测。

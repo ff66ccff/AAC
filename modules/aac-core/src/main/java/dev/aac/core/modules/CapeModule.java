@@ -43,6 +43,19 @@ public final class CapeModule extends AacModule {
         return CapeModel.isEnabled(selectedCape(), elytra);
     }
 
+    /** Returns the texture URL for the current player name (used by OPTIFINE/player info). */
+    public String textureUrlForPlayer(String playerName) {
+        if (!isEnabled()) {
+            return "";
+        }
+        return CapeModel.textureUrl(selectedCape(), url.asText(), playerName);
+    }
+
+    /** Returns the selected cape source. */
+    public CapeModel.Cape capeType() {
+        return selectedCape();
+    }
+
     private CapeModel.Cape selectedCape() {
         switch (mode.asMode()) {
             case MODE_CUSTOM:

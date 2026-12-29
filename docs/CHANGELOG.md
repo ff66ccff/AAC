@@ -1,3 +1,11 @@
+## 2026-12-30 功能闭环 + UI 大改（Astra 概念 + ClickGUI 重构）
+
+- **Injector UI 重构**：按 Astra 隔离目录产出的 7 张概念图将 `ui/injector/AacInjectorUi.cpp` 改为 520×578 紧凑 AAC 卡片：程序化极光/山脉/松林、AAC logo 与字标、真实客户端立方体选择行（CheatBreaker/Lunar/Minecraft/Forge/OptiFine）、滚动条、AAC 渐变主按钮、聚焦注入进度/成功/错误/空状态；保留真实进程识别、注入线程、焦点返回与 `--list-out`/`--inject` CLI 契约。`dist/AacInjector/` 重新打包（`AacInjector.exe` 937,669 bytes、`aac_inject.dll` 748,685 bytes、`aac-agent.jar` 2,667,804 bytes）。
+- **ClickGUI 重构**：采用 Astra 在 `E:\personal\Temp\opencode\aac-ui-astra` 隔离目录重写的 `ClickGuiView.java`：持久左侧分类栏 + 单列模块列表 + 右侧设置检查器、AAC 品牌头和矢量图标、分组设置控件、小屏紧凑布局；保留 `Host`/`render`/`HIT_*` 契约，Java2D 多分辨率预览 `oob=0/collisions=0`，Java 0 非 ASCII。
+- **原 13 项待接线模块全部补齐**：`projectiles`（2D/3D）、`scoreboard` HUD、`macros` 键位/聊天展开、`auto_totem`、`inventory_manager`、`block_overlay` 3D、`inventory_blur`（framebuffer 近似模糊/暗化回退）、`clear_water`（水下呼吸分支+色调）、`freecam`/`freelook`/`rearview`（临时相机实体与恢复）、`cape`（`NetworkPlayerInfo.locationCape` 纹理覆写）；`hit_color` 既有 Chams 接线保持。新增 `RemainingWiringTest`、`RenderCameraFeatureTest`、`RemainingFeatureMappingTest` 等测试。
+- **CheatBreaker 缺口补齐**：映射扩展至 142 行（38 类/104 成员）；新增 CB 聊天输出/发送、ChatSpammer、`refill`、`inventory_manager`、AntiBot（ticks/ping/armor/uuid/ground）过滤、网络 Hook（packetSend/packetCancel/packetReceive/chatReceive + Blink/FakeLag/ChatFilter HIDE）、方块/实体/世界渲染 Hook（Xray/Chams/HitColor/方块记录/WorldGl 3D）及对应测试。
+- **验证**：Gradle 全模块测试 + `:aac-agent:shadowJar` PASS；`verify_cb_mapping.py` 142 行 PASS；`python tools/check_all.py` PASS；Injector 真实 GUI/CLI/超时/缺失 jar/错误状态与多 DPI 截图通过。剩余项为官方启动器/进世界人工验证、CB Item/Storage/Projectiles/Scoreboard 映射缺失与 `CENSOR` 改写限制。
+
 ## 2026-12-30 UI 参考资料升级（视频/图片 + AAC 品牌 Prompt）
 
 - 为 `ui/injector/reference/external/` 下载并保存了 Vape V4 加载器/注入进度截图与短片、Drip Lite 注入控制台/流程截图与短片、视频封面及社区 Vape Loader 重制参考图。
