@@ -1,17 +1,17 @@
 # AAC 兼容性矩阵
 
-下表记录 Minecraft 1.8.9 的真实客户端测试结果。`premain` 指通过 `-javaagent` 冷启动，热 attach 指游戏启动后通过 `agentmain` 加载。✅ 表示已验证注入、目标方法改写和持续的 tick / 渲染回调；功能列按已接入源码和文档记录标注，不代表所有模块均已实测。
+下表记录 Minecraft 1.8.9 的真实客户端测试结果。`premain` 指通过 `-javaagent` 冷启动，热 attach 指游戏启动后通过 `agentmain` 加载。四端均已实测冷启动、热 attach，以及 HUD 和 ClickGUI 的实际绘制。✅ 表示对应项有实测记录；功能列描述已接入范围，不代表所有模块均已逐项实测。
 
-当前注册 99 个模块（以 `Modules.ids()` 为准）；此数字表示注册规模，不代表每个客户端都已接线或实测。
+`Modules.ids()` 中有 99 个模块 ID；Python 解析 `en_us.json` 得到 438 个顶层翻译键。这些数量表示注册规模和语言文件规模，不代表每个模块都已接线或实测。
 
 ## 1.8.9 兼容矩阵
 
 | 客户端与实测构建 | `premain` | 热 attach | 命名空间与桥接 | HUD / ClickGUI | 本地聊天命令 | 盔甲 / 药水 HUD | 目标信息 HUD | 世界空间渲染 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Vanilla（官方 1.8.9） | ✅ 已实测 | ✅ 已实测 | OBF · `VanillaBridge` | 游戏 `FontRenderer` + `ScaledResolution` | ✅ OBF | — | — | ❌ 未接入 |
-| Forge + OptiFine（1.8.9 组合实例） | ✅ 已实测 | ✅ 已实测 | SRG · `VanillaBridge` | 游戏 `FontRenderer` + `ScaledResolution` | ✅ SRG | — | — | ❌ 未接入 |
-| Lunar Client（Genesis，2026-12 缓存） | ✅ 已实测 | ✅ 已实测 | NAMED · `VanillaBridge` | 游戏 `FontRenderer` + `ScaledResolution` | ✅ OBF/SRG hook；当前 NAMED 构建未覆盖 | — | — | ❌ 未接入 |
-| CheatBreaker（CB 2026.11.0，Java 25） | ✅ 已实测 | ✅ 已实测 | CB · `CbBridge` | CB 自带 `FontRenderer` + `GL11.glOrtho` 自定义正交投影 | ❌ 未接 | ✅ 已接入（`InventoryPlayer` / `Map` 字段） | ❌ 待运行时定位 | ❌ 未接入 |
+| Vanilla（官方 1.8.9） | ✅ 已实测 | ✅ 已实测 | OBF · `VanillaBridge` | HUD、ClickGUI 均实测绘制；游戏 `FontRenderer` + `ScaledResolution` | ✅ OBF hook 已接入 | — | — | ❌ 未完成 |
+| Forge + OptiFine（1.8.9 组合实例） | ✅ 已实测 | ✅ 已实测 | SRG · `VanillaBridge` | HUD、ClickGUI 均实测绘制；游戏 `FontRenderer` + `ScaledResolution` | ✅ SRG hook 已接入 | — | — | ❌ 未完成 |
+| Lunar Client（Genesis，2026-12 缓存） | ✅ 已实测 | ✅ 已实测 | NAMED · `VanillaBridge` | HUD、ClickGUI 均实测绘制；游戏 `FontRenderer` + `ScaledResolution` | OBF/SRG hook 已接入；当前 NAMED 构建未覆盖 | — | — | ❌ 未完成 |
+| CheatBreaker（CB 2026.11.0，Java 25） | ✅ 已实测 | ✅ 已实测 | CB · `CbBridge` | HUD、ClickGUI 均实测绘制；CB `FontRenderer` + `GL11.glOrtho` 自定义正交投影 | ❌ 尚未接入 | ✅ 已接入（`InventoryPlayer` / `Map` 字段） | ❌ 尚未接入，目标字段待定位 | ❌ 未完成 |
 
 Forge + OptiFine 的结果只覆盖组合实例。独立 OptiFine 预期沿用 Vanilla 的 OBF 路径，尚未单独验证。复测命令和逐端检查点见 [发布前检查清单](RELEASE_CHECKLIST.md)。
 
@@ -47,13 +47,13 @@ HUD 常规绘制受对应模块的启用状态控制；模块关闭时，其组�
 | 未接入 | 世界空间渲染 | CB 尚无对应的世界空间绘制接线；HUD Tracers 等屏幕空间绘制不代表 3D 世界效果已接入。 |
 | 待接入 | 消息和其他操作 | 聊天、通知和发送消息尚无实际输出。潜行、切换快捷栏、挥手、主动跳跃、后退键、世界时间和经验等级仍沿用 `GameApi` 默认实现。 |
 
-1.8.9 本地聊天命令 hook 已按 OBF/SRG 映射接入，覆盖 Vanilla/Forge 路径；Lunar 当前 NAMED 构建不在该 hook 的映射范围内。CheatBreaker 尚未接入聊天 hook。具体入口和边界见 [聊天命令 Hook](COMMAND_HOOKS.md)。
+1.8.9 本地聊天命令 hook 已按 OBF/SRG 映射接入，分别覆盖 Vanilla 和 Forge 路径；Lunar 当前实测构建为 NAMED，不在现有 hook 映射范围内。CheatBreaker 尚未接入聊天 hook。具体入口和边界见 [聊天命令 Hook](COMMAND_HOOKS.md)。
 
 排查时先看 `cb bridge installed` 中的 `player`、`world`、`screen`、`click`、`pos`、`yaw`、`keys`、`health`、`hurt` 和 `fps`。这些标志只反映成员是否找到，实际读数还要结合游戏状态核对。
 
 ## 其他版本规划状态
 
-当前规划覆盖 Minecraft 1.7.10–26.x，但 1.8.9 之外尚无真实客户端集成实测。
+当前规划方向覆盖 Minecraft 1.7.10 及之后的版本，但除 1.8.9 外均无真实客户端集成实测。Badlion、Feather 和 Fabric 也属于后续规划目标，尚未验证注入、桥接或 HUD；规划不代表当前兼容。
 
 | 版本范围 | 规划状态 | 后续工作 |
 | --- | --- | --- |
