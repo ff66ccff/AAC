@@ -1,15 +1,22 @@
 package dev.aac.agent;
 
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.Label;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class AgentCoreTest {
+    private static final String BLOCK_DESC = "(Ljava/lang/Object;Ljava/lang/Object;)Z";
 
     @Test
     void chatSendSpecHasExpectedEntryContract() {
@@ -24,6 +31,7 @@ class AgentCoreTest {
         assertArrayEquals(new int[]{1}, spec.objectArgs);
         assertTrue(spec.returnsBoolean);
         assertTrue(spec.chatSend);
+        assertEquals(Hooks.CHAT_KEY, spec.cancelFunctionKey);
     }
 
     @Test
@@ -101,7 +109,36 @@ class AgentCoreTest {
         List<HookPlan.Target> srg = HookPlan.chat1889(dev.aac.api.Namespace.SRG);
         assertEquals("net/minecraft/client/entity/EntityPlayerSP", srg.get(0).owner);
         assertEquals("func_71165_d", srg.get(0).method);
-        assertTrue(AacAgent.buildSpecs().get("bew").stream().anyMatch(s -> s.chatSend));
+        java.util.Map<String, List<HookSpec>> specs = AacAgent.buildSpecs();
+        assertTrue(specs.get("bew").stream().anyMatch(s -> s.chatSend));
+        assertTrue(specs.get("net/minecraft/client/entity/EntityPlayerSP").stream().anyMatch(s -> s.chatSend));
+    }
+
+    @Test
+    void cheatbreakerChatPlanTargetsObfuscatedChatSendEntry() {
+        List<HookPlan.Target> targets = HookPlan.cheatbreakerChat1889();
+
+        assertEquals(1, targets.size());
+        HookPlan.Target target = targets.get(0);
+        assertEquals("IlllIIIIlllIIIllllIIlIllI", target.owner);
+        assertEquals("IllIIIIllIIlIIIllIIllIlll", target.method);
+        assertEquals("(Ljava/lang/String;)V", target.descriptor);
+        assertEquals(HookSpec.Point.ENTRY, target.point);
+        assertEquals("chatSend", target.hook);
+    }
+
+    @Test
+    void buildSpecsIncludesCheatbreakerChatSendSpec() {
+        List<HookSpec> specs = AacAgent.buildSpecs().get("IlllIIIIlllIIIllllIIlIllI");
+
+        assertNotNull(specs);
+        HookSpec spec = specs.stream()
+                .filter(s -> "IllIIIIllIIlIIIllIIllIlll".equals(s.methodName))
+                .findFirst()
+                .orElse(null);
+        assertNotNull(spec);
+        assertTrue(spec.chatSend);
+        assertArrayEquals(new int[]{1}, spec.objectArgs);
     }
 
     @Test
@@ -186,24 +223,24 @@ class AgentCoreTest {
         assertEquals("bgd", obf.get(0).owner);
         assertEquals("a", obf.get(0).method);
         assertEquals("(Lalz;Lcj;Ladq;Lbfd;)Z", obf.get(0).descriptor);
-        assertEquals("biu", obf.get(2).owner);
-        assertEquals("a", obf.get(2).method);
-        assertEquals("(Lpk;DDDFFZ)Z", obf.get(2).descriptor);
+        assertEquals("biu", obf.get(3).owner);
+        assertEquals("a", obf.get(3).method);
+        assertEquals("(Lpk;DDDFFZ)Z", obf.get(3).descriptor);
 
         List<HookPlan.Target> srg = HookPlan.worldRender1889(dev.aac.api.Namespace.SRG);
         assertWorldTargets(srg);
         assertEquals("net/minecraft/client/renderer/BlockRendererDispatcher", srg.get(0).owner);
         assertEquals("func_175018_a", srg.get(0).method);
         assertEquals("(Lnet/minecraft/block/state/IBlockState;Lnet/minecraft/util/BlockPos;Lnet/minecraft/world/IBlockAccess;Lnet/minecraft/client/renderer/WorldRenderer;)Z", srg.get(0).descriptor);
-        assertEquals("net/minecraft/client/renderer/entity/RenderManager", srg.get(2).owner);
-        assertEquals("func_147939_a", srg.get(2).method);
+        assertEquals("net/minecraft/client/renderer/entity/RenderManager", srg.get(3).owner);
+        assertEquals("func_147939_a", srg.get(3).method);
 
         List<HookPlan.Target> named = HookPlan.worldRender1889(dev.aac.api.Namespace.NAMED);
         assertWorldTargets(named);
         assertEquals("renderBlock", named.get(0).method);
         assertEquals(srg.get(0).descriptor, named.get(0).descriptor);
-        assertEquals("doRenderEntity", named.get(2).method);
-        assertEquals("(Lnet/minecraft/entity/Entity;DDDFFZ)Z", named.get(2).descriptor);
+        assertEquals("doRenderEntity", named.get(3).method);
+        assertEquals("(Lnet/minecraft/entity/Entity;DDDFFZ)Z", named.get(3).descriptor);
 
         java.util.Map<String, List<HookSpec>> specs = AacAgent.buildSpecs();
         for (List<HookPlan.Target> plan : Arrays.asList(obf, srg, named)) {
@@ -212,18 +249,29 @@ class AgentCoreTest {
             for (HookSpec spec : specs.get(block.owner)) {
                 if (block.method.equals(spec.methodName) && block.descriptor.equals(spec.descriptor)) {
                     names.add(spec.hookName);
+                    if ("renderBlockCancel".equals(spec.hookName)) {
+                        assertEquals(HookSpec.Point.ENTRY, spec.point);
+                        assertArrayEquals(new int[]{1}, spec.objectArgs);
+                        assertEquals("(Ljava/lang/Object;)Z", spec.hookDescriptor);
+                        assertTrue(spec.returnsBoolean);
+                        assertFalse(spec.chatSend);
+                        assertEquals("aac.blockCancel", spec.cancelFunctionKey);
+                    } else {
+                        assertNull(spec.cancelFunctionKey);
+                    }
                 }
             }
-            assertEquals(Arrays.asList("renderBlock", "renderBlockPos"), names, block.key());
+            assertEquals(Arrays.asList("renderBlock", "renderBlockPos", "renderBlockCancel"), names, block.key());
         }
         assertTrue(specs.get("biu").stream().anyMatch(s -> Hooks.RENDER_ENTITY.equals(s.hookName)));
     }
 
     private static void assertWorldTargets(List<HookPlan.Target> targets) {
-        assertEquals(3, targets.size());
+        assertEquals(4, targets.size());
         HookPlan.Target state = targets.get(0);
         HookPlan.Target pos = targets.get(1);
-        HookPlan.Target entity = targets.get(2);
+        HookPlan.Target cancel = targets.get(2);
+        HookPlan.Target entity = targets.get(3);
         assertEquals(state.owner, pos.owner);
         assertEquals(state.method, pos.method);
         assertEquals(state.descriptor, pos.descriptor);
@@ -232,43 +280,126 @@ class AgentCoreTest {
         assertEquals(1, state.argumentSlot);
         assertEquals(Hooks.RENDER_BLOCK_POS, pos.hook);
         assertEquals(2, pos.argumentSlot);
+        assertEquals(state.key(), cancel.key());
+        assertEquals(Hooks.RENDER_BLOCK_CANCEL, cancel.hook);
+        assertEquals(1, cancel.argumentSlot);
         assertEquals(Hooks.RENDER_ENTITY, entity.hook);
         assertEquals(1, entity.argumentSlot);
     }
 
-    @Test
-    void patchedBlockEntryDispatchesStateThenPosition() throws Exception {
-        List<HookSpec> specs = new ArrayList<>();
-        // Adapt the planned hooks to the fixture without loading Minecraft classes.
-        for (HookSpec spec : AacAgent.buildSpecs().get("bgd")) {
-            specs.add(new HookSpec("test/Fake", "renderBlock", "(Ljava/lang/Object;Ljava/lang/Object;)V",
-                    spec.point, spec.hookName, spec.hookDescriptor, spec.objectArgs, spec.returnsBoolean));
-        }
-        byte[] patched = BytecodePatcher.patch(minimalRunTickClass(), specs);
-        assertNotNull(patched);
-        Class<?> fixture = new ClassLoader(null) {
+    private static Class<?> defineFake(byte[] patched) {
+        return new ClassLoader(null) {
             Class<?> define() {
                 return defineClass("test.Fake", patched, 0, patched.length);
             }
         }.define();
+    }
+
+    @Test
+    void patchedBlockEntryDispatchesStateThenPositionBeforeCancellation() throws Exception {
+        List<HookSpec> specs = new ArrayList<>();
+        // Adapt the planned hooks to the fixture without loading Minecraft classes.
+        for (HookSpec spec : AacAgent.buildSpecs().get("bgd")) {
+            specs.add(spec.cancelFunctionKey != null
+                    ? HookSpec.renderBlockCancel("test/Fake", "renderBlock", BLOCK_DESC)
+                    : HookSpec.env("test/Fake", "renderBlock", BLOCK_DESC, spec.hookName, spec.objectArgs));
+        }
+        byte[] patched = BytecodePatcher.patch(minimalRunTickClass(), specs);
+        assertNotNull(patched);
+        assertNull(BytecodePatcher.patch(patched, specs));
+        Class<?> fixture = defineFake(patched);
         Object instance = fixture.getDeclaredConstructor().newInstance();
         Object state = new Object();
         Object pos = new Object();
         List<String> calls = new ArrayList<>();
         List<Object> args = new ArrayList<>();
         Object previous = System.getProperties().get(Hooks.RUNTIME_KEY);
+        Object previousCancel = System.getProperties().get(Hooks.BLOCK_CANCEL_KEY);
         try {
             Hooks.attach((java.util.function.BiConsumer<String, Object>) (name, arg) -> {
                 calls.add(name);
                 args.add(arg);
             });
-            fixture.getMethod("renderBlock", Object.class, Object.class).invoke(instance, state, pos);
-            assertEquals(Arrays.asList("renderBlock", "renderBlockPos"), calls);
+            System.getProperties().put(Hooks.BLOCK_CANCEL_KEY, (Function<Object, Boolean>) arg -> {
+                calls.add("cancel");
+                args.add(arg);
+                return arg == state;
+            });
+            Method render = fixture.getMethod("renderBlock", Object.class, Object.class);
+            assertEquals(false, render.invoke(instance, state, pos));
+            assertEquals(0, fixture.getField("calls").getInt(null));
+            assertEquals(Arrays.asList("renderBlock", "renderBlockPos", "cancel"), calls);
             assertSame(state, args.get(0));
             assertSame(pos, args.get(1));
+            assertSame(state, args.get(2));
+            calls.clear();
+            assertEquals(true, render.invoke(instance, new Object(), pos));
+            assertEquals(1, fixture.getField("calls").getInt(null));
+            assertEquals(Arrays.asList("renderBlock", "renderBlockPos", "cancel"), calls);
         } finally {
+            setBlockCancelProperty(previousCancel);
             if (previous == null) Hooks.detach();
             else System.getProperties().put(Hooks.RUNTIME_KEY, previous);
+        }
+    }
+
+    private static void setBlockCancelProperty(Object value) {
+        if (value == null) System.getProperties().remove(Hooks.BLOCK_CANCEL_KEY);
+        else System.getProperties().put(Hooks.BLOCK_CANCEL_KEY, value);
+    }
+
+    @Test
+    void blockCancelPatchIsIsolatedAndIdempotent() {
+        byte[] original = minimalRunTickClass();
+        List<HookSpec> specs = Collections.singletonList(
+                HookSpec.renderBlockCancel("test/Fake", "renderBlock", BLOCK_DESC));
+        byte[] patched = BytecodePatcher.patch(original, specs);
+        assertNotNull(patched);
+        assertTrue(BytecodePatcher.isPatched(patched));
+        assertNull(BytecodePatcher.patch(patched, specs));
+        assertArrayEquals(patched, BytecodePatcher.patch(original, specs));
+        String constants = new String(patched, java.nio.charset.StandardCharsets.ISO_8859_1);
+        assertFalse(constants.contains("dev/aac"));
+        assertFalse(constants.contains("aac.runtime"));
+        assertFalse(constants.contains("aac.chat"));
+        assertTrue(constants.contains("aac.blockCancel"));
+    }
+
+    @Test
+    void blockCancelOnlySkipsTheBodyForTrueAndOtherwisePreservesItsResult() throws Exception {
+        byte[] patched = BytecodePatcher.patch(minimalRunTickClass(), Collections.singletonList(
+                HookSpec.renderBlockCancel("test/Fake", "renderBlock", BLOCK_DESC)));
+        Class<?> fixture = defineFake(patched);
+        Object instance = fixture.getDeclaredConstructor().newInstance();
+        Method render = fixture.getMethod("renderBlock", Object.class, Object.class);
+        Field calls = fixture.getField("calls");
+        Object state = new Object();
+        Object pos = new Object();
+        Object previous = System.getProperties().get(Hooks.BLOCK_CANCEL_KEY);
+        try {
+            System.getProperties().put(Hooks.BLOCK_CANCEL_KEY, (Function<Object, Boolean>) arg -> arg == state);
+            assertTrue(Hooks.blockCancel(state));
+            assertEquals(false, render.invoke(instance, state, pos));
+            assertEquals(0, calls.getInt(null));
+
+            Object[] fallbacks = {
+                    null, "not a function",
+                    (Function<Object, Boolean>) arg -> false,
+                    (Function<Object, Boolean>) arg -> null,
+                    (Function<Object, String>) arg -> "true",
+                    (Function<Object, Boolean>) arg -> { throw new IllegalStateException("unavailable"); }
+            };
+            int expected = 0;
+            for (Object value : fallbacks) {
+                setBlockCancelProperty(value);
+                assertFalse(Hooks.blockCancel(state));
+                assertEquals(true, render.invoke(instance, state, pos));
+                assertEquals(++expected, calls.getInt(null));
+                assertEquals(false, render.invoke(instance, state, null));
+                assertEquals(++expected, calls.getInt(null));
+            }
+        } finally {
+            setBlockCancelProperty(previous);
         }
     }
 
@@ -352,10 +483,8 @@ class AgentCoreTest {
         assertTrue(BytecodePatcher.isPatched(patched));
         assertNull(BytecodePatcher.patch(fake, Collections.singletonList(
                 new HookSpec("test/Fake", "other", "()V", HookSpec.Point.ENTRY, "clientTick", "(Ljava/lang/Object;)V", new int[]{0}, false))));
-        // Second patch run is a no-op because the class is already patched.
-        byte[] second = BytecodePatcher.patch(fake, specs);
-        assertNotNull(second);
-        assertEquals(countHookRefs(patched), countHookRefs(second));
+        assertNull(BytecodePatcher.patch(patched, specs));
+        assertArrayEquals(patched, BytecodePatcher.patch(fake, specs));
     }
 
     @Test
@@ -416,17 +545,6 @@ class AgentCoreTest {
         }
     }
 
-    private static int countHookRefs(byte[] bytes) {
-        String s = new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1);
-        int n = 0, i = 0;
-        String needle = BytecodePatcher.RUNTIME_KEY;
-        while ((i = s.indexOf(needle, i)) >= 0) {
-            n++;
-            i += needle.length();
-        }
-        return n;
-    }
-
     /** Builds test.Fake with tick overloads and a two-argument renderBlock method. */
     private static byte[] minimalRunTickClass() {
         org.objectweb.asm.ClassWriter cw = new org.objectweb.asm.ClassWriter(0);
@@ -449,11 +567,24 @@ class AgentCoreTest {
         withObject.visitInsn(org.objectweb.asm.Opcodes.RETURN);
         withObject.visitMaxs(0, 2);
         withObject.visitEnd();
-        org.objectweb.asm.MethodVisitor block = cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC,
-                "renderBlock", "(Ljava/lang/Object;Ljava/lang/Object;)V", null, null);
+        // Count body executions independently of its result (pos != null).
+        cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "calls", "I", null, null).visitEnd();
+        MethodVisitor block = cw.visitMethod(Opcodes.ACC_PUBLIC, "renderBlock", BLOCK_DESC, null, null);
         block.visitCode();
-        block.visitInsn(org.objectweb.asm.Opcodes.RETURN);
-        block.visitMaxs(0, 3);
+        block.visitFieldInsn(Opcodes.GETSTATIC, "test/Fake", "calls", "I");
+        block.visitInsn(Opcodes.ICONST_1);
+        block.visitInsn(Opcodes.IADD);
+        block.visitFieldInsn(Opcodes.PUTSTATIC, "test/Fake", "calls", "I");
+        Label noPosition = new Label();
+        block.visitVarInsn(Opcodes.ALOAD, 2);
+        block.visitJumpInsn(Opcodes.IFNULL, noPosition);
+        block.visitInsn(Opcodes.ICONST_1);
+        block.visitInsn(Opcodes.IRETURN);
+        block.visitLabel(noPosition);
+        block.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
+        block.visitInsn(Opcodes.ICONST_0);
+        block.visitInsn(Opcodes.IRETURN);
+        block.visitMaxs(2, 3);
         block.visitEnd();
         cw.visitEnd();
         return cw.toByteArray();
