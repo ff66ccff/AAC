@@ -392,5 +392,10 @@
   "module.cape.name": "Cape",
   "module.cape.desc": "Shows a cape on your character.",
   "module.anti_debuff.name": "Anti Debuff",
-  "module.anti_debuff.desc": "Hides or tints negative potion effects."
+  "module.anti_debuff.desc": "Hides or tints negative potion effects.",
+  "module.blink.name": "Blink",
+  "module.blink.desc": "Holds outgoing movement packets for a short time.",
+  "setting.keep_strength": "Keep Strength",
+  "setting.max_packets": "Max Packets",
+  "setting.window": "Window"
 }

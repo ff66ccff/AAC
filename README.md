@@ -19,17 +19,38 @@ AAC 是面向 Java 版 Minecraft 的跨版本热注入层，以 ghost client 风
 
 ## 当前状态
 
-**M0 工程骨架已完成。** 内置模块共 39 个。1.8.9 的 Vanilla、Forge + OptiFine、Lunar Client 和 CheatBreaker 均支持 `premain` 与热 attach，且已实测 HUD/ClickGUI 渲染；CheatBreaker 使用自带 FontRenderer 和自定义正交投影。HUD 绘制项包括 Keystrokes、坐标、药水、盔甲、目标信息、ESP/Tracers 和 Radar；其中药水、盔甲、目标与实体数据依赖客户端桥接，CheatBreaker 的 HUD 数据源尚未接通。游戏桥接已接入 `aim_assist`、`auto_clicker`、`hit_select`、`w_tap`、`velocity`、`no_hit_delay`、`reach`、`triggerbot`、`sprint`、`fullbright`、`tracers`；`right_clicker` 由模块自身 `onTick` 调用 `GameApi.rightClick()`，`anti_bot` 是纯过滤模型。各模块的真实客户端可用范围仍取决于对应桥接能力。
+M0 工程骨架已完成。AAC 启动时注册 **82 个内置模块**，其中战斗 18 个、移动 14 个、渲染 21 个、物品栏 10 个、世界 7 个、HUD 12 个。完整清单见 [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java)。
 
-| 客户端 | 1.8.9 | 其他版本 |
+Minecraft 1.8.9 的四个客户端均已实测冷启动（`premain`）、热 attach 和 HUD / ClickGUI 绘制。各模块能否正常工作，还取决于客户端桥接提供的数据和操作。
+
+| 客户端 | 1.8.9 实测范围 | 其他版本 |
 | --- | --- | --- |
-| Lunar Client | ✅ `premain`、热 attach | 规划，未实测 |
-| Forge + OptiFine | ✅ `premain`、热 attach | 规划，未实测 |
-| Vanilla（官方） | ✅ `premain`、热 attach | 规划，未实测 |
-| CheatBreaker | ✅ 2026.11.0 构建实测 `premain`、热 attach、桥接安装，以及 CB FontRenderer + 自定义正交投影下 HUD/ClickGUI 首次绘制（见 [CB 实测记录](docs/CB_FINDINGS.md)）；CB HUD 数据源尚未接通 | 规划，未实测 |
-| Fabric | — 未验证 | 规划，未实测 |
+| Vanilla（官方） | ✅ `premain`、热 attach | 规划中，未实测 |
+| Forge + OptiFine | ✅ `premain`、热 attach（组合实例） | 规划中，未实测 |
+| Lunar Client | ✅ `premain`、热 attach（Genesis） | 规划中，未实测 |
+| CheatBreaker（CB） | ✅ `premain`、热 attach（构建 2026.11.0），用 CB 自带的 `FontRenderer` 和自定义正交投影绘制 HUD 与 ClickGUI | 规划中，未实测 |
+| Fabric | 未验证 | 规划中，未实测 |
 
-✅ 表示相应注入方式已实测，不表示所有模块可用。其他版本按 [路线图](docs/ROADMAP.md) 分阶段接入，规划范围为 1.7.10–26.x。
+其他版本按 [路线图](docs/ROADMAP.md) 分阶段接入，规划范围为 1.7.10–26.x。各端的实测构建和桥接限制见 [兼容性矩阵](docs/COMPATIBILITY.md)。
+
+### HUD 与 ClickGUI
+
+HUD 编辑器提供 **8 个可拖动控件**。有些控件需要进入世界或取得相应数据才会显示内容。
+
+- **基础信息**包括 AAC 水印、坐标与朝向、已启用模块列表（TextGUI）和按键显示（Keystrokes，显示 WASD、空格、鼠标左右键及各自的 CPS）。
+- **状态与目标**包括药水效果、盔甲耐久、准星目标信息和雷达（Radar，半径 32 格）。另可开启 `tracers`，在游戏画面上绘制 ESP 方框和连线。
+
+Vanilla、Forge + OptiFine 和 Lunar 通过 `VanillaBridge` 读取盔甲、药水、准星目标和附近玩家。CB 已接入基础 HUD，盔甲、药水和准星目标仍待接入。CB 会尝试查找实体列表，找不到时雷达没有目标点，ESP 和连线也不会显示。
+
+进入世界后，按 **右 Shift** 开关 ClickGUI，按 **Esc** 也能关闭。悬停在模块上查看设置，左键切换模块，右键点击开关、模式或滑块可恢复该项的默认值。
+
+| 功能 | 操作 |
+| --- | --- |
+| 搜索 | 点击 `Search...`，输入模块名称或 ID 的一部分（如 `radar`），可跨分类搜索。退格键删除字符，回车结束输入。 |
+| 语言 | 点击右上角的语言代码，在简体中文与英文之间切换。 |
+| 档案 | 点击 `P:` 后的档案名，先保存当前档案，再切换到下一个已有档案。关闭界面时也会保存当前档案。 |
+| 按键绑定 | 点击设置栏中的方括号，按下要绑定的键。关闭 ClickGUI 后，按该键即可切换模块。 |
+| HUD 编辑器 | 点击 `HUD`，用左键拖动带边框的控件。松开后布局保存到 `~/.aac/hud.json`，右键重置整个布局。 |
 
 ## 架构
 
@@ -47,7 +68,7 @@ launcher -> Attach API -> loadAgent -------------> agent / agentmain
                                     core (modules, state, i18n, human)
                                                         |
                                                         v
-                                    GUI / HUD (in development)
+                                    GUI / HUD (OverlayRenderer)
 ```
 
 ## 快速开始
@@ -111,7 +132,7 @@ Lunar 1.8.9 已验证 Genesis 冷启动。复用本机 Genesis 命令的 Java、
 | `aac-agent` | Java agent 入口、hook 计划、ASM 改写与重转换 | `aac-api`、`aac-mapping`、`aac-core`、`aac-game`、ASM |
 | `aac-launcher` | 进程识别、定位 agent、JDK attach CLI | JDK Attach API；无仓库模块依赖 |
 
-- **新增模块：** 继承 `AacModule`，用 `Setting` 定义可保存的配置，把工厂条目和 ID 加入 `Modules`，让 `Modules.register(ModuleManager)` 注册该模块；补齐中英文资源和单测。内置注册表当前还未接入默认启动路径。
+- **新增模块：** 继承 `AacModule`，用 `Setting` 定义可保存的配置，把工厂条目和 ID 加入 `Modules`，让 `Modules.register(ModuleManager)` 注册该模块；补齐中英文资源和单测。`RootState.start()` 会在模块管理器为空时注册内置模块。
 - **新增版本或客户端：** 用 [`tools/build_mappings.py`](tools/build_mappings.py) 生成 `mapping/<ver>/` 中的映射，更新 `HookPlan` 和 agent 的计划，再实现或扩展 `GameApi` 的桥接层。客户端专用的映射、加载器和验收步骤见 [架构文档](docs/ARCHITECTURE.md)。
 - **运行测试：** `./gradlew test`（Windows：`.\gradlew.bat test`）。
 
@@ -184,17 +205,38 @@ AAC (Aether Assist Client) is a modular enhancement layer for Minecraft: Java Ed
 
 ### Status
 
-The M0 foundation is complete, with 39 built-in modules. Vanilla, Forge + OptiFine, Lunar Client, and CheatBreaker on 1.8.9 support both `premain` and hot attach, and HUD/ClickGUI rendering has been tested. CheatBreaker uses its own FontRenderer and a custom orthographic projection. HUD elements include Keystrokes, coordinates, potion and armor status, target info, ESP/Tracers, and Radar; potion, armor, target, and entity data depend on client bridge support, and CheatBreaker's HUD data source is not yet wired. The game bridge is wired to `aim_assist`, `auto_clicker`, `hit_select`, `w_tap`, `velocity`, `no_hit_delay`, `reach`, `triggerbot`, `sprint`, `fullbright`, and `tracers`. `right_clicker` calls `GameApi.rightClick()` from its own `onTick`, while `anti_bot` is a filter-only model. Real-client behavior still depends on each bridge's capabilities.
+The M0 foundation is complete. AAC registers **82 built-in modules** at startup across six categories (18 Combat, 14 Movement, 21 Render, 10 Inventory, 7 World, and 12 HUD). See [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) for the full list.
 
-| Client | Minecraft 1.8.9 | Other versions |
+Both startup modes and HUD / ClickGUI rendering have been tested on four Minecraft 1.8.9 clients. Individual modules depend on the data and actions available through each client bridge.
+
+| Client | Tested on 1.8.9 | Other versions |
 | --- | --- | --- |
-| Lunar Client | ✅ Tested with `premain` and hot attach | Planned, untested |
-| Forge + OptiFine | ✅ Tested with `premain` and hot attach | Planned, untested |
-| Vanilla | ✅ Tested with `premain` and hot attach | Planned, untested |
-| CheatBreaker | ✅ Build 2026.11.0 tested: `premain`, hot attach, bridge installation, and first HUD/ClickGUI draw with CB FontRenderer + custom orthographic projection (see [CB findings](docs/CB_FINDINGS.md)); CB HUD data source is not wired yet | Planned, untested |
-| Fabric | — Not verified | Planned, untested |
+| Vanilla | ✅ `premain` and hot attach | Planned, untested |
+| Forge + OptiFine | ✅ `premain` and hot attach with both installed | Planned, untested |
+| Lunar Client | ✅ `premain` and hot attach via Genesis | Planned, untested |
+| CheatBreaker (CB) | ✅ `premain` and hot attach on build 2026.11.0. The HUD and ClickGUI use CB’s own `FontRenderer` and a custom orthographic projection. | Planned, untested |
+| Fabric | Unverified | Planned, untested |
 
-The [roadmap](docs/ROADMAP.md) targets 1.7.10–26.x. The [feature matrix](docs/FEATURE_MATRIX.md) tracks planned coverage separately from client compatibility.
+The [roadmap](docs/ROADMAP.md) covers 1.7.10–26.x. See the [compatibility matrix](docs/COMPATIBILITY.md) for tested builds and bridge limitations.
+
+### HUD and ClickGUI
+
+The HUD editor has **eight draggable widgets**. Some need an active world or a target to display data.
+
+- **Basics** include the AAC watermark, coordinates and facing direction, the enabled module list (TextGUI), and Keystrokes (WASD, space, mouse buttons, and CPS for each button).
+- **Status and targets** include potion effects, armor durability, crosshair target info, and Radar (32-block radius). Enable `tracers` to draw ESP boxes and tracer lines over the game.
+
+Vanilla, Forge + OptiFine, and Lunar use `VanillaBridge` to read armor, potion effects, crosshair targets, and nearby players. CB supports the basic HUD but still lacks armor, potion, and crosshair target data. If CB cannot locate the entity list, Radar shows no contacts and ESP boxes and tracers disappear.
+
+In a world, press **Right Shift** to toggle ClickGUI or **Esc** to close it. Hover over a module to see its settings and left-click to toggle it. Right-click a switch, mode, or slider to reset that setting.
+
+| Feature | How to use it |
+| --- | --- |
+| Search | Click `Search...` and enter part of a module name or ID, such as `radar`, to search across categories. Backspace deletes a character and Enter ends text input. |
+| Language | Click the language code in the upper right to switch between Simplified Chinese and English. |
+| Profiles | Click the profile name next to `P:` to save the current profile and load the next saved one. Closing ClickGUI also saves the active profile. |
+| Key bindings | Click the bracketed key in the settings pane and press a key. With ClickGUI closed, press it to toggle the module. |
+| HUD editor | Click `HUD` and drag an outlined widget with the left mouse button. Release to save the layout to `~/.aac/hud.json`. Right-click to reset the entire layout. |
 
 ### Quick Start
 
@@ -204,7 +246,7 @@ Run the launcher with a full JDK: `java -cp modules/aac-launcher/build/libs/aac-
 
 ### Architecture
 
-The launcher calls the JDK Attach API. The agent uses ASM to patch matching methods while preserving existing stack map frames, and retransforms relevant classes that are already loaded. Hooks send events to a game bridge. The shared core owns modules, settings, profiles, localization, and humanization; the GUI/HUD are intended to read from it. See the [architecture guide](docs/ARCHITECTURE.md) for adapters and mappings.
+The launcher calls the JDK Attach API. The agent uses ASM to patch matching methods while preserving existing stack map frames, and retransforms relevant classes that are already loaded. Hooks send events to a game bridge. The shared core owns modules, settings, profiles, localization, and humanization. The HUD and ClickGUI read this shared state. See the [architecture guide](docs/ARCHITECTURE.md) for adapters and mappings.
 
 ### License
 

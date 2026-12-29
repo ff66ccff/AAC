@@ -53,6 +53,7 @@ public final class Modules {
         list.add(new AntiVoidModule());
         list.add(new NoFallModule());
         list.add(new SafeWalkModule());
+        list.add(new BlinkModule());
         // Render
         list.add(new FullbrightModule());
         list.add(new EspTracersModule());
@@ -131,7 +132,7 @@ public final class Modules {
                 "silent_aura",
                 "sprint", "strafe", "no_jump_delay", "fake_lag", "bridge_assist", "scaffold",
                 "anti_afk", "auto_pearl", "block_in", "timer", "no_slow", "anti_void", "no_fall",
-                "safe_walk",
+                "safe_walk", "blink",
                 "fullbright", "tracers", "hitboxes", "pitch_lock",
                 "chams", "xray", "storage_esp", "item_esp", "bed_plates", "trajectories", "freelook",
                 "nametags", "clear_water", "block_overlay", "hit_color", "inventory_blur",

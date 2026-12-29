@@ -1,29 +1,46 @@
 # AAC 兼容性矩阵
 
-本文记录 AAC 在真实客户端上的注入与桥接兼容性。除特别说明外，范围是 Minecraft 1.8.9；“premain”表示使用 `-javaagent` 冷启动，“热 attach”表示游戏启动后通过 `agentmain` 注入。✅ 表示注入、目标方法改写以及持续 tick/渲染回调已实测，不表示所有模块在所有游戏场景中都可用。
+下表记录 Minecraft 1.8.9 的真实客户端测试结果。`premain` 指通过 `-javaagent` 冷启动，热 attach 指游戏启动后通过 `agentmain` 加载。✅ 表示已验证注入、目标方法改写和持续的 tick / 渲染回调。四端均已实测 HUD 与 ClickGUI 绘制，82 个注册模块的实际可用范围取决于各端桥接。
 
 ## 1.8.9 兼容矩阵
 
-| 客户端 | premain / 热 attach 实测状态 | 命名空间 | Hook 目标 | 桥接类 | HUD 渲染方式 |
-| --- | --- | --- | --- | --- | --- |
-| Vanilla（官方） | ✅ 已实测 / ✅ 已实测 | OBF | `ave#s()V`（tick）；`GuiIngame` 的 `avo#a(F)V`（`renderGameOverlay`）；`GuiScreen` 的 `axu#a(IIF)V`（`drawScreen`） | `VanillaBridge` | `ScaledResolution` + 游戏 `FontRenderer` + GL11 |
-| Forge | ✅ 已实测（Forge+OptiFine 组合实例） / ✅ 已实测（同一组合实例热 attach） | SRG | `Minecraft#func_71407_l()V`（tick）；`GuiIngame#func_175180_a(F)V`（`renderGameOverlay`）；`GuiScreen#func_73863_a(IIF)V`（`drawScreen`） | `VanillaBridge` | `ScaledResolution` + 游戏 `FontRenderer` + GL11 |
-| OptiFine（独立） | 未单独实测；其 premain/热 attach 路径随 Forge+OptiFine 1.8.9 组合验证 | OBF（独立 OptiFine）；与 Forge 组合时按 SRG 处理 | 独立 OBF 路径同 Vanilla：`ave#s()V`、`avo#a(F)V`、`axu#a(IIF)V` | `VanillaBridge` | `ScaledResolution` + 游戏 `FontRenderer` + GL11 |
-| Lunar Client | ✅ 已实测 / ✅ 已实测 | NAMED | `Minecraft#runTick()V`（tick）；`GuiIngame#renderGameOverlay(F)V`；`GuiScreen#drawScreen(IIF)V` | `VanillaBridge` | `ScaledResolution` + 游戏 `FontRenderer` + GL11 |
-| CheatBreaker | ✅ 已实测 / ✅ 已实测 | CB | `Minecraft#runTick()V`：`IlIIIlIlIllIllIllIIllIlIl#IlIIlIllIlIIIlIlIlllllIlI()V`；`Minecraft#runGameLoop()V`：`IlIIIlIlIllIllIllIIllIlIl#IlIIlIIIllIIIlIllIIllIIlI()V` | `CbBridge` | CB 自带 `FontRenderer` + `GL11.glOrtho` 自定义正交投影 |
+| 客户端与实测构建 | `premain` | 热 attach | 命名空间与桥接 | HUD / ClickGUI |
+| --- | --- | --- | --- | --- |
+| Vanilla（官方 1.8.9） | ✅ 已实测 | ✅ 已实测 | OBF · `VanillaBridge` | 游戏 `FontRenderer` + `ScaledResolution` |
+| Forge + OptiFine（1.8.9 组合实例） | ✅ 已实测 | ✅ 已实测 | SRG · `VanillaBridge` | 游戏 `FontRenderer` + `ScaledResolution` |
+| Lunar Client（Genesis，2026-12 缓存） | ✅ 已实测 | ✅ 已实测 | NAMED · `VanillaBridge` | 游戏 `FontRenderer` + `ScaledResolution` |
+| CheatBreaker（CB 2026.11.0，Java 25） | ✅ 已实测 | ✅ 已实测 | CB · `CbBridge` | CB 自带 `FontRenderer` + `GL11.glOrtho` 自定义正交投影 |
 
-Vanilla、Forge+OptiFine 和 Lunar 的渲染 hook 同时覆盖游戏内的 `GuiIngame` overlay 与界面类 `GuiScreen#drawScreen`。CheatBreaker 使用每帧的 `runGameLoop` 作为渲染入口，不依赖通用的 `GuiIngame` / `GuiScreen` 名称。
+Forge + OptiFine 的结果只覆盖组合实例。独立 OptiFine 预期沿用 Vanilla 的 OBF 路径，尚未单独验证。复测命令和逐端检查点见 [发布前检查清单](RELEASE_CHECKLIST.md)。
 
-## 测试过的客户端构建
+### 回调与绘制
 
-| 客户端 | 测试构建或缓存 | 记录 |
+| 客户端 | tick 入口 | 渲染入口 | 观察计数 |
+| --- | --- | --- | --- |
+| Vanilla | `ave#s()V` | `avo#a(F)V`、`axu#a(IIF)V` | `ticks`、`overlays` |
+| Forge + OptiFine | `Minecraft#func_71407_l()V` | `GuiIngame#func_175180_a(F)V`、`GuiScreen#func_73863_a(IIF)V` | `ticks`、`overlays` |
+| Lunar Client | `Minecraft#runTick()V` | `GuiIngame#renderGameOverlay(F)V`、`GuiScreen#drawScreen(IIF)V` | `ticks`、`overlays` |
+| CheatBreaker | `Minecraft#runTick()V` | `Minecraft#runGameLoop()V` | `ticks`、`renders` |
+
+前三端通过 `GuiIngame` 和 `GuiScreen` 绘制。`VanillaBridge` 从物品栏、药水效果、准星命中对象和世界玩家列表中读取 HUD 数据。
+
+CB 通过每帧的 `runGameLoop` 绘制。`OverlayRenderer` 用 CB 字体测量并绘制文字，按窗口宽高的一半建立正交投影，鼠标坐标也按同一比例换算。CB 的 `overlays` 可以为 0，验收时要检查实际画面。混淆名和注入记录见 [CB 实测记录](CB_FINDINGS.md)。
+
+## CheatBreaker 桥接能力
+
+[CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 已实现 `GameApi` 和 `HudSource`。下表区分代码已接入的能力、依赖运行时查找的能力和仍待接入的部分。客户端更新后需重新核对成员绑定。
+
+| 状态 | 能力 | 实现与限制 |
 | --- | --- | --- |
-| Vanilla | 官方 Minecraft 1.8.9 | premain 与热 attach 均验证 |
-| Forge + OptiFine | Forge + OptiFine 1.8.9 | premain 与热 attach 均验证；运行时按 Forge 的 SRG 命名处理 |
-| Lunar Client | Lunar 1.8.9，2026-12 缓存 | Genesis 冷启动和热 attach 均验证；使用 `VanillaBridge` 的 NAMED 路径 |
-| CheatBreaker | Minecraft 1.8.9，CB build 2026.11.0（Java 25） | premain 与热 attach 均验证；CB 类和成员名来自该构建的 patch |
+| 已接入 | 游戏状态和视角 | 绑定玩家、世界、当前界面和设置。玩家与世界都存在时 `inWorld()` 才返回真。可读坐标和 tick 数，可读写偏航角、俯仰角和疾跑状态。 |
+| 已接入 | 输入和点击 | 读取攻击、使用、前进和跳跃键状态。前进和跳跃按 W、空格的键码查找，改键后需复核。可调用左右键点击，左键调用成功后分发攻击事件。 |
+| 已接入，有回退值 | 本人生命值、受伤计时、FPS | 分别尝试读取生命值方法、`hurtTime` 和帧率计数器。无玩家时生命值为 `0`，有玩家但读取失败时为 `20`。受伤计时和 FPS 读取失败时均为 `0`。 |
+| 已接入 | 基础 HUD 与相机 | 可绘制水印、坐标与朝向、已启用模块列表和按键 / CPS。相机使用玩家视角，眼高固定为 `1.62` 格，视场角固定为 `70°`。 |
+| 部分接入 | 雷达、ESP 与连线 | `espTargets()` 尝试从世界列表读取其他实体的位置、距离和名称。首次查找未匹配时列表可能一直为空。实体宽高固定为 `0.6 × 1.8`，生命值固定为 `20`，不能据此判断目标实际血量。 |
+| 待接入 | 盔甲、药水、准星目标 | `fillArmor()` 和 `fillPotions()` 只清空模型。`hasTarget()` 返回 `false`，`targetName()` 返回 `null`，`targetHealth()` 返回 `-1`。 |
+| 待接入 | 消息和其他操作 | 聊天、通知和发送消息尚无实际输出。潜行、切换快捷栏、挥手、主动跳跃、后退键、世界时间和经验等级仍沿用 `GameApi` 默认实现。 |
 
-CheatBreaker 的实测记录、类名和主循环分析见 [CB_FINDINGS.md](CB_FINDINGS.md)。Forge 与 OptiFine 的组合实例不能替代独立 OptiFine 客户端的单独验收。
+排查时先看 `cb bridge installed` 中的 `player`、`world`、`screen`、`click`、`pos`、`yaw`、`keys`、`health`、`hurt` 和 `fps`。这些标志只反映成员是否找到，实际读数还要结合游戏状态核对。
 
 ## 其他版本规划状态
 
@@ -31,7 +48,7 @@ CheatBreaker 的实测记录、类名和主循环分析见 [CB_FINDINGS.md](CB_F
 
 | 版本范围 | 规划状态 | 后续工作 |
 | --- | --- | --- |
-| 1.7.10–1.12.x | 规划中，未实测 | 生成对应 OBF/SRG 映射，确认 tick 与渲染入口，复用或扩展游戏桥接 |
+| 1.7.10–1.12.x（除 1.8.9） | 规划中，未实测 | 生成对应 OBF/SRG 映射，确认 tick 与渲染入口，复用或扩展游戏桥接 |
 | 1.13–26.x | 规划中，未实测 | 按新版本的命名、加载器和渲染 API 建立映射、HookPlan 与桥接实现 |
 
 `McVersion` 将 1.x 的低版本归为 legacy，并支持继续解析更高版本号；API 中存在某个客户端或版本标识，不代表该版本已经接入。
@@ -41,7 +58,4 @@ CheatBreaker 的实测记录、类名和主循环分析见 [CB_FINDINGS.md](CB_F
 - Lunar 可能重新随机化类名、成员名和自定义类加载器。每次客户端更新都需要重新验证 premain、热 attach 和桥接成员绑定。
 - Lunar 的 Genesis 类加载器会把加载到的类烘焙进 `cache/<hash>/bake.zip` 并跨次复用。旧缓存可能带来旧版 AAC 类或 `NoSuchMethodError`；当前路径会避免把 agent 放入 Genesis 的类路径或直接加入其 URL。
 - CheatBreaker 的类名和成员名会随构建重新混淆。当前 CB 常量对应 build 2026.11.0，新构建需要重新分析 patch 并更新 hook 与映射。
-- CB 尚未定位真实的 `health`、`hurtTime` 和 `fps` 成员，当前桥接分别返回默认生命值 `20`、受伤计时 `0` 和帧率 `0`。
-- `CbBridge` 没有提供完整的 `HudSource`，因此 CB 上的盔甲、药水、准星目标和 ESP 数据不可用；基础水印、坐标、朝向、模块列表和按键 HUD 仍可绘制。
 - Fabric、Badlion、Feather 以及其他未列出的加载器或客户端尚未进行真实集成测试。
-- Hook 命中和回调计数持续增长只证明注入链路与目标入口工作；具体模块仍取决于对应桥接能否解析玩家、世界、按键、实体和渲染数据。

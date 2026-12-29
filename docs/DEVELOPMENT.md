@@ -1,1 +1,164 @@
+# 开发指南
+
+本文面向 AAC 源码开发、模块扩展和客户端接入。分层细节见 [ARCHITECTURE.md](ARCHITECTURE.md)，桥接约定见 [BRIDGE.md](BRIDGE.md)，测试与真实客户端验证见 [TESTING.md](TESTING.md)。
+
+## 开发环境
+
+- 使用完整 **JDK 21** 构建；Gradle Wrapper 固定为 **8.10.2**。从仓库根目录运行 `./gradlew`，Windows 使用 `.\gradlew.bat`。
+- Java 编译任务使用 UTF-8，并以 `--release 8` 生成 Java 8 兼容字节码；launcher 因使用 JDK Attach API，采用 `-source 8 -target 8` 并显式加入 `jdk.attach`。
+- `aac-core` 不依赖 Minecraft 或第三方客户端 API，游戏对象通过 `GameApi` 隔离；agent 使用 ASM，测试使用 JUnit 5。
+
+## 构建与测试命令
+
+在仓库根目录执行以下命令：
+
+```powershell
+.\gradlew.bat :aac-core:test
+.\gradlew.bat :aac-game:test
+.\gradlew.bat :aac-agent:shadowJar
+```
+
+前两个任务运行对应模块的测试，最后一个任务构建带依赖的 agent JAR。Linux/macOS 可将命令中的 `.\gradlew.bat` 换为 `./gradlew`。
+
+## 目录结构速览
+
+| 路径 | 内容 |
+| --- | --- |
+| `modules/aac-api/` | 版本、环境、命名空间和平台等共享契约 |
+| `modules/aac-core/` | `GameApi`、模块与设置、档案、i18n、HUD/GUI 状态和核心逻辑 |
+| `modules/aac-mapping/` | TSV 映射加载与查询 |
+| `modules/aac-agent/` | Java agent、环境探测、hook 计划和字节码改写 |
+| `modules/aac-game/` | `GameRuntime`、客户端桥接、名称解析及 HUD/ClickGUI 渲染 |
+| `modules/aac-launcher/` | JVM 发现、Attach API 和启动参数 |
+| `mapping/<ver>/` | 各版本的 MCP 到运行时名称映射及客户端专用表 |
+| `config/profiles/` | 可复制使用的 JSON 档案预设 |
+| `tools/` | 映射生成、客户端启动和诊断脚本 |
+| `docs/` | 架构、桥接、测试、配置和开发说明 |
+
+## Core 模型和工具包
+
+`modules/aac-core/src/main/java/dev/aac/core/` 下的模型和工具包按职责分开；它们为模块、HUD 或桥接提供可测试的纯 Java 数据与算法，不会自动成为注册模块。
+
+| 包 | 目录说明 |
+| --- | --- |
+| `human/` | 点击时序、抖动、鼠标灵敏度、旋转路径和移动数学等行为模型，用于让输入决策保持可控的时序与变化。 |
+| `util/` | 聊天格式化、颜色转换等通用工具。 |
+| `hud/` | HUD 数据模型，例如按键布局、药水/记分板解析和水印状态。 |
+| `inventory/` | 背包槽位和物品栏算法，例如槽位遍历、选择与整理所需的数据结构。 |
+| `render/` | 渲染计算模型，例如投射物轨迹所需的几何数据。 |
+| `ui/` | ClickGUI、HUD 编辑器、控件注册表和控件布局状态。 |
+
+模块实现位于 `modules/` 包，游戏契约位于 `game/`，运行状态位于 `state/`；新增模块时应优先复用这些模型和契约，避免把客户端反射代码放进 core 模块。
+
+## 模块注册
+
+内置模块由 `modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java` 的 `createAll()` 按稳定展示顺序创建，顺序是 Combat、Movement、Render、Inventory、World、HUD。`RootState.start()` 在 `ModuleManager` 为空时调用 `Modules.register(modules)`；`register` 会遍历 `createAll()` 的结果逐个注册。`ids()` 保存相同顺序的稳定 ID，新增或移动模块时必须同步维护两个列表。
+
+按当前源码逐项核对，`createAll()` 注册 82 个模块：
+
+| 分类 | 数量 |
+| --- | ---: |
+| Combat | 18 |
+| Movement | 14 |
+| Render | 21 |
+| Inventory | 10 |
+| World | 7 |
+| HUD | 12 |
+| **合计** | **82** |
+
+分类注释就是注册边界；不要只根据类名或界面显示数量推断分类。模块 ID 是档案、命令和桥接查找使用的稳定键，例如 `aim_assist`、`hit_select`、`fullbright` 和 `coords_fps`。
+
+## 新增模块：八步
+
+1. 在 `modules/aac-core/src/main/java/dev/aac/core/modules/` 新建类并继承 `AacModule`，通过 `category()` 返回分类，通过 `id()` 返回稳定且唯一的档案 ID。
+2. 用 `Setting.bool/number/mode/key/color/text(...)` 创建设置，并用 `add(...)` 注册；设置 ID 必须唯一，标签键由 `Setting.labelKey()` 生成为 `setting.<setting-id>`。
+3. 按需要覆写 `onEnable`、`onDisable`、`onTick`、`onWorldJoin`、`onWorldLeave`、`onAttack` 或 `onDamage`；模块通过 `GameApi` 与游戏交互，不直接引用 Minecraft 类。
+4. 在 `Modules.createAll()` 的对应分类中按展示顺序加入新模块，并在 `Modules.ids()` 的相同位置登记同一个 ID，保持两个列表一一对应。
+5. 在 `modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json` 和 `en_us.json` 中加入 `module.<id>.name`、`module.<id>.desc`，以及每个设置对应的 `setting.<setting-id>` 翻译键。
+6. 在 `modules/aac-core/src/test/java/dev/aac/core/modules/` 添加 JUnit 5 测试，用 `FakeGame` 驱动模块和 tick，覆盖默认值、边界、开关及目标行为，不启动真实游戏。
+7. 如果功能依赖尚未提供的客户端数据或动作，检查 `GameApi` 和 `modules/aac-game/` 的 bridge；在适当的 bridge 中补齐能力，并保留缺失成员时安全的默认行为。纯核心模块不需要修改 bridge。
+8. 如果模块需要随预设启用或配置，在 `config/profiles/<name>.json` 的 `moduleState.enabled` 或 `moduleState.settings` 中加入示例，并确认未知模块和设置的兼容处理。
+
+## 桥接接入与模块接线
+
+`VanillaBridge` 和 `CbBridge` 都先绑定客户端对象，再调用 `RootState.get().setGameApi(this)`、`RootState.get().start()`，之后模块通过 `RootState.get().modules()` 取得。桥接代码按稳定 ID 查找模块，典型形式如下：
+
+```java
+AacModule module = RootState.get().modules().get("module_id");
+if (module instanceof SomeModule && module.isEnabled()) {
+    SomeModule typed = (SomeModule) module;
+    // 使用 typed 的决策方法，并通过 GameApi 执行动作
+}
+```
+
+`VanillaBridge` 的 `wireModules()` 在启动后为 `aim_assist` 注入目标提供器；tick、点击和游戏状态修改路径还会用同样的 `RootState.get().modules().get("id")` 方式接入 `hit_select`、`pitch_lock`、`no_slow`、`timer`、`fullbright` 等模块。查找失败、类型不符或成员不可用时应直接返回安全默认值。
+
+`CbBridge` 使用同一个 `RootState` 和 `ModuleManager`，例如左键处理后调用 `RootState.get().modules().dispatchAttack(this)`；当前没有 VanillaBridge 那样的额外 `wireModules()` 目标提供器。为 CB 增加依赖客户端字段的模块时，在 `CbBridge` 中按稳定 ID 查找模块，使用 CB 的反射数据，并对缺失字段保留默认行为。
+
+模块本身的通用决策放在 `aac-core`，客户端字段查找、动作调用和 HUD 数据填充放在对应 bridge；不要把 Minecraft 或 CheatBreaker 类型泄漏到 core。
+
+## 新增游戏版本或客户端
+
+先核实目标 JVM、Minecraft 版本、运行时类名、方法描述符和客户端构建，再按下面清单接入：
+
+- 在 `mapping/<ver>/` 放入 UTF-8、Tab 分隔的映射表；需要生成 MCP/SRG/OBF 表时更新 `tools/build_mappings.py`，并确认 `Mappings` 加载该版本资源。
+- 在 `modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java` 添加实际 tick/render 等 hook 目标；在 `AacAgent.buildSpecs()` 登记对应计划，并检查不同客户端规则是否会误命中。
+- 在 `modules/aac-game/src/main/java/dev/aac/game/` 实现或扩展 bridge：实现 `CoreBridge.Adapter` 与核心 `GameApi`，并按可用数据提供 `HudSource`；验证玩家、世界、按键、动作和渲染绑定。
+- 若命名规则不同，更新 `NameResolver.Mode`、探测逻辑、映射和测试。现有模式为 `NAMED`、`SRG`、`OBF`、`CB`，先判断能否复用。
+- 在 `CoreBridge` 中加入新 bridge 的运行时路由；若通过反射加载，检查类加载器可见性以及 `install`、`tick`、渲染回调的转发。
+- 补充 `AgentCoreTest`、`NameResolverTest`、`HookPipelineTest` 等对应测试，并更新受影响的架构、桥接、测试和开发说明。
+
+映射与 hook 描述符必须以目标客户端实际字节码为准。冷启动和热 attach 都要验证：agent 日志中的 patch/retransformation 只证明改写阶段，持续增长的 tick 统计才说明 hook 到达 runtime；渲染事件计数也不等同于实际绘制。
+
+## 调试技巧
+
+- 默认核心日志为 `<user.home>/.aac/logs/aac.log`，agent 日志由启动方式和实现配置决定；启动目标 JVM 时可用 `-Daac.home=<目录>` 改变 AAC home 根目录，随后检查 `<目录>/logs/`。
+- 查 agent 输出中的 `agent start (premain)` 或 `agent start (hot-inject)`、`patched ...`；热 attach 还应查 `retransformed ... class(es)`。
+- 游戏 stdout 的 `[AAC] ...` 行包含 `GameRuntime.summary()` 统计。观察 `started` 与 `ticks` 是否持续增长；`overlays` 和 `renders` 是收到 hook 的次数，不代表渲染成功。
+- 查 `aac.log` 的 `bridge installed ...`、`cb bridge installed ...` 和 `overlay ready ...`，确认桥接与渲染绑定；实际发生首绘后再检查 HUD 或 ClickGUI 的首绘日志。
+- 若 hook 已命中但模块不工作，沿 `GameRuntime` → `CoreBridge` → bridge → `RootState` / `ModuleManager` 检查事件和数据，再核对 `NameResolver` 模式、运行时成员映射及 `GameApi` 默认返回值。单元测试与真实客户端证据的区别见 [TESTING.md](TESTING.md)。
+
+## 代码规范
+
+- 新增 Java 代码遵循 Java 8 语法和 API 基线，不使用更高版本语言特性；编译器会以 Java 8 release 设置检查主要模块。
+- Java 源文件使用 ASCII 字符；用户可见的中文和英文文案放入 UTF-8 i18n JSON。映射与文档按各自格式使用 UTF-8。
+- 缩进使用 4 个空格，不用 Tab；避免无关格式化和跨任务改动。
+- 公共类、公共方法及非显然的核心约定添加简明 Javadoc，说明用途、参数或返回值中对调用方重要的语义。
+- 测试类使用 `<被测类型>Test` 命名，测试方法使用描述行为的 lowerCamelCase 名称；测试应表达行为和边界，不依赖真实客户端。
+
+## 文档索引
+
+下表只列出当前 `docs/` 目录中实际存在的 Markdown 文件。
+
+| 文件 | 说明 |
+| --- | --- |
+| [ANTI_DETECTION.md](ANTI_DETECTION.md) | 说明行为拟真、最小侵入和反检测相关的边界与性能注意事项。 |
+| [API.md](API.md) | 按 core 源码整理公开 API 的类型、方法和参数约定。 |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 介绍 AAC 的分层、数据流、模块、桥接、渲染和类加载器策略。 |
+| [BRIDGE.md](BRIDGE.md) | 记录 `GameRuntime`、`CoreBridge` 及 1.8.9 游戏桥接的接入方式。 |
+| [CB_FIELDS_MORE.md](CB_FIELDS_MORE.md) | 记录 CheatBreaker 健康、受击计时和 FPS 等字段的补充分析。 |
+| [CB_FIELDS_WORLD.md](CB_FIELDS_WORLD.md) | 记录 CB World/Entity 字段检查结果及当前证据缺口。 |
+| [CB_FINDINGS.md](CB_FINDINGS.md) | 汇总 CheatBreaker 1.8.9 的 hook 目标、继承链和运行时发现。 |
+| [CB_UPDATE_GUIDE.md](CB_UPDATE_GUIDE.md) | 说明 CB 更新后重新核对补丁、类名、字段和 hook 的步骤。 |
+| [CB_WIRING_PLAN.md](CB_WIRING_PLAN.md) | 列出 CB bridge 后续字段接入和 HUD 数据源补齐计划。 |
+| [CHANGELOG.md](CHANGELOG.md) | 按阶段记录仓库的功能、修复和文档变更。 |
+| [COMPATIBILITY.md](COMPATIBILITY.md) | 汇总不同客户端、注入方式和桥接路径的兼容性实测状态。 |
+| [CONFIGURATION.md](CONFIGURATION.md) | 说明 AAC home、日志、档案、JVM 属性和配置文件的用法。 |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | 说明开发环境、模块扩展、桥接接线、构建测试和文档位置。 |
+| [FAQ.md](FAQ.md) | 回答 AAC 的定位、使用和常见运行问题。 |
+| [FEATURE_MATRIX.md](FEATURE_MATRIX.md) | 对照参考客户端功能并标注 AAC 的实现范围和状态。 |
+| [GAP_ANALYSIS.md](GAP_ANALYSIS.md) | 区分模块注册、核心模型、桥接能力和实际渲染之间的接线缺口。 |
+| [GLOSSARY.md](GLOSSARY.md) | 解释 AAC 中英文术语、模块名和源码配置标识。 |
+| [GUI.md](GUI.md) | 说明 ClickGUI、HUD、HUD 编辑器和渲染层的界面行为。 |
+| [KEYBINDS.md](KEYBINDS.md) | 列出默认按键及其对应操作。 |
+| [LAUNCHER.md](LAUNCHER.md) | 说明 `aac-launcher` 如何发现 JVM、选择进程并执行热注入。 |
+| [LOCALIZATION.md](LOCALIZATION.md) | 说明语言枚举、JSON 资源、翻译键和运行时本地化流程。 |
+| [MODULES.md](MODULES.md) | 介绍内置模块、设置、`GameApi` 决策接口和模块测试替身。 |
+| [PERFORMANCE.md](PERFORMANCE.md) | 说明 tick、渲染回调、日志统计和性能排查方法。 |
+| [PROTOCOL.md](PROTOCOL.md) | 记录 agent 注入入口、hook 规格、内联分发和 core 事件协议。 |
+| [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) | 提供发布候选版本的构建、测试、兼容性和证据检查清单。 |
+| [RENDER_HOOKS.md](RENDER_HOOKS.md) | 说明渲染 hook 的目标、调用链和排查要点。 |
+| [ROADMAP.md](ROADMAP.md) | 描述项目里程碑、验收条件和后续方向。 |
+| [TESTING.md](TESTING.md) | 说明单元测试、字节码验证、真实客户端集成和日志判定方法。 |
+| [UPGRADING.md](UPGRADING.md) | 说明升级前备份、注入缓存和用户数据迁移注意事项。
 

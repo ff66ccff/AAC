@@ -1,75 +1,125 @@
 # 配置与档案
 
-AAC 的运行数据默认位于 `~/.aac`：`profiles/<name>.json` 保存命名档案，`logs/aac.log` 是核心日志。`StatsThread` 的注释提到 `logs/agent.log`，但当前实现只向标准输出打印，不会创建该文件。可用 JVM 系统属性 `-Daac.home=<目录>` 覆盖整个 AAC home 目录。Windows 上默认 home 通常是 `%USERPROFILE%\.aac`。
+AAC 的运行 home 默认是 `~/.aac`；在 Windows 上通常对应 `%USERPROFILE%\.aac`。可以用 JVM 系统属性 `-Daac.home=<目录>` 覆盖整个 home，档案、HUD 布局和两类日志都会改写到该目录下。
 
-## 档案文件格式
+## Home 目录与文件
 
-档案文件是 UTF-8 JSON。运行时读取的顶层字段为 `name`（档案名）和 `moduleState`（模块状态）；预设 JSON 里额外的 `description`、`version` 字段不会被 `ProfileStore` 用于加载状态。`moduleState` 有三块：
+| 路径 | 用途 |
+| --- | --- |
+| `~/.aac/profiles/<name>.json` | 名为 `<name>` 的档案。文件名去掉 `.json` 后就是档案名。 |
+| `~/.aac/hud.json` | HUD 编辑器保存的控件位置。 |
+| `~/.aac/logs/aac.log` | AAC 核心运行日志；启动核心时设置，父目录会自动创建。 |
+| `~/.aac/logs/agent.log` | agent 启动与注入阶段的日志；agent 启动时设置，父目录会自动创建。 |
 
-- `enabled`：模块 ID 到布尔值的映射。保存时只写出已启用模块；加载时每个已注册模块都按对应布尔值设置，缺失或类型不符就视为关闭。
-- `keybinds`：模块 ID 到整数按键码的映射。保存时只写出非默认的按键绑定；缺少或非数字的值会设为 `-1`。
-- `settings`：模块 ID 到设置对象的映射。每个设置对象以设置 ID 为键；只保存非默认值。模块对应的设置对象缺失时，该模块的设置会重置为默认值。
+例如，下面的启动参数会把这些内容放到 `D:\AAC-data`：
 
-设置值使用以下 JSON 类型与形式：
+```text
+-Daac.home=D:\AAC-data
+```
 
-| `Setting.Kind` | JSON 表示 | 例子 |
+## 档案 JSON 格式
+
+档案是 UTF-8 JSON 对象，顶层格式如下：
+
+```json
+{
+  "name": "balanced",
+  "description": "档案说明",
+  "version": 1,
+  "moduleState": {
+    "enabled": {"aim_assist": true},
+    "keybinds": {"aim_assist": 33},
+    "settings": {
+      "aim_assist": {"range": 20, "humanize": "HUMAN"}
+    }
+  }
+}
+```
+
+- `name` 是档案名。读取时使用它；缺失时回退到文件名传入的名称。
+- `description` 是给人和预设工具使用的说明，当前运行时加载状态时不读取它。
+- `version` 是预设格式版本号，当前运行时加载状态时不读取它。
+- `moduleState.enabled` 是模块 ID 到布尔值的映射。保存时只写入已启用模块；加载时已注册模块缺少该项会按 `false` 处理。
+- `moduleState.keybinds` 是模块 ID 到整数按键码的映射。保存时只写入不是 `-1` 的绑定；缺失或不是数字时按 `-1`（无绑定）处理。
+- `moduleState.settings` 是模块 ID 到设置对象的映射，设置对象再以设置 ID 为键。保存时只写入非默认设置；存在模块设置对象时，加载会先重置该模块设置，再应用其中的有效值，缺失的设置继续使用默认值。
+
+只加载当前已注册的模块和设置，未知 ID 会被忽略。NUMBER 会按设置定义的最小值、最大值和步长钳制、对齐；缺失值或类型不符的值不会覆盖默认值。
+
+### `Setting.Kind` 的 JSON 形式
+
+| `Setting.Kind` | JSON 形式 | 示例 |
 | --- | --- | --- |
-| `BOOL` | 布尔值 | `true` |
-| `NUMBER` | 数字 | `12` 或 `0.65` |
-| `MODE` | 模式名称字符串 | `"HUMAN"` |
-| `KEY` | 整数按键码（`-1` 表示无绑定） | `-1` |
-| `COLOR` | 整数 ARGB 颜色值 | `4278255360` |
-| `TEXT` | 字符串 | `"示例"` |
+| `BOOL` | JSON 布尔值 | `true` |
+| `NUMBER` | JSON 数字 | `12`、`0.65` |
+| `MODE` | 模式名称字符串；读取时也兼容数字索引 | `"HUMAN"` |
+| `KEY` | 整数按键码，`-1` 表示无绑定 | `33`、`-1` |
+| `COLOR` | 有符号 32 位整数 ARGB 颜色值 | `-16711936` |
+| `TEXT` | JSON 字符串 | `"AAC"` |
 
-## 值校验与容错
-
-`ModuleManager.loadState` 只遍历当前已注册模块，因此未知模块 ID 不会应用；未知设置也不会被读取。`Setting.readFrom` 对缺失值或类型不符的值保持该设置当前值；但加载模块设置对象前会先重置该模块的所有设置，所以最终通常是默认值。NUMBER 接受 JSON 数字，并由设置器按定义的最小值、最大值和步长钳制、对齐；MODE 接受匹配的模式名称（实现也兼容数字索引），无效名称不改变重置后的默认模式。KEY 小于 `-1` 时归为 `-1`；COLOR 接受数字并转为整数。JSON 语法错误会由解析器报错。
-
-若调用方需要预先检查通用状态映射，可用 `ProfileValidator.validate(state, modules)` 获取 `Issue` 列表；每项的 `path` 指向出错位置，`message` 说明问题，例如 `unknown module`、`unknown setting`、`expected object`、`expected boolean`、`expected integer`、`must be >= -1`，或 `expected <Kind>`。`isValid` 在没有 issue 时返回 `true`。`sanitize` 返回只保留已知模块、已知设置及类型有效值的新映射；NUMBER 只检查是否为数字，并不检查其范围或步长。正常的 `ModuleManager.loadState` 不会自动调用 Validator，使用者需显式调用。
+模块按键绑定位于 `moduleState.keybinds`；`KEY` 是模块内部定义的设置类型，两者是不同的字段。
 
 ## 预设档案对比
 
-下表的数值按仓库预设 JSON 原样列出。要注意，预设文件含有与当前实现不匹配的遗留字段：`aim_assist` 和 `auto_clicker` 的 `mode` 不是已注册设置 ID，因此会被忽略；`aim_assist.humanize`、`auto_clicker.humanize` 才是当前模式设置。当前实现也没有 `sprint.speed`。表中标为“忽略”的值不会改变运行状态；未提供的当前设置使用模块默认值。
+下表直接按 `config/profiles/` 中五个 JSON 的实际值整理；`未写入` 表示该字段在对应 JSON 中没有出现，加载时使用模块默认值。 `velocity` 的 H/V 分别是 `horizontal` 和 `vertical`。
 
-| 参数 | `legit` | `balanced` | `rage` |
-| --- | ---: | ---: | ---: |
-| 定位（按预设描述） | 低强度、偏自然操作 | 中等强度战斗辅助与可视化 | 高强度战斗与自动化、本地测试 |
-| `aim_assist.range` | 10 | 20 | 60 |
-| `aim_assist.speed` | 110 | 170 | 280 |
-| `aim_assist.smoothness` | 0.8 | 0.65 | 0.45 |
-| `aim_assist.mode` | `HUMAN`（忽略） | `HUMAN`（忽略） | `HUMAN`（忽略） |
-| `aim_assist.humanize` | `HUMAN` | `HUMAN` | `HUMAN` |
-| `auto_clicker.cps` | 10 | 12 | 16 |
-| `auto_clicker.jitter` | 0.15 | 0.18 | 0.22 |
-| `auto_clicker.burst` | `false` | `true` | `true` |
-| `auto_clicker.mode` | `HUMAN`（忽略） | `HUMAN`（忽略） | `HUMAN`（忽略） |
-| `auto_clicker.humanize` | `HUMAN` | `HUMAN` | `HUMAN` |
-| `w_tap.mode` | `SPRINT_RESET` | `SPRINT_RESET` | 未提供（默认 `SPRINT_RESET`） |
-| `w_tap.chance` | 0.5 | 0.5 | 1.0 |
-| `w_tap.delay` | 2 | 2 | 2 |
-| `hit_select.mode` | `DYNAMIC` | `DYNAMIC` | `ALWAYS` |
-| `hit_select.wait_ticks` | 2 | 2 | 未提供（默认 3） |
+| 关键参数 | `legit` | `balanced` | `rage` | `skywars` | `bedwars` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 定位 | 基础辅助、自然操作 | 战斗辅助与可视化 | 高强度战斗与自动化 | 空岛战争近战与补给 | 起床战争近战、搭桥与补给 |
+| `aim_assist.range` | 10 | 20 | 60 | 12 | 12 |
+| `aim_assist.speed` | 110 | 170 | 280 | 130 | 130 |
+| `aim_assist.smoothness` | 0.8 | 0.65 | 0.45 | 0.7 | 0.7 |
+| `auto_clicker.cps` | 10 | 12 | 16 | 11 | 11 |
+| `auto_clicker.jitter` | 0.15 | 0.18 | 0.22 | 0.16 | 0.16 |
+| `w_tap.chance` | 0.5 | 0.5 | 1.0 | 0.8 | 0.8 |
+| `w_tap.delay` | 2 | 2 | 2 | 2 | 2 |
+| `velocity.horizontal` | 85 | 80 | 60 | 80 | 75 |
+| `velocity.vertical` | 100 | 100 | 100 | 100 | 100 |
+| `velocity.chance` | 100 | 100 | 100 | 未写入 | 未写入 |
+| `reach` | 未写入 | `range` 3.15 | `range` 3.6 | `min` 3.0，`max` 3.2 | `range` 3.15 |
+| `hit_select.mode` | `DYNAMIC` | `DYNAMIC` | `ALWAYS` | `DYNAMIC` | `DYNAMIC` |
+| `hit_select.wait_ticks` | 2 | 2 | 未写入 | 2 | 2 |
+| `keybinds.aim_assist` | 未写入 | 未写入 | 未写入 | 33 | 33 |
+| `fullbright.gamma` | 未写入 | 未写入 | 未写入 | 8 | 8 |
+| `tracers.distance` | 未写入 | 未写入 | 未写入 | 96 | 96 |
 
-以上 aim、click 数值在当前设置定义范围内；`w_tap` 的 chance 按 0.05 步长对齐，1.0 合法。三个预设都启用 `sprint`，但没有速度设置。`rage` 未写 `w_tap.mode`，因此仍使用默认的 `SPRINT_RESET`；它的 `hit_select.wait_ticks` 未写入，且 `ALWAYS` 模式下该设置不参与决策。
+五个预设的描述和启用模块也保存在各自 JSON 的 `description` 与 `moduleState.enabled` 中。 `legit` 额外包含基础 HUD、指南针和计分板；`balanced` 包含目标指示、雷达、搜索高亮和减益处理；`rage` 包含 Silent Aura、Backtrack、Scaffold、容器与物品自动化；`skywars` 和 `bedwars` 都包含自动换装、工具切换、补给、反火球和按键 HUD，`bedwars` 另启用了 `bridge_assist`，并将 `scaffold.rotation` 设为 `STATIC`、`scaffold.tower` 设为 `true`。
 
-## 创建与切换档案
+追踪线颜色在相关预设中是 `-16711936`，即 ARGB `0xFF00FF00`。 `skywars` 与 `bedwars` 的瞄准辅助绑定键码都是 `33`。
 
-将预设复制到 AAC home 的档案目录，文件名（不含 `.json`）就是档案名。例如 PowerShell：
+## HUD 布局
+
+`~/.aac/hud.json` 是一个扁平 JSON 对象，键是 HUD 控件 ID，值是带整数坐标的对象：
+
+```json
+{
+  "watermark": {"x": 4, "y": 4},
+  "keystrokes": {"x": 4, "y": 300}
+}
+```
+
+格式为 `{"id":{"x":int,"y":int}}`。当前布局控件 ID 包括 `watermark`、`coords`、`potions`、`armor`、`arraylist`、`keystrokes`、`target_info` 和 `radar`；无效或缺少 `x`、`y` 的条目会跳过，未保存位置的控件使用渲染器默认位置。
+
+HUD 首次绘制时调用 `loadLayout()`，从 home 下的 `hud.json` 加载一次；文件不存在或解析失败时继续使用默认位置。进入 HUD 编辑器后，拖动控件并在松开鼠标时调用 `saveLayout()`；在编辑器中点击右键重置全部控件后也会立即保存。因此，布局保存时机是“拖动结束”和“右键重置”两种情况。
+
+## 安装与切换档案
+
+将仓库中的预设复制到 AAC home 的 `profiles` 目录即可使用：
 
 ```powershell
 New-Item -ItemType Directory -Force "$HOME\.aac\profiles" | Out-Null
 Copy-Item .\config\profiles\balanced.json "$HOME\.aac\profiles\balanced.json"
 ```
 
-运行时 `RootState` 的 `activeProfile` 初始为 `default`；启动时注册模块，确保 `default.json` 存在（不存在则创建空档案），再加载该活动档案。调用 `RootState.switchProfile(name)` 会加载该名字对应档案；文件缺失时 `loadOrDefault` 给出空状态档案，所以模块状态会回到默认状态，并将活动名切换为传入名称。关闭 ClickGUI（RSHIFT）时，游戏端调用 `saveActiveProfile()`，把当前模块状态写入活动档案。也可在需要持久化当前活动档案时显式调用该方法。
+把 `balanced.json` 换成 `legit.json`、`rage.json`、`skywars.json` 或 `bedwars.json` 即可安装其它预设。启动后在 ClickGUI 的档案按钮中循环切换；切换前会保存当前活动档案。关闭 ClickGUI 时游戏端也会保存当前活动档案。
 
-## 最小示例
+## 校验预设
 
-`sprint` 当前没有 `speed` 设置；它支持 `mode`、`keep_on_slow` 和 `only_forward`。下面是合法的最小状态示例：启用 sprint，并指定其合法默认模式 `LEGIT`。
+使用仓库提供的工具检查 `config/profiles/*.json` 中的模块 ID 和设置 ID 是否与 Java 模块源码一致：
 
-```json
-{
-  "name": "my-sprint",
-  "moduleState": {"enabled": {"sprint": true}, "keybinds": {}, "settings": {"sprint": {"mode": "LEGIT"}}}
-}
+```powershell
+python tools/verify_profiles.py
 ```
+
+工具会逐个输出档案结果；所有档案通过时返回退出码 `0`，发现未知模块、未知设置或 JSON 错误时返回非零退出码。
+
+

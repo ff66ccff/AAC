@@ -29,7 +29,7 @@ class ModulesTest {
             {"fake_lag", "MOVEMENT"}, {"bridge_assist", "MOVEMENT"}, {"scaffold", "MOVEMENT"},
             {"anti_afk", "MOVEMENT"}, {"auto_pearl", "MOVEMENT"}, {"block_in", "MOVEMENT"},
             {"timer", "MOVEMENT"}, {"no_slow", "MOVEMENT"}, {"anti_void", "MOVEMENT"},
-            {"no_fall", "MOVEMENT"}, {"safe_walk", "MOVEMENT"},
+            {"no_fall", "MOVEMENT"}, {"safe_walk", "MOVEMENT"}, {"blink", "MOVEMENT"},
             {"fullbright", "RENDER"}, {"tracers", "RENDER"}, {"hitboxes", "RENDER"},
             {"pitch_lock", "RENDER"}, {"chams", "RENDER"}, {"xray", "RENDER"},
             {"storage_esp", "RENDER"}, {"item_esp", "RENDER"}, {"bed_plates", "RENDER"},
@@ -104,6 +104,7 @@ class ModulesTest {
         assertTrue(m.get("anti_void") instanceof AntiVoidModule);
         assertTrue(m.get("no_fall") instanceof NoFallModule);
         assertTrue(m.get("safe_walk") instanceof SafeWalkModule);
+        assertTrue(m.get("blink") instanceof BlinkModule);
         assertTrue(m.get("pitch_lock") instanceof PitchLockModule);
         assertTrue(m.get("chams") instanceof ChamsModule);
         assertTrue(m.get("nametags") instanceof NametagsModule);
