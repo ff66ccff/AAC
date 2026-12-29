@@ -70,6 +70,18 @@ final class TargetSwitchModelTest {
     }
 
     @Test
+    void ignoresNonFiniteAndNegativeDistances() {
+        TargetSwitchModel model = new TargetSwitchModel();
+
+        assertEquals("valid", model.select(null, 0.0,
+                Arrays.asList("nan", "infinite", "negative", "valid"),
+                Arrays.asList(Double.NaN, Double.POSITIVE_INFINITY, -1.0, 2.0), 1L));
+        assertEquals("current", model.select("current", 1.0,
+                Arrays.asList("nan", "infinite", "negative"),
+                Arrays.asList(Double.NaN, Double.NEGATIVE_INFINITY, -1.0), 2L));
+    }
+
+    @Test
     void resetClearsStickyWindow() {
         TargetSwitchModel model = new TargetSwitchModel();
         assertEquals("chosen", model.select("current", 5.0,

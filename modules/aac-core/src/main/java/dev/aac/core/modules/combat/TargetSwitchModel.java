@@ -40,6 +40,9 @@ public final class TargetSwitchModel {
                 continue;
             }
             double distance = boxedDistance.doubleValue();
+            if (!Double.isFinite(distance) || distance < 0.0) {
+                continue;
+            }
             if (id.equals(currentId)) {
                 currentPresent = true;
             }
