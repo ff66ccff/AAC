@@ -39,4 +39,30 @@ javap -c -p -cp "E:\personal\Temp\opencode\cb_patch" IlIlIIlllIlIIllIlIllIIlII
 
 用户指定的 `IlIlIIlllIlIIllIlIllIIlII` 在补丁中实际存在，并且本身就是包含键码和按下状态的 KeyBinding 相关类。现有 `docs/CB_FINDINGS.md` 还列出了 `IlllllIlIIllIlIIIIIIIIIIl` 作为 KeyBinding 候选；本次按用户给定字段 `IllllIIlIIIlllllIIIlIlIlI` 反查后，公开 getter 明确落在 `IlIlIIlllIlIIllIlIllIIlII`。
 
-报告行数：42
+报告行数：68
+
+## 2026-12 补充：GameSettings 与按键
+
+已在 `E:\personal\Temp\opencode\cb_patch` 的解包类中用 `javap` 核对字段声明。Minecraft 类 `IlIIIlIlIllIllIllIIllIlIl` 的 GameSettings 实例字段为 `IlIIIllIIIlllIllIlIIIIlIl`，类型是 `IllIlIlIlIllIlllIIIlIlIll`。该字段名中第 9 个字符为大写 `I`。
+
+GameSettings（GS）中的四个动作绑定字段类型均为 KeyBinding（KB，`IlIlIIlllIlIIllIlIllIIlII`）：
+
+| 动作 | GS 字段 |
+|---|---|
+| attack | `IlIIIlIlIIlllIllIlIIIIllI` |
+| use | `IlIIIllIIIllIlllIlIIIIIlI` |
+| forward | `IlIllIIIllIIlIIllIllIIIIl` |
+| jump | `IlIIlllIIIllIlIIIllIIIlII` |
+
+KB 的按下状态 bool 字段准确名称为 `IllllIIlIIIlllllIIIlIlIlI`。`javap -p` 会同时显示同名的无参方法；字段行以 `boolean` 后直接跟名称为准。实测日志记录 `keys=true/true`，即按键状态读取结果为真。
+
+**废弃字段名更正**：旧 MC 字段名 `IlIIIllIlIlllIllIlIIIIlIl` 已废弃，应使用 `IlIIIllIIIlllIllIlIIIIlIl`。旧 GS `use` 字段名 `IlllIIllIlIllIlIllIIllIIl` 已废弃，应使用 `IlIIIllIIIllIlllIlIIIIIlI`。这两个旧名均不可作为当前字段反射查找名。
+
+PowerShell 下的 `javap` 验证命令：
+
+```powershell
+$root = 'E:\personal\Temp\opencode\cb_patch'
+javap -p -classpath $root IlIIIlIlIllIllIllIIllIlIl | Select-String -CaseSensitive 'IlIIIllIIIlllIllIlIIIIlIl'
+javap -p -classpath $root IllIlIlIlIllIlllIIIlIlIll | Select-String -CaseSensitive 'IlIIIlIlIIlllIllIlIIIIllI|IlIIIllIIIllIlllIlIIIIIlI|IlIllIIIllIIlIIllIllIIIIl|IlIIlllIIIllIlIIIllIIIlII'
+javap -p -classpath $root IlIlIIlllIlIIllIlIllIIlII | Select-String -CaseSensitive 'IllllIIlIIIlllllIIIlIlIlI'
+```
