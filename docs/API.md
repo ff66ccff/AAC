@@ -4,7 +4,7 @@
 
 ## 内置模块注册表
 
-`dev.aac.core.modules.Modules.createAll()` 按稳定顺序创建内置模块，`ids()` 返回对应 ID 列表，`register(ModuleManager)` 将全部实例注册到管理器。源码当前注册 99 个模块；`en_us.json` 与 `zh_cn.json` 各有 436 个顶层本地化键。模块按 `createAll()` 中的分类段统计如下（`no_click_delay` 的 `category()` 为 HUD）：
+`dev.aac.core.modules.Modules.createAll()` 按稳定顺序创建内置模块，`ids()` 返回对应 ID 列表，`register(ModuleManager)` 将全部实例注册到管理器。源码当前注册 99 个模块；`en_us.json` 与 `zh_cn.json` 各有 438 个顶层本地化键。模块按 `createAll()` 中的分类段统计如下（`no_click_delay` 的 `category()` 为 HUD）：
 
 | 分类 | 数量 | ID（注册顺序） |
 |---|---:|---|
@@ -240,6 +240,7 @@
 
 | 包与类 | 源码行为 / 公开接口 |
 |---|---|
+| `dev.aac.core.modules.AimAssistModule` | 注册 ID `aim_assist`；目标选择设置 `switch_margin` 默认 1.0（范围 0..10，步长 0.5）和 `sticky_ticks` 默认 8（范围 0..100，步长 1）。候选目标模式下，若当前目标仍在候选中、距离不超过最近候选距离加切换余量，且距上次切换的 tick 数小于粘滞 tick 数，则保留当前目标；否则选择最近的有效候选。候选为空或没有有效候选时，`selectTargetSticky` 返回当前 ID。提供 `setTargetProvider(TargetProvider)`、`setCandidateProvider(CandidateProvider)`、`selectTargetSticky(String, double, List<String>, List<Double>, long)`、`currentError()`。 |
 | `dev.aac.core.modules.NoClickDelayModule` | 注册 ID `no_click_delay`，分类为 `Category.HUD`；配置点击 CPS 范围和延迟开关。`setRngForTests(Rng)`、`canClick(long nanoTime)`、`onClick(long nanoTime)`、`clicksUntilNext(long nanoTime)`。 |
 | `dev.aac.core.modules.DuelInfoModule` | 注册 ID `duel_info`，分类为 HUD；`begin(String youName, String enemyName)`、`setHealth(double you, double enemy)`、`lines()`、`reset()`。 |
 | `dev.aac.core.modules.combat.ClickDelayModel` | 在配置的 CPS 范围内记录并判断随机点击冷却。`setRange(int, int)`、`min()`、`max()`、`setEnabled(boolean)`、`enabled()`、`setRngForTests(Rng)`、`reset()`、`clicksUntilNext(long)`、`canClick(long)`、`onClick(long)`。 |
@@ -260,6 +261,7 @@
 | `dev.aac.core.modules.hud.ScoreboardParserModel` | 清理颜色码、解析至多 15 条非空记分板行、提取末尾冒号后的整数，并按字符数截取文本。`public static String stripColor(String text)`、`public static List<String> parseLines(String rawScoreboardText)`、`public static int parseScore(String line)`、`public static String trimToWidth(String text, int maxChars)`；解析失败的分数返回 `Integer.MIN_VALUE`。 |
 | `dev.aac.core.modules.hud.TargetIndicatorModel` | 配置目标生命值、距离、方向显示与缩放，并构造指示器数据。`setShowHealth(boolean)`、`setShowDistance(boolean)`、`setShowDirection(boolean)`、`setScale(double)`、`build(String, double, double, double)`。 |
 | `dev.aac.core.modules.movement.BlinkModel` | 管理限时、限量的待发送包时间队列。`setWindowMillis(int)`、`setMaxPackets(int)`、`windowMillis()`、`maxPackets()`、`onPacket(long)`、`due(long)`、`isFlushing()`、`pending()`、`clear()`。 |
+| `dev.aac.core.state.BindManager` | `conflicts()` 返回当前冲突，按按键码升序排列；每项的模块 ID 按字典序排列且不可修改。`wouldConflict(String moduleId, int keyCode)` 检查是否有另一个模块已使用该正按键码，不修改绑定；按键码非正、模块 ID 为 null 或空白时返回 false。 |
 | `dev.aac.core.state.KeybindConflictModel` | 从模块 ID 到按键码的映射计算冲突，忽略 null、空 ID、null 按键和非正按键码。`public List<Conflict> conflicts(Map<String, Integer> keybinds)`、`public List<String> conflictingModules(Map<String, Integer> keybinds)`、`public boolean hasConflict(Map<String, Integer> keybinds, String moduleId, int keyCode)`；嵌套 `Conflict(int keyCode, List<String> moduleIds)` 暴露按键码与按字典序排序的不可修改 `moduleIds`。 |
 | `dev.aac.core.state.FriendsModel` | 管理好友名称集合并支持 Map 序列化。`add(String)`、`remove(String)`、`isFriend(String)`、`all()`、`size()`、`clear()`、`toMap()`、`fromMap(Map<String, Object>)`。 |
 | `dev.aac.core.ui.HudSnapModel` | 将 HUD 坐标限制在屏幕内，并在阈值内吸附到边缘或中心。常量 `public static final int THRESHOLD = 6`；`public static int snap(int value, int target, int threshold)`、`public static int[] snapX(int x, int width, int screenWidth, int threshold)`、`public static int[] snapY(int y, int height, int screenHeight, int threshold)`、`public static int[] position(int x, int y, int width, int height, int screenWidth, int screenHeight, int threshold)`。 |
