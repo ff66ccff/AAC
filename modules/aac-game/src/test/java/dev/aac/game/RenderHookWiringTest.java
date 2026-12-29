@@ -50,6 +50,26 @@ class RenderHookWiringTest {
     }
 
     @Test
+    void coreBridgeHooksAreSafeAfterAdapterRemoval() {
+        CoreBridge.setAdapter(null);
+
+        assertDoesNotThrow(() -> CoreBridge.tick(new Object()));
+        assertDoesNotThrow(() -> CoreBridge.overlay(new Object()));
+        assertDoesNotThrow(() -> CoreBridge.renderBlock(new Object()));
+    }
+
+    @Test
+    void runtimeAcceptIgnoresNullHookNamesAndNullValues() {
+        GameRuntime runtime = GameRuntime.get();
+
+        assertDoesNotThrow(() -> runtime.accept(null, null));
+        assertDoesNotThrow(() -> runtime.accept("renderBlock", null));
+        assertDoesNotThrow(() -> runtime.accept("renderEntity", null));
+        assertDoesNotThrow(() -> runtime.accept("clientRender", null));
+        assertDoesNotThrow(() -> runtime.accept("guiRender", null));
+    }
+
+    @Test
     void unknownHookIsIgnoredAndHooksContainBiConsumerFailure() {
         assertDoesNotThrow(() -> GameRuntime.get().accept("unknownHook", new Object()));
 

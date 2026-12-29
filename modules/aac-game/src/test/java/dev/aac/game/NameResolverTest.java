@@ -75,6 +75,40 @@ class NameResolverTest {
         assertEquals(NameResolver.Mode.OBF, NameResolver.detectMode(TopLevelLike.class));
     }
 
+    @Test
+    void nullModeDefaultsToNamedAndNullInputsStaySafe() {
+        NameResolver r = new NameResolver(null, null);
+
+        assertEquals(NameResolver.Mode.NAMED, r.mode());
+        assertEquals(Namespace.NAMED, r.namespace());
+        assertEquals("unknownField", r.fieldName("unknown/Owner", "unknownField"));
+        assertEquals("unknownMethod", r.methodName("unknown/Owner", "unknownMethod", "()V"));
+        assertNull(r.className(null));
+        assertNull(r.fieldName(null, "field"));
+        assertNull(r.fieldName("Owner", null));
+        assertNull(r.methodName(null, "method", "()V"));
+        assertNull(r.methodName("Owner", null, "()V"));
+        assertNull(r.methodName("Owner", "method", null));
+    }
+
+    @Test
+    void mappedModesHandleUnknownNamesAccordingToTheirRuntimeRules() {
+        NameResolver obf = new NameResolver(NameResolver.Mode.OBF, Mappings.forObf("1.8.9"));
+        assertEquals("unknown/Owner", obf.className("unknown/Owner"));
+        assertNull(obf.fieldName("unknown/Owner", "unknownField"));
+        assertNull(obf.methodName("unknown/Owner", "unknownMethod", "()V"));
+
+        NameResolver srg = new NameResolver(NameResolver.Mode.SRG, Mappings.forSrg("1.8.9"));
+        assertEquals("unknown/Owner", srg.className("unknown/Owner"));
+        assertNull(srg.fieldName("unknown/Owner", "unknownField"));
+        assertNull(srg.methodName("unknown/Owner", "unknownMethod", "()V"));
+
+        NameResolver cb = new NameResolver(NameResolver.Mode.CB, null);
+        assertNull(cb.className("unknown/Owner"));
+        assertNull(cb.fieldName("unknown/Owner", "unknownField"));
+        assertNull(cb.methodName("unknown/Owner", "unknownMethod", "()V"));
+    }
+
     private static final class TopLevelLike {
     }
 }
