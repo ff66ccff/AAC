@@ -219,3 +219,17 @@ python tools/check_all.py --run-gradle
 ```
 
 `--skip-gradle` 和 `--run-gradle` 是互斥参数；不传参数时也是跳过 Gradle。`--run-gradle` 会查找 PATH 中的 `gradle`，或使用 `GRADLE` 环境变量指定的可执行文件，然后运行 `:aac-core:test`。所有已运行步骤成功时退出码为 `0`，任一步骤失败时为 `1`。
+
+### check_docs.py
+
+用 Python 3 读取 `Modules.java` 中 `ids()` 的模块数量和 `en_us.json` 的顶层键数，逐行核对 `docs/*.md` 中明确写出的当前总数。脚本只读文件，默认跳过历史记录 `CHANGELOG.md` 和 `VERIFICATION_LOG.md`。
+
+```powershell
+python tools/check_docs.py
+python tools/check_docs.py --readme
+python tools/check_docs.py --exclude FAQ.md --exclude ROADMAP.md
+```
+
+`--readme` 额外核对仓库根目录 `README.md` 中的中英文模块总数。可重复使用 `--exclude 文件名` 跳过其他文档。检查规则聚焦注册总数、模块分类表合计和语言键总数，避免把预设启用数或待接线数当成模块总数。
+
+通过时输出 `PASS`，退出码为 `0`。发现可疑数字时按 `文件:行号: 原文` 列出位置，并注明文档值和实际值。发现不一致或读取、解析失败时输出 `FAIL`，退出码为 `1`。

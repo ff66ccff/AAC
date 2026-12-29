@@ -5,11 +5,17 @@ import dev.aac.core.RootState;
 import dev.aac.core.i18n.I18n;
 import dev.aac.core.modules.ClockModule;
 import dev.aac.core.modules.DuelInfoModule;
+import dev.aac.core.modules.EspTracersModule;
 import dev.aac.core.modules.FriendsModule;
+import dev.aac.core.modules.NametagsModule;
+import dev.aac.core.modules.PlayerEspModule;
+import dev.aac.core.modules.RadarModule;
 import dev.aac.core.modules.ReachDisplayModule;
 import dev.aac.core.modules.hud.HudClockModel;
 import dev.aac.core.modules.hud.HudFormats;
 import dev.aac.core.modules.hud.KeystrokesModel;
+import dev.aac.core.modules.hud.NametagScaleModel;
+import dev.aac.core.modules.hud.RadarModel;
 import dev.aac.core.modules.render.CameraMath;
 import dev.aac.core.modules.render.EspModel;
 import dev.aac.core.modules.render.RenderCullingModel;
@@ -20,6 +26,7 @@ import dev.aac.core.state.Setting;
 import dev.aac.core.ui.ClickGuiState;
 import dev.aac.core.ui.HudEditorState;
 import dev.aac.core.ui.HudVisibilityModel;
+import dev.aac.core.ui.HudWidgetRegistry;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -45,9 +52,14 @@ final class OverlayRenderer {
     private static final int GL_ONE_MINUS_SRC_ALPHA = 0x0303;
     private static final int GL_QUADS = 7;
     private static final int GL_LINES = 1;
+    private static final int GL_LINE_LOOP = 2;
+    private static final int GL_TRIANGLE_FAN = 6;
 
-    private static final double ESP_RANGE = 64.0;
+    private static final int ESP_RANGE = 64;
     private static final float ESP_NEAR = 0.05f;
+    private static final NametagScaleModel NAMETAG_SCALE = new NametagScaleModel();
+    private static final int RADAR_BASE_SIZE = HudWidgetRegistry.byId(HudEditorState.RADAR).defaultWidth;
+    private static final double RADAR_DEFAULT_RANGE = new RadarModule().setting("range").asNumber();
 
     private static final int KEY_RSHIFT = 54;
     private static final int KEY_ESCAPE = 1;
@@ -860,10 +872,12 @@ final class OverlayRenderer {
         }
         // Target info (top center).
         if (visible.test(HudEditorState.TARGET_INFO)) drawTargetInfo(w, editor);
-        // ESP boxes + tracers for nearby players (bottom layer of the HUD, still under the panel).
-        drawEsp(w, h);
+        // ESP boxes, tracers and name tags share one projection per target.
+        drawEsp(state.modules(), w, h);
         // Radar widget (bottom right).
-        if (visible.test(HudEditorState.RADAR)) drawRadar(w, h, editor);
+        if (visible.test(HudEditorState.RADAR)) {
+            drawRadar(w, h, editor, widgetModule(state, HudEditorState.RADAR, RadarModule.class));
+        }
         // Keystrokes widget.
         if (visible.test(HudEditorState.KEYSTROKES)) drawKeystrokes(h, editor);
     }
@@ -959,18 +973,39 @@ final class OverlayRenderer {
         }
     }
 
-    /** Compact radar built on RadarModel: nearby players inside a 32 block radius. */
-    private void drawRadar(int w, int h, boolean editor) {
-        int size = 64;
+    static int radarSize(RadarModule radar) {
+        double scale = radar == null ? 1.0 : radar.setting("scale").asNumber();
+        return (int) Math.round(RADAR_BASE_SIZE * scale);
+    }
+
+    static RadarModel.Blip radarBlip(RadarModule radar, boolean editor, EspTarget t,
+            double px, double py, double pz, float yaw) {
+        if (radar != null && radar.isEnabled()) {
+            return radar.blip(t.name, px, py, pz, yaw, t.x, t.y, t.z, t.player);
+        }
+        // Preview disabled widgets without changing the module's enabled state.
+        if (!editor) return null;
+        if (radar != null && !radar.setting(t.player ? "players" : "mobs").asBool()) return null;
+        double range = radar == null ? RADAR_DEFAULT_RANGE : radar.setting("range").asNumber();
+        return RadarModel.blip(t.name, px, py, pz, yaw, t.x, t.y, t.z, range, t.player);
+    }
+
+    private void drawRadar(int w, int h, boolean editor, RadarModule radar) {
+        int size = radarSize(radar);
         int[] rp = posOr(HudEditorState.RADAR, w - size - 4, h - size - 4);
-        if (editor) widgetOutline(true, HudEditorState.RADAR, rp[0], rp[1], size, size);
-        rect(rp[0], rp[1], size, size, C_BG_DIM);
-        rect(rp[0], rp[1], size, 1, C_ACCENT_DIM);
-        rect(rp[0], rp[1] + size - 1, size, 1, C_ACCENT_DIM);
-        rect(rp[0], rp[1], 1, size, C_ACCENT_DIM);
-        rect(rp[0] + size - 1, rp[1], 1, size, C_ACCENT_DIM);
-        int cx = rp[0] + size / 2;
-        int cy = rp[1] + size / 2;
+        widgetOutline(editor, HudEditorState.RADAR, rp[0], rp[1], size, size);
+        float cx = rp[0] + size / 2f;
+        float cy = rp[1] + size / 2f;
+        if (radar != null && radar.circle()) {
+            radarCircle(cx, cy, size / 2f, GL_TRIANGLE_FAN, C_BG_DIM);
+            radarCircle(cx, cy, size / 2f - 0.5f, GL_LINE_LOOP, C_ACCENT_DIM);
+        } else {
+            rect(rp[0], rp[1], size, size, C_BG_DIM);
+            rect(rp[0], rp[1], size, 1, C_ACCENT_DIM);
+            rect(rp[0], rp[1] + size - 1, size, 1, C_ACCENT_DIM);
+            rect(rp[0], rp[1], 1, size, C_ACCENT_DIM);
+            rect(rp[0] + size - 1, rp[1], 1, size, C_ACCENT_DIM);
+        }
         rect(cx, cy - 1, 2, 2, C_ACCENT);
         if (source == null) return;
         try {
@@ -983,13 +1018,29 @@ final class OverlayRenderer {
             float radius = size / 2f - 4f;
             for (int i = 0; i < targets.size(); i++) {
                 EspTarget t = targets.get(i);
-                dev.aac.core.modules.hud.RadarModel.Blip blip = dev.aac.core.modules.hud.RadarModel.blip(
-                        t.name, px, py, pz, yaw, t.x, t.y, t.z, 32.0, t.player);
-                if (blip == null) continue;
-                float[] pos = dev.aac.core.modules.hud.RadarModel.blipPosition(blip, cx, cy, radius);
+                RadarModel.Blip blip = radarBlip(radar, editor, t, px, py, pz, yaw);
+                float[] pos = RadarModel.blipPosition(blip, cx, cy, radius);
                 if (pos == null) continue;
                 rect(pos[0] - 1, pos[1] - 1, 3, 3, t.player ? C_ON : C_MUTED);
             }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void radarCircle(float cx, float cy, float radius, int primitive, int argb) {
+        setTextMode(false);
+        try {
+            setColor(argb);
+            glBegin.invoke(null, primitive);
+            final int segments = 48;
+            boolean fill = primitive == GL_TRIANGLE_FAN;
+            if (fill) glVertex2f.invoke(null, cx, cy);
+            for (int i = 0; i < (fill ? segments + 1 : segments); i++) {
+                double angle = i * 2.0 * Math.PI / segments;
+                glVertex2f.invoke(null, cx + radius * (float) Math.cos(angle),
+                        cy + radius * (float) Math.sin(angle));
+            }
+            glEnd.invoke(null);
         } catch (Throwable ignored) {
         }
     }
@@ -1001,42 +1052,74 @@ final class OverlayRenderer {
         return RenderCullingModel.inFront(viewZ, ESP_NEAR);
     }
 
-    /** Draws 2D ESP boxes and tracer lines for the Tracers module using CameraMath + EspModel. */
-    private void drawEsp(int w, int h) {
+    enum EspGeometry { NONE, BOX, BOX_AND_TRACER }
+
+    static EspGeometry espGeometry(EspTracersModule tracers, PlayerEspModule players, EspTarget t) {
+        if (tracers != null && tracers.shouldDraw(t.distance, t.player, true)) {
+            return EspGeometry.BOX_AND_TRACER;
+        }
+        if (players != null && players.shouldDraw(t.player, t.distance) && players.drawBox()) {
+            return EspGeometry.BOX;
+        }
+        return EspGeometry.NONE;
+    }
+
+    static int nametagColor(NametagsModule tags, EspTarget t) {
+        if (tags == null || !tags.isEnabled() || t.name == null || t.name.isEmpty() || !(t.distance > 0)) {
+            return 0;
+        }
+        int color = tags.color();
+        int fade = NAMETAG_SCALE.alpha(t.distance, ESP_RANGE / 2, ESP_RANGE);
+        int alpha = ((color >>> 24) * fade + 127) / 255;
+        // The 1.8.9 font renderer treats alpha values below 4 as opaque.
+        return alpha < 4 ? 0 : (alpha << 24) | (color & 0x00FFFFFF);
+    }
+
+    private static <T extends AacModule> T enabledModule(ModuleManager modules, String id, Class<T> type) {
+        AacModule module = modules.get(id);
+        return type.isInstance(module) && module.isEnabled() ? type.cast(module) : null;
+    }
+
+    void drawEsp(ModuleManager modules, int w, int h) {
         if (source == null || w <= 0 || h <= 0) return;
-        AacModule tm = RootState.get().modules().get("tracers");
-        if (!(tm instanceof dev.aac.core.modules.EspTracersModule)) return;
-        dev.aac.core.modules.EspTracersModule tracers = (dev.aac.core.modules.EspTracersModule) tm;
-        if (!tracers.isEnabled()) return;
+        EspTracersModule tracers = enabledModule(modules, "tracers", EspTracersModule.class);
+        PlayerEspModule players = enabledModule(modules, "player_esp", PlayerEspModule.class);
+        NametagsModule tags = enabledModule(modules, "nametags", NametagsModule.class);
+        if (tracers == null && players == null && tags == null) return;
         List<EspTarget> targets;
+        double eyeX, eyeY, eyeZ;
+        float[] view, proj;
         try {
             targets = source.espTargets();
-        } catch (Throwable t) {
+            if (targets == null || targets.isEmpty()) return;
+            eyeX = source.eyeX();
+            eyeY = source.eyeY();
+            eyeZ = source.eyeZ();
+            view = CameraMath.viewMatrix(eyeX, eyeY, eyeZ, source.cameraYaw(), source.cameraPitch());
+            proj = CameraMath.perspective(source.fovDegrees(), (float) w / h, ESP_NEAR, 1000f);
+        } catch (Throwable ignored) {
             return;
         }
-        if (targets == null || targets.isEmpty()) return;
-        float aspect = (float) w / (float) h;
-        double eyeX = source.eyeX(), eyeY = source.eyeY(), eyeZ = source.eyeZ();
-        float[] view = CameraMath.viewMatrix(eyeX, eyeY, eyeZ, source.cameraYaw(), source.cameraPitch());
-        float[] proj = CameraMath.perspective(source.fovDegrees(), aspect, ESP_NEAR, 1000f);
-        int base = tracers.color();
         for (int i = 0; i < targets.size(); i++) {
             EspTarget t = targets.get(i);
-            if (!tracers.shouldDraw(t.distance, t.player, true)) continue;
-            if (!espVisible(view, t.x - eyeX, t.y - eyeY, t.z - eyeZ)) continue;
+            if (t == null || !espVisible(view, t.x - eyeX, t.y - eyeY, t.z - eyeZ)) continue;
+            EspGeometry geometry = espGeometry(tracers, players, t);
+            int tagColor = nametagColor(tags, t);
+            if (geometry == EspGeometry.NONE && tagColor == 0) continue;
             EspModel.ScreenRect r = EspModel.projectBox(t.x, t.y, t.z, t.width, t.height, view, proj, w, h);
             if (!r.valid) continue;
-            int faded = EspModel.colorForDistance(t.distance, base, base & 0x00FFFFFF, ESP_RANGE);
-            int color = (base & 0xFF000000) | (faded & 0x00FFFFFF);
-            float x0 = r.x, y0 = r.y, x1 = r.x + r.width, y1 = r.y + r.height;
-            line(x0, y0, x1, y0, color);
-            line(x1, y0, x1, y1, color);
-            line(x1, y1, x0, y1, color);
-            line(x0, y1, x0, y0, color);
-            line(w * 0.5f, h, (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, color);
-            if (t.name != null && !t.name.isEmpty()) {
+            if (geometry != EspGeometry.NONE) {
+                boolean trace = geometry == EspGeometry.BOX_AND_TRACER;
+                int color = trace ? tracers.color() : players.color();
+                line(r.x, r.y, r.right(), r.y, color);
+                line(r.right(), r.y, r.right(), r.bottom(), color);
+                line(r.right(), r.bottom(), r.x, r.bottom(), color);
+                line(r.x, r.bottom(), r.x, r.y, color);
+                if (trace) line(w * 0.5f, h, r.centerX(), r.centerY(), color);
+            }
+            if (tagColor != 0) {
                 String label = t.name + (t.health > 0 ? " " + HudFormats.formatHealth(t.health) + "hp" : "");
-                text(label, (x0 + x1) * 0.5f - textWidth(label) * 0.5f, y0 - 10, C_TEXT);
+                text(label, r.centerX() - textWidth(label) * 0.5f, r.y - 10, tagColor);
             }
         }
     }
@@ -1309,15 +1392,19 @@ final class OverlayRenderer {
         }
     }
 
+    private void setColor(int argb) throws ReflectiveOperationException {
+        float a = ((argb >>> 24) & 0xFF) / 255f;
+        float r = ((argb >>> 16) & 0xFF) / 255f;
+        float g = ((argb >>> 8) & 0xFF) / 255f;
+        float b = (argb & 0xFF) / 255f;
+        glColor4f.invoke(null, r, g, b, a);
+    }
+
     private void rect(float x, float y, float w, float h, int argb) {
         if (w <= 0 || h <= 0) return;
         setTextMode(false);
         try {
-            float a = ((argb >>> 24) & 0xFF) / 255f;
-            float r = ((argb >>> 16) & 0xFF) / 255f;
-            float g = ((argb >>> 8) & 0xFF) / 255f;
-            float b = (argb & 0xFF) / 255f;
-            glColor4f.invoke(null, Float.valueOf(r), Float.valueOf(g), Float.valueOf(b), Float.valueOf(a));
+            setColor(argb);
             glBegin.invoke(null, Integer.valueOf(GL_QUADS));
             glVertex2f.invoke(null, Float.valueOf(x), Float.valueOf(y));
             glVertex2f.invoke(null, Float.valueOf(x + w), Float.valueOf(y));

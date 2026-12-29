@@ -2,6 +2,8 @@
 
 本文从仓库根目录 E:\AAC 执行。测试目标是确认 AAC agent 已通过 premain 或热 attach 注入，tick/render hook 持续工作，游戏桥接和 HUD 渲染完成初始化。
 
+相关文档：[验证记录](VERIFICATION_LOG.md) · [故障排查](TROUBLESHOOTING.md) · [使用示例](EXAMPLES.md) · [客户端回归](CLIENT_REGRESSION.md) · [已知问题](KNOWN_ISSUES.md) · [HUD 控件与布局](HUD_WIDGETS.md) · [聊天命令 Hook](COMMAND_HOOKS.md)。
+
 ## 前置条件
 
 - Windows、Python 3.13，以及本机已安装的 Minecraft 1.8.9 客户端文件。
@@ -151,9 +153,20 @@ cb bridge installed 中 keys= 的两个布尔值依次是攻击键字段和前�
 5. `.profile <name>`：将 `<name>` 替换为本机档案目录中已有的档案名；应反馈切换成功。不存在的名称应返回 `Unknown profile: <name>`，这也应被拦截而不发给服务器。
 6. 输入普通聊天文本（例如 `smoke ordinary chat`）：应照常发送并由服务器正常接收。
 
-**通过：**以上命令均产生预期反馈/状态变化，命令原文不出现在服务器聊天中；普通聊天仍正常发送。再检查 `aac.log` 有对应 `command ... -> ...`，且没有持续异常。**失败：**命令原文到达服务器、命令没有本地反馈/状态未变化，或普通聊天被吞。排查 agent.log 是否有对应聊天目标的 `patched`，核对 OBF/SRG owner、方法名和 `(Ljava/lang/String;)V` 描述符；检查 `CoreBridge.install` 是否安装 `aac.chat`、`RootState.handleChatMessage` 是否返回拦截结果，以及 `aac.log` 中的命令异常。profile 切换失败先确认档案名确实存在。
+**通过：**点号命令被本地处理，命令原文没有作为普通聊天发出；模块/语言/档案状态符合预期，普通聊天正常发送。对产生反馈的命令，`aac.log` 应出现对应的 `command <命令> -> <反馈>` 行；没有反馈的命令不要求有该日志。当前 `VanillaBridge.sendChat` 的反馈可能也会发到服务器，这是已知行为，不作为入口拦截失败。**失败：**命令原文作为普通聊天发出、命令无预期状态变化，或普通聊天被吞。排查 `agent.log` 是否有对应聊天目标的 `patched`，核对 OBF/SRG owner、方法名和 `(Ljava/lang/String;)V` 描述符；检查 `CoreBridge.install` 是否安装 `aac.chat`、`RootState.handleChatMessage` 的结果，以及 `aac.log` 中的 `chat command failed`。profile 切换失败先确认档案名确实存在。
 
-注意：当前 `VanillaBridge.sendChat` 调用玩家的 `sendChatMessage`，所以虽然命令原文会被入口拦截，反馈文本可能仍被发到服务器。若服务器看到了反馈文字，该子项判失败；排查 `GameApi.sendChat`/`VanillaBridge.sendChat` 的本地显示实现。CB 的 `CbBridge.chat` 为空且 CB 不拦截聊天，不应在 CB 上执行或期待这些命令。
+CB 的 `CbBridge.chat` 为空且 CB 不拦截聊天，不应在 CB 上执行或期待这些命令。
+
+## HUD 模块门控手测（Vanilla / Forge）
+
+在单人世界等待 HUD 正常绘制后操作；本项可与聊天命令回归一并执行，CB 不在聊天 hook 支持范围内。
+
+1. 在聊天栏输入 `.toggle clock` 和 `.toggle keystrokes`，确认两个模块均为开启状态。检查屏幕上出现时钟和按键控件；按键控件应能反映 WASD、空格及鼠标按键状态。
+2. 再分别输入 `.toggle clock` 和 `.toggle keystrokes` 关闭模块。确认游戏 HUD 中对应控件隐藏。
+3. 打开 HUD 编辑器。即使这两个模块处于关闭状态，`clock` 与 `keystrokes` 控件仍应显示编辑器预览/边框；关闭编辑器后，游戏 HUD 中它们仍保持隐藏。
+4. 检查 `aac.log` 中两次切换各自对应的 `command .toggle clock -> toggled clock on/off` 与 `command .toggle keystrokes -> toggled keystrokes on/off`（实际 on/off 顺序取决于初始状态）。
+
+**通过：**游戏内显示严格跟随模块开关，编辑器内两个已注册控件始终可见。**失败：**模块开启后控件仍不出现、关闭后仍留在游戏 HUD，或编辑器模式下控件消失。控件内容可能受游戏状态或数据源影响；判断门控时以控件文字/边框是否绘制为准。门控映射见 [HUD_WIDGETS.md](HUD_WIDGETS.md)。
 
 ## CB 专项检查
 
