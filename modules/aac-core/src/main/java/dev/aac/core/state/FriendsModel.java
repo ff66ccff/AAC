@@ -5,7 +5,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -19,21 +18,32 @@ public final class FriendsModel {
             return;
         }
         String trimmed = name.trim();
-        if (!trimmed.isEmpty()) {
-            names.putIfAbsent(trimmed.toLowerCase(Locale.ROOT), trimmed);
+        if (!trimmed.chars().allMatch(Character::isWhitespace)) {
+            names.putIfAbsent(key(trimmed), trimmed);
         }
     }
 
     /** Removes a friend by name, ignoring case and surrounding whitespace. */
     public void remove(String name) {
         if (name != null) {
-            names.remove(name.trim().toLowerCase(Locale.ROOT));
+            names.remove(key(name.trim()));
         }
     }
 
     /** Checks membership, ignoring case and surrounding whitespace. */
     public boolean isFriend(String name) {
-        return name != null && names.containsKey(name.trim().toLowerCase(Locale.ROOT));
+        return name != null && names.containsKey(key(name.trim()));
+    }
+
+    /** Mirrors the upper-then-lower comparison used by String.equalsIgnoreCase. */
+    private String key(String trimmed) {
+        StringBuilder key = new StringBuilder(trimmed.length());
+        for (int i = 0; i < trimmed.length();) {
+            int codePoint = trimmed.codePointAt(i);
+            key.appendCodePoint(Character.toLowerCase(Character.toUpperCase(codePoint)));
+            i += Character.charCount(codePoint);
+        }
+        return key.toString();
     }
 
     /** Returns an immutable snapshot of the names in insertion order. */
@@ -58,7 +68,7 @@ public final class FriendsModel {
         return out;
     }
 
-    /** Replaces all friends with valid names from the supplied list, if present. */
+    /** Replaces all friends with valid names. A missing or malformed list clears the model. */
     public void fromMap(Map<String, Object> in) {
         clear();
         Object value = in == null ? null : in.get("friends");

@@ -555,8 +555,116 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         applyNoJumpDelay();
         applyJumpReset();
         applyBacktrack();
+        applyPitchLock();
+        applyNoSlow();
+        applyNoFall();
+        applyAntiVoid();
+        applyAutoWeapon();
         applyConsumables();
         applyChatSpammer();
+    }
+
+    /** PitchLock: clamp/lock the local player's pitch each tick. */
+    private void applyPitchLock() {
+        try {
+            dev.aac.core.state.AacModule plm = RootState.get().modules().get("pitch_lock");
+            if (!(plm instanceof dev.aac.core.modules.PitchLockModule) || !plm.isEnabled()) return;
+            dev.aac.core.modules.PitchLockModule pl = (dev.aac.core.modules.PitchLockModule) plm;
+            float current = pitch();
+            float locked = pl.applyPitch(current);
+            if (locked != current) setPitch(locked);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** NoSlow: keep sprinting while using an item and holding forward. */
+    private void applyNoSlow() {
+        try {
+            dev.aac.core.state.AacModule nsm = RootState.get().modules().get("no_slow");
+            if (!(nsm instanceof dev.aac.core.modules.NoSlowModule) || !nsm.isEnabled()) return;
+            dev.aac.core.modules.NoSlowModule ns = (dev.aac.core.modules.NoSlowModule) nsm;
+            if (ns.shouldKeepSprinting(useKeyDown(), forwardKeyDown(), this) && !isSprinting()) {
+                setSprinting(true);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** NoFall: clear accumulated fall distance when falling far enough. */
+    private void applyNoFall() {
+        try {
+            dev.aac.core.state.AacModule nfm = RootState.get().modules().get("no_fall");
+            if (!(nfm instanceof dev.aac.core.modules.NoFallModule) || !nfm.isEnabled()) return;
+            dev.aac.core.modules.NoFallModule nf = (dev.aac.core.modules.NoFallModule) nfm;
+            Object p = player();
+            if (p == null) return;
+            ensurePlayer(p);
+            if (fFallDistance == null) return;
+            double fall = getDouble(fFallDistance, p);
+            if (nf.shouldReset(getBool(fOnGround, p), fall, this)) {
+                fFallDistance.setDouble(p, 0.0);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** AntiVoid: jump when falling toward the void below the configured height. */
+    private void applyAntiVoid() {
+        try {
+            dev.aac.core.state.AacModule avm = RootState.get().modules().get("anti_void");
+            if (!(avm instanceof dev.aac.core.modules.AntiVoidModule) || !avm.isEnabled()) return;
+            dev.aac.core.modules.AntiVoidModule av = (dev.aac.core.modules.AntiVoidModule) avm;
+            Object p = player();
+            if (p == null) return;
+            ensurePlayer(p);
+            if (fMotionY == null) return;
+            double vy = getDouble(fMotionY, p);
+            if (av.shouldSave(getBool(fOnGround, p), playerY(), vy, this)) {
+                jump();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** AutoWeapon: switch to the best sword/axe in the hotbar. */
+    private void applyAutoWeapon() {
+        try {
+            dev.aac.core.state.AacModule awm = RootState.get().modules().get("auto_weapon");
+            if (!(awm instanceof dev.aac.core.modules.AutoWeaponModule) || !awm.isEnabled()) return;
+            dev.aac.core.modules.AutoWeaponModule aw = (dev.aac.core.modules.AutoWeaponModule) awm;
+            Object[] inv = mainInventory();
+            if (inv == null) return;
+            int[] kind = new int[9];
+            double[] dmg = new double[9];
+            for (int i = 0; i < 9 && i < inv.length; i++) {
+                if (inv[i] == null) continue;
+                String name = stackName(inv[i]);
+                int k = weaponKind(name);
+                kind[i] = k;
+                dmg[i] = k == 0 ? 0.0 : weaponDamage(name);
+            }
+            int current = selectedSlot();
+            int best = aw.bestSlot(kind, dmg, current);
+            if (best != current && aw.shouldSwitch(best, current, this)) setSelectedSlot(best);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static int weaponKind(String name) {
+        if (name == null) return 0;
+        if (name.endsWith("Sword")) return 1;
+        if (name.endsWith("Axe")) return 2;
+        return 0;
+    }
+
+    private static double weaponDamage(String name) {
+        if (name == null) return 0.0;
+        if (name.startsWith("diamond_")) return 7.0;
+        if (name.startsWith("iron_")) return 6.0;
+        if (name.startsWith("stone_")) return 5.0;
+        if (name.startsWith("gold_") || name.startsWith("golden_")) return 4.0;
+        if (name.startsWith("wood_") || name.startsWith("wooden_")) return 3.0;
+        return 2.0;
     }
 
     /** Jump Reset: jump briefly when damaged while moving forward on the ground. */

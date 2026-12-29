@@ -36,6 +36,7 @@ public final class Modules {
         list.add(new JumpResetModule());
         list.add(new AutoBlockModule());
         list.add(new SprintResetModule());
+        list.add(new AutoWeaponModule());
         // Movement
         list.add(new SprintModule());
         list.add(new StrafeModule());
@@ -48,6 +49,8 @@ public final class Modules {
         list.add(new BlockInModule());
         list.add(new TimerModule());
         list.add(new NoSlowModule());
+        list.add(new AntiVoidModule());
+        list.add(new NoFallModule());
         // Render
         list.add(new FullbrightModule());
         list.add(new EspTracersModule());
@@ -60,6 +63,11 @@ public final class Modules {
         list.add(new BedPlatesModule());
         list.add(new TrajectoriesModule());
         list.add(new FreeLookModule());
+        list.add(new NametagsModule());
+        list.add(new ClearWaterModule());
+        list.add(new BlockOverlayModule());
+        list.add(new HitColorModule());
+        list.add(new InventoryBlurModule());
         // Inventory
         list.add(new AutoArmorModule());
         list.add(new AutoToolModule());
@@ -69,6 +77,7 @@ public final class Modules {
         list.add(new AutoEatModule());
         list.add(new ChestStealerModule());
         list.add(new RefillModule());
+        list.add(new AutoGapModule());
         // World
         list.add(new ChatSpammerModule());
         list.add(new FastPlaceModule());
@@ -82,6 +91,7 @@ public final class Modules {
         list.add(new PotionStatusModule());
         list.add(new ArmorStatusModule());
         list.add(new TextGuiModule());
+        list.add(new RadarModule());
         return Collections.unmodifiableList(list);
     }
 
@@ -102,15 +112,16 @@ public final class Modules {
         return Collections.unmodifiableList(Arrays.asList(
                 "aim_assist", "auto_clicker", "hit_select", "w_tap", "velocity", "no_hit_delay",
                 "reach", "right_clicker", "triggerbot", "anti_bot", "anti_fireball",
-                "backtrack", "lag_range", "jump_reset", "auto_block", "sprint_reset",
+                "backtrack", "lag_range", "jump_reset", "auto_block", "sprint_reset", "auto_weapon",
                 "sprint", "strafe", "no_jump_delay", "fake_lag", "bridge_assist", "scaffold",
-                "anti_afk", "auto_pearl", "block_in", "timer", "no_slow",
+                "anti_afk", "auto_pearl", "block_in", "timer", "no_slow", "anti_void", "no_fall",
                 "fullbright", "tracers", "hitboxes", "pitch_lock",
                 "chams", "xray", "storage_esp", "item_esp", "bed_plates", "trajectories", "freelook",
+                "nametags", "clear_water", "block_overlay", "hit_color", "inventory_blur",
                 "auto_armor", "auto_tool", "throw_pot", "auto_heal", "auto_totem", "auto_eat",
-                "chest_stealer", "refill",
+                "chest_stealer", "refill", "auto_gap",
                 "chat_spammer", "fast_place", "fastbreak", "time_changer", "weather_changer",
                 "auto_respawn", "auto_reconnect",
-                "target_indicator", "potion_status", "armor_status", "text_gui"));
+                "target_indicator", "potion_status", "armor_status", "text_gui", "radar"));
     }
 }

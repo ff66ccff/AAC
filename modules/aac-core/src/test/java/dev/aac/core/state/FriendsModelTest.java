@@ -29,6 +29,26 @@ class FriendsModelTest {
     }
 
     @Test
+    void treatsBothLowercaseSigmaFormsAsTheSameFriend() {
+        friends.add("\u03a3");
+        friends.add("\u03c2");
+
+        assertEquals(Collections.singleton("\u03a3"), friends.all());
+        assertTrue(friends.isFriend("\u03c2"));
+        friends.remove("\u03c2");
+        assertEquals(0, friends.size());
+    }
+
+    @Test
+    void rejectsUnicodeWhitespaceOnlyNamesOnAddAndImport() {
+        friends.add(" \u2003\t");
+        assertEquals(0, friends.size());
+
+        friends.fromMap(Collections.singletonMap("friends", Arrays.asList("\u3000", "Bob")));
+        assertEquals(Collections.singleton("Bob"), friends.all());
+    }
+
+    @Test
     void ignoresNullAndBlankNames() {
         friends.add(null);
         friends.add("");
