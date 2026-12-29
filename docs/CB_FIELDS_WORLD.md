@@ -15,7 +15,7 @@ Minecraft（`IlIIIlIlIllIllIllIIllIlIl`）通过四个公开实例字段分别�
 
 `javap -p` 显示，WorldClient（`IlIIIIllIIllIlIllllIlllll`）直接继承抽象类 World（`IlIlIIIIIlIllIIlllIIIIlll`）。WorldClient 自身声明 9 个字段，其中没有 `java.util.List`。World 声明 43 个公开实例字段，其中 9 个为 `java.util.List`。
 
-查找字段时要同时核对声明类、字段名和类型。例如，`IllIIIIIIllllIlIIIIIllIIl` 在 Minecraft 中指向 WorldClient，在 World 中则是 `java.util.Calendar`。
+查找字段时要同时核对声明类、字段名和类型。例如，`IllIIIIIIllllIlIIIIIllIIl` 在 Minecraft 中指向 WorldClient，在 World 中则是 `java.util.Calendar`。本仓库的运行时探测记录见 [CB_ARMOR_POTIONS.md 的实测补充](CB_ARMOR_POTIONS.md#运行时实测补充已接入-cbbridge)；实体列表的运行时核对也记于 [CB_FIELDS_MORE.md](CB_FIELDS_MORE.md#运行时探测确认cbprobe)。
 
 ### World 声明的 9 个 List
 
@@ -92,17 +92,17 @@ Minecraft（`IlIIIlIlIllIllIllIIllIlIl`）通过四个公开实例字段分别�
 | `fWorld` | 已使用 | `inWorld()` 检查世界和玩家是否都非空，`ensureWorld()` 和 `espTargets()` 读取世界对象。 |
 | `fScreen` | 已绑定，界面状态判断待接入 | `install()` 记录字段是否找到。当前类没有通过该字段读取界面对象。 |
 | `fSettings` | 已使用 | `bindKeys()` 按字段名查找攻击、使用、前进和跳跃键，`pressed()` 读取按住状态。 |
-| `fWorldEntities` | 已用于遍历，按字段名绑定待接入 | `ensureWorld()` 扫描当前类及父类，依次检查非空列表。只要首元素具有 X 坐标字段 `IlIIIlIlIIlllIllIlIIIIllI`，就选用该列表并停止查找。这个条件无法区分多个实体列表。 |
+| `fWorldEntities` | 已按确切字段名绑定并用于遍历 | `ensureWorld()` 从当前 WorldClient 对象及其父类查找 `IlIIIIIlIIlIllIIIIllIIIll`，并确认声明类型可赋给 `List`；仅在确切字段缺失时，才回退到按首元素坐标字段猜测列表。该回退条件无法区分多个实体列表。 |
 
-目前有两处限制会影响结果。
+实体列表语义仍有一处限制：
 
-- `ensureWorld()` 在读取世界前就把 `worldBound` 设为 `true`。首次查找时若世界为空或没有列表符合条件，同一桥接实例后续调用会直接返回。
-- `espTargets()` 用 `CB_PLAYER.equals(ec.getName())` 标记玩家。`CB_PLAYER` 指向抽象类 `IllIIllIlIllllllllIlIlIlI`，玩家列表的元素类型 `IlIIlllIIIIlIllllIIlIIllI` 直接继承它，构造器接收 World 和 `com.mojang.authlib.GameProfile`。具体玩家子类的类名无法通过该相等判断。
+- 静态与运行时记录确认主列表字段及元素类型，但这不证明它就是每 tick 都更新的列表。`espTargets()` 遍历该列表，玩家判断则沿实体类的父类链匹配 `CB_PLAYER`（`IllIIllIlIllllllllIlIlIlI`）。
 
 ## 4. 相关文档与复查
 
 - [CB_KEYBINDING.md](CB_KEYBINDING.md) 记录了 GameSettings 到四个按键字段的访问路径。文末的修改建议需结合当前源码阅读，桥接已使用第 1 节的设置字段和四个按键字段。
 - [CB_WORLD_ENTITIES.md](CB_WORLD_ENTITIES.md) 讨论了实体集合与每刻更新的区别。核对玩家列表时请以第 2 节的完整字段名 `IlIIIllllIllIIIIlIlllIlll` 为准。`javap` 显示加入方法在 58 判断玩家类型，在 71 读取该字段，在 76 调用 `add`。
+- [CB_ARMOR_POTIONS.md](CB_ARMOR_POTIONS.md#运行时实测补充已接入-cbbridge) 记录 `-Daac.cbprobe=true` 的运行时探测结果；[CB_FIELDS_MORE.md](CB_FIELDS_MORE.md#运行时探测确认cbprobe) 汇总运行时字段核对。运行时记录支持实体列表字段映射，但 tick 专用语义仍待单独验证。
 
 在 PowerShell 中运行以下命令可复查类声明、泛型和方法内偏移。
 
