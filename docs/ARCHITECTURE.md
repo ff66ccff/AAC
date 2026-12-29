@@ -7,7 +7,7 @@ AAC 把客户端差异留在注入、映射和游戏桥接层。核心模块只�
 | 层 | 职责 |
 | --- | --- |
 | `aac-launcher` | 在独立进程中列出 JVM、选择 PID、定位 agent JAR，通过 JDK Attach API 调用 `VirtualMachine.loadAgent`。 |
-| `aac-agent` | 处理 `premain` 和 `agentmain`。`HookPlan` 提供匹配规则，`GameTransformer` 与 `BytecodePatcher` 改写目标方法，`Hooks` 转发事件。 |
+| `aac-agent` | 处理 `premain` 和 `agentmain`。`HookPlan` 提供匹配规则，`GameTransformer` 与 `BytecodePatcher` 改写目标方法；每个被改写的类内嵌一个自包含的静态分发器 `aac$dispatch`，`Hooks` 仅供测试与同加载器调用。 |
 | `aac-game` | `GameRuntime` 接收 hook 事件；`CoreBridge` 查找适配器，`VanillaBridge` 通过反射实现 1.8.9 的 `GameApi`。目前主要跑通的是 tick 链路。 |
 | `aac-core` | `RootState` 持有游戏接口、模块状态、档案和 i18n；`ModuleManager` 分派模块事件；`human` 提供独立的行为数学模型。GUI/HUD 将读取核心状态，目前仍在开发。 |
 | `aac-mapping` | 读取并缓存 TSV，将 MCP 键解析成运行时符号；成员查询可沿类继承关系进行。 |
@@ -20,17 +20,17 @@ AAC 把客户端差异留在注入、映射和游戏桥接层。核心模块只�
 1. **Launcher → `agentmain`。** launcher 调用 `VirtualMachine.attach(pid)` 和 `loadAgent`；目标 JVM 进入 `AacAgent.agentmain`，由 `install` 执行安装。
 2. **Bootstrap → 探测 → 计划。** `appendToBootstrap` 把自包含 agent JAR 加入 bootstrap 搜索路径。`HookPlan.detectEnvironment` 根据已加载类给出环境诊断；`AacAgent.buildSpecs` 当前并列装配已知 1.8.9 候选，不按早期诊断筛选。
 3. **注册 → 重转换。** `addTransformer(transformer, true)` 启用重转换，`retransformLoaded` 只将已加载且可修改的计划目标交给 `retransformClasses`；未加载目标在加载时经过同一 transformer。随后 `GameBootstrap.attachToAgent` 发布 runtime，`agentmain` 再尝试补充自定义加载器的搜索路径。
-4. **补丁方法 → `Hooks.clientTick`。** 目标 tick 方法入口先执行 `ALOAD 0` 取 `this`，随即执行 `INVOKESTATIC dev/aac/agent/Hooks.clientTick(Ljava/lang/Object;)V`。补丁只匹配对应的类、方法名和描述符。若 runtime 尚未发布，这次 hook 调用会直接返回。
-5. **`Hooks` → `GameRuntime`。** `Hooks` 从 `System.getProperties()` 的 `"aac.runtime"` 槽位取得 runtime 对象，并缓存反射找到的 `onHook(String, Object)` 入口，供后续调用使用。
+4. **补丁方法 → `aac$dispatch`。** 目标方法入口先推进 `LDC "<hook>"` 再 `ALOAD 0` 取 `this`，随即执行 `INVOKESTATIC <owner>.aac$dispatch(Ljava/lang/String;Ljava/lang/Object;)V`。补丁只匹配对应的类、方法名和描述符，不向目标类引入任何 AAC 类型引用；被改写的类在 `visitEnd` 时获得一个私有合成的 `aac$dispatch` 方法（只引用 `java.lang.System`、`java.util.Properties` 与 `java.util.function.BiConsumer`）。
+5. **`aac$dispatch` → `GameRuntime`。** 分发器从 `System.getProperties()` 的 `"aac.runtime"` 槽位取得 runtime 对象（`GameRuntime` 实现 `BiConsumer<String,Object>`），以 `accept(hookName, arg)` 调用；取不到或调用抛错都被吞掉，绝不影响游戏。若 runtime 尚未发布，这次 hook 调用直接返回。
 6. **`GameRuntime` → `CoreBridge` → `VanillaBridge` → `RootState.tick` → `ModuleManager.tick`。** 首个 tick 安装桥接器并向 core 提供 `GameApi`。随后每次 tick 经桥接进入模块管理器；只有在游戏内且已进入世界时，管理器才调用已启用的模块。
 
 冷启动从 `premain` 进入同一安装流程；目标类通常尚未加载，因而主要走首次加载时改写。ASM 使用 `COMPUTE_MAXS`，保留原有栈映射帧，不改变控制流。
 
 ## 类加载器：陷阱与对策
 
-- **同名类可能是不同类型。** 类的身份还取决于定义它的加载器。bootstrap append 让可委派到 bootstrap 的游戏类解析 `Hooks`；如果客户端加载器仍定义自己的副本，`"aac.runtime"` 让各副本可转发到同一个对象。跨加载器入口传 `Object`，`CoreBridge` 用 Minecraft 实例的加载器查找桥接，避免把不同加载器的类强制转换为同一类型。
-- **改 `java.class.path` 不会重建已有加载器。** 冷启动时 `premain` 默认把 agent JAR 追加到该属性，供随后从该属性建立搜索路径的宿主（如 Lunar Genesis）读取。可用 `-Daac.extendClassPath=false` 关闭。
-- **Lunar 的 GenesisClassLoader / IchorClassLoader 会建立自己的索引。** 热注入时 `exposeToGameLoaders` 扫描已定义游戏类的候选 `URLClassLoader`，去重后尝试调用公开的 `addURL`。这是兼容性尝试；Lunar 1.8.9 目前只确认了 `premain`。
+- **同名类可能是不同类型。** 类的身份还取决于定义它的加载器。补丁后的游戏类不再引用任何 AAC 类型，只通过 JDK 的 `BiConsumer` 接口与 `"aac.runtime"` 槽位通信，因此不受宿主加载器委派策略影响；跨加载器入口传 `Object`，`CoreBridge` 用自身所在的加载器（bootstrap/system，agent JAR 所在处）加载 `VanillaBridge`，避免宿主加载器隐藏或缓存旧版 AAC 类。
+- **改 `java.class.path` 不会重建已有加载器。** 冷启动时 `premain` 对非 Lunar 宿主默认把 agent JAR 追加到该属性，可用 `-Daac.extendClassPath=false` 关闭。Lunar 宿主（检测到 `lunar.dataDir` 系统属性或 Genesis 类资源）跳过该步骤。
+- **Lunar 的 GenesisClassLoader 会烘焙缓存它加载到的类。** 之前把 agent JAR 放进 `java.class.path` 后，Genesis 会把 `dev.aac.*`（包括旧版 `Hooks` / `RootState`）连同游戏类一起写进 `cache/<hash>/bake.zip` 并跨次复用，导致 `NoSuchMethodError` 或运行旧代码。现在 Lunar 不再扩展 `java.class.path`，被改写类也自包含，Genesis 不再缓存 AAC 类本身。热注入时 `exposeToGameLoaders` 仍会扫描候选 `URLClassLoader` 尝试 `addURL`；Lunar 1.8.9 的 `premain` 已实测 `env=LUNAR`、桥接与 HUD 绘制就绪。
 - **CheatBreaker 的启动链是 `Start → Main`。** `Start` 是引导入口；不能用它或启动命令里的 `Main` 代替实际持有 tick 的游戏类。CB 2026.11.0 构建中真正的 `Minecraft` 类是 `IlIIIlIlIllIllIllIIllIlIl`（系统类加载器），`runTick` 为 `IlIIlIllIlIIIlIlIlllllIlI()V`，`runGameLoop` 为 `IlIIlIIIllIIIlIllIIllIIlI()V`；完整核对过程与字段表见 [CB_FINDINGS.md][cb-findings]。CB 的探测、tick/render 计划、`premain` 与热 attach 均已实测，游戏侧 `VanillaBridge` 对 CB 的字段桥接仍待接入。
 
 ## 命名空间与映射

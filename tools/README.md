@@ -61,6 +61,17 @@ python tools/run_cb_1889.py --seconds 0
 
 （注意：若当前 shell 继承了 `ELECTRON_RUN_AS_NODE=1`，CheatBreaker.exe 会以 node 模式启动并立刻退出；脚本内的 `clean_env()` 会移除该变量。）
 
+### `run_lunar_1889.py`
+
+用 JDK 17 直接启动 Lunar Client 1.8.9 的离线缓存（Genesis 入口，默认目录 `%USERPROFILE%\.lunarclient\offline\multiver`），用于自动化测试 `premain` 与热 attach：
+
+```text
+python tools/run_lunar_1889.py --seconds 40 --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar
+python tools/run_lunar_1889.py --seconds 0
+```
+
+脚本默认使用 `%JAVA_HOME%\bin\java.exe`（可用 `--java` 覆盖），并自动选择 `natives` 下第一个目录。注意：Lunar 的 Genesis 加载器会把其 classpath 上的类烘焙进 `cache/*/bake.zip` 复用，因此 AAC 在 Lunar 宿主上不会把 agent JAR 加入 `java.class.path`；如果更新 agent 后仍看到旧版类被加载，可删除 `multiver\cache\72c13d03` 后重试。
+
 ### `run_vanilla_1889.py` / `run_forge_1889.py`
 
 这两个脚本用于本地启动 Minecraft 1.8.9。前者启动原版客户端，后者启动 Forge；两者都支持重复传入 `--jvm-arg`，也支持 `--optifine`。传入 `--seconds 0` 时脚本会打印游戏 PID 后立即返回，让游戏继续常驻：
