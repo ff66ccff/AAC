@@ -1,3 +1,12 @@
+## 最新一期 · 属性键、CB 接线与检测工具
+
+- **属性键去明文**　`BytecodePatcher` 按字符逐个构造注入分发键，`Hooks`、`GameRuntime` 和 `CoreBridge` 也以字符码恢复或拼接键名。`scan_detection.py` 的 `property keys` 命中由 20 条降至 7 条；剩余命中是配置/诊断键，审计中 `aac.home`、`aac.nolog`、`aac.extendClassPath` 已接受，`aac.cbprobe` 与 `aac.debug` 仍列待处理。
+- **CbBridge**　接入 `auto_armor` 与 `armor_switch`：仅在玩家自身容器及相关字段、方法绑定成功时扫描护甲并最多执行一次 shift-click。`refill` 虽传入库存管理方法，但没有补货选择或触发逻辑，仍未接入自动执行。盔甲与药水 HUD 数据读取已实现，游戏内显示仍待验证。
+- **OverlayRenderer**　接入 NameProtect 的名称保护，以及 Friends 列表、雷达标记和 ESP 名牌高亮；这些接线不代表各客户端的画面效果均已实测。
+- **VanillaBridge 与 AntiBot**　补充模块状态读取和执行接线；ESP 目标路径按所选 AntiBot 模式过滤疑似机器人，`HYPIXEL_2` 还检查整批玩家中的同名异 UUID 情况。
+- **聊天边界**　agent 有入站聊天包 `packetReceive` 通知路径，且 `Hooks` 提供 `chatSend` 取消入口；当前没有 `chatReceive` 过滤 hook，`ChatFilter` 模块也未接入该接收路径，因此不记作聊天过滤已实现。
+- **工具与文档**　`tools/check_all.py` 已纳入 `test_tools.py` 回归测试和 `scan_detection.py` 报告扫描；测试结果单独报告，扫描命中作为 `PASS-INFO`。同步更新工具说明、测试清单、检测审计和 CB 接线计划。
+
 ## 最新一期 · 渲染与网络回调、CB 与 Lunar 热 attach 实测
 
 - **参考仓库审计**　[参考项目](REFERENCES.md)补充了事件分发、网络处理和渲染状态管理的源码对照及许可说明。RiptermsGhost 镜像、Mujina-Public 和 OpenCommunity 采用 MIT 许可，复用时须保留适用的版权和许可声明。DarkClient 主项目采用 GPL v3，需单独核对兼容性和分发义务。MujinaBaseV2 未找到项目级许可证，取得明确授权前仅作设计对照。
