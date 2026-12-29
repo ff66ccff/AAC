@@ -161,8 +161,8 @@ CB 的 `CbBridge.chat` 为空且 CB 不拦截聊天，不应在 CB 上执行或�
 
 在单人世界等待 HUD 正常绘制后操作；本项可与聊天命令回归一并执行，CB 不在聊天 hook 支持范围内。
 
-1. 在聊天栏输入 `.toggle clock` 和 `.toggle keystrokes`，确认两个模块均为开启状态。检查屏幕上出现时钟和按键控件；按键控件应能反映 WASD、空格及鼠标按键状态。
-2. 再分别输入 `.toggle clock` 和 `.toggle keystrokes` 关闭模块。确认游戏 HUD 中对应控件隐藏。
+1. 先输入 `.modules` 查看 `clock` 和 `keystrokes` 当前状态；仅对处于关闭状态的模块输入对应 `.toggle` 命令，使两者都开启。检查屏幕上出现时钟和按键控件；按键控件应能反映 WASD、空格及鼠标按键状态。
+2. 确认两者都处于开启状态后，再分别输入 `.toggle clock` 和 `.toggle keystrokes` 关闭模块。确认游戏 HUD 中对应控件隐藏。
 3. 打开 HUD 编辑器。即使这两个模块处于关闭状态，`clock` 与 `keystrokes` 控件仍应显示编辑器预览/边框；关闭编辑器后，游戏 HUD 中它们仍保持隐藏。
 4. 检查 `aac.log` 中两次切换各自对应的 `command .toggle clock -> toggled clock on/off` 与 `command .toggle keystrokes -> toggled keystrokes on/off`（实际 on/off 顺序取决于初始状态）。
 
@@ -170,13 +170,16 @@ CB 的 `CbBridge.chat` 为空且 CB 不拦截聊天，不应在 CB 上执行或�
 
 ## CB 专项检查
 
-启动 CheatBreaker 1.8.9 并进入单人世界，检查 `%USERPROFILE%\.aac\logs\aac.log` 和 CB 脚本输出 `%TEMP%\cb_run.out`：
+启动 CheatBreaker 1.8.9 并进入单人世界，检查 `%USERPROFILE%\.aac\logs\aac.log` 和 CB 脚本输出 `%TEMP%\cb_run.out`。为同时核对 CB 字段探测，可用以下命令启动；`--seconds 0` 会打印 PID 后让游戏继续运行：
+
+    python tools/run_cb_1889.py --seconds 0 --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar --jvm-arg=-Daac.cbprobe=true
 
 - `cb bridge installed`：要求字段值为 `world=true`、`screen=true`、`keys=true/true`、`health=true`（原始日志顺序为 world、screen、keys、health，中间还会包含其他绑定字段）。keys 两项依次表示攻击键、前进键绑定。
 - `root started: env=CHEATBREAKER version=1.8.9 ... modules=99 enabled=...`。
 - 控制台/`cb_run.out` 应持续出现 `[AAC] started=true ticks=...`，至少比较两行，确认 ticks 递增；CB 的 `renders` 也应递增。进入世界后应有 `world joined at tick ...`，实际 HUD 显示时应有 `hud drawn first time ...`。
+- 在 `aac.log` 搜索 `cbprobe`：启动阶段应有 `cbprobe install` 和 `cbprobe post`；进入单人世界、玩家对象可用后应有 `cbprobe tick`，并记录玩家及其子对象字段。主菜单阶段出现 `cbprobe no player yet` 属正常情况；字段核对完成后移除 `-Daac.cbprobe=true`，避免后续启动持续输出探测日志。
 
-**通过：**上述绑定布尔值满足要求、root 行为 CHEATBREAKER 且 modules=99、ticks 持续增长，并且进入世界后 HUD 可见。**失败：**任一绑定为 false、root 未启动/模块数不符、ticks 不增长或 HUD 不可见。`keys` 失败时核对 `CbBridge.bindKeys` 中 GameSettings/KeyBinding 字段及按键字段；world/screen 失败时对照 CB 当前版本混淆字段与 `docs/CB_WORLD_ENTITIES.md`、`docs/CB_KEYBINDING.md`；root/ticks 失败时检查 agent.log 的 CB 目标类 `patched`、CB hook 和本次进程日志；只有 HUD 失败时检查 `cb overlay ready`、字体绑定和渲染异常。CB 聊天未拦截是当前已知范围，不作为本专项失败。
+**通过：**上述绑定布尔值满足要求、root 行为 CHEATBREAKER 且 modules=99、ticks 持续增长，进入世界后 HUD 可见，且日志中有 `cbprobe tick`。**失败：**任一绑定为 false、root 未启动/模块数不符、ticks 不增长、HUD 不可见，或进世界后仍未出现 `cbprobe tick`。`keys` 失败时核对 `CbBridge.bindKeys` 中 GameSettings/KeyBinding 字段及按键字段；world/screen 失败时对照 CB 当前版本混淆字段与 `docs/CB_WORLD_ENTITIES.md`、`docs/CB_KEYBINDING.md`；探测失败时检查 `cbprobe failed` 及字段类型和对象链；root/ticks 失败时检查 agent.log 的 CB 目标类 `patched`、CB hook 和本次进程日志；只有 HUD 失败时检查 `cb overlay ready`、字体绑定和渲染异常。CB 聊天未拦截是当前已知范围，不作为本专项失败。
 
 ## 模块与 i18n 数量核对
 
