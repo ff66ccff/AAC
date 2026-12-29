@@ -16,7 +16,7 @@
 - **[Xray](RENDER_HOOKS.md)**：Vanilla、Forge 和 Lunar 已有 `renderBlockCancel` 接线。使用 `VanillaBridge` 的非 CB 路径由 `CoreBridge` 注册 `aac.blockCancel`，按方块白名单决定是否跳过原渲染。切换开关或修改设置后尚不会自动重建区块；白名单过滤、被包围矿石的显示和关闭后的地形恢复均待进世界核对。
 - **Chams**：[VanillaBridge](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 在 `renderEntity` 入口应用单次可见着色，在 `renderEntityReturn` 正常返回时恢复颜色、纹理开关和多边形模式。异常退出不触发返回通知，后续同线程的 tick 或覆盖层回调只能尝试兜底清理。仍需实测后续实体和 HUD 是否受影响。
 - **方块标记**：Block ESP、Search 和 Spawner Finder 已在 `OverlayRenderer` 中筛选方块并投影为 2D 屏幕标记，位置和跟随效果待实测，尚无对应的 3D 世界绘制。
-- **3D 渲染**：Storage ESP、Item ESP、Bed Plates、Trajectories 和 Hitboxes 的世界空间绘制尚未实现。
+- **3D 渲染**：Storage ESP、Item ESP、Bed Plates、Trajectories 和 Hitboxes 的世界空间绘制尚未实现；进世界的 3D 实测也仍待完成。
 - **AntiBot**：启用后，`VanillaBridge.espTargets()` 会排除判定为机器人的玩家；过滤结果待实测。CB 的实体列表未接入该过滤。
 
 ## 网络包队列已接线，联机行为待验证
@@ -30,13 +30,14 @@
 - **准星目标**：2026.11.0 的 [hitResult 字段](CB_TARGET_FIELDS.md#实现状态)已有静态映射，`CbBridge` 已接入字段绑定和读取。仍需进世界确认瞄准空气、方块和实体时的实际命中结果，以及目标名称、生命值和距离能否正确更新或清空。[实体列表](CB_WORLD_ENTITIES.md)及坐标也待核对。
 - **聊天**：[聊天发送 Hook](CB_CHAT_HOOK.md) 已有目标类插桩记录。仍需从聊天栏端到端确认 `.help` 等本地命令是否被处理并拦截、普通消息是否正常发送。`CbBridge.chat()` 仍为空，命令反馈不会经该方法显示。
 - **盔甲和药水**：[`CbBridge` 已接入 HUD 数据读取](CB_ARMOR_POTIONS.md#运行时实测补充已接入-cbbridge)，填入装备及剩余耐久、药水效果及剩余时间；进世界后的 HUD 显示和更新待实测。
-- **背包、护甲更换和 Refill**：`applyHotbar()` 会识别 `auto_armor`、`armor_switch` 和 `refill`，但当前 `manageInventory()` 只是安全占位并始终返回 `false`。`CbBridge` 注释说明 CB 还没有经过验证的窗口槽点击绑定；为避免物品丢失，护甲更换和背包补货不自动执行，仍需手动操作。
+- **背包、护甲更换和 Refill**：`manageInventory()` 已绑定 CB 2026.11.0 的窗口点击方法；只在打开的是玩家自身容器时，从 36 格主背包/快捷栏中挑选更优的盔甲，并按 `auto_armor` 或 `armor_switch` 条件每 tick 至多 shift-click 一件。打开箱子等其他容器时会退出，不会对其执行点击。`refill` 虽被识别并传入方法，但当前没有补货动作；仅启用 Refill 不会触发背包管理。窗口槽映射、实际装备交换/冷却和物品安全仍需进世界验证。
+- **ChatFilter 入站过滤**：核心 `ChatFilterModule` 支持 `HIDE` 和 `CENSOR` 规则，但当前 `VanillaBridge` 没有 `chatReceive` 过滤实现；`packetReceive` 仅是入站聊天 Hook 通知，不改写或取消消息。因此 Vanilla/Forge 的入站消息当前不会应用这两种过滤，CB 也未接入。CB 聊天输入、本地命令拦截和普通消息发送仍需端到端验证。
 - **网络与世界渲染**：CB 的通用网络计划为空，方块和实体世界渲染 Hook 未接入，也未安装 Xray 的方块取消回调。
 
 ## 其他版本、属性键和构建问题
 
 - 现有客户端实测限于 1.8.9 的 Vanilla、Forge + OptiFine、Lunar 和 CB 2026.11.0。CB 1.7.10、其他 Minecraft 版本、Fabric、Badlion、Feather 以及其他 Lunar、Forge 或 CB 构建仍需单独核对映射和验证。
-- [Hooks](../modules/aac-agent/src/main/java/dev/aac/agent/Hooks.java) 和 [BytecodePatcher](../modules/aac-agent/src/main/java/dev/aac/agent/BytecodePatcher.java) 的内部回调属性键去明文已完成，改为运行时构造。当前 `scan_detection` 对受检 JAR 显示剩余 7 条配置属性命中（含重复使用的键），这些属于已接受、可评估项；不再把内部回调键列为未解决的明文问题。配置属性仍包括 `aac.home`、`aac.nolog`、`aac.extendClassPath`、`aac.cbprobe` 和 `aac.debug`；链接的[审计记录](ANTI_DETECTION_AUDIT.md#7-agent-jar-扫描结果2026-12-29)中的扫描数字属于旧 JAR 的历史结果。
+- [Hooks](../modules/aac-agent/src/main/java/dev/aac/agent/Hooks.java) 和 [BytecodePatcher](../modules/aac-agent/src/main/java/dev/aac/agent/BytecodePatcher.java) 的内部回调属性键去明文已完成，改为运行时构造。扫描记录中的 7 条配置属性命中（含重复使用的键）均按已接受项处理，不再作为待解决项；不再把内部回调键列为未解决的明文问题。配置属性为 `aac.home`（2 处）、`aac.nolog`（2 处）、`aac.extendClassPath`、`aac.cbprobe` 和 `aac.debug`；链接的[审计记录](ANTI_DETECTION_AUDIT.md#7-agent-jar-扫描结果2026-12-29)保留扫描明细和历史数字。
 - 并发 Gradle 构建偶发文件锁。遇到锁冲突时，等正在运行的构建结束后串行重试，并保留锁文件路径和失败任务名，见[排障说明](TROUBLESHOOTING.md#8-并发-gradle-构建遇到文件锁)。
 
 ## 已实现或已有记录的辅助项
