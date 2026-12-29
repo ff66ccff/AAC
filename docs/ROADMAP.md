@@ -24,8 +24,8 @@
 - ✅ ClickGUI 提供分类浏览、搜索、模块启停、设置调整与重置、快捷键绑定、语言和配置档案切换。
 - ✅ HUD 提供按键、坐标、朝向和模块列表等组件；编辑器支持拖动和重置布局，布局保存在 `hud.json`。
 - ✅ 配置档案支持保存、加载和校验模块开关、设置与按键绑定；切换档案时先保存当前档案。
-- ✅ 简体中文和英文资源各有 436 个一致的翻译键，99 个模块的名称和说明键均齐全。
-- ✅ 已整理桥接与缺口文档：[接线状态](WIRING_STATUS.md)、[缺口分析](GAP_ANALYSIS.md)、[渲染 Hook](RENDER_HOOKS.md)、[聊天命令 Hook](COMMAND_HOOKS.md) 和 [CB 按键桥接](CB_KEYBINDING.md)。剩余工作集中在世界 3D 绘制、CB 实体数据运行时验证和更多客户端覆盖。
+- ✅ 英文资源 `en_us.json` 经 Python 解析实测有 436 个顶层键；中英文资源均覆盖 99 个模块的名称和说明键。
+- ✅ 已整理桥接与缺口文档：[接线状态](WIRING_STATUS.md)、[缺口分析](GAP_ANALYSIS.md)、[渲染 Hook](RENDER_HOOKS.md)、[聊天命令 Hook](COMMAND_HOOKS.md) 和 [CB 按键桥接](CB_KEYBINDING.md)。剩余工作集中在世界 3D 绘制、CB 实体列表和目标信息运行时验证，以及更多客户端覆盖。
 
 **验收：** 以上基础实现与文档已具备；模块逐项接线及跨客户端回归属于后续工作。
 
@@ -33,19 +33,19 @@
 
 | 待办 | 涉及文件 | 验收标准 |
 | --- | --- | --- |
-| ✅ agent 世界渲染 hook 管线与 `VanillaBridge` 的块/实体回调收集已就绪；待完成 Xray 方块过滤、Chams 实体着色和方块 ESP 的 3D 绘制。 | `modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java`、`AacAgent.java`、`BytecodePatcher.java`；`modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java`、`OverlayRenderer.java`、`VanillaBridge.java`；`modules/aac-core/src/main/java/dev/aac/core/modules/XrayModule.java`、`ChamsModule.java`、`BlockEspModule.java`；`docs/RENDER_HOOKS.md` | 1.8.9 映射目标在 Vanilla/Forge 与 Lunar 实际字节码中唯一命中；Xray 开关与白名单能过滤并恢复方块，Chams 能按设置绘制且渲染状态恢复，方块 ESP 能随世界位置绘制；切换世界或关闭模块后无残留。当前剩余验收是完成 3D 绘制并记录客户端结果。 |
-| ✅ 已完成：`OverlayRenderer.hudVisible` 让 HUD 绘制按对应模块开关门控；编辑器模式仍显示全部组件供布局。 | `modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java`、`VanillaBridge.java`、`CbBridge.java`；`modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java`；`docs/WIRING_STATUS.md` | 非编辑器模式下对应模块关闭时不绘制，开启时按配置绘制；编辑器模式始终显示全部组件供布局。 |
-| ✅ CB `espTargets` 已改为精确字段绑定；继续完成运行时实体数据验证。 | `modules/aac-game/src/main/java/dev/aac/game/CbBridge.java`；`docs/CB_FINDINGS.md`、`docs/CB_FIELDS_WORLD.md` | 已核对目标 CB 构建的字段声明类、类型及访问路径，并保留空值/字段不可用时的安全回退；剩余验收是确认进入世界后列表非空、实体与坐标和游戏内目标一致，并记录构建实测结果。 |
+| ✅ agent 世界渲染 hook 管线与 `VanillaBridge` 的块/实体回调收集已就绪；Xray、Chams、Block ESP、Storage ESP、Item ESP、Bed Plates、Trajectories 和 Hitboxes 的可执行 3D 世界绘制仍未完成。 | `modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java`、`AacAgent.java`、`BytecodePatcher.java`；`modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java`、`OverlayRenderer.java`、`VanillaBridge.java`；`modules/aac-core/src/main/java/dev/aac/core/modules/`；`docs/RENDER_HOOKS.md`、`docs/KNOWN_ISSUES.md` | 1.8.9 映射目标在 Vanilla/Forge 与 Lunar 实际字节码中唯一命中；上述效果完成世界绘制、过滤或着色，切换世界或关闭模块后无残留。HUD Tracers 属于屏幕空间绘制，不能替代这项验收；当前剩余验收是完成 3D 绘制并记录客户端结果。 |
+| ✅ HUD 门控已完成：`OverlayRenderer.hudVisible` 让 HUD 绘制按对应模块开关门控；编辑器模式仍显示全部组件供布局。 | `modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java`、`VanillaBridge.java`、`CbBridge.java`；`modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java`；`docs/WIRING_STATUS.md` | 非编辑器模式下对应模块关闭时不绘制，开启时按配置绘制；编辑器模式始终显示全部组件供布局。 |
+| ✅ CB 盔甲和药水数据已接入 `CbBridge`；CB 实体列表的运行时内容和准星目标信息仍待验证或接入。 | `modules/aac-game/src/main/java/dev/aac/game/CbBridge.java`；`docs/CB_ARMOR_POTIONS.md`、`docs/CB_TARGET_FIELDS.md`、`docs/CB_FIELDS_WORLD.md` | 盔甲槽位、剩余耐久和药水效果已填充对应模型；进入世界后仍需确认实体列表非空且实体、坐标符合 ESP 语义。准星目标字段及 `targetName()`、`targetHealth()`、`hasTarget()` 仍不可用，需完成运行时探测后接入。 |
 | ✅ Minecraft 1.8.9 OBF/SRG 聊天 hook 已端到端接入本地 AAC 命令；继续扩展其他客户端入口。 | `modules/aac-agent/src/main/java/dev/aac/agent/HookSpec.java`、`BytecodePatcher.java`、`HookPlan.java`、`AacAgent.java`、`Hooks.java`；`modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java`、`CoreBridge.java`、`VanillaBridge.java`；`modules/aac-core/src/main/java/dev/aac/core/RootState.java`、`command/`；`docs/COMMAND_HOOKS.md` | `.toggle sprint` 等命令在 1.8.9 OBF/SRG 入口执行并拦截原消息，普通聊天照常发送；已覆盖 hook 参数、布尔分支、反馈不递归及无玩家/世界时安全路径。CB 和其他客户端仍需分别接入并实测。 |
 | 增加 Forge 与 Lunar 的自动回归脚本，检查注入、hook 匹配和关键界面路径。 | 新增 `tools/regression/forge-1.8.9.ps1`、`tools/regression/lunar-1.8.9.ps1` 和 `docs/CLIENT_REGRESSION.md`；`modules/aac-agent/src/test/java/dev/aac/agent/` | 脚本能在目标环境启动测试实例、收集注入日志并对必需 hook 做匹配断言；非零退出能报告失败原因；Forge 与 Lunar 均有可重复的通过记录，且不把 HUD 首次绘制通过误报为所有模块通过。 |
 
 ## M4 — 更多客户端与加载器（规划中，未实测）
 
-计划适配 Badlion Client 和 Feather Client，验证 Fabric，并扩展 Forge 的版本覆盖。上述新增组合均未实测。验收时按客户端、加载器和游戏版本记录启动、界面、档案及代表性模块的测试结果。
+计划适配 Badlion Client 和 Feather Client，验证 Fabric，并扩展 Forge 的版本覆盖；CB 1.7.10、其他 Minecraft 版本以及 Lunar 新版尚未验证。上述新增组合均未实测。验收时按客户端、加载器和游戏版本记录启动、界面、档案及代表性模块的测试结果。
 
 ## M5 — Minecraft 版本扩展（规划中，未实测）
 
-计划逐步覆盖 1.7.10 至 26.x，目前仅实测过 1.8.9。后续将逐版适配共用模块和界面，验证启动与代表性功能，并记录兼容性限制。
+计划逐步覆盖 1.7.10 至 26.x，目前仅实测过 1.8.9；CB 1.7.10 和其他未记录的版本组合不视为已支持。后续将逐版适配共用模块和界面，验证启动与代表性功能，并记录兼容性限制。
 
 ## M6 — 检测韧性与性能
 
