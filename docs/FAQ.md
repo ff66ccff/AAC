@@ -59,7 +59,7 @@ A：在 Minecraft 1.8.9 Vanilla/OptiFine 或 Forge 的聊天栏输入 `.toggle s
 
 **Q：CB 聊天命令现在可用吗？**
 
-A：还不能确认。[CB 热 attach 日志](VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189)显示，agent 已对 `chatSend` Hook 的目标类插桩。`CbBridge.chat(String)` 仍是空方法，无法通过它显示命令反馈。聊天栏输入 `.help` 后能否在本地处理并拦截原文、能否看到反馈，以及普通消息能否正常发送，都还没有端到端实测。详见[CB 聊天 Hook 记录](CB_CHAT_HOOK.md)。
+A：CB 的 `chatSend` 目标已列入 agent hook，且最新热 attach 日志记录了目标类改写；但聊天栏命令处理、普通消息发送和反馈都没有端到端实测。`CbBridge.chat(String)` 仍为空方法，不能据此期待 AAC 反馈显示。CB 没有通用入站聊天 hook。详见[CB 聊天 Hook 记录](CB_CHAT_HOOK.md)。
 
 **Q：为什么 ClickGUI 打不开？**  
 A：GUI 只在主菜单，或已经进入世界且当前没有其他 GUI 界面时处理输入；在设置、背包等其他界面中不会打开，已打开时也会关闭。
@@ -101,9 +101,11 @@ A：已接入[盔甲和药水数据读取](CB_ARMOR_POTIONS.md)。每次更新�
 
 **Q：CB 会自动更换护甲或从背包补货吗？**
 
-A：在仓库版本 `f847fb5` 中，`applyHotbar()` 能识别 Auto Armor（`auto_armor`）、Armor Switch（`armor_switch`）和 Refill（`refill`），但 `manageInventory()` 始终返回 `false`。该版本尚未验证背包窗口的槽位点击操作。为避免丢失物品，换甲和补货都不会自动执行，需要手动操作。
+A：当前 CB 源码的 `manageInventory()` 已有 `auto_armor` 和 `armor_switch` 路径：只在打开玩家自己的容器且字段、控制器方法绑定成功时，扫描背包护甲并至多执行一次 shift-click。CB 实际槽位点击和换甲结果仍待进世界验证；打开箱子时不应操作箱子。`refill` 虽被读取并传入该方法，但没有接入补货判断或点击路径，所以仅启用 Refill 不会自动补货。
 
-如果所用构建已接入护甲槽位点击，换甲效果仍需进世界验证。仅启用 Refill 不会自动补货。
+**Q：ChatFilter 会过滤收到的聊天吗？**
+
+A：Vanilla、Forge 和 Lunar 已在 `handleChat(S02PacketChat)` 入口接入 `chatReceive` 判定，并由 `VanillaBridge` 读取消息文本。当前只有 `HIDE` 模式会拦截匹配消息；`CENSOR` 尚不能改写聊天组件，所以匹配消息仍按原样显示。`filter_own=false` 时桥接会放行所有入站消息，因为该入口无法可靠区分本地回显和他人消息。CB 没有 `chatReceive` hook。各客户端实际显示仍需进世界验证，详见[网络 Hook 记录](NETWORK_HOOKS.md)。
 
 **Q：CB 已接入哪些快捷栏（hotbar）动作？**
 
@@ -141,7 +143,7 @@ A：先阅读[贡献指南](../CONTRIBUTING.md)和[行为准则](../CODE_OF_COND
 A：见[参考项目记录](REFERENCES.md)，其中列出参考仓库、许可证、用途和 AAC 的设计对照；参考不代表 AAC 复制或依赖了这些项目的代码。
 
 **Q：数据包 hook 能让 Blink 或 FakeLag 延迟发包吗？**
-A：当前 VanillaBridge 已接入出站取消判定和有界 FIFO 队列：Blink 可暂存发包，FakeLag 可按判定延迟发送；正常释放时由桥接重新调用单参数 `sendPacket(Packet)`。判定只在客户端线程执行，队列最多 512 个包；非客户端线程、连接不可用、队列已满或桥接异常时会放行原发送。世界/连接切换会清空队列，CB 尚无通用网络包 hook。入站 hook 仍只通知聊天包处理，不会延迟入站包。该路径有自动化测试，但仍需进世界实测；见[网络 Hook 记录](NETWORK_HOOKS.md)。
+A：当前 VanillaBridge 已接入出站取消判定和有界 FIFO 队列：Blink 可暂存发包，FakeLag 可按判定延迟发送；正常释放时由桥接重新调用单参数 `sendPacket(Packet)`。判定只在客户端线程执行，队列最多 512 个包；非客户端线程、连接不可用、队列已满或桥接异常时会放行原发送。世界/连接切换会清空队列。Vanilla、Forge 和 Lunar 的入站聊天 hook 可按 ChatFilter 的 `HIDE` 规则跳过匹配消息，但不延迟其他入站包；CB 尚无通用网络包 hook 或 `chatReceive`。该路径有自动化测试，但仍需进世界实测；见[网络 Hook 记录](NETWORK_HOOKS.md)。
 
 **Q：Panic、静默日志、平滑和抖动现在是什么状态？**
 A：源码中 Panic 按键路径会调用 `disableAllModules()`；`AacLog` 和 `AgentLog` 都检查 `aac.nolog`，该开关针对文件日志，不代表标准输出或内存事件也关闭。AimAssist 使用 `smooth_speed` 和 `max_step` 平滑转向，AutoClicker 使用 `jitter` 和 `jitter_mode` 调整点击间隔。这些属于源码核对结果，详见[已知问题](KNOWN_ISSUES.md)；不应据此推断特定客户端的游戏内行为已验收。

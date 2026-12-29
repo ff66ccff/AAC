@@ -17,10 +17,11 @@
 | --- | --- | --- | --- |
 | NameProtect 在 ESP 名称和目标标签 | Vanilla、Forge、Lunar；准备可注入真实名的 QA 数据 | Player ESP 的名称标签、准星 `target_info` 在开启、换 `alias`、关闭时的变化 | Overlay 已处理投影名称标签和目标信息文本；真实名不会由游戏路径自动填充，原版聊天和 Tab 不在接线范围；ESP 方框本身不含名字 |
 | Friends 高亮 | Vanilla、Forge、Lunar；预置好友和非好友 | Nametags 与 Radar 的好友色，关闭 `highlight` 和模块后的回退色 | 已接到名称标签和 Radar 点；不要求 ESP 方框或 Tracers 变色；好友名单不会自动填充 |
+| ChatFilter 入站聊天显示 | Vanilla、Forge、Lunar；获准私有环境准备命中词与不命中消息 | `chat_filter` 开启时比较 `HIDE`、`CENSOR`、大小写设置和 `filter_own`；关闭后复测 | `chatReceive` 已接 `handleChat`，`HIDE` 匹配时会跳过原处理；`CENSOR` 目前不改写组件，仍显示原文。`filter_own=false` 会放行所有入站消息。CB 无此 hook |
 | AntiBot 的 ESP 过滤 | VanillaBridge 路径；安排新进玩家、稳定对照玩家 | 开启 `anti_bot` 前后 Player ESP、Nametags、Tracers、Radar 的候选变化 | `VanillaBridge.espTargets()` 会过滤；CB 的实体列表未接入 AntiBot；无稳定 bot 样本记未验证 |
 | Blink / FakeLag 真实延迟与重发 | Vanilla、Forge、Lunar 私有测试服 | 服务端包时间或可核对序号：原发送取消、延迟到期后按 FIFO 重发一次、关闭模块后的释放 | 单参数 `sendPacket(Packet)`、客户端 tick 线程和最多 512 个队列项已实现；CB 没有通用 packet hook；回调次数不能代替服务端收包证据 |
 | CB hotbar 动作 | CB 1.8.9 构建 2026.11.0；无 Screen 进世界 | 自动切槽、右击使用、四 tick 使用冷却，以及 `auto_gap`、`auto_heal`、`throw_pot`、`auto_eat`、`auto_item`、`throw_debuff`、`auto_pearl`、`auto_tool`、`auto_weapon` 的实际效果 | `CbBridge.applyHotbar()` 已接执行路径；字段绑定、真实按键和世界效果仍需逐项手测 |
-| CB 盔甲更换 / Refill 预期 | CB；预置更好盔甲和背包补货候选 | 开启 `auto_armor`、`armor_switch`、`refill` 后等待多个 tick，再检查装备、背包和快捷栏 | 当前 `manageInventory()` 固定返回 `false`，这些动作应保持手动，不应自动点击、换甲或补货；这是当前未实现的预期，不是通过条件 |
+| CB 护甲更换 / Refill | CB；预置更好护甲、低耐久护甲和低于阈值的快捷栏物品及背包候选 | 分别单独启用 `auto_armor`、`armor_switch`、`refill`；先在玩家自身容器状态观察，再打开箱子作安全对照，记录装备、背包和快捷栏变化 | `manageInventory()` 已有 `auto_armor`/`armor_switch` 的玩家容器护甲扫描和 shift-click 路径，实际绑定及更换仍待验证；其他容器不得被点击。`refill` 没有自动执行路径，预期不补货 |
 | Xray / Chams 进世界 | Vanilla、Forge、Lunar；CB 不适用 | Xray 的白名单、遮挡矿石、区块重建和关闭恢复；Chams 的颜色、模式、后续实体和 HUD 是否残留 | Xray cancel 和 Chams 单次可见 pass 已接入；Xray 不会自动重建区块，Chams 没有 `hidden_color` 第二遍，异常退出只做兜底清理 |
 | Block ESP 2D 投影进世界 | Vanilla、Forge、Lunar；准备已知方块、矿石和刷怪笼 | `OUTLINE`、`FILL`、`BOTH` 或 tracer 的屏幕位置随相机移动、距离和视口裁剪变化 | `Block ESP`、Search、Spawner Finder 只根据近期 `renderBlock` 记录投影屏幕 2D 标记；没有世界空间 3D 方框；CB 没有方块数据源 |
 
@@ -68,9 +69,17 @@ P0 项目的具体操作、失败排查和证据要求见下文对应章节。�
 | NameProtect（`name_protect`） | QA 环境已预置待替换真实名，`alias` 非空；打开有该名字的 Nametags、Target Info 或 Friends 控件，另留一个不匹配名字。 | 比较关闭、开启及换别名时的同一行，最后关闭恢复对照。 | 经过 AAC Overlay 文本处理的匹配名字替换为别名，不匹配名字不变；关闭或缺真实名时原样显示。原版聊天和 Tab 不在已接线范围。 | 查真实名是否注入、当前文本是否匹配、别名是否只含空白、控件是否有真实数据；不以原版名字变化作判据。 |
 | Friends（`friends`） | QA 名单预置一个好友、另有一名非好友；启用 Nametags 与 Radar，将 `color` 调为易区分的颜色，先关闭 NameProtect。 | 比较 `highlight` 开/关，再关闭 Friends；同时核对好友列表。 | Friends 开且 `highlight=true` 时，只对命中的玩家名称标签和雷达点使用好友色；关闭高亮或模块则回到默认色。好友列表最多显示 8 名；不要求 ESP 框或连线变色。 | 核对名单、实际目标名、雷达距离和标签淡出；名单为空时游戏内不画列表，编辑器的占位不是名单。 |
 
+### ChatFilter 入站显示（HIDE 已接，CENSOR 未接）
+
+`HookPlan.network1889` 会在 Vanilla、Forge 和 Lunar 的入站 `handleChat(S02PacketChat)` 上分别安装 `packetReceive` 通知和 `chatReceive` 判定。`VanillaBridge.filterReceivedChat()` 读取组件文本并调用 `ChatFilterModule`；匹配且模式为 `HIDE` 时跳过原处理。由于当前没有安全的组件改写路径，`CENSOR` 不会遮盖词语，消息仍原样显示。桥接无法区分本地回显与其他玩家消息：`filter_own=false` 会直接放行所有收到的消息；为 true 时按词表处理入站内容。CB 的 `network1889(CB)` 返回空计划，没有 `chatReceive`。
+
+| 项目 | 前置 | 操作 | 当前源码预期 | 失败排查 |
+| --- | --- | --- | --- | --- |
+| ChatFilter（`chat_filter`） | Vanilla、Forge 或 Lunar；准备含配置词、不同大小写及不含配置词的入站消息；确认 `words`、`case_sensitive`、`mode` 和 `filter_own` 设置。 | 模块关闭时记基线；开启后用 `HIDE` 测命中/未命中、大小写和 `filter_own` 开关，再用 `CENSOR` 对照；最后关闭模块复测。 | `HIDE` 且 `filter_own=true` 时，匹配消息应被跳过，不匹配消息正常显示；`filter_own=false` 时全部放行。`CENSOR` 当前不改写消息，仍显示原文。记录各客户端实际显示；CB 不适用。 | 核对 `chatReceive` 目标改写、`VanillaBridge.filterReceivedChat()` 的组件读取和模块设置；区分消息未到达、Hook 放行/拦截与 UI 实际显示。入站包可能因线程切换进入 `handleChat` 两次。 |
+
 ## Blink / FakeLag：出站取消与重发
 
-以[网络包 Hook](NETWORK_HOOKS.md)为准：已接线并有 fixture / 模拟连接测试，**未见实际入世界的联机收包、时序或重连验证**。CB 未接通用包 hook。Vanilla、Forge、Lunar 须分别确认单参数 `NetworkManager.sendPacket(Packet)` 入口和客户端 tick 线程；Lunar 的 NAMED 只是候选映射。带监听器的重载不在测试范围，入站 hook 仅通知聊天。
+以[网络包 Hook](NETWORK_HOOKS.md)为准：已接线并有 fixture / 模拟连接测试，**未见实际入世界的联机收包、时序或重连验证**。CB 未接通用包 hook。Vanilla、Forge、Lunar 须分别确认单参数 `NetworkManager.sendPacket(Packet)` 入口和客户端 tick 线程；Lunar 的 NAMED 只是候选映射。带监听器的重载不在测试范围。入站聊天包有 `packetReceive` 通知和 `chatReceive` 判定，后者只在 ChatFilter 的 HIDE 条件满足时跳过聊天处理，不延迟入站包。
 
 | 项目 | 前置 | 操作 | 期望 | 失败排查 |
 | --- | --- | --- | --- | --- |
@@ -96,11 +105,11 @@ P0 项目的具体操作、失败排查和证据要求见下文对应章节。�
 | 项目 | 前置 | 操作 | 期望 | 失败排查 |
 | --- | --- | --- | --- | --- |
 | hotbar 动作 | 关闭所有会抢占使用键的模块，进入无 Screen 的世界；按项目准备金苹果、药水、食物、关键词物品、末影珍珠、工具和剑/斧，记录初始槽位与数量。 | 逐项只开启一个模块，设置 `chance=100`、足够长的冷却对照；制造低血、低饥饿、目标距离、挖掘或武器优劣等触发条件，记录切槽、右击/投掷、数量变化和 4 tick 冷却。随后关闭模块并重复。 | `CbBridge.applyHotbar()` 已实现自动扫描、切换快捷栏和右击使用；符合条件时应发生一次动作，使用状态应在下一 tick 维护，关闭或离开世界应释放自动按键。没有触发条件时不应自行动作。 | 查 `aac.log` 中 `hotbar` / `right click` 警告、当前槽位字段和实际物品数量；CB 的字段接线或世界效果未确认时分别记为“接线已实现”和“游戏内未验证”，不以 tick 增长代替动作证据。 |
-| CB 盔甲更换 / Refill 的负向预期 | 预置耐久更高的替换盔甲，以及低于阈值且背包中有候选的快捷栏物品；分别只开 `auto_armor`、`armor_switch`、`refill`。 | 保持站立并等待多个 tick，打开背包前后各观察一次；记录装备槽、背包槽和快捷栏数量，最后手动完成一次换甲或补货作对照。 | 这三项当前**不应自动执行**：`CbBridge.manageInventory()` 固定返回 `false`，不能自动窗口点击、换甲、交换或补货；模块判断和 `nextSlot` 逻辑存在，但 CB 游戏动作未实现。 | 若发生自动点击，记录完整视频和槽位变化并标为源码行为回归；若只有模块开关变化或日志警告，不算动作通过。参见 [CB 接线计划](CB_WIRING_PLAN.md)。 |
+| CB 护甲更换 / Refill | 预置可比较的护甲及 Refill 补货候选；分别单开 `auto_armor`、`armor_switch`、`refill`。 | 在自身容器可用时观察多 tick，再打开箱子重复；记录护甲槽、背包和快捷栏每次变化。 | `auto_armor`/`armor_switch` 有源码 shift-click 路径，确认仅点玩家容器且每 tick 至多一次；核对实际换装。`refill` 没有自动动作，快捷栏不应变化。 | 如果自身容器未触发，核对反射字段/窗口点击绑定、候选条件和冷却；若箱子被点击，记为安全边界回归。参见 [CB 接线计划](CB_WIRING_PLAN.md)。 |
 | 盔甲 HUD（`armor_status` → `armor`） | 带几件名称、耐久已知的可损耗盔甲，留一个空槽。 | 空装进入，再逐件穿戴；替换为同类不同损耗的盔甲，脱下全部后关闭模块。 | 只列非空槽，名称和剩余耐久随装备更新，剩余值等于最大耐久减损耗；脱下或关闭后无旧条目。 | 先退出编辑器并确认控件门控和位置，再对照背包中的装备；用 [CB 盔甲与药水](CB_ARMOR_POTIONS.md) 的探针核实盔甲数组与耐久绑定。 |
 | 药水 HUD（`potion_status` → `potions`） | 准备已知等级和时长的短效药水，先无效果。 | 使用一种药水并对照原版效果界面；观察计时，等待自然过期，再施加一次并主动清除。 | 显示效果名、等级和递减时间；同时有效的不同效果可分别显示，过期或清除后对应条目消失。 | 比较原版效果仍有效时的 HUD，查看药水 Map、ID、amplifier 和 duration；空 Map 不应被判绑定失败。 |
 | 准星目标 HUD（`target_indicator` → `target_info`） | 准备两个名称或血量可区分的实体，关闭会替换名称的模块。 | 依次瞄准空气、方块、实体 A、实体 B；改变存活目标血量，随后移开并退出世界。 | 只有有效实体命中才显示目标框；名称和可读血量随目标切换、数值变化而更新，移开后清除。距离是 bridge 诊断项，非 HUD 通过条件。 | 参考 [CB 准星目标字段](CB_TARGET_FIELDS.md)，查当前构建和两级绑定；未知血量回退为 `-1`，无目标时不应沿用旧数据。仅有 `cbprobe` 候选不代表绑定或命中已确认。 |
-| 游戏聊天栏输入 | 在私有测试服或有可观察聊天行为的本地测试环境；记录服务端/观察端，确认本轮 CB `chatSend` 目标 `patched`（已加载类可看重转换）。 | 实际打开游戏聊天栏发送 `.help`，再输入一条普通测试文本；可用 `.toggle sprint` 两次对照 ClickGUI 开关，恢复原状态。 | 命令处理成功则原点号消息被本地消费，普通文本按原版放行一次；看 `aac.log` 的 `command ...`、可观察设置及接收端。`CbBridge.chat()` 为空，不能要求客户端显示 AAC 反馈；聊天输入历史也不能证明消息已发送。 | 参考 [CB 聊天 Hook 调查](CB_CHAT_HOOK.md)。查插桩目标、命令日志、可见状态、服务端是否收到点号消息或重复普通文本；没反馈也没其它证据时记未验证。 |
+| 游戏聊天栏输入 / 接收显示 | 私有测试环境；确认本轮 CB `chatSend` 目标插桩。Vanilla、Forge、Lunar 各准备可控聊天消息。 | CB 发送 `.help` 和普通文本；其他三端分别用 `HIDE`、`CENSOR` 收取命中词和不命中消息，并试 `filter_own=false`。 | CB 发送路径和反馈仍待端到端确认，`CbBridge.chat()` 为空且没有 `chatReceive` hook。其他三端 `HIDE` 命中消息应被跳过；`CENSOR` 目前仍原样显示；关闭模块后均按原路径显示。 | 发送侧参考 [CB 聊天 Hook 调查](CB_CHAT_HOOK.md)，入站边界见[网络 Hook 记录](NETWORK_HOOKS.md)。分别记录发送、服务端接收、Hook 判定和 UI 显示证据。 |
 
 ## 热 attach：`tools/attach_agent.py`
 
@@ -132,7 +141,7 @@ python tools\attach_agent.py --pid 12345 --jar .\modules\aac-agent\build\libs\aa
 | FPS 基线 | 固定客户端、画质、分辨率、视距、站位、朝向、FPS 上限和场景。 | 模块关闭、单开、再关闭各测多轮，同样时长（例如每轮 60 秒）。 | 记录 FPS 区间及可取得的中位数、最低值或卡顿，只有可复现的差异才写入结果。 | 排除后台负载、区块重建、垂直同步和场景变化；性能数据不代表功能通过。 |
 
 - **未实现游戏内绘制：** Storage ESP、Item ESP、Bed Plates（BedPlates）、Trajectories、Hitboxes 的世界 3D 绘制尚未接通；Block ESP / Search / Spawner Finder 目前只走屏幕 2D。注册、设置、纯逻辑模型或世界渲染回调存在，不等于已经有绘制结果。见 [渲染 Hook 记录](RENDER_HOOKS.md)。
-- **局部未实现：** Xray 自动重建区块、Chams 遮挡色双通道、NameProtect 原版聊天/Tab 接线与真实名自动填充、Friends 名单自动填充、CB 的自动换甲和 Refill 动作。Reach Display 的实际命中距离和 Duel Info 的对决数据也尚无游戏侧供数。CB 未接通用网络及上述世界渲染 hook；不从其他客户端的结果外推。
+- **局部未实现：** Xray 自动重建区块、Chams 遮挡色双通道、NameProtect 原版聊天/Tab 接线与真实名自动填充、Friends 名单自动填充、ChatFilter 的 CENSOR 组件改写和 CB Refill 动作。CB `auto_armor`/`armor_switch` 已有源码动作路径，但实际槽位绑定和游戏内更换结果仍待验证；CB 没有 `chatReceive` hook。Reach Display 的实际命中距离和 Duel Info 的对决数据也尚无游戏侧供数。CB 未接通用网络及上述世界渲染 hook；不从其他客户端的结果外推。
 - 1.7.10、Fabric 和其它未列客户端或版本不纳入本轮计划。
 
 ## 验证记录模板
