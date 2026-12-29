@@ -7,10 +7,18 @@ A：AAC（Aether Assist Client）是面向 Java 版 Minecraft 的模块化热注
 A：AAC 仅用于学习与个人使用。请遵守所连接服务器、客户端和启动器的规则；项目不保证规避任何反作弊检测。
 
 **Q：目前支持哪些客户端和版本？**  
-A：当前实测集中在 Minecraft 1.8.9。Vanilla 与 Forge + OptiFine 有冷启动和热 attach 历史记录；2026 年 12 月 29 日的 CB 2026.11.0 和 Lunar 实测通过热 attach，tick 持续增长。CB/Lunar 本轮没有验证进世界后的 HUD、ClickGUI 或模块画面，不能把注入成功当成功能验收；详见[验证记录](VERIFICATION_LOG.md)。
+A：目前有实测记录的版本是 Minecraft 1.8.9。Vanilla、Forge + OptiFine、CheatBreaker（CB 2026.11.0）和 Lunar Client 都有[冷启动和热 attach 记录](VERIFICATION_LOG.md#四客户端注入实测历史)。其他版本或构建需要单独验证。
 
-**Q：CheatBreaker 的实测范围是什么？**  
-A：[2026 年 12 月 29 日客户端实测记录](VERIFICATION_LOG.md#2026-12-29-1758-cheatbreaker-与-lunar-client-实测记录)记录了 CheatBreaker 2026.11.0 构建；CB 的 HUD/ClickGUI 使用自身字体渲染，但并非所有模块数据桥接都已接入。
+**Q：最近一次 CB 和 Lunar 热 attach 实测通过了哪些项目？**
+
+A：2026 年 12 月 29 日（UTC+8），两个客户端都通过了热 attach。核心、游戏桥接和覆盖层（overlay）均完成初始化，三次采样中 `ticks` 持续增长。
+
+| 客户端 | 实测时间 | 重转换类数 | `ticks` | 渲染回调计数 |
+| --- | --- | ---: | --- | --- |
+| [CB 2026.11.0](VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189) | 20:15–20:16 | 2 | 92 → 289 | `renders` 435 → 1335，`overlays` 为 0 |
+| [Lunar Client](VERIFICATION_LOG.md#热-attach-实测lunar-client-189) | 20:31–20:32 | 8 | 97 → 297 | `renders` 为 0，`overlays` 1147 → 3607 |
+
+CB 的覆盖层使用客户端自带的字体渲染器。Lunar 的 `overlays` 统计的是 `guiRender` 回调次数。两次测试都没有核对进世界后的 HUD、ClickGUI 首帧或 3D 画面，不能用回调计数判断实际显示效果。
 
 **Q：Fabric 或 Minecraft 1.20+ 能用吗？**  
 A：Fabric 以及 1.20+ 版本仍属于规划范围，当前未实测，不能把 API 中的名称当成已支持声明。
@@ -19,7 +27,7 @@ A：Fabric 以及 1.20+ 版本仍属于规划范围，当前未实测，不能�
 A：将自包含的 aac-agent.jar 以绝对路径加入客户端 JVM 参数：-javaagent:/absolute/path/aac-agent.jar，并放在主类或 -jar 参数之前；然后重启游戏。
 
 **Q：运行中的游戏如何热注入？**  
-A：先不带 `-javaagent` 启动游戏，并让启动脚本用 `--seconds 0` 打印 PID 后返回；再用完整 JDK 执行 `python tools/attach_agent.py --pid <PID>`（也可使用 launcher 的 attach 命令）。检查 `agent.log` 的 `agent start (hot-inject)`、`retransformed`/`patched`，以及 `aac.log` 的 `root started` 和持续增长的 ticks。逐客户端命令见[冒烟测试](SMOKE_TEST.md#热-attach-命令)，已完成的 CB 热 attach 记录见[验证记录](VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189)。
+A：先不带 `-javaagent` 启动游戏，并让启动脚本用 `--seconds 0` 打印 PID 后返回；再用完整 JDK 执行 `python tools/attach_agent.py --pid <PID>`（也可使用 launcher 的 attach 命令）。在 `agent.log` 中核对 `agent start (hot-inject)` 和 `retransformed` 或 `patched`，在 `aac.log` 中确认 `root started`，再对比同次运行的多条游戏输出，确认 `ticks` 持续增长。各客户端的命令见[冒烟测试](SMOKE_TEST.md#热-attach-命令)。
 
 **Q：AacLauncher auto 怎么用？**  
 A：运行 AacLauncher auto --jar <agent.jar>，它只会在恰好找到一个疑似 Minecraft JVM 时自动注入；多个或零个候选进程都会失败。
@@ -40,13 +48,18 @@ A：确认没有扩展 java.class.path，清理对应的 Genesis bake 缓存后�
 A：CB 完全混淆，类名会随构建变化；上一个版本记录的 owner、方法名和描述符不能直接套用到新构建。
 
 **Q：CB 更新后应检查什么？**  
-A：重新核对实际补丁 JAR 中的 tick/render 目标，更新 HookPlan 中的 CB 常量和适用映射，并参考[客户端实测记录](VERIFICATION_LOG.md#2026-12-29-1758-cheatbreaker-与-lunar-client-实测记录)。
+A：重新核对实际补丁 JAR 中的 tick/render 目标，更新 HookPlan 中的 CB 常量和适用映射，并参考[CB 热 attach 记录](VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189)。
 
 **Q：只看到 CB 被 patch 就算成功了吗？**  
 A：不算；还要确认 tick 日志持续增长，并分别重测 -javaagent 冷启动和 AacLauncher attach 热注入。
 
 **Q：如何在游戏聊天栏使用本地命令，例如 `.toggle sprint`？**
-A：在 Minecraft 1.8.9 Vanilla/OptiFine 或 Forge 的游戏聊天栏输入 `.toggle sprint`（别名 `.t sprint`），可在本地切换模块。还支持 `.help`、`.modules`、`.profile` 和 `.lang`。已接入的聊天 Hook 会拦截命令原文，避免把它作为普通聊天发送；命令反馈由游戏桥接发送，VanillaBridge 下反馈文本可能发往服务器。CheatBreaker 尚未接入聊天命令 Hook。更多操作示例见[使用示例](EXAMPLES.md)。
+
+A：在 Minecraft 1.8.9 Vanilla/OptiFine 或 Forge 的聊天栏输入 `.toggle sprint`（别名 `.t sprint`）可切换模块。还支持 `.help`、`.modules`、`.profile` 和 `.lang`。聊天 Hook 正常处理命令时会拦截原文，但处理异常时原文可能发出，`VanillaBridge` 也可能把反馈文本发往服务器。更多示例见[使用示例](EXAMPLES.md)。
+
+**Q：CB 聊天命令现在可用吗？**
+
+A：还不能确认。[CB 热 attach 日志](VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189)显示，agent 已对 `chatSend` Hook 的目标类插桩。`CbBridge.chat(String)` 仍是空方法，无法通过它显示命令反馈。聊天栏输入 `.help` 后能否在本地处理并拦截原文、能否看到反馈，以及普通消息能否正常发送，都还没有端到端实测。详见[CB 聊天 Hook 记录](CB_CHAT_HOOK.md)。
 
 **Q：为什么 ClickGUI 打不开？**  
 A：GUI 只在主菜单，或已经进入世界且当前没有其他 GUI 界面时处理输入；在设置、背包等其他界面中不会打开，已打开时也会关闭。
@@ -78,20 +91,45 @@ A：打开 ClickGUI，点击顶部显示当前语言的按钮（例如 `EN`）�
 **Q：档案文件放在哪里？**  
 A：默认在用户目录下的 ~/.aac/profiles；可用 -Daac.home=... 改变 AAC 根目录，档案会放在该目录的 profiles 子目录。
 
-**Q：CB 的按键、实体列表和准星目标信息现在是什么状态？**
-A：攻击、使用、前进和跳跃键位，以及实体列表字段 `IlIIIIIlIIlIllIIIIllIIIll` 已接入；列表内容还需在目标构建的游戏世界中核对。准星目标字段也已由 `CbBridge` 绑定并读取，但目标名称、生命值和距离尚未进世界实测；需分别对准空气、方块和不同实体确认更新与清空行为，见[CB 目标字段记录](CB_TARGET_FIELDS.md)。
+**Q：CB 能读取哪些按键和实体信息？**
 
-**Q：CB 的盔甲与药水 HUD 现在可用吗？**
-A：已接入 CheatBreaker 1.8.9 的盔甲和药水数据读取。每次更新都会先清空旧数据，因此在主菜单、玩家或装备数据为空、药水 Map 为空时都能安全处理，不会残留上一帧内容；进入世界后有装备或有效药水效果时才会显示相应条目。字段依据见[CB 盔甲与药水记录](CB_ARMOR_POTIONS.md)，不同 CB 构建仍需重新核对。
+A：`CbBridge` 已接入攻击、使用、前进、跳跃和潜行键，也能读取[世界实体列表](CB_WORLD_ENTITIES.md)和坐标。按下、松开和改键后的实际响应，以及列表内容和坐标是否正确，仍需进世界核对。
 
-**Q：CB 的准星目标信息验证到哪一步？**
-A：`CbBridge` 已接入当前准星结果和实体目标字段的绑定/读取逻辑，但尚未在游戏世界验证命中分类和目标数据是否正确。进入世界后分别对准空气、方块和不同实体，核对目标名称、生命值、距离是否更新或清空；插桩或字段绑定成功不等于实机功能已通过。
+**Q：CB 的盔甲与药水 HUD 验证到哪一步了？**
+
+A：已接入[盔甲和药水数据读取](CB_ARMOR_POTIONS.md)。每次更新前会清空旧数据。还需进世界穿脱装备、施加和清除药水效果，确认 HUD 上的装备槽位、剩余耐久、药水等级和倒计时都能随之更新。
+
+**Q：CB 会自动更换护甲或从背包补货吗？**
+
+A：在仓库版本 `f847fb5` 中，`applyHotbar()` 能识别 Auto Armor（`auto_armor`）、Armor Switch（`armor_switch`）和 Refill（`refill`），但 `manageInventory()` 始终返回 `false`。该版本尚未验证背包窗口的槽位点击操作。为避免丢失物品，换甲和补货都不会自动执行，需要手动操作。
+
+如果所用构建已接入护甲槽位点击，换甲效果仍需进世界验证。仅启用 Refill 不会自动补货。
+
+**Q：CB 已接入哪些快捷栏（hotbar）动作？**
+
+A：进入世界且没有打开其他界面时，`applyHotbar()` 会检查快捷栏。使用物品的模块按顺序判断，每次最多触发一个。
+
+- `auto_gap`、`auto_heal`、`throw_pot`、`auto_eat`、`auto_item`、`throw_debuff` 和 `auto_pearl` 会先确认选中了正确的槽位，再尝试右键使用物品。
+- `auto_tool` 和 `auto_weapon` 只切换到所选工具或武器的槽位。
+
+选槽、使用和冷却是否符合预期，仍需逐项进世界验证。详见[CB 模块接线表](CB_WIRING_PLAN.md#模块逐项接线)。
+
+**Q：CB 的准星目标信息可靠吗？**
+
+A：目前只能尽力读取（best-effort）。`currentTarget()` 先尝试绑定已知字段。如果绑定失败，就查找其他候选字段。若多个候选字段并列最高优先级，就不选其中任何一个。玩家或世界尚未加载、没有有效目标时，目标信息会返回空值或默认值。还需进世界分别瞄准空气、方块和不同实体，核对 `hasTarget()`、名称、生命值和距离能否正确更新或清空。详见[CB 目标字段记录](CB_TARGET_FIELDS.md)。
 
 **Q：如何重新探测 CB 字段？**
 A：给 CB 的 JVM 参数加入 `-Daac.cbprobe=true`，启动后查看 AAC 日志中的 `cbprobe` 条目。桥接会在安装阶段和首次 tick 打印 Minecraft/玩家字段及可用对象信息，可据此重新核对当前构建的字段名与类型；探测记录可参考[CB 盔甲与药水记录](CB_ARMOR_POTIONS.md)。
 
-**Q：Xray、Chams 和 Block ESP 的 P0 进展如何？**
-A：P0 的 Xray 白名单取消判定已接入 Vanilla、Forge 和 Lunar；切换设置后的区块重建、包围矿石显示及关闭后的地形恢复尚未进世界验证，CB 未接入该 hook。Chams 已接入实体绘制前着色和正常返回时的状态恢复，异常退出清理与后续实体/HUD 是否残留状态仍待验证。Block ESP、Search 和 Spawner Finder 已有方块筛选及 2D 屏幕投影路径，标记位置和跟随效果尚未实测；3D 世界轮廓/填充未完成。这些接线进展不等于游戏内通过。见[已知问题](KNOWN_ISSUES.md)、[渲染 Hook 记录](RENDER_HOOKS.md)和[游戏内验证计划](IN_WORLD_TEST_PLAN.md)。
+**Q：Xray、Chams 和 Block ESP 进世界后能看到什么？**
+
+A：这三项的实际画面都还需要进世界验证。CB 目前没有接入方块和实体的世界渲染 Hook，以下进展适用于非 CB 路径。
+
+- **Xray** 在 Vanilla、Forge 和 Lunar 上已按白名单判断是否跳过方块渲染。切换开关或修改设置后不会自动重建区块。白名单过滤是否生效、被包围的矿石能否显示、关闭后地形能否恢复，都待实测。
+- **Chams** 在绘制实体时对可见部分着色一次，正常返回时恢复渲染状态。异常退出后，只能等同一线程后续的 tick 或覆盖层回调尝试清理。还需观察后续实体和 HUD 是否受影响。
+- **Block ESP、Search 和 Spawner Finder** 已能筛选方块并投影为 2D 屏幕标记。标记位置是否准确、移动视角时能否跟随，仍待实测。3D 世界中的轮廓与填充尚未实现。
+
+详见[已知问题](KNOWN_ISSUES.md#渲染接线与剩余缺口)、[渲染 Hook 记录](RENDER_HOOKS.md)和[游戏内验证计划](IN_WORLD_TEST_PLAN.md)。
 
 **Q：杀毒软件为什么可能误报？**  
 A：Java agent、JVM attach 和字节码改写容易被启发式规则标记；AAC 关注最小改动，但不提供规避检测保证。请核对来源、构建产物和源码后再决定是否信任。
@@ -108,12 +146,13 @@ A：当前 VanillaBridge 已接入出站取消判定和有界 FIFO 队列：Blin
 **Q：Panic、静默日志、平滑和抖动现在是什么状态？**
 A：源码中 Panic 按键路径会调用 `disableAllModules()`；`AacLog` 和 `AgentLog` 都检查 `aac.nolog`，该开关针对文件日志，不代表标准输出或内存事件也关闭。AimAssist 使用 `smooth_speed` 和 `max_step` 平滑转向，AutoClicker 使用 `jitter` 和 `jitter_mode` 调整点击间隔。这些属于源码核对结果，详见[已知问题](KNOWN_ISSUES.md)；不应据此推断特定客户端的游戏内行为已验收。
 
-**Q：CB 聊天命令现在可用吗？**
-A：CB 1.8.9 的聊天发送目标已加入 hook 计划，实测日志确认目标类被插桩；但这只证明 hook 命中，不代表命令端到端可用。`CbBridge.chat()` 仍为空，游戏聊天栏的 `.help` 等命令拦截、反馈和普通消息发送均未实机验证。目标方法和证据见[CB 聊天 Hook 记录](CB_CHAT_HOOK.md)，验证状态见[客户端验证记录](VERIFICATION_LOG.md)。
+**Q：内部回调属性键去明文后，为什么扫描仍有命中？**
+
+A：据[已知问题](KNOWN_ISSUES.md#其他版本属性键和构建问题)，`Hooks` 和 `BytecodePatcher` 已改为在运行时构造内部回调键。旧版 JAR 的[审计记录](ANTI_DETECTION_AUDIT.md#7-agent-jar-扫描结果2026-12-29)中有 20 条属性键命中。当前 `scan_detection` 记录中剩余的 7 条命中来自 5 个仍保留明文的配置属性。`aac.home` 和 `aac.nolog` 各命中 2 次，`aac.extendClassPath`、`aac.cbprobe` 和 `aac.debug` 各 1 次。扫描数字只反映对应构建中的字符串，不能据此判断反作弊检测效果。
 
 **Q：当前有多少模块和语言键？**
 
-A：`Modules.ids()` 当前包含 99 个唯一模块 ID；Python 解析 `modules/aac-core/src/main/resources/assets/aac/lang/en_us.json` 和 `zh_cn.json` 均得到 441 个顶层键。模块注册数量不代表每个模块都已在各客户端接通。
+A：`Modules.ids()` 列出 99 个唯一模块 ID。用 Python 解析源码中的 [en_us.json](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 和 [zh_cn.json](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)，两份文件各有 441 个顶层键，键名一致。模块注册数不代表各客户端已验证的模块数。
 
 **Q：如何运行档案、语言和汇总检查？**
 
