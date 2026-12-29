@@ -3,6 +3,7 @@ package dev.aac.agent;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -11,23 +12,22 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Applies {@link HookSpec}s to a class file. Uses {@code COMPUTE_MAXS} only: the injected
- * code does not change the control flow or the stack map frames of existing methods, so the
- * existing frames of the host class (which may have been produced by another obfuscator or
- * Mixin) are kept untouched. No methods, fields or exception handlers are added, which keeps
- * the class legal for hot {@code retransformClasses} (HotSpot rejects schema changes there).
+ * Applies {@link HookSpec}s with {@code COMPUTE_MAXS}. Entry decisions supply their own
+ * handler and branch frames, preserving the host's frames and class schema for hot
+ * {@code retransformClasses}.
  *
  * <p>Class-loader independence: patched methods do not reference any AAC class. The hook call
- * is inlined as {@code ((BiConsumer) System.getProperties().get("aac.runtime")).accept(hook,
- * this)} using only JDK types visible to every class loader. This keeps hooks working when
+ * is inlined using a BiConsumer for notifications or a Function for decisions, using
+ * only JDK types visible to every class loader. This keeps hooks working when
  * the host uses a self-first class loader that hides or caches foreign classes (Lunar's
  * Genesis loader bakes classes). The agent always publishes a runtime (or a no-op) under
  * {@code aac.runtime} before any patched class can run.</p>
  */
 public final class BytecodePatcher {
-    /** Property key holding the dispatch target; also the patch marker in class files. */
-    public static final String RUNTIME_KEY = "aac.runtime";
-    public static final String CHAT_KEY = "aac.chat";
+    /** Property keys double as patch markers in class files. */
+    public static final String RUNTIME_KEY = Hooks.RUNTIME_KEY;
+    public static final String CHAT_KEY = Hooks.CHAT_KEY;
+    public static final String BLOCK_CANCEL_KEY = Hooks.BLOCK_CANCEL_KEY;
     private static final String BICONSUMER = "java/util/function/BiConsumer";
     private static final String FUNCTION = "java/util/function/Function";
 
@@ -35,7 +35,8 @@ public final class BytecodePatcher {
 
     public static boolean isPatched(byte[] bytes) {
         if (bytes == null || bytes.length == 0) return false;
-        return containsAscii(bytes, RUNTIME_KEY) || containsAscii(bytes, CHAT_KEY);
+        return containsAscii(bytes, RUNTIME_KEY) || containsAscii(bytes, CHAT_KEY)
+                || containsAscii(bytes, BLOCK_CANCEL_KEY);
     }
 
     private static boolean containsAscii(byte[] bytes, String needle) {
@@ -52,10 +53,10 @@ public final class BytecodePatcher {
     }
 
     /**
-     * @return the rewritten class bytes, or {@code null} if no spec matched a method.
+     * @return the rewritten class bytes, or {@code null} if already patched or no spec matched.
      */
     public static byte[] patch(byte[] bytes, List<HookSpec> specs) {
-        if (bytes == null || bytes.length < 10) return null;
+        if (bytes == null || bytes.length < 10 || isPatched(bytes)) return null;
         final ClassReader reader;
         try {
             reader = new ClassReader(bytes);
@@ -84,7 +85,7 @@ public final class BytecodePatcher {
                     public void visitCode() {
                         super.visitCode();
                         for (HookSpec h : hooks) {
-                            if (h.chatSend) emitChat(h);
+                            if (h.cancelFunctionKey != null) emitDecision(h);
                             else if (h.point == HookSpec.Point.ENTRY) emit(h);
                         }
                     }
@@ -99,12 +100,16 @@ public final class BytecodePatcher {
                         super.visitInsn(opcode);
                     }
 
-                    private void emit(HookSpec h) {
+                    private void loadProperty(String key) {
                         super.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/System", "getProperties",
                                 "()Ljava/util/Properties;", false);
-                        super.visitLdcInsn(RUNTIME_KEY);
+                        super.visitLdcInsn(key);
                         super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/util/Properties", "get",
                                 "(Ljava/lang/Object;)Ljava/lang/Object;", false);
+                    }
+
+                    private void emit(HookSpec h) {
+                        loadProperty(RUNTIME_KEY);
                         super.visitTypeInsn(Opcodes.CHECKCAST, BICONSUMER);
                         super.visitLdcInsn(h.hookName);
                         if (h.objectArgs.length > 0) {
@@ -116,26 +121,22 @@ public final class BytecodePatcher {
                                 "(Ljava/lang/Object;Ljava/lang/Object;)V", true);
                     }
 
-                    private void emitChat(HookSpec h) {
-                        org.objectweb.asm.Label start = new org.objectweb.asm.Label();
-                        org.objectweb.asm.Label end = new org.objectweb.asm.Label();
-                        org.objectweb.asm.Label handler = new org.objectweb.asm.Label();
-                        org.objectweb.asm.Label proceed = new org.objectweb.asm.Label();
+                    private void emitDecision(HookSpec h) {
+                        Label start = new Label();
+                        Label end = new Label();
+                        Label apply = new Label();
+                        Label handler = new Label();
+                        Label proceed = new Label();
                         super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
                         super.visitLabel(start);
-                        super.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/System", "getProperties",
-                                "()Ljava/util/Properties;", false);
-                        super.visitLdcInsn(CHAT_KEY);
-                        super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/util/Properties", "get",
-                                "(Ljava/lang/Object;)Ljava/lang/Object;", false);
+                        loadProperty(h.cancelFunctionKey);
                         super.visitTypeInsn(Opcodes.CHECKCAST, FUNCTION);
-                        super.visitJumpInsn(Opcodes.IFNULL, proceed);
-                        super.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/System", "getProperties",
-                                "()Ljava/util/Properties;", false);
-                        super.visitLdcInsn(CHAT_KEY);
-                        super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/util/Properties", "get",
-                                "(Ljava/lang/Object;)Ljava/lang/Object;", false);
-                        super.visitTypeInsn(Opcodes.CHECKCAST, FUNCTION);
+                        super.visitInsn(Opcodes.DUP);
+                        super.visitJumpInsn(Opcodes.IFNONNULL, apply);
+                        super.visitInsn(Opcodes.POP);
+                        super.visitJumpInsn(Opcodes.GOTO, proceed);
+                        super.visitLabel(apply);
+                        super.visitFrame(Opcodes.F_SAME1, 0, null, 1, new Object[]{FUNCTION});
                         super.visitVarInsn(Opcodes.ALOAD, h.objectArgs[0]);
                         super.visitMethodInsn(Opcodes.INVOKEINTERFACE, FUNCTION, "apply",
                                 "(Ljava/lang/Object;)Ljava/lang/Object;", true);
@@ -145,11 +146,15 @@ public final class BytecodePatcher {
                                 "(Ljava/lang/Object;)Z", false);
                         super.visitLabel(end);
                         super.visitJumpInsn(Opcodes.IFEQ, proceed);
-                        super.visitInsn(Opcodes.RETURN);
+                        if (h.chatSend) {
+                            super.visitInsn(Opcodes.RETURN);
+                        } else {
+                            super.visitInsn(Opcodes.ICONST_0);
+                            super.visitInsn(Opcodes.IRETURN);
+                        }
                         super.visitLabel(handler);
                         super.visitFrame(Opcodes.F_SAME1, 0, null, 1, new Object[]{"java/lang/Throwable"});
                         super.visitInsn(Opcodes.POP);
-                        super.visitJumpInsn(Opcodes.GOTO, proceed);
                         // The continuation preserves the original entry locals and has an empty stack.
                         super.visitLabel(proceed);
                         super.visitFrame(Opcodes.F_SAME, 0, null, 0, null);

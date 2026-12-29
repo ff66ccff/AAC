@@ -12,9 +12,9 @@ import java.util.function.Function;
  * class loader.
  *
  * <p>Patched game classes do not call this class at all: {@link BytecodePatcher} injects a
- * self-contained private static dispatcher into each patched class that reads the runtime
- * object from {@link System#getProperties()} key {@code aac.runtime} and calls it as a
- * {@link BiConsumer} of {@code (hookName, arg)}. The shared runtime instance is therefore
+ * self-contained dispatcher at each hook site that reads a {@link BiConsumer} for
+ * notifications or an independent {@link Function} for cancellation decisions from
+ * {@link System#getProperties()}. The shared runtime instance is therefore
  * kept in a JVM-global slot rather than in a static field, and the hook site needs no AAC
  * class to resolve in the host's class loader (Lunar's Genesis loader bakes classes and may
  * keep stale copies of foreign classes).</p>
@@ -26,9 +26,11 @@ public final class Hooks {
     public static final String GUI_RENDER = "guiRender";
     public static final String RENDER_BLOCK = "renderBlock";
     public static final String RENDER_BLOCK_POS = "renderBlockPos";
+    public static final String RENDER_BLOCK_CANCEL = "renderBlockCancel";
     public static final String RENDER_ENTITY = "renderEntity";
     public static final String RUNTIME_KEY = "aac.runtime";
     public static final String CHAT_KEY = "aac.chat";
+    public static final String BLOCK_CANCEL_KEY = "aac.blockCancel";
 
     private static final List<String> LOG = Collections.synchronizedList(new ArrayList<String>());
     private static volatile boolean logging;
@@ -83,14 +85,22 @@ public final class Hooks {
     }
 
     /** Applies the isolated chat decision function; failures always allow normal chat. */
-    @SuppressWarnings("unchecked")
     public static boolean chatSend(String message) {
-        Object runtime = System.getProperties().get(CHAT_KEY);
-        if (!(runtime instanceof Function)) return false;
+        return shouldCancel(CHAT_KEY, "chatSend", message);
+    }
+
+    /** True skips the original renderBlock body and makes it return false. */
+    public static boolean blockCancel(Object state) {
+        return shouldCancel(BLOCK_CANCEL_KEY, RENDER_BLOCK_CANCEL, state);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static boolean shouldCancel(String key, String hook, Object arg) {
         try {
-            return Boolean.TRUE.equals(((Function<String, ?>) runtime).apply(message));
+            Object runtime = System.getProperties().get(key);
+            return runtime instanceof Function && Boolean.TRUE.equals(((Function<Object, ?>) runtime).apply(arg));
         } catch (Throwable t) {
-            AgentLog.error("hook chatSend failed", t);
+            AgentLog.error("hook " + hook + " failed", t);
             return false;
         }
     }

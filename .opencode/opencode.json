@@ -21,7 +21,7 @@
           "CODEX_MCP_ALLOW_PROVIDER_MODEL_FALLBACK": "0",
           "CODEX_MCP_EXPERIMENTAL_API": "1",
           "CODEX_MCP_MAX_CONCURRENCY": "28",
-          "CODEX_MCP_MODEL_CONCURRENCY_LIMITS": "ccs-ziro/gpt-6-astra/=12,ccs-ziro/gpt-6.3-astra/=5,ccs-ziro/gpt-6.1-sol/=0,ccs-pirten/=0,ccs-pirte-copy/=0,ccs-key-ruo/=0,ccs-api/=0",
+          "CODEX_MCP_MODEL_CONCURRENCY_LIMITS": "ccs-ziro/gpt-6-astra/=12,ccs-ziro/gpt-6.3-astra/=5,ccs-ziro/gpt-6.1-sol/=0,ccs-pirten/=0,ccs-pirte-copy/=0,ccs-key-ruo/=0,ccs-api/=0,ccs-12zx/gpt-6.3-astra/=1",
           "CODEX_MCP_MODEL_POOLS": "astra=ccs-ziro/gpt-6-astra|ccs-ziro/gpt-6.3-astra",
           "CODEX_MCP_BLOCKED_MODEL_PATTERNS": "deepseek-flash",
           "CODEX_MCP_PROTECTED_PATHS": "",

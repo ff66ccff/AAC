@@ -150,3 +150,25 @@ OBF、SRG、NAMED 三套计划现均注册以下三个 `ENTRY` hook。每次进�
 | `renderEntity` | `RenderManager#doRenderEntity` | 槽 1，`Entity` |
 
 `AacAgent.add` 现按 owner、方法名、描述符和 hook 名去重。`BytecodePatcher.visitCode` 按注册顺序逐个分发，每次仍只传一个对象。区块重建可能并行执行，状态和位置的先后顺序只对同一线程上的同一次调用成立。这些通知不改变原方法的返回值。
+
+### renderBlockCancel 协议与示例（匹配方块状态 -> 取消渲染）
+
+**本次仅完成 agent 侧。** OBF、SRG、NAMED 均在同一个 `BlockRendererDispatcher#renderBlock(IBlockState, BlockPos, IBlockAccess, WorldRenderer)Z` 入口依次执行 `renderBlock`、`renderBlockPos` 和 `renderBlockCancel`。即使取消渲染，前两条通知也已发出。第三个 hook 从 `System.getProperties()` 读取独立的 `aac.blockCancel` 属性（`Hooks.BLOCK_CANCEL_KEY`），调用 `Function<Object, Boolean>.apply`，传入槽 1 的 `IBlockState`。
+
+- 只有 `Boolean.TRUE.equals(result)` 成立时才跳过整个原方法体，执行 `ICONST_0`、`IRETURN` 返回 `false`，表示未写入几何。
+- 属性缺失、类型错误、返回 `false` 或 `null`、读取或调用抛出异常时，继续执行原方法并保留其返回值。
+
+示例中，`hiddenState` 是调用方已选定的方块状态。使用 `put` 注册函数对象，停止过滤时移除自己注册的函数。
+
+```java
+java.util.function.Function<Object, Boolean> cancel =
+        state -> state != null && state.equals(hiddenState);
+System.getProperties().put("aac.blockCancel", cancel);
+
+// 关闭过滤时
+System.getProperties().remove("aac.blockCancel", cancel);
+```
+
+`Hooks.blockCancel(state)` 可直接测试取消判定，返回 `true` 表示应跳过渲染。实际插桩内联 JDK 调用，不引用 AAC 类。属性名沿用 `aac.runtime` 和 `aac.chat` 的字面量写法，兼作类级重复插桩标记。三个协议的属性相互独立。
+
+游戏侧接线留待后续任务完成，包括解析方块状态、结合 Xray 开关和白名单发布线程安全的判定函数，以及在配置变化时触发区块重建。当前 agent 不会自行启用过滤。

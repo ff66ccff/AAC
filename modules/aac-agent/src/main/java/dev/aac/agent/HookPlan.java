@@ -40,6 +40,10 @@ public final class HookPlan {
             return owner + "#" + method + descriptor + "@" + point;
         }
 
+        private Target withHook(String hook, int argumentSlot) {
+            return new Target(owner, method, descriptor, point, hook, argumentSlot);
+        }
+
         public String toString() {
             return key() + " -> " + hook;
         }
@@ -153,20 +157,26 @@ public final class HookPlan {
     /** World renderer entry hooks for 1.8.9 vanilla, Forge and named runtimes. */
     public static List<Target> worldRender1889(Namespace namespace) {
         List<Target> out = new ArrayList<>();
-        addWorldTargets(out, namespace,
+        Target block = worldTarget(namespace,
                 "net/minecraft/client/renderer/BlockRendererDispatcher", "renderBlock",
                 "(Lnet/minecraft/block/state/IBlockState;Lnet/minecraft/util/BlockPos;Lnet/minecraft/world/IBlockAccess;Lnet/minecraft/client/renderer/WorldRenderer;)Z",
-                "(Lalz;Lcj;Ladq;Lbfd;)Z", Hooks.RENDER_BLOCK, Hooks.RENDER_BLOCK_POS);
-        addWorldTargets(out, namespace,
+                "(Lalz;Lcj;Ladq;Lbfd;)Z", Hooks.RENDER_BLOCK);
+        if (block != null) {
+            out.add(block);
+            out.add(block.withHook(Hooks.RENDER_BLOCK_POS, 2));
+            out.add(block.withHook(Hooks.RENDER_BLOCK_CANCEL, 1));
+        }
+        Target entity = worldTarget(namespace,
                 "net/minecraft/client/renderer/entity/RenderManager", "doRenderEntity",
                 "(Lnet/minecraft/entity/Entity;DDDFFZ)Z",
                 "(Lpk;DDDFFZ)Z", Hooks.RENDER_ENTITY);
+        if (entity != null) out.add(entity);
         return out;
     }
 
-    /** One hook per leading reference argument, in slot order after the receiver. */
-    private static void addWorldTargets(List<Target> out, Namespace namespace, String mcpOwner, String mcpMethod,
-                                        String mcpDesc, String obfDesc, String... argumentHooks) {
+    /** Resolve the method once for all hooks sharing the same entry point. */
+    private static Target worldTarget(Namespace namespace, String mcpOwner, String mcpMethod,
+                                      String mcpDesc, String obfDesc, String hook) {
         String owner = mcpOwner;
         String method = mcpMethod;
         String descriptor = mcpDesc;
@@ -178,10 +188,8 @@ public final class HookPlan {
             method = table.methodName(mcpOwner, mcpMethod, mcpDesc);
             descriptor = obfDesc;
         }
-        if (owner == null || method == null) return;
-        for (int i = 0; i < argumentHooks.length; i++) {
-            out.add(new Target(owner, method, descriptor, HookSpec.Point.ENTRY, argumentHooks[i], i + 1));
-        }
+        if (owner == null || method == null) return null;
+        return new Target(owner, method, descriptor, HookSpec.Point.ENTRY, hook, 1);
     }
 
     /**

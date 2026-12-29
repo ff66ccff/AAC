@@ -13,15 +13,23 @@ public final class HookSpec {
     public final String methodName;  // runtime name, e.g. "runTick" / "s" / "func_71407_l"
     public final String descriptor;  // runtime descriptor, e.g. "()V"
     public final Point point;
-    public final String hookName;    // method on dev/aac/agent/Hooks
+    public final String hookName;    // logical hook name
     public final String hookDescriptor;
     public final int[] objectArgs;   // local variable slots to pass as Object
-    public final boolean returnsBoolean; // hook returns Z and original method should return it (ENTRY only)
+    public final boolean returnsBoolean; // hook produces a boolean decision (ENTRY only)
     /** Uses the isolated aac.chat Function<String, Boolean> entry protocol. */
     public final boolean chatSend;
+    /** Property holding the entry decision Function, or null for a BiConsumer notification. */
+    public final String cancelFunctionKey;
 
     public HookSpec(String owner, String methodName, String descriptor, Point point,
                     String hookName, String hookDescriptor, int[] objectArgs, boolean returnsBoolean) {
+        this(owner, methodName, descriptor, point, hookName, hookDescriptor, objectArgs, returnsBoolean, null);
+    }
+
+    private HookSpec(String owner, String methodName, String descriptor, Point point,
+                     String hookName, String hookDescriptor, int[] objectArgs, boolean returnsBoolean,
+                     String cancelFunctionKey) {
         this.owner = owner;
         this.methodName = methodName;
         this.descriptor = descriptor;
@@ -30,23 +38,21 @@ public final class HookSpec {
         this.hookDescriptor = hookDescriptor;
         this.objectArgs = objectArgs == null ? new int[0] : objectArgs;
         this.returnsBoolean = returnsBoolean;
-        this.chatSend = false;
-    }
-
-    private HookSpec(String owner, String methodName, String descriptor) {
-        this.owner = owner;
-        this.methodName = methodName;
-        this.descriptor = descriptor;
-        this.point = Point.ENTRY;
-        this.hookName = "chatSend";
-        this.hookDescriptor = "(Ljava/lang/String;)Z";
-        this.objectArgs = new int[]{1};
-        this.returnsBoolean = true;
-        this.chatSend = true;
+        this.cancelFunctionKey = cancelFunctionKey;
+        this.chatSend = Hooks.CHAT_KEY.equals(cancelFunctionKey);
     }
 
     public static HookSpec chatSend(String owner, String methodName) {
-        return new HookSpec(owner, methodName, "(Ljava/lang/String;)V");
+        return new HookSpec(owner, methodName, "(Ljava/lang/String;)V", Point.ENTRY,
+                "chatSend", "(Ljava/lang/String;)Z", new int[]{1}, true, Hooks.CHAT_KEY);
+    }
+
+    public static HookSpec renderBlockCancel(String owner, String methodName, String descriptor) {
+        if (!descriptor.startsWith("(L") || !descriptor.endsWith(")Z")) {
+            throw new IllegalArgumentException("Expected a block state argument and boolean return: " + descriptor);
+        }
+        return new HookSpec(owner, methodName, descriptor, Point.ENTRY,
+                Hooks.RENDER_BLOCK_CANCEL, "(Ljava/lang/Object;)Z", new int[]{1}, true, Hooks.BLOCK_CANCEL_KEY);
     }
 
     public static HookSpec env(String owner, String methodName, String descriptor, String hookName, int... slots) {
