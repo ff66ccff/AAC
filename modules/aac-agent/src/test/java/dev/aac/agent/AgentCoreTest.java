@@ -12,6 +12,21 @@ import static org.junit.jupiter.api.Assertions.*;
 class AgentCoreTest {
 
     @Test
+    void chatSendSpecHasExpectedEntryContract() {
+        HookSpec spec = HookSpec.chatSend("test/ChatFixture", "sendChatMessage");
+
+        assertEquals("test/ChatFixture", spec.owner);
+        assertEquals("sendChatMessage", spec.methodName);
+        assertEquals("(Ljava/lang/String;)V", spec.descriptor);
+        assertEquals(HookSpec.Point.ENTRY, spec.point);
+        assertEquals("chatSend", spec.hookName);
+        assertEquals("(Ljava/lang/String;)Z", spec.hookDescriptor);
+        assertArrayEquals(new int[]{1}, spec.objectArgs);
+        assertTrue(spec.returnsBoolean);
+        assertTrue(spec.chatSend);
+    }
+
+    @Test
     void detectsEnvironmentsFromLoadedClasses() {
         List<String> lunar = Arrays.asList("net.minecraft.client.Minecraft", "com.moonsworth.lunar.client.Something");
         assertEquals(dev.aac.api.Environment.LUNAR, HookPlan.detectEnvironment(lunar));
@@ -141,6 +156,23 @@ class AgentCoreTest {
             System.getProperties().put(Hooks.CHAT_KEY, (java.util.function.Function<String, Boolean>) m -> ".".equals(m));
             assertTrue(Hooks.chatSend("."));
             assertFalse(Hooks.chatSend("normal"));
+        } finally {
+            if (previous == null) System.getProperties().remove(Hooks.CHAT_KEY);
+            else System.getProperties().put(Hooks.CHAT_KEY, previous);
+        }
+    }
+
+    @Test
+    void directChatHookFailsOpenForInvalidRuntimeValues() {
+        Object previous = System.getProperties().get(Hooks.CHAT_KEY);
+        try {
+            System.getProperties().put(Hooks.CHAT_KEY, "not a function");
+            assertFalse(Hooks.chatSend("message"));
+
+            System.getProperties().put(Hooks.CHAT_KEY, (java.util.function.Function<String, Boolean>) m -> {
+                throw new IllegalStateException("runtime unavailable");
+            });
+            assertFalse(Hooks.chatSend("message"));
         } finally {
             if (previous == null) System.getProperties().remove(Hooks.CHAT_KEY);
             else System.getProperties().put(Hooks.CHAT_KEY, previous);
