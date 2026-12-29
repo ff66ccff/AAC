@@ -118,4 +118,4 @@
 - agent 增加世界渲染 hook 管线，收集块和实体回调供游戏层处理；Xray 过滤、Chams 着色和方块 ESP 的完整 3D 绘制仍在后续验收范围。
 - 扩展 HUD、渲染和实体相关模型及解析/投影逻辑，包括 Scoreboard、ESP 渲染与相机数学等。
 - 增补维护工具与回归入口：`tools/check_all.py` 汇总 profile、i18n 和源码静态检查；另有 `check_i18n.py`、CheatBreaker 映射/结构表工具，以及 Forge、Lunar 回归脚本。
-- 英文与简体中文资源各含 **436 个**翻译键；键集合由 `tools/check_i18n.py` 检查。
+- 英文与简体中文资源各含 **438 个**翻译键；键集合由 `tools/check_i18n.py` 检查。
