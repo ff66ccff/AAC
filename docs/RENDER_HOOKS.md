@@ -172,3 +172,9 @@ System.getProperties().remove("aac.blockCancel", cancel);
 `Hooks.blockCancel(state)` 可直接测试取消判定，返回 `true` 表示应跳过渲染。实际插桩内联 JDK 调用，不引用 AAC 类。属性名沿用 `aac.runtime` 和 `aac.chat` 的字面量写法，兼作类级重复插桩标记。三个协议的属性相互独立。
 
 游戏侧接线留待后续任务完成，包括解析方块状态、结合 Xray 开关和白名单发布线程安全的判定函数，以及在配置变化时触发区块重建。当前 agent 不会自行启用过滤。
+
+## Xray 接线实现状态
+
+`CoreBridge.install` 在 `aac.blockCancel` 尚未设置时发布 `Function<Object, Boolean>`。参数是 `IBlockState`，仅当返回 `Boolean.TRUE` 时，Agent 才让 `BlockRendererDispatcher#renderBlock` 提前返回 `false`。判定要求 Xray 已启用且玩家处于世界中。桥接读取方块注册名，必要时回退到旧版 unlocalized name，再复用 `XrayModule.shouldShow` 的内置矿石白名单和 `show_all` 设置。无法取得状态、模块、世界或方块名称时返回 `false`，保留原版渲染路径。
+
+此接线适用于 Vanilla/Forge/Lunar 的 OBF、SRG、NAMED 命名环境。CB 暂未接入方块渲染取消 hook。当前实现尚未处理设置变化后的区块重建，仍待进世界实测白名单显示、遮挡矿石和关闭 Xray 后的地形恢复。
