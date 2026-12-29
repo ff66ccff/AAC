@@ -23,6 +23,7 @@ with patch.object(sys, "dont_write_bytecode", True):
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
+AGENT_JAR = ROOT / "modules/aac-agent/build/libs/aac-agent.jar"
 
 
 class TemporaryRepoTest(unittest.TestCase):
@@ -149,7 +150,7 @@ class LinkTests(TemporaryRepoTest):
 
 
 class ToolCliTests(unittest.TestCase):
-    def run_tool(self, script, *args):
+    def run_tool(self, script, *args, expected_exit=0):
         result = subprocess.run(
             [sys.executable, "-B", TOOLS / script, *args],
             cwd=ROOT,
@@ -157,11 +158,14 @@ class ToolCliTests(unittest.TestCase):
             capture_output=True,
             encoding="utf-8",
         )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.returncode, expected_exit, result.stdout + result.stderr)
         return result.stdout
 
     def test_repository_docs_pass(self):
         self.assertIn("result: PASS", self.run_tool("check_docs.py"))
+
+    def test_repository_links_pass(self):
+        self.assertIn("缺失链接: 0", self.run_tool("check_links.py"))
 
     def test_five_repository_profiles_pass(self):
         # The CLI prints Chinese even when the parent requests ASCII output.
@@ -182,6 +186,43 @@ class ToolCliTests(unittest.TestCase):
             report = json.loads(self.run_tool("scan_detection.py", "--jar", jar, "--json"))
             self.assertEqual(report["jar_entries"], 1)
             self.assertEqual(report["total"], len(report["findings"]))
+
+    def test_scan_detection_help(self):
+        self.assertIn("--strict", self.run_tool("scan_detection.py", "--help"))
+
+    def test_scan_detection_agent_json(self):
+        if not AGENT_JAR.is_file():
+            self.skipTest("aac-agent.jar absent")
+        report = json.loads(self.run_tool("scan_detection.py", "--json"))
+        self.assertEqual(Path(report["jar"]), AGENT_JAR)
+        self.assertIsInstance(report["findings"], list)
+        self.assertEqual(report["total"], len(report["findings"]))
+        property_keys = [
+            row["value"] for row in report["findings"] if row["category"] == "property keys"
+        ]
+        self.assertEqual(report["counts"]["property keys"], len(property_keys))
+        self.assertEqual(report["needs_processing"], len(property_keys))
+        for key in property_keys:
+            self.assertTrue(key.startswith("aac."), key)
+
+    def test_scan_detection_strict_agent_exit(self):
+        if not AGENT_JAR.is_file():
+            self.skipTest("aac-agent.jar absent")
+        report = json.loads(self.run_tool("scan_detection.py", "--json"))
+        count = report["counts"]["property keys"]
+        output = self.run_tool("scan_detection.py", "--strict", expected_exit=1 if count else 0)
+        self.assertIn(f"property keys ({count}):", output)
+
+    def test_scan_detection_strict_distinguishes_property_keys(self):
+        with tempfile.TemporaryDirectory() as temp:
+            jar = Path(temp) / "sample.jar"
+            for marker, expected_exit in [("aac.unknown", 0), ("aac.home", 1)]:
+                with self.subTest(marker=marker):
+                    with zipfile.ZipFile(jar, "w") as archive:
+                        archive.writestr("Example.class", marker)
+                    self.run_tool(
+                        "scan_detection.py", "--jar", jar, "--strict", expected_exit=expected_exit
+                    )
 
 
 if __name__ == "__main__":
