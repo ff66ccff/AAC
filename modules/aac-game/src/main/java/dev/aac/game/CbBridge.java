@@ -198,6 +198,21 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             AacLog.info("cbprobe " + when + " mc=" + mcClass.getName());
             for (Field f : mcClass.getDeclaredFields()) {
                 AacLog.info("cbprobe mc " + f.getName() + " " + f.getType().getName());
+                try {
+                    Class<?> ft = f.getType();
+                    if (ft.isPrimitive() || ft == String.class) continue;
+                    f.setAccessible(true);
+                    Object fv = f.get(minecraft);
+                    if (fv == null) continue;
+                    AacLog.info("cbprobe mcv " + f.getName() + " " + ft.getName() + " -> " + fv.getClass().getName());
+                    for (Field cf : allFields(fv.getClass())) {
+                        if (cf.getType().getName().equals(CB_ENTITY)) {
+                            AacLog.info("cbprobe mcv-entityfield " + f.getName() + " -> " + fv.getClass().getName()
+                                    + "." + cf.getName());
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
             }
             Object p = player();
             if (p == null) { AacLog.info("cbprobe no player yet"); return; }
