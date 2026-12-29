@@ -238,3 +238,78 @@ taskkill /PID 20080 /F
 ### 与 CB 热 attach 结果对比
 
 两次热 attach 都使用 JDK 17 的 attach helper，均返回 0，并在 `agent.log` 中出现 `agent start (hot-inject)`、目标类改写、`retransformed ... class(es)` 和 `AAC agent installed (hot-inject)`。CB 实测重转换了 2 个类，Lunar 本次重转换了 8 个类。两端都完成了核心初始化和客户端特有桥接。CB 输出中的 `renders` 从 435 增至 1335，Lunar 本次 `renders` 保持 0，但 Lunar 的 `overlays` 从 1147 增至 3607，因此 Lunar 的本次日志只证明 tick 和 GUI overlay 回调持续运行，不能据此证明 3D 或 HUD 首帧实际绘制。
+
+## 2026-12-29 最新 jar 冷启动复测（属性键混淆+CbBridge 背包改动后）
+
+本次先用当前源码构建最新 agent JAR，再分别执行 CB 16 秒和 Lunar 40 秒 `premain` 冷启动。命令和核对标准见[冒烟测试](SMOKE_TEST.md)，启动器脚本为 [run_cb_1889.py](../tools/run_cb_1889.py) 与 [run_lunar_1889.py](../tools/run_lunar_1889.py)。两次启动前均清空 `%USERPROFILE%\.aac\logs\aac.log` 与 `agent.log`。
+
+### 构建
+
+```powershell
+& 'E:\personal\Temp\opencode\gradle-8.10.2\gradle-8.10.2\bin\gradle.bat' -q :aac-agent:shadowJar
+# exit code: 0
+```
+
+### CheatBreaker 1.8.9 冷启动（16 秒，Java 25）
+
+```powershell
+python tools\run_cb_1889.py --seconds 16 --log E:\personal\Temp\opencode\cb_latest.out --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar
+# exit code: 0，脚本报告 pid=69240
+```
+
+`aac.log`：
+
+```text
+[22:00:07.791] [Client thread] [INFO] root started: env=CHEATBREAKER version=1.8.9 profile=default modules=99 enabled=7
+[22:00:07.792] [Client thread] [INFO] cb bridge installed: player=true world=true screen=true click=true pos=true yaw=true keys=true/true health=true hurt=true fps=true
+[22:00:07.800] [Client thread] [INFO] cb overlay ready (font=CB FontRenderer, custom ortho)
+```
+
+`agent.log` 有 `agent start (premain) on Java 25`、`AAC agent installed (premain), retransformable=true`，并改写 `IlIIIlIlIllIllIllIIllIlIl`（2 个 hook spec）和 `IlllIIIIlllIIIllllIIlIllI`（1 个 hook spec）。未发现 `ERROR` 或 `Exception`。
+
+`cb_latest.out`：
+
+```text
+[AAC] started=false ticks=0 renders=0 overlays=0 guiInputs=0 avgTickMs=0.00 mc=null
+[AAC] started=true ticks=33 renders=140 overlays=0 guiInputs=0 avgTickMs=47.83 mc=IlIIIlIlIllIllIllIIllIlIl
+[AAC] started=true ticks=123 renders=590 overlays=0 guiInputs=0 avgTickMs=53.53 mc=IlIIIlIlIllIllIllIIllIlIl
+```
+
+CB 冷启动**通过**。模块数为 99，桥接字段全部为 true（包括 `keys=true/true`），overlay 初始化完成，started 后 ticks 与 renders 均增长。`overlays=0` 符合 CB 的渲染路径说明，不能单独用来判定 HUD 实际绘制。
+
+### Lunar Client 1.8.9 冷启动（40 秒，JDK 17）
+
+```powershell
+$env:JAVA_HOME = 'D:\jdk17'
+python tools\run_lunar_1889.py --java D:\jdk17\bin\java.exe --seconds 40 --log E:\personal\Temp\opencode\lunar_latest.out --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar
+# exit code: 0，脚本报告 pid=37980
+```
+
+`aac.log`：
+
+```text
+[22:02:15.778] [Client thread] [INFO] root started: env=LUNAR version=1.8.9 profile=default modules=99 enabled=7
+[22:02:15.779] [Client thread] [INFO] bridge installed for net.minecraft.client.Minecraft mode=NAMED env=LUNAR player=true world=true settings=true click=true target=true
+[22:02:16.538] [Client thread] [INFO] overlay ready (mode=NAMED, receiverMc=true, drawStringWithShadow=true, scaledResolution=true)
+```
+
+`agent.log` 记录了 Java 17.0.19 下的 `agent start (premain)`、LUNAR 环境识别、`AAC agent installed (premain), retransformable=true`，以及多个 Lunar Minecraft 类的 `patched` 行。未发现 `ERROR` 或 `Exception`。
+
+`lunar_latest.out` 中 AAC 统计如下：
+
+```text
+[AAC] started=false ticks=0 renders=0 overlays=0 guiInputs=0 avgTickMs=0.00 mc=null
+[AAC] started=true ticks=29 renders=0 overlays=21 guiInputs=0 avgTickMs=49.00 mc=net.minecraft.client.Minecraft
+[AAC] started=true ticks=119 renders=0 overlays=171 guiInputs=0 avgTickMs=54.28 mc=net.minecraft.client.Minecraft
+[AAC] started=true ticks=215 renders=0 overlays=321 guiInputs=0 avgTickMs=53.30 mc=net.minecraft.client.Minecraft
+[AAC] started=true ticks=314 renders=0 overlays=471 guiInputs=0 avgTickMs=52.41 mc=net.minecraft.client.Minecraft
+[AAC] started=true ticks=414 renders=0 overlays=621 guiInputs=0 avgTickMs=51.83 mc=net.minecraft.client.Minecraft
+```
+
+Lunar AAC 冷启动**通过**。40 秒窗口内完成核心、bridge 和 overlay 初始化，started 后 ticks 与 overlays 持续增长。本次 `renders=0`，所以不能据此声称收到 3D render 回调或实际绘制了 HUD。
+
+stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initialize twitch stream`、Ultralight Resource Directory 缺失和 `Managers#loadProviders failed`，并伴随 `RuntimeException: Did not find Ultralight Resource Directory`。这些错误来自 Lunar 的可选 UI/provider 初始化路径；在本次记录中，之后 AAC 的 root、bridge、overlay 均成功启动且统计持续增长。它们不属于 AAC agent.log 异常，但应作为本次客户端 stdout 错误保留。
+
+### 总结
+
+构建及 CB、Lunar 两次冷启动命令均返回 0。CB 和 Lunar 的 AAC 初始化判据通过，未在 `agent.log` 发现 `ERROR`/`Exception`。Lunar stdout 存在上述客户端初始化错误，但未阻止 AAC 启动。两次均为启动采样，未进入世界核验 HUD/ClickGUI 首帧绘制；Lunar 本次也没有 render 回调。
