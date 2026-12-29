@@ -10,3 +10,4 @@ run/
 .codex-orchestrator/state.json
 .codex-orchestrator/state.json.*
 *.log
+.codex-orchestrator/
