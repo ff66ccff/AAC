@@ -62,6 +62,8 @@ agent 的 hook 事件由 `GameRuntime` 接收，再经 `CoreBridge` 转给所选
 
 核心源码以 `modules/aac-core/src/main/java/dev/aac/core/` 为根。`modules/` 顶层放各功能模块及注册表 `Modules`，其 `hud/`、`render/`、`inventory/` 子目录分别放 HUD 状态模型、渲染/投影模型和背包算法模型；`ui/` 放 ClickGUI 与 HUD 布局状态，`human/` 放点击时序、旋转路径等独立行为数学，`util/` 放通用格式与颜色工具。根下另有 `game/`、`state/`、`i18n/`、`command/` 等契约和状态支撑包。这里的子目录是模型/算法分层，不代表每个文件都是可注册模块。
 
+模型层除 HUD、渲染、背包和 UI 模型外，还包含以下纯逻辑类别：`ReachDistanceModel` 计算点距、眼位到目标距离和有效攻击距离；`CooldownTrackerModel` 按客户端 tick 跟踪每个键名的冷却；`TimerCalculationModel` 按速度调整持续时间并保留余数；`AngleMathModel` 处理角度归一化、最短差值、插值、pitch 限幅和方向换算；`FovModel` 解析基础视场角、疾跑/速度修正并换算水平视场角；`BlockReachModel` 处理方块交互距离、眼位和相邻面坐标；`RayTraceModel` 沿方块网格执行射线检测；`EntityFilterModel` 按最大距离和玩家类型筛选实体，并可按距离排序。它们由模块或渲染器调用，属于模型/算法层，不等同于 `Modules.createAll()` 注册的模块。
+
 ### VanillaBridge
 
 `VanillaBridge` 同时实现 `CoreBridge.Adapter`、`GameApi` 和 `HudSource`，通过 `NameResolver` 绑定 MCP 字段/方法，再由缓存的反射成员服务 OBF、SRG、NAMED 客户端。安装时绑定 `Minecraft` 的 `thePlayer`、`theWorld`、`currentScreen`、`gameSettings`、`fpsCounter`、`leftClickCounter`、`rightClickDelayTimer`、`objectMouseOver`，以及 `clickMouse()`、`rightClickMouse()`；同时解析准星命中实体。玩家对象首次出现或类型变化时绑定位置/旋转/速度、`hurtTime`、health（先 `getHealth()`、再 `health` 字段）、疾跑与地面状态。按键对象延迟绑定；按键状态读 `KeyBinding.pressed`。HUD 数据来自玩家盔甲栏、活动药水、准星目标和 `world.playerEntities`。
@@ -89,6 +91,10 @@ agent 的 hook 事件由 `GameRuntime` 接收，再经 `CoreBridge` 转给所选
 | PotionEffect | `IlIIllIIIIlIlIllIlIIlIlll()`、`IlIIllllIIIIIlIIIIllIIIll()`、`IlIlIllllIIIllIlIlIIlIllI()` | `fillPotions()` 读取药水 ID、持续 tick 和 amplifier；药水名由本地 1.8.9 药水表解析。 |
 
 CB 的 `fillArmor()` 和 `fillPotions()` 每次先清空模型，再通过上述 `InventoryPlayer`、`ItemStack`、`activePotionsMap` 和 `PotionEffect` 成员读取当前数据；空玩家、空背包、空槽位或空 Map 会安全跳过。`hasTarget()` 当前固定返回 `false`，所以 CB 目标信息没有目标数据。`espTargets()` 优先读取世界字段 `IlIIIIIlIIlIllIIIIllIIIll`，失败时扫描带实体位置字段的非空 `List`；CB 眼位和 FOV 使用固定眼高 `1.62` 与视场角 `70°`，`chat()` 为空。Vanilla 路径则将 bridge 自身作为 `HudSource` 传给 renderer。
+
+#### CB 探测策略
+
+只有系统属性 `-Daac.cbprobe=true` 开启时，`CbBridge` 才调用 `probeFields`。`install()` 在 `bind()` 后和 `RootState.start()` 后分别调用 `probeFields("install")` 与 `probeFields("post")`，这些调用会打印 Minecraft 声明字段；玩家对象存在时也会打印玩家字段和可探测的子对象信息。玩家字段的详细输出要求属性已开启且 `player()` 非空；安装阶段没有玩家时会记录 `cbprobe no player yet`，随后 `tick()` 在首个检测到玩家的 tick 中仅补做一次 `probeFields("tick")`。
 
 ### OverlayRenderer
 

@@ -12,14 +12,20 @@
 
 ## 运行测试
 
-在仓库根目录运行轻量检查。第一条命令检查配置档案、翻译、文档中的统计数字和 Java 源码，默认跳过 Gradle。只想核对文档中的模块总数和语言键总数时，单独运行第二条即可。
+### 轻量检查
+
+在仓库根目录按需选择一条命令。`check_all.py` 默认检查配置档案、翻译、文档统计和 `aac-core` 的 Java 源码，跳过 Gradle 测试。
 
 ```sh
 python tools/check_all.py
 python tools/check_docs.py
+python tools/check_all.py --run-gradle
 ```
 
-这两条命令都不会统计测试类。更新下方清单时，需按包重新清点测试源码。
+- `check_all.py` 已包含 `check_docs.py`。只想核对文档中的模块总数和语言键总数时，单独运行 `check_docs.py` 即可。两个脚本都不统计测试类。
+- 加上 `--run-gradle` 后，`check_all.py` 还会运行 `:aac-core:test`。脚本优先使用环境变量 `GRADLE` 指定的可执行文件，否则在 `PATH` 中查找 `gradle`。
+
+### 单元测试
 
 项目使用 JDK 21 工具链，编译目标为 Java 8。在仓库根目录用 Gradle Wrapper 运行三个模块的单元测试。
 
@@ -38,6 +44,11 @@ Linux / macOS
 只想复查最近的改动时，可以用 `--tests` 指定测试类。以下命令适用于 PowerShell。在 Linux 或 macOS 上，将 `.\gradlew.bat` 换成 `./gradlew` 即可。
 
 ```powershell
+.\gradlew.bat :aac-core:test --tests AacLogTest --tests AacPathsTest --tests LanguageTest --tests AacModuleTest --tests ProfileTest
+.\gradlew.bat :aac-core:test --tests RootStateTest --tests GameApiTest --tests TextGuiModelEdgeTest
+.\gradlew.bat :aac-core:test --tests AngleMathModelTest --tests AimAngleModelTest --tests BlockReachModelTest --tests FovModelTest
+.\gradlew.bat :aac-core:test --tests TimerCalculationModelTest --tests ReachDistanceModelTest
+.\gradlew.bat :aac-core:test --tests InventoryRefillModelTest --tests ScaffoldPlacementModelTest --tests BlockPlacementSolverModelTest
 .\gradlew.bat :aac-core:test --tests '*KeyChordModelTest' --tests '*PotionColorModelTest' --tests '*BlockFaceModelTest' --tests '*LookVectorModelTest'
 .\gradlew.bat :aac-game:test --tests '*OverlayRendererTest'
 .\gradlew.bat :aac-core:test --tests '*TabListModelTest' --tests '*ChatMessageSplitModelTest' --tests '*ArmorSwapSelectorModelTest'
@@ -54,41 +65,43 @@ Linux / macOS
 
 ## 测试类清单
 
-三个模块的 20 个包共有 **232 个测试类**，其中 `aac-core` 222 个，`aac-game` 9 个，`aac-agent` 1 个。
+三个模块的 20 个包共有 **239 个测试类**。`aac-core` 的 18 个包共 229 个测试类，`aac-game` 和 `aac-agent` 各有 1 个包，分别有 9 个和 1 个测试类。
 
-统计范围为各模块的 `src/test/java` 目录。每个 `*Test.java` 文件计为一个测试类，按源码中的 `package` 声明分组。父包的数量不含子包，`FakeGame.java` 等辅助源码不计入总数。
+统计范围为各模块的 `src/test/java` 目录。每个 `*Test.java` 文件计为一个测试类，按源码中的 `package` 声明分组。`FakeGame.java` 等辅助源码不计入总数。
+
+下表按包分别计数，父包不含子包。例如，`dev.aac.core.modules` 包本身有 108 个测试类，6 个子包共有 69 个，整个分支合计 **177 个**。
 
 `Modules.ids()` 按注册顺序列出 **99 个互不重复的模块 ID**。英文语言文件 `modules/aac-core/src/main/resources/assets/aac/lang/en_us.json` 有 **438 个顶层键**。`I18nCoverageTest` 比较中英文语言文件的键集合，并逐个检查模块名称、描述和设置的翻译键。
 
 | 模块 | 包 | 测试类数量 |
 | --- | --- | ---: |
-| aac-core | `dev.aac.core` | 2 |
+| aac-core | `dev.aac.core` | 3 |
 | aac-core | `dev.aac.core.command` | 4 |
-| aac-core | `dev.aac.core.game` | 2 |
+| aac-core | `dev.aac.core.game` | 3 |
 | aac-core | `dev.aac.core.hud` | 3 |
 | aac-core | `dev.aac.core.human` | 9 |
 | aac-core | `dev.aac.core.i18n` | 5 |
 | aac-core | `dev.aac.core.inventory` | 1 |
 | aac-core | `dev.aac.core.modules` | 108 |
-| aac-core | `dev.aac.core.modules.combat` | 3 |
-| aac-core | `dev.aac.core.modules.hud` | 29 |
-| aac-core | `dev.aac.core.modules.inventory` | 6 |
-| aac-core | `dev.aac.core.modules.movement` | 2 |
-| aac-core | `dev.aac.core.modules.render` | 23 |
+| aac-core | `dev.aac.core.modules.combat` | 4 |
+| aac-core | `dev.aac.core.modules.hud` | 30 |
+| aac-core | `dev.aac.core.modules.inventory` | 7 |
+| aac-core | `dev.aac.core.modules.movement` | 3 |
+| aac-core | `dev.aac.core.modules.render` | 24 |
 | aac-core | `dev.aac.core.modules.world` | 1 |
 | aac-core | `dev.aac.core.render` | 1 |
 | aac-core | `dev.aac.core.state` | 13 |
 | aac-core | `dev.aac.core.ui` | 8 |
 | aac-core | `dev.aac.core.util` | 2 |
-| **aac-core 小计** | | **222** |
+| **aac-core 小计** | | **229** |
 | aac-game | `dev.aac.game` | 9 |
 | **aac-game 小计** | | **9** |
 | aac-agent | `dev.aac.agent` | 1 |
 | **aac-agent 小计** | | **1** |
-| **合计** | | **232** |
+| **合计** | | **239** |
 
 <details>
-<summary>展开全部 232 个测试文件的路径</summary>
+<summary>展开全部 239 个测试文件的路径</summary>
 
 每行以模块名开头，后面是相对于该模块 `src/test/java/` 的路径。
 
@@ -96,12 +109,14 @@ Linux / macOS
 aac-agent/dev/aac/agent/AgentCoreTest.java
 aac-core/dev/aac/core/AacLogTest.java
 aac-core/dev/aac/core/AacPathsTest.java
+aac-core/dev/aac/core/RootStateTest.java
 aac-core/dev/aac/core/command/BuiltinCommandsTest.java
 aac-core/dev/aac/core/command/CommandParserTest.java
 aac-core/dev/aac/core/command/CommandRegistryTest.java
 aac-core/dev/aac/core/command/CommandSuggestionModelTest.java
 aac-core/dev/aac/core/game/EventDetectorTest.java
 aac-core/dev/aac/core/game/GameApiDefaultsTest.java
+aac-core/dev/aac/core/game/GameApiTest.java
 aac-core/dev/aac/core/hud/KeystrokesLayoutTest.java
 aac-core/dev/aac/core/hud/ScoreboardParserTest.java
 aac-core/dev/aac/core/hud/WatermarkModelTest.java
@@ -228,6 +243,7 @@ aac-core/dev/aac/core/modules/WTapModuleTest.java
 aac-core/dev/aac/core/modules/WatermarkModuleTest.java
 aac-core/dev/aac/core/modules/WeatherChangerModuleTest.java
 aac-core/dev/aac/core/modules/XrayModuleTest.java
+aac-core/dev/aac/core/modules/combat/AimAngleModelTest.java
 aac-core/dev/aac/core/modules/combat/ClickDelayModelTest.java
 aac-core/dev/aac/core/modules/combat/ReachDistanceModelTest.java
 aac-core/dev/aac/core/modules/combat/TargetSwitchModelTest.java
@@ -259,20 +275,24 @@ aac-core/dev/aac/core/modules/hud/ScoreboardParserModelTest.java
 aac-core/dev/aac/core/modules/hud/TabListModelTest.java
 aac-core/dev/aac/core/modules/hud/TargetIndicatorModelTest.java
 aac-core/dev/aac/core/modules/hud/TargetInfoModelTest.java
+aac-core/dev/aac/core/modules/hud/TextGuiModelEdgeTest.java
 aac-core/dev/aac/core/modules/hud/TextGuiModelTest.java
 aac-core/dev/aac/core/modules/inventory/ArmorEvaluatorTest.java
 aac-core/dev/aac/core/modules/inventory/ArmorSwapSelectorModelTest.java
 aac-core/dev/aac/core/modules/inventory/ChestLootModelTest.java
 aac-core/dev/aac/core/modules/inventory/HotbarSelectionModelTest.java
 aac-core/dev/aac/core/modules/inventory/InventoryCleanerModelTest.java
+aac-core/dev/aac/core/modules/inventory/InventoryRefillModelTest.java
 aac-core/dev/aac/core/modules/inventory/InventorySortModelTest.java
 aac-core/dev/aac/core/modules/movement/BlinkModelTest.java
+aac-core/dev/aac/core/modules/movement/ScaffoldPlacementModelTest.java
 aac-core/dev/aac/core/modules/movement/TimerCalculationModelTest.java
 aac-core/dev/aac/core/modules/render/AngleMathModelTest.java
 aac-core/dev/aac/core/modules/render/BedPlatesModelTest.java
 aac-core/dev/aac/core/modules/render/BlockEspCollectModelTest.java
 aac-core/dev/aac/core/modules/render/BlockEspModelTest.java
 aac-core/dev/aac/core/modules/render/BlockFaceModelTest.java
+aac-core/dev/aac/core/modules/render/BlockPlacementSolverModelTest.java
 aac-core/dev/aac/core/modules/render/BlockReachModelTest.java
 aac-core/dev/aac/core/modules/render/BoxOutlineModelTest.java
 aac-core/dev/aac/core/modules/render/CameraMathTest.java
@@ -331,20 +351,52 @@ aac-game/dev/aac/game/WorldRenderCollectionTest.java
 
 ## 最近新增覆盖
 
+### 日志、路径与语言
+
+| 测试类 | 覆盖内容 |
+| --- | --- |
+| `AacLogTest` | 未设置日志文件时，写入空消息不会抛出异常，`tail` 返回空列表。向临时目录写入三条日志后，检查 `tail(2)` 按写入顺序返回警告和错误，并保留异常类型与消息。另检查请求 0 行或超过总行数的情况。 |
+| `AacPathsTest` | 读取 `aac.home` 时去掉首尾空白，并据此确定 `profiles` 和 `logs` 子目录。属性未设置或只有空白时，使用用户主目录下的 `.aac`。 |
+| `LanguageTest` | 解析语言 ID 时忽略首尾空白和大小写差异，支持用连字符代替下划线。传入 `null` 或未知 ID 时回退到英文，连续调用 `next()` 会在英文和简体中文之间循环切换。 |
+
+### 运行状态、模块与配置档案
+
+| 测试类 | 覆盖内容 |
+| --- | --- |
+| `RootStateTest` | 模块目录忽略空条目和重复 ID，返回列表的副本。检查普通聊天和单独的句点会被放行，带首尾空白的 `.help` 会收到回复。另检查运行环境和版本的更新及空值处理。 |
+| `GameApiTest` | 检查潜行、快捷栏选中槽位和世界时间的默认值，确认调用可选操作后这些值保持不变。`sendChat` 会把原消息交给 `chat`，且只调用一次。 |
+| `AacModuleTest` | 按 ID 比较模块，核对翻译键、按键绑定和 HUD 显示开关。检查设置列表和映射只读，拒绝空设置和重复 ID。重复启用只触发一次回调，重置设置后各项恢复默认值。 |
+| `ProfileTest` | 构造档案和调用 `state()` 时都会深拷贝嵌套数据。修改原始列表或返回的映射不会影响档案。另检查 `copy()` 只改名称、状态为 `null` 时使用空映射，以及拒绝 `null` 名称。 |
+
+### 角度、视野、距离与计时
+
+| 测试类 | 覆盖内容 |
+| --- | --- |
+| `AngleMathModelTest` | 把角度归一化到 `[-180°, 180°)`。从 179° 到 −179° 的最短角差为 2°，插值中点为 −180°。另检查插值比例、俯仰角限制、四个方位的分界和 `NaN` 输入。 |
+| `AimAngleModelTest` | 根据目标位置计算偏航角和俯仰角，再用视线向量反向验证。检查零距离、同向和反向的情况。视野为 90° 时，偏离中心 45° 仍在视野内，偏离 45.01° 则超出范围。 |
+| `FovModelTest` | 默认视野为 70°，疾跑时增大 10°，潜行时减小 5°。检查基础视野的 30° 至 110° 限制和默认速度系数。宽高比为 16∶9 时水平视野大于垂直视野，宽高比为 `NaN` 时返回原垂直视野。 |
+| `BlockReachModelTest` | 交互判定取视点到方块最近点的距离，生存模式下正好 4.5 格、创造模式下正好 5 格均可触及。`distanceToBlock` 计算的是视点到方块中心的距离。另检查站立和潜行时的视点高度、相邻放置位置和无效面编号。 |
+| `ReachDistanceModelTest` | 计算视点到目标包围盒最近点的距离，视点在盒内时距离为 0。恰好达到上限仍可触及，负距离和 `NaN` 判为不可触及。另检查无效尺寸、非有限坐标、有效触及距离的 1.5 至 8 格限制和线性衰减。 |
+| `TimerCalculationModelTest` | 100 毫秒在 2 倍速下缩短为 50 毫秒，在 0.5 倍速下延长为 200 毫秒。检查连续换算时余数的传递、速度上下限颠倒和 `NaN` 输入。原时长为零或负数时保持原值。 |
+
+### 背包补货与方块放置
+
+| 测试类 | 覆盖内容 |
+| --- | --- |
+| `InventoryRefillModelTest` | 按关键词匹配物品名，忽略大小写并跳过空名称。快捷栏数量不足时选背包中首个匹配槽位，数量已足或无匹配时返回 `-1`。最低数量小于 1 时按 1 处理。 |
+| `ScaffoldPlacementModelTest` | 检查正负坐标下脚下方块的位置和四个放置方向的偏航角。玩家着地且脚下无支撑时，垂直速度为 −0.1 时应潜行，降至 −0.11 时不再潜行。 |
+| `BlockPlacementSolverModelTest` | 按方块面的顺序列出相邻空位，核对首个可放置位置和候选列表的只读性。世界对象为空或目标方块不实心时，候选列表为空。 |
+
 ### 模型与模块
 
 | 测试类 | 覆盖内容 |
 | --- | --- |
+| `TextGuiModelEdgeTest` | 检查空列表、空条目和名称缺失时的处理，验证宽度计算会计入两侧留白，缺少文字测量器时抛出异常。另检查分类前缀、条目计数和倒序显示。 |
 | `KeyChordModelTest` | 组合键最多保留 4 个不同的正键码。检查移除、清空和同时按下所有按键的判定。匹配时忽略顺序和重复键。标签按添加顺序显示，`format` 按键码排序，缺少键名时回退到 `KEY_29` 等名称。 |
 | `PotionColorModelTest` | 核对常用药水效果的颜色和未知 ID 的默认色 `#9A9AA0`，检查 ID 1 至 27 的颜色均不透明。验证十六进制格式为大写 `#RRGGBB`，调整透明度时将值限制在 0 至 255，保持 RGB 不变。 |
 | `BlockFaceModelTest` | 逐面核对方块六个面的偏移量、中心坐标、相邻放置位置和相对面。按法向量中绝对值最大的分量选面，并列时依次优先选 X、Y、Z 轴。另检查零向量和无效面编号。 |
 | `LookVectorModelTest` | 核对四个水平方向和俯仰角为 ±90° 时的单位向量，验证向量加法、负数缩放、`null` 参数和欧氏距离。站立和潜行时的视点分别比脚下坐标高 1.62 和 1.54 格。 |
 | `CooldownTrackerModelTest` | 检查冷却到期的临界 tick、剩余时间、单项重置和全部清空，覆盖无效键、非正冷却时间、时钟回退和时间差溢出。 |
-| `TimerCalculationModelTest` | 检查常见速度下的时长换算、速度范围钳制、零/负时长和 NaN 默认处理，以及连续调整时余数的传递。 |
-| `ReachDistanceModelTest` | 检查三维距离、目标盒最近点、触及边界、无效几何数据、有效距离钳制和线性距离衰减。 |
-| `AngleMathModelTest` | 检查角度区间归一化、跨边界最短角差与插值、俯仰钳制，以及四个方向的边界映射。 |
-| `BlockReachModelTest` | 检查生存与创造模式触及范围、方块边界最近点、站立/潜行视点和方块距离计算。 |
-| `FovModelTest` | 检查基础 FOV、疾跑/潜行增量、配置钳制、速度倍率，以及横纵 FOV 换算和无效输入处理。 |
 | `EntityFilterModelTest` | 按距离和玩家身份筛选目标，检查等距时保持原顺序、关闭排序后保留输入顺序，以及空条目、距离上下限、玩家计数和最近距离。 |
 | `RayTraceModelTest` | 核对六个方向的射线进入方块时命中的面和沿轴命中的距离。另检查起点在实心方块内、超过距离或步数上限，以及方向向量无效或缺少方块查询函数的情况。 |
 | `TabListModelTest` | 清理颜色码和空行，限制玩家列表长度，检查返回列表不可修改。统计人数时忽略大小写去重，清理页脚时合并连续空白。 |

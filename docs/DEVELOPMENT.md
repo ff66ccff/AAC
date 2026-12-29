@@ -10,26 +10,56 @@
 
 ## 构建与测试命令
 
-在仓库根目录执行以下命令。第一条运行 core、game 和 agent 的主要单元测试；第二条补充 mapping 与 launcher 测试；第三条构建带依赖的 agent JAR。
+### 运行单元测试
+
+在仓库根目录运行以下命令。三个模块的单元测试都可以在本地运行，无需启动游戏。
 
 ```powershell
 .\gradlew.bat :aac-core:test :aac-game:test :aac-agent:test
-.\gradlew.bat :aac-mapping:test :aac-launcher:test
-.\gradlew.bat :aac-agent:shadowJar
 ```
 
-Linux/macOS 可将命令中的 `.\gradlew.bat` 换为 `./gradlew`。按当前 `modules/*/src/test/java` 的文件统计，共有 236 个 `*Test.java` 测试类：`aac-core` 222 个、`aac-game` 9 个、`aac-agent` 1 个、`aac-launcher` 3 个、`aac-mapping` 1 个。映射和 launcher 测试通过第二条命令单独运行；测试范围和测试类清单见 [TESTING.md](TESTING.md)。第一条命令覆盖其中的 core、game、agent 三个模块；完整统计和测试类范围见 [TESTING.md](TESTING.md)。`Modules.createAll()` 当前注册 99 个模块；`en_us.json` 和 `zh_cn.json` 各有 438 个顶层本地化键。
+Linux 和 macOS 使用 `./gradlew :aac-core:test :aac-game:test :aac-agent:test`。下表按各目录下的 `*Test.java` 文件递归统计，每个文件计一个测试类，`FakeGame.java` 等辅助文件不计入。按包划分的清单见 [TESTING.md](TESTING.md#测试类清单)。
 
-日常提交前按以下顺序运行校验：
+| 测试目录 | 测试类数量 |
+| --- | ---: |
+| `modules/aac-core/src/test/java` | 229 |
+| `modules/aac-game/src/test/java` | 9 |
+| `modules/aac-agent/src/test/java` | 1 |
+| **合计** | **239** |
+
+新增或删除测试类后，可在仓库根目录用 Python 重新统计。
 
 ```powershell
-python tools/verify_profiles.py
-python tools/check_i18n.py
-python tools/check_docs.py
-python tools/check_all.py
+python -c "from pathlib import Path; counts = {m: len(list(Path('modules', m, 'src/test/java').rglob('*Test.java'))) for m in ('aac-core', 'aac-game', 'aac-agent')}; print(counts, 'total', sum(counts.values()))"
 ```
 
-需要连跑 core 测试时，可用 `python tools/check_all.py --run-gradle` 替代普通的 `check_all.py` 命令。`check_all.py` 会再次运行 `verify_profiles.py` 和 `check_i18n.py`，然后执行 Java 源码/模块注册静态检查；不带参数或使用 `--skip-gradle` 时不运行 Gradle。静态检查会报告 core 源码中的非 ASCII 行（警告）、检查模块 ID 是否重复，并按 `ModulesTest.SPEC` 核对 `createAll()`、`ids()` 和模块分类。`--skip-gradle` 与 `--run-gradle` 互斥；`--run-gradle` 会在这些检查之后查找 PATH 中的 `gradle`（或使用 `GRADLE` 环境变量）执行 `:aac-core:test`。它不替代上面的完整 Gradle 测试命令。
+只复查某几个模型时，可以用 `--tests` 指定测试类。例如，修改方块放置逻辑后，可以一起检查方块朝向、触及范围和候选位置。
+
+```powershell
+.\gradlew.bat :aac-core:test --tests '*BlockFaceModelTest' --tests '*BlockReachModelTest' --tests '*BlockPlacementSolverModelTest'
+```
+
+下方第一条命令单独运行映射和启动器的测试，这两项不计入上表。第二条命令为客户端验证打包 agent 和启动器。
+
+```powershell
+.\gradlew.bat :aac-mapping:test :aac-launcher:test
+.\gradlew.bat :aac-agent:shadowJar :aac-launcher:jar
+```
+
+### 提交前校验
+
+在仓库根目录运行 `python tools/check_all.py` 即可完成下列四步。前三步也可以按表中的命令单独运行，方便修改后复查。
+
+| 顺序 | 命令或步骤 | 检查内容 |
+| --- | --- | --- |
+| 1 | `python tools/verify_profiles.py` | 检查 `config/profiles/*.json` 的结构，以及档案引用的模块 ID 和设置 ID。 |
+| 2 | `python tools/check_i18n.py` | 比较中英文键集合，检查模块名称、描述和设置的翻译键。 |
+| 3 | `python tools/check_docs.py` | 对照 `Modules.ids()` 和 `en_us.json`，核对 `docs/*.md` 中的模块总数和语言键总数。 |
+| 4 | Java 源码静态检查 | 检查模块 ID 是否重复，按 `ModulesTest.SPEC` 核对 `createAll()`、`ids()` 的顺序和模块分类。core 源码中的非 ASCII 行只触发警告。 |
+
+当前 `Modules.ids()` 列出 99 个唯一模块 ID，`en_us.json` 和 `zh_cn.json` 各有 438 个顶层键。`check_docs.py` 默认跳过 `CHANGELOG.md` 和 `VERIFICATION_LOG.md`。要同时核对根目录 README 中的模块总数，可运行 `python tools/check_docs.py --readme`。测试类数量需按上表的目录另行统计。
+
+`check_all.py` 默认跳过 Gradle，等同于 `python tools/check_all.py --skip-gradle`。要加跑 `:aac-core:test`，使用 `python tools/check_all.py --run-gradle`。脚本优先使用环境变量 `GRADLE` 指定的可执行文件，未设置时在 `PATH` 中查找 `gradle`。两个选项互斥。要同时测试 game 和 agent，请运行上面的三模块测试命令。
 
 ## 目录结构速览
 
@@ -62,10 +92,24 @@ core 源码按职责分布在 `game/`、`modules/`、`state/`、`hud/`、`invent
 | `render/` | 渲染计算模型，例如投射物轨迹所需的几何数据。 |
 | `ui/` | ClickGUI、HUD 编辑器、控件注册表和控件布局状态。 |
 
-模块实现位于 `modules/` 包，游戏契约位于 `game/`，运行状态位于 `state/`；新增模块时应优先复用这些模型和契约，避免把客户端反射代码放进 core 模块。
+### m23–m26 新增模型
 
+下表按用途列出近期模型。源码路径见后面的文件清单。对应的单元测试放在 `modules/aac-core/src/test/java` 下的同名包中，测试类名在模型名后加 `Test`。
 
-当前源码中的 71 个 `*Model.java` 文件按相对目录列出如下。路径相对于 `modules/aac-core/src/main/java/dev/aac/core/`；例如 `TabListModel` 的实际路径是 `modules/hud/TabListModel.java`，`KeybindConflictModel` 的实际路径是 `state/KeybindConflictModel.java`。
+| 用途 | 模型与职责 |
+| --- | --- |
+| 按键与计时 | `KeyChordModel` 匹配和格式化组合键。`CooldownTrackerModel` 按 tick 跟踪各项冷却时间。`TimerCalculationModel` 按速度换算时长，并保留毫秒取整后的余数。 |
+| HUD 与聊天 | `TabListModel` 清理玩家列表文本，`ChatMessageSplitModel` 尽量按单词分段，`PotionColorModel` 根据药水效果 ID 选取显示颜色。 |
+| 背包与快捷栏 | `ArmorSwapSelectorModel` 按防护值和耐久选择护甲，`HotbarSelectionModel` 按物品名称和剩余耐久选择快捷栏槽位。`InventoryRefillModel` 在快捷栏中匹配的槽位不足时查找可补充物品的背包槽位。 |
+| 目标与距离 | `EntityFilterModel` 筛选并排序实体，`TargetSwitchModel` 判断是否保留当前目标，`ReachDistanceModel` 计算到目标包围盒的最近距离。 |
+| 视角与方向 | `AimAngleModel` 根据视点和目标坐标计算偏航角与俯仰角，`AimSmoothingModel` 平滑调整视角，`AngleMathModel` 计算最短角差和角度插值。 |
+| 视野与射线 | `FovModel` 换算水平与垂直视野角，`LookVectorModel` 计算视点和视线方向，`RayTraceModel` 沿射线查找命中的方块和面。 |
+| 方块交互 | `BlockReachModel` 判断方块是否在触及范围内，`BlockFaceModel` 计算面中心和相邻方块坐标。 |
+| 方块放置 | `BlockPlacementSolverModel` 逐面查找实心方块周围的空位。`ScaffoldPlacementModel` 计算玩家脚下的方块坐标和朝向放置点的偏航角，并判断何时需要潜行。 |
+
+### 模型文件清单
+
+以下 75 个 `*Model.java` 文件按目录列出，路径相对于 `modules/aac-core/src/main/java/dev/aac/core/`。注意 `AimSmoothingModel.java` 位于 `modules/`，`AimAngleModel.java` 位于 `modules/combat/`。
 
 ```text
 command/
@@ -79,6 +123,7 @@ modules/
   FreeLookModel.java
   SafeWalkModel.java
 modules/combat/
+  AimAngleModel.java
   ClickDelayModel.java
   ReachDistanceModel.java
   TargetSwitchModel.java
@@ -114,9 +159,11 @@ modules/inventory/
   ChestLootModel.java
   HotbarSelectionModel.java
   InventoryCleanerModel.java
+  InventoryRefillModel.java
   InventorySortModel.java
 modules/movement/
   BlinkModel.java
+  ScaffoldPlacementModel.java
   TimerCalculationModel.java
 modules/render/
   AngleMathModel.java
@@ -124,21 +171,22 @@ modules/render/
   BlockEspCollectModel.java
   BlockEspModel.java
   BlockFaceModel.java
+  BlockPlacementSolverModel.java
   BlockReachModel.java
   BoxOutlineModel.java
   ChamsModel.java
+  EntityFilterModel.java
   EspModel.java
   FovModel.java
-  EntityFilterModel.java
   ItemEspModel.java
   LookVectorModel.java
+  RayTraceModel.java
   RenderCullingModel.java
   SilentAuraModel.java
   SkeletonModel.java
   StorageEspModel.java
   TrajectoryModel.java
   XrayModel.java
-  RayTraceModel.java
 modules/world/
   DeathScreenModel.java
 render/
@@ -153,7 +201,7 @@ ui/
   HudVisibilityModel.java
 ```
 
-其中 `command/`、`hud/`、`render/`、`state/` 和 `ui/` 是 core 的通用模型目录；`modules/` 及其子目录中的模型服务于对应模块的决策或数据处理。当前较常用的模型包括 `modules/hud/ChatMessageSplitModel`、`modules/hud/HudClockModel`、`modules/hud/ScoreboardParserModel`、`modules/hud/TabListModel`、`modules/hud/PotionColorModel`、`modules/CooldownTrackerModel`、`modules/inventory/ArmorSwapSelectorModel`、`modules/inventory/HotbarSelectionModel`、`modules/combat/AimSmoothingModel`、`modules/combat/TargetSwitchModel`、`modules/combat/ClickDelayModel`、`modules/render/RenderCullingModel`、`modules/render/BlockEspCollectModel`、`modules/render/LookVectorModel`、`modules/render/BlockFaceModel`、`modules/render/EntityFilterModel`、`modules/render/RayTraceModel`、`command/CommandSuggestionModel`、`ui/HudVisibilityModel`、`ui/HudSnapModel`、`ui/HudDragModel`、`state/KeybindConflictModel` 和 `state/KeyChordModel`。新增模型应放在职责最接近的目录，并在相应的 `src/test/java` 下添加独立测试；模型本身不会因为文件位于 `modules/` 目录就自动注册为模块。
+新增模型时，按职责选择目录。通用模型放在 `command/`、`hud/`、`render/`、`state/` 或 `ui/`，与模块决策相关的模型放在 `modules/` 或对应的分类目录。客户端反射逻辑留在 bridge 中。
 
 ## 模块注册
 
@@ -225,7 +273,20 @@ if (module instanceof SomeModule && module.isEnabled()) {
 - 查 `aac.log` 的 `bridge installed ...`、`cb bridge installed ...` 和 `overlay ready ...`，确认桥接与渲染绑定；实际发生首绘后再检查 HUD 或 ClickGUI 的首绘日志。
 - 若 hook 已命中但模块不工作，沿 `GameRuntime` → `CoreBridge` → bridge → `RootState` / `ModuleManager` 检查事件和数据，再核对 `NameResolver` 模式、运行时成员映射及 `GameApi` 默认返回值。单元测试与真实客户端证据的区别见 [TESTING.md](TESTING.md)。
 - 调试聊天命令时，在已接入的 1.8.9 客户端聊天栏输入 `.help`、`.modules`、`.toggle sprint`、`.profile` 或 `.lang en_us`，观察点号命令是否被拦截且没有作为普通消息发出。普通聊天（例如 `/help`）照常发送，未知点号命令也会被拦截并返回错误。开发时可运行 `:aac-core:test :aac-game:test :aac-agent:test`，重点检查 `BuiltinCommandsTest`、`ChatCommandHookTest` 和 `AgentCoreTest` 的聊天入口用例。注意 VanillaBridge 的 `sendChat` 可能调用游戏的 `sendChatMessage`，反馈不保证只在本地显示；CB 的 `CbBridge.chat()` 当前为空，需把命令识别/拦截和反馈显示分开排查。入口及限制见 [COMMAND_HOOKS.md](COMMAND_HOOKS.md)。
-- CB 字段诊断可在目标游戏 JVM 启动参数中加入 `-Daac.cbprobe=true`，例如通过 `tools/run_cb_1889.py --jvm-arg=-Daac.cbprobe=true ...`，并可同时传入 `--jvm-arg=-javaagent:<agent.jar>`。`CbBridge` 会在安装前、安装后和首次 tick 各探测一次，将 Minecraft、玩家和相关子对象字段写入 AAC 日志；探测异常也会记录。日志默认位于 `%USERPROFILE%\.aac\logs\aac.log`，可用 `-Daac.home=<目录>` 改变根目录。诊断后移除该开关，避免持续输出大量字段信息。
+
+### 进入世界后用 cbprobe 排查 CB 字段
+
+要核对玩家、背包或药水字段，启动 CheatBreaker 时给游戏 JVM 加上 `-Daac.cbprobe=true`。下面的命令使用已构建的 agent，`--seconds 0` 让游戏保持运行，方便手动进入世界。
+
+```powershell
+python tools/run_cb_1889.py --seconds 0 --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar --jvm-arg=-Daac.cbprobe=true
+```
+
+在本次运行的 `%USERPROFILE%\.aac\logs\aac.log` 中搜索 `cbprobe`。若设置了 `-Daac.home=<目录>`，请查看 `<目录>\logs\aac.log`。
+
+1. `CbBridge` 绑定字段后记录 `cbprobe install`，在 `RootState.start()` 返回后记录 `cbprobe post`。主菜单里看到 `cbprobe no player yet` 很常见，此时玩家对象可能还没创建。
+2. 进入世界后，`CbBridge.tick()` 在首次满足 `player() != null` 时执行一次探测，记录 `cbprobe tick`。此前玩家为空的 tick 不会用掉这次机会。同一桥接实例再次进入世界时不会重复探测。
+3. 从 `cbprobe player class=` 开始查看玩家字段（`pf`）、背包等子对象字段（`childf`）和药水效果表（`map field`）。若探测抛出异常，查找 `cbprobe failed`。穿戴护甲或使用药水后，还需在游戏中核对 HUD 显示。诊断结束后移除该 JVM 参数。
 
 ### Lunar/CB 1.8.9 冒烟
 
@@ -244,17 +305,17 @@ python tools/run_cb_1889.py --seconds 40 --jvm-arg=-javaagent:E:\AAC\modules\aac
 
 | 路径 | 用途 |
 | --- | --- |
-| `tools/check_docs.py` | 核对开发文档中的模块注册数和 i18n 顶层键数。 |
-| `tools/check_all.py` | 运行 profile、i18n 和 Java 源码/模块注册静态检查；默认不跑 Gradle，`--run-gradle` 会加跑 core 测试。 |
+| `tools/check_all.py` | 依次校验档案、翻译、文档和 Java 源码，参数见[提交前校验](#提交前校验)。 |
 | `tools/verify_profiles.py` | 校验 `config/profiles/*.json` 中的模块 ID、设置 ID 和结构。 |
 | `tools/check_i18n.py` | 检查中英文资源覆盖、模块文案和设置翻译键。 |
+| `tools/check_docs.py` | 核对文档中的模块总数和语言键总数。 |
 | `tools/run_vanilla_1889.py`、`run_forge_1889.py`、`run_lunar_1889.py`、`run_cb_1889.py` | 用本机已有文件启动相应的 1.8.9 客户端，支持 JVM 参数及日志输出，供集成验证使用。 |
 | `tools/regression/forge-1.8.9.ps1`、`lunar-1.8.9.ps1` | 构建并启动客户端回归流程，检查 agent、桥接、overlay 和 tick 日志；环境已准备时可用 `-SkipBuild`。 |
 | `docs/SMOKE_TEST.md` | 记录 Vanilla、Forge、Lunar、CheatBreaker 的冷启动/热 attach 命令、日志证据和通过标准。 |
 | `tools/build_mappings.py`、`cb_map.py`、`cb_build_table.py` | 从本地映射/补丁材料生成运行时映射或结构诊断表。 |
 | `tools/mcclasspath.py` | 从本地版本 JSON 与 libraries 生成 classpath。 |
 
-日常静态检查可运行 `python tools/check_all.py`；需要明确跳过 Gradle 时使用 `python tools/check_all.py --skip-gradle`，要连同 `:aac-core:test` 一起跑则用 `python tools/check_all.py --run-gradle`。Lunar/CB 冒烟按 [SMOKE_TEST.md](SMOKE_TEST.md) 执行，Forge/Lunar 回归包装脚本和参数见 [tools/README.md](../tools/README.md)。
+Lunar/CB 冒烟按 [SMOKE_TEST.md](SMOKE_TEST.md) 执行，Forge/Lunar 回归脚本和参数见 [tools/README.md](../tools/README.md)。
 
 ## 代码规范
 
