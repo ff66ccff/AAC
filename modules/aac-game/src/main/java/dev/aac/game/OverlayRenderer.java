@@ -8,6 +8,7 @@ import dev.aac.core.modules.ClockModule;
 import dev.aac.core.modules.DuelInfoModule;
 import dev.aac.core.modules.EspTracersModule;
 import dev.aac.core.modules.FriendsModule;
+import dev.aac.core.modules.NameProtectModule;
 import dev.aac.core.modules.NametagsModule;
 import dev.aac.core.modules.PanicModule;
 import dev.aac.core.modules.PlayerEspModule;
@@ -840,7 +841,9 @@ final class OverlayRenderer {
             }
         } catch (Throwable ignored) {
         }
-        drawExtraHudWidgets(state, editor, visible);
+        NameProtectModule protection = enabledModule(state.modules(), "name_protect", NameProtectModule.class);
+        FriendsModule friends = widgetModule(state, HudEditorState.FRIENDS, FriendsModule.class);
+        drawExtraHudWidgets(state, editor, visible, protection, friends);
         // Enabled module array list (right side, vertically stacked) built through TextGuiModel.
         List<dev.aac.core.modules.hud.TextGuiModel.ModuleView> views = new ArrayList<dev.aac.core.modules.hud.TextGuiModel.ModuleView>();
         List<dev.aac.core.modules.hud.TextGuiModel.Entry> entries;
@@ -892,12 +895,12 @@ final class OverlayRenderer {
             ay += 13;
         }
         // Target info (top center).
-        if (visible.test(HudEditorState.TARGET_INFO)) drawTargetInfo(w, editor);
+        if (visible.test(HudEditorState.TARGET_INFO)) drawTargetInfo(w, editor, protection);
         // ESP boxes, tracers and name tags share one projection per target.
         drawEsp(state.modules(), w, h);
         // Radar widget (bottom right).
         if (visible.test(HudEditorState.RADAR)) {
-            drawRadar(w, h, editor, widgetModule(state, HudEditorState.RADAR, RadarModule.class));
+            drawRadar(w, h, editor, widgetModule(state, HudEditorState.RADAR, RadarModule.class), friends);
         }
         // Keystrokes widget.
         if (visible.test(HudEditorState.KEYSTROKES)) drawKeystrokes(h, editor);
@@ -911,7 +914,15 @@ final class OverlayRenderer {
         return widgetId -> HudVisibilityModel.visible(widgetId, editor, enabled);
     }
 
-    private void drawExtraHudWidgets(RootState state, boolean editor, Predicate<String> visible) {
+    static String protectText(NameProtectModule protection, String text) {
+        if (text == null || protection == null || !protection.isEnabled()
+                || protection.setting("alias").asText().trim().isEmpty()) return text;
+        // GameApi exposes no local player name. Leave the module's real name intact.
+        return protection.protect(text);
+    }
+
+    private void drawExtraHudWidgets(RootState state, boolean editor, Predicate<String> visible,
+            NameProtectModule protection, FriendsModule friends) {
         if (visible.test(HudEditorState.CLOCK)) {
             ClockModule clock = widgetModule(state, HudEditorState.CLOCK, ClockModule.class);
             String line = clockText(System.currentTimeMillis(), clock);
@@ -935,16 +946,18 @@ final class OverlayRenderer {
         if (visible.test(HudEditorState.DUEL_INFO)) {
             DuelInfoModule duel = widgetModule(state, HudEditorState.DUEL_INFO, DuelInfoModule.class);
             List<String> lines = duel == null ? Collections.emptyList() : duel.lines();
+            if (!lines.isEmpty()) lines.set(0, protectText(protection, lines.get(0)));
             if (editor && lines.isEmpty()) lines = Collections.singletonList("No duel");
             drawHudLines(editor, HudEditorState.DUEL_INFO, lines, 140, 52, 120);
         }
 
         if (visible.test(HudEditorState.FRIENDS)) {
-            FriendsModule friends = widgetModule(state, HudEditorState.FRIENDS, FriendsModule.class);
             List<String> lines = new ArrayList<String>();
             if (friends != null) {
                 List<String> names = friends.friends();
-                for (int i = 0; i < names.size() && i < 8; i++) lines.add(names.get(i));
+                for (int i = 0; i < names.size() && i < 8; i++) {
+                    lines.add(protectText(protection, names.get(i)));
+                }
             }
             if (editor && lines.isEmpty()) lines.add("Friends: --");
             drawHudLines(editor, HudEditorState.FRIENDS, lines, 140, 96, 100);
@@ -1011,7 +1024,7 @@ final class OverlayRenderer {
         return RadarModel.blip(t.name, px, py, pz, yaw, t.x, t.y, t.z, range, t.player);
     }
 
-    private void drawRadar(int w, int h, boolean editor, RadarModule radar) {
+    private void drawRadar(int w, int h, boolean editor, RadarModule radar, FriendsModule friends) {
         int size = radarSize(radar);
         int[] rp = posOr(HudEditorState.RADAR, w - size - 4, h - size - 4);
         widgetOutline(editor, HudEditorState.RADAR, rp[0], rp[1], size, size);
@@ -1042,7 +1055,7 @@ final class OverlayRenderer {
                 RadarModel.Blip blip = radarBlip(radar, editor, t, px, py, pz, yaw);
                 float[] pos = RadarModel.blipPosition(blip, cx, cy, radius);
                 if (pos == null) continue;
-                rect(pos[0] - 1, pos[1] - 1, 3, 3, t.player ? C_ON : C_MUTED);
+                rect(pos[0] - 1, pos[1] - 1, 3, 3, friendColor(friends, t, t.player ? C_ON : C_MUTED));
             }
         } catch (Throwable ignored) {
         }
@@ -1089,11 +1102,27 @@ final class OverlayRenderer {
         return EspGeometry.NONE;
     }
 
+    static int friendColor(FriendsModule friends, EspTarget t, int fallback) {
+        if (friends == null || !friends.isEnabled() || !friends.highlight() || t == null || !t.player) {
+            return fallback;
+        }
+        return friends.isFriend(t.name) ? friends.color() : fallback;
+    }
+
+    static String nametagLabel(NameProtectModule protection, EspTarget t) {
+        String name = protectText(protection, t.name);
+        return name + (t.health > 0 ? " " + HudFormats.formatHealth(t.health) + "hp" : "");
+    }
+
     static int nametagColor(NametagsModule tags, EspTarget t) {
+        return nametagColor(tags, t, null);
+    }
+
+    static int nametagColor(NametagsModule tags, EspTarget t, FriendsModule friends) {
         if (tags == null || !tags.isEnabled() || t.name == null || t.name.isEmpty() || !(t.distance > 0)) {
             return 0;
         }
-        int color = tags.color();
+        int color = friendColor(friends, t, tags.color());
         int fade = NAMETAG_SCALE.alpha(t.distance, ESP_RANGE / 2, ESP_RANGE);
         int alpha = ((color >>> 24) * fade + 127) / 255;
         // The 1.8.9 font renderer treats alpha values below 4 as opaque.
@@ -1208,6 +1237,8 @@ final class OverlayRenderer {
         PlayerEspModule players = enabledModule(modules, "player_esp", PlayerEspModule.class);
         NametagsModule tags = enabledModule(modules, "nametags", NametagsModule.class);
         if (tracers == null && players == null && tags == null) return;
+        NameProtectModule protection = enabledModule(modules, "name_protect", NameProtectModule.class);
+        FriendsModule friends = enabledModule(modules, "friends", FriendsModule.class);
         List<EspTarget> targets;
         double eyeX, eyeY, eyeZ;
         float[] view, proj;
@@ -1226,7 +1257,7 @@ final class OverlayRenderer {
             EspTarget t = targets.get(i);
             if (t == null || !espVisible(view, t.x - eyeX, t.y - eyeY, t.z - eyeZ)) continue;
             EspGeometry geometry = espGeometry(tracers, players, t);
-            int tagColor = nametagColor(tags, t);
+            int tagColor = nametagColor(tags, t, friends);
             if (geometry == EspGeometry.NONE && tagColor == 0) continue;
             EspModel.ScreenRect r = EspModel.projectBox(t.x, t.y, t.z, t.width, t.height, view, proj, w, h);
             if (!r.valid) continue;
@@ -1240,7 +1271,7 @@ final class OverlayRenderer {
                 if (trace) line(w * 0.5f, h, r.centerX(), r.centerY(), color);
             }
             if (tagColor != 0) {
-                String label = t.name + (t.health > 0 ? " " + HudFormats.formatHealth(t.health) + "hp" : "");
+                String label = nametagLabel(protection, t);
                 text(label, r.centerX() - textWidth(label) * 0.5f, r.y - 10, tagColor);
             }
         }
@@ -1262,12 +1293,13 @@ final class OverlayRenderer {
         }
     }
 
-    private void drawTargetInfo(int w, boolean editor) {
+    private void drawTargetInfo(int w, boolean editor, NameProtectModule protection) {
         if (source == null) return;
         if (!source.hasTarget() && !editor) return;
         dev.aac.core.modules.hud.TargetInfoModel.Snapshot snap = targetInfo.snapshot(System.nanoTime());
         List<String> lines = targetInfo.lines(snap);
         if (lines.isEmpty()) return;
+        if (snap.name != null) lines.set(0, protectText(protection, lines.get(0)));
         int maxW = 0;
         for (int i = 0; i < lines.size(); i++) maxW = Math.max(maxW, textWidth(lines.get(i)));
         int boxW = maxW + 14;
