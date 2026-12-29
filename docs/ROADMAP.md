@@ -20,11 +20,11 @@
 
 ## M2 — 核心模块、界面、配置档案与本地化（✅ 基础阶段已完成）
 
-- ✅ 核心注册表含 98 个模块（含 `duel_info`）；`Modules.createAll()` 与 `Modules.ids()` 数量一致。模块清单见 [Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 和[功能矩阵](FEATURE_MATRIX.md)。注册数量不等同于 98 个模块都已完成游戏桥接。
+- ✅ 核心注册表含 99 个模块（含 `duel_info` 和新增的 `no_click_delay`）；`Modules.createAll()` 与 `Modules.ids()` 数量一致。模块清单见 [Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 和[功能矩阵](FEATURE_MATRIX.md)。注册数量不等同于 99 个模块都已完成游戏桥接。
 - ✅ ClickGUI 提供分类浏览、搜索、模块启停、设置调整与重置、快捷键绑定、语言和配置档案切换。
 - ✅ HUD 提供按键、坐标、朝向和模块列表等组件；编辑器支持拖动和重置布局，布局保存在 `hud.json`。
 - ✅ 配置档案支持保存、加载和校验模块开关、设置与按键绑定；切换档案时先保存当前档案。
-- ✅ 简体中文和英文资源各有 433 个一致的翻译键，98 个模块的名称和说明键均齐全。
+- ✅ 简体中文和英文资源各有 436 个一致的翻译键，99 个模块的名称和说明键均齐全。
 - ✅ 已整理桥接与缺口文档：[接线状态](WIRING_STATUS.md)、[缺口分析](GAP_ANALYSIS.md)、[渲染 Hook](RENDER_HOOKS.md)、[聊天命令 Hook](COMMAND_HOOKS.md) 和 [CB 按键桥接](CB_KEYBINDING.md)。剩余工作集中在世界 3D 绘制、CB 实体数据运行时验证和更多客户端覆盖。
 
 **验收：** 以上基础实现与文档已具备；模块逐项接线及跨客户端回归属于后续工作。

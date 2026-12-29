@@ -19,7 +19,7 @@ AAC 是面向 Java 版 Minecraft 的跨版本热注入层，以 ghost client 风
 
 ## 当前状态
 
-M0 工程骨架已完成。源码注册 **98 个内置模块**（含 `duel_info`），分为六类：战斗 18 个、移动 16 个、渲染 25 个、物品栏 14 个、世界 8 个、HUD 17 个；中英文语言文件各有 **433 个 i18n 键**，98 个模块的名称和说明键均齐全。模块注册数不代表所有模块都已接入游戏行为。开发版启动时注册的模块以 [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 为准。
+M0 工程骨架已完成。源码注册 **99 个内置模块**（含 `duel_info` 和新增的 `no_click_delay`），分为六类：战斗 18 个、移动 16 个、渲染 25 个、物品栏 14 个、世界 8 个、HUD 18 个；中英文语言文件各有 **436 个 i18n 键**，99 个模块的名称和说明键均齐全。模块注册数不代表所有模块都已接入游戏行为。开发版启动时注册的模块以 [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 为准。
 
 Minecraft 1.8.9 的四个客户端均已实测冷启动（`premain`）、热 attach 和 HUD / ClickGUI 绘制。各模块能否正常工作，还取决于客户端桥接提供的数据和操作。
 
@@ -31,7 +31,7 @@ Minecraft 1.8.9 的四个客户端均已实测冷启动（`premain`）、热 att
 | CheatBreaker（CB） | ✅ `premain`、热 attach（构建 2026.11.0），用 CB 自带的 `FontRenderer` 和自定义正交投影绘制 HUD 与 ClickGUI | 规划中，未实测 |
 | Fabric | 未验证 | 规划中，未实测 |
 
-CB 的攻击、使用、前进和跳跃键位已实测通过，world、screen、GameSettings 字段绑定也已完成；实体列表已改为精确字段绑定，但运行时列表内容仍待实测，实体属性与部分 HUD 数据也有桥接限制。Minecraft 1.8.9 的 OBF/SRG 聊天 hook 上，本地命令已端到端可用：`.help`、`.toggle`、`.modules`、`.profile`、`.lang`；CB 尚未接入聊天拦截。世界渲染的 agent hook 管线与 `VanillaBridge` 收集已就绪，但 3D 世界绘制尚未完成。其他版本按 [路线图](docs/ROADMAP.md) 分阶段接入，规划范围为 1.7.10–26.x。各端实测构建与限制见 [兼容性矩阵](docs/COMPATIBILITY.md) 和[已知问题](docs/KNOWN_ISSUES.md)。
+CB 的攻击、使用、前进和跳跃键位已实测通过，world、screen、GameSettings 字段绑定也已完成；实体列表已改为精确字段绑定，但运行时列表内容仍待实测，实体属性与部分 HUD 数据也有桥接限制。Minecraft 1.8.9 的 OBF/SRG 聊天 hook 已接入，本地命令 `.help`、`.toggle`、`.modules`、`.profile`、`.lang` 可端到端使用；该聊天入口目前覆盖 Vanilla/OptiFine 与 Forge，CB 尚未接入。HUD 控件会按对应模块开关门控，编辑器模式仍显示全部控件。世界渲染的 agent hook 管线与 `VanillaBridge` 收集已就绪，但 3D 世界绘制尚未完成。其他版本按 [路线图](docs/ROADMAP.md) 分阶段接入，规划范围为 1.7.10–26.x。各端实测构建与限制见 [兼容性矩阵](docs/COMPATIBILITY.md) 和[已知问题](docs/KNOWN_ISSUES.md)。
 
 ### HUD 与 ClickGUI
 
@@ -205,7 +205,7 @@ AAC (Aether Assist Client) is a modular enhancement layer for Minecraft: Java Ed
 
 ### Status
 
-The M0 foundation is complete. The source registers **98 built-in modules**, including `duel_info`, across six categories (18 Combat, 16 Movement, 25 Render, 14 Inventory, 8 World, and 17 HUD). Each locale has **433 i18n keys**, and all 98 modules have complete name and description keys. Registration does not mean every module is wired to in-game behavior. See [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) for the development build registry.
+The M0 foundation is complete. The source registers **99 built-in modules**, including `duel_info` and the new `no_click_delay`, across six categories (18 Combat, 16 Movement, 25 Render, 14 Inventory, 8 World, and 18 HUD). Each locale has **436 i18n keys**, and all 99 modules have complete name and description keys. Registration does not mean every module is wired to in-game behavior. See [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) for the development build registry.
 
 Four Minecraft 1.8.9 clients have been tested with `premain`, hot attach, and HUD / ClickGUI rendering. Individual modules depend on the data and actions available through each client bridge.
 
@@ -217,7 +217,7 @@ Four Minecraft 1.8.9 clients have been tested with `premain`, hot attach, and HU
 | CheatBreaker (CB) | ✅ `premain` and hot attach on build 2026.11.0. The HUD and ClickGUI use CB’s own `FontRenderer` and a custom orthographic projection. | Planned, untested |
 | Fabric | Unverified | Planned, untested |
 
-CB bindings for attack, use, forward, and jump have passed runtime testing, and its world, screen, and GameSettings fields are bound. Its entity list now uses the exact field binding, though runtime contents remain unverified; entity attributes and some HUD data are still limited. Local chat commands (`.help`, `.toggle`, `.modules`, `.profile`, and `.lang`) are end-to-end available through the Minecraft 1.8.9 OBF/SRG chat hook; CB chat interception is not wired. The agent world-render hook pipeline and `VanillaBridge` collection are ready, but 3D world drawing is not implemented. See the [roadmap](docs/ROADMAP.md), [compatibility matrix](docs/COMPATIBILITY.md), and [known issues](docs/KNOWN_ISSUES.md) for coverage and limitations.
+CB bindings for attack, use, forward, and jump have passed runtime testing, and its world, screen, and GameSettings fields are bound. Its entity list now uses the exact field binding, though runtime contents remain unverified; entity attributes and some HUD data are still limited. Local chat commands (`.help`, `.toggle`, `.modules`, `.profile`, and `.lang`) are wired end to end through the Minecraft 1.8.9 OBF/SRG hook for Vanilla/OptiFine and Forge; CB has no chat hook yet. HUD widgets are gated by their corresponding module toggles, while the editor shows all widgets. The agent world-render hook pipeline and `VanillaBridge` collection are ready, but 3D world drawing is not implemented. See the [roadmap](docs/ROADMAP.md), [compatibility matrix](docs/COMPATIBILITY.md), and [known issues](docs/KNOWN_ISSUES.md) for coverage and limitations.
 
 ### HUD and ClickGUI
 

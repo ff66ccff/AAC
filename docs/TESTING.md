@@ -27,7 +27,7 @@ Windows 可运行 `.\gradlew.bat :aac-core:test :aac-game:test :aac-agent:test`�
 
 ## 测试类清单
 
-以下数量按本次指定的 `modules/aac-core/src/test` 与 `modules/aac-game/src/test` 下实际存在的 `*Test.java` 文件统计，每个文件计为一个测试类；不计 `FakeGame.java` 和不以 `Test.java` 结尾的辅助源码。core 有 189 个，game 有 6 个，合计 **195 个测试类**。其中包括 `DuelInfoModuleTest`、`PotionTimingModelTest`、`ChatCommandHookTest` 和 `CbBridgeWorldBindingTest`。
+以下数量按本次指定的 `modules/aac-core/src/test` 与 `modules/aac-game/src/test` 下实际存在的 `*Test.java` 文件统计，每个文件计为一个测试类；不计 `FakeGame.java` 和不以 `Test.java` 结尾的辅助源码。core 有 191 个，game 有 6 个，合计 **197 个测试类**。其中包括 `NoClickDelayModuleTest`、`HudDragModelTest`、`NametagScaleModelTest`、`CbBridgeWorldBindingTest` 等。
 
 | 模块 | 包 | 测试类数量 |
 | --- | --- | ---: |
@@ -38,7 +38,7 @@ Windows 可运行 `.\gradlew.bat :aac-core:test :aac-game:test :aac-agent:test`�
 | aac-core | `dev.aac.core.i18n` | 4 |
 | aac-core | `dev.aac.core.inventory` | 1 |
 | aac-core | `dev.aac.core.modules` | 105 |
-| aac-core | `dev.aac.core.modules.combat` | 1 |
+| aac-core | `dev.aac.core.modules.combat` | 2 |
 | aac-core | `dev.aac.core.modules.hud` | 23 |
 | aac-core | `dev.aac.core.modules.inventory` | 4 |
 | aac-core | `dev.aac.core.modules.movement` | 1 |
@@ -48,15 +48,15 @@ Windows 可运行 `.\gradlew.bat :aac-core:test :aac-game:test :aac-agent:test`�
 | aac-core | `dev.aac.core.state` | 9 |
 | aac-core | `dev.aac.core.ui` | 7 |
 | aac-core | `dev.aac.core.util` | 2 |
-| **aac-core 小计** | | **189** |
+| **aac-core 小计** | | **191** |
 | aac-game | `dev.aac.game` | 6 |
 | **aac-game 小计** | | **6** |
-| **合计** | | **195** |
+| **合计** | | **197** |
 
 测试命令仍覆盖 core、game、agent 三个 Gradle 模块；上表按本次指定的 core 与 game 测试目录统计，不含 agent 测试类数量。
 
 <details>
-<summary>展开全部 195 个测试文件的相对路径</summary>
+<summary>展开全部 197 个测试文件的相对路径</summary>
 
 ```text
 aac-core/dev/aac/core/command/BuiltinCommandsTest.java
@@ -118,6 +118,7 @@ aac-core/dev/aac/core/modules/ChestStealerModuleTest.java
 aac-core/dev/aac/core/modules/ClearWaterModuleTest.java
 aac-core/dev/aac/core/modules/ClockModuleTest.java
 aac-core/dev/aac/core/modules/combat/ClickDelayModelTest.java
+aac-core/dev/aac/core/modules/combat/TargetSwitchModelTest.java
 aac-core/dev/aac/core/modules/CompassModuleTest.java
 aac-core/dev/aac/core/modules/CoordsFpsModuleTest.java
 aac-core/dev/aac/core/modules/DuelInfoModuleTest.java
@@ -235,6 +236,7 @@ aac-core/dev/aac/core/state/CategoryTest.java
 aac-core/dev/aac/core/state/FriendsModelTest.java
 aac-core/dev/aac/core/state/JsonTest.java
 aac-core/dev/aac/core/state/KeyNamesTest.java
+aac-core/dev/aac/core/state/KeybindConflictModelTest.java
 aac-core/dev/aac/core/state/ModuleManagerTest.java
 aac-core/dev/aac/core/state/ProfileStoreTest.java
 aac-core/dev/aac/core/state/ProfileValidatorTest.java
@@ -262,8 +264,8 @@ aac-game/dev/aac/game/NameResolverTest.java
 以下覆盖按当前源码目录中实际存在的测试类列出：
 
 - 模块行为：ArmorSwitchModuleTest、ChatFilterModuleTest、FreeCamModuleTest、MLGModuleTest、NameProtectModuleTest、PanicModuleTest、ProjectilesModuleTest、RearviewModuleTest、SpawnerFinderModuleTest、ThrowDebuffModuleTest。
-- HUD 与模型：ChatFilterModelTest、DuelInfoModelTest、MacroModelTest、NotificationsModelTest、DeathScreenModelTest。
-- 背包与操作模型：ChestLootModelTest、InventorySortModelTest、ClickDelayModelTest，覆盖箱子拾取与背包排序决策、点击延迟模型行为。
+- HUD 与模型：ChatFilterModelTest、DuelInfoModelTest、MacroModelTest、NotificationsModelTest、DeathScreenModelTest、NametagScaleModelTest、HudDragModelTest。
+- 背包与操作模型：ChestLootModelTest、InventorySortModelTest、ClickDelayModelTest、TargetSwitchModelTest、NoClickDelayModuleTest，覆盖箱子拾取与背包排序决策、点击延迟模型及模块行为。
 - 聊天命令 hook：ChatCommandHookTest 覆盖普通聊天放行、点号命令拦截（包括未知命令）、CoreBridge 安装聊天函数及命令解析。
 - Agent 聊天拦截：`AgentCoreTest.chatPlanTargetsObfuscatedVanillaAndSrgForge` 检查 Vanilla/Forge 目标映射；`chatEntryCanCancelOrContinueAndRuntimeFailuresAreIgnored`、`chatHookDoesNotMatchNumericOverload`、`directChatHookEntryUsesSameRuntimeDecision` 验证拦截/放行、重载筛选及 runtime 异常处理。
 - 世界渲染 hook：`AgentCoreTest.worldRenderPlanMapsBlockAndEntityHooksAcrossNamespaces` 检查跨命名空间的方块与实体 hook 映射；`patchedWorldEntryDispatchesTheRenderHookName` 验证改写后的世界入口分发渲染 hook 名称。

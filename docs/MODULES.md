@@ -1,6 +1,6 @@
 # AAC 模块参考
 
-这里记录 Minecraft 1.8.9 中由 `Modules.createAll()` 注册的模块。核对 `Modules.createAll()` 与 `Modules.ids()` 后，实际注册数量为 98 个：Combat 18、Movement 16、Render 25、Inventory 14、World 8、HUD 17。模块核心通过 `GameApi` 暴露决策与操作接口；对应单元测试可用 `FakeGame` 提供游戏状态与操作替身。`RootState.start()` 在模块管理器为空时调用 `Modules.register(manager)` 注册。
+这里记录 Minecraft 1.8.9 中由 `Modules.createAll()` 注册的模块。核对 `Modules.createAll()` 与 `Modules.ids()` 后，实际注册数量为 99 个：Combat 18、Movement 16、Render 25、Inventory 14、World 8、HUD 18。模块核心通过 `GameApi` 暴露决策与操作接口；对应单元测试可用 `FakeGame` 提供游戏状态与操作替身。`RootState.start()` 在模块管理器为空时调用 `Modules.register(manager)` 注册。
 
 ## 模块总表
 
@@ -131,6 +131,7 @@
 | `friends` | `FriendsModule` | `HUD`（HUD） | 管理好友名单，并提供提醒/高亮模式、颜色及提醒和高亮开关。 | `modules/aac-core/src/main/java/dev/aac/core/modules/FriendsModule.java` |
 | `macros` | `MacrosModule` | `HUD`（HUD） | 管理按键绑定的宏，可按数量上限保存并展开带指定前缀的聊天文本。 | `modules/aac-core/src/main/java/dev/aac/core/modules/MacrosModule.java` |
 | `duel_info` | `DuelInfoModule` | `HUD`（HUD） | 显示决斗双方名称和可选生命值；通过 `begin(...)`、`setHealth(...)` 和 `lines()` 管理与读取显示内容，依赖 `DuelInfoModel`。 | `modules/aac-core/src/main/java/dev/aac/core/modules/DuelInfoModule.java` |
+| `no_click_delay` | `NoClickDelayModule` | `HUD`（HUD） | 配置点击间隔模式与范围，并包装 `combat/ClickDelayModel` 判断点击延迟。 | `modules/aac-core/src/main/java/dev/aac/core/modules/NoClickDelayModule.java` |
 
 ## 模块详情
 

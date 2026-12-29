@@ -4,9 +4,9 @@ Vape V4 和 Drip Lite 两列中的 ✓ 表示参考资料列出了该功能，�
 
 ## 实现状态说明
 
-功能矩阵共 107 条功能行：Combat 19、Movement 14、Render 26、World / Utility 12、Inventory 12、Legit / HUD 24；其中 104 条已实现、3 条规划。注册表共 98 个模块：Combat 18、Movement 16、Render 25、Inventory 14、World 8、HUD 17。表中 Coords 和 FPS 共用注册 ID `coords_fps`；Outline ESP、ESP Box 和 Target Info 是纯模型行，Profiles 对应 `RootState` / `ProfileStore` 档案功能。模块行的状态标注 `modules/<id>`，只为已注册模块打勾；未注册的 Misplace 和 NoClickDelay 标为规划。已实现表示模块核心逻辑或模型代码已实现；标注“待桥接”的模块尚未列入已接入桥接清单。`blink` 仍缺少网络包拦截钩子，详见[接线状态](WIRING_STATUS.md)。Blink 独立行仅记录 AAC 模块，参考列沿用 Fake Lag / Blink 合并项。HUD 组件和配置档案的进度见[路线图中的 M2](ROADMAP.md#m2--核心模块界面配置档案与本地化进行中)。
+功能矩阵共 107 条功能行：Combat 19、Movement 14、Render 26、World / Utility 12、Inventory 12、Legit / HUD 24；其中 105 条已实现、2 条规划。注册表共 99 个模块：Combat 18、Movement 16、Render 25、Inventory 14、World 8、HUD 18。表中 Coords 和 FPS 共用注册 ID `coords_fps`；Outline ESP、ESP Box 和 Target Info 是纯模型行，Profiles 对应 `RootState` / `ProfileStore` 档案功能。模块行的状态标注 `modules/<id>`，只为已注册模块打勾；未注册的 Misplace 标为规划。已实现表示模块核心逻辑或模型代码已实现；标注“待桥接”的模块尚未列入已接入桥接清单。`blink` 仍缺少网络包拦截钩子，详见[接线状态](WIRING_STATUS.md)。Blink 独立行仅记录 AAC 模块，参考列沿用 Fake Lag / Blink 合并项。HUD 组件和配置档案的进度见[路线图中的 M2](ROADMAP.md#m2--核心模块界面配置档案与本地化进行中)。
 
-[Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()` 和 `ids()` 各列出 98 项。按注册表中的分组统计：Combat 18、Movement 16、Render 25、Inventory 14、World 8、HUD 17。
+[Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()` 和 `ids()` 各列出 99 项。按注册表中的分组统计：Combat 18、Movement 16、Render 25、Inventory 14、World 8、HUD 18。
 
 ## 游戏桥接说明
 
@@ -106,7 +106,7 @@ Vape V4 和 Drip Lite 两列中的 ✓ 表示参考资料列出了该功能，�
 | Inventory | Auto Gap | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/auto_gap） |
 | Inventory | Auto Item | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；`auto_item` · `AutoItemModule`） |
 | Legit / HUD | Freelook | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/freelook） |
-| Legit / HUD | NoClickDelay | ✓ | — | ✓ | 规划（尚未注册到 Modules.java） |
+| Legit / HUD | No Click Delay | ✓ | — | ✅ | 已实现（modules/no_click_delay；包装 combat/ClickDelayModel） |
 | Legit / HUD | KeyStrokes | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/keystrokes） |
 | Legit / HUD | Clock | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/clock） |
 | Legit / HUD | Potion Status | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/potion_status） |
