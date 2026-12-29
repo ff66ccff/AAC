@@ -34,203 +34,210 @@ Windows 的模块任务同样可使用 Gradle Wrapper 8.10.2 运行。
 ./gradlew :aac-agent:shadowJar
 ```
 
-## aac-core 测试概览
+## 测试类清单
 
-`modules/aac-core/src/test/java/dev/aac/core/` 下共有 **14 个包、138 个测试类**。每个 `*Test.java` 文件计为一个测试类，子包单独统计。测试替身 `modules/FakeGame.java` 不计入总数。
+以下数量按两个测试源码目录中实际存在的 `*Test.java` 文件统计，每个文件计为一个测试类；包子目录分别计数。`FakeGame.java` 等非 `*Test.java` 文件不计入。 清单中的 `aac-core/` 路径相对 `modules/aac-core/src/test/java/dev/aac/core/`，`aac-game/` 路径相对 `modules/aac-game/src/test/java/`。
 
-| 包 | 测试类数量 | 代表测试类 |
-| --- | ---: | --- |
-| `dev.aac.core.command` | 3 | `BuiltinCommandsTest`、`CommandParserTest`、`CommandRegistryTest` |
-| `dev.aac.core.game` | 1 | `EventDetectorTest` |
-| `dev.aac.core.hud` | 3 | `KeystrokesLayoutTest`、`ScoreboardParserTest`、`WatermarkModelTest` |
-| `dev.aac.core.human` | 9 | `ClickTimingTest`、`RotationUtilTest`、`StrafeMathTest` |
-| `dev.aac.core.i18n` | 4 | `I18nCoverageTest`、`LangTest`、`MiniJsonTest` |
-| `dev.aac.core.inventory` | 1 | `InventorySlotsTest` |
-| `dev.aac.core.modules` | 71 | `ModulesTest`、`BacktrackModuleTest`、`NoSlowModuleTest`、`FreeLookModuleTest` |
-| `dev.aac.core.modules.hud` | 15 | `CompassModelTest`、`CoordsFpsModelTest`、`ReachDisplayModelTest` |
-| `dev.aac.core.modules.inventory` | 2 | `ArmorEvaluatorTest`、`InventoryCleanerModelTest` |
-| `dev.aac.core.modules.render` | 13 | `ChamsModelTest`、`ItemEspModelTest`、`TrajectoryModelTest` |
-| `dev.aac.core.render` | 1 | `ProjectileModelTest` |
-| `dev.aac.core.state` | 9 | `BindManagerTest`、`ModuleManagerTest`、`ProfileStoreTest` |
-| `dev.aac.core.ui` | 4 | `ClickGuiStateTest`、`HudEditorStateTest`、`HudWidgetLayoutTest` |
-| `dev.aac.core.util` | 2 | `ChatFormatTest`、`ColorUtilTest` |
-| **合计** | **138** | |
+| 模块 | 包 | 测试类数量 |
+| --- | --- | ---: |
+| aac-core | `dev.aac.core.command` | 3 |
+| aac-core | `dev.aac.core.game` | 1 |
+| aac-core | `dev.aac.core.hud` | 3 |
+| aac-core | `dev.aac.core.human` | 9 |
+| aac-core | `dev.aac.core.i18n` | 4 |
+| aac-core | `dev.aac.core.inventory` | 1 |
+| aac-core | `dev.aac.core.modules` | 88 |
+| aac-core | `dev.aac.core.modules.hud` | 17 |
+| aac-core | `dev.aac.core.modules.inventory` | 2 |
+| aac-core | `dev.aac.core.modules.movement` | 1 |
+| aac-core | `dev.aac.core.modules.render` | 14 |
+| aac-core | `dev.aac.core.modules.world` | 1 |
+| aac-core | `dev.aac.core.render` | 1 |
+| aac-core | `dev.aac.core.state` | 9 |
+| aac-core | `dev.aac.core.ui` | 5 |
+| aac-core | `dev.aac.core.util` | 2 |
+| aac-game | `dev.aac.game` | 4 |
+| **合计** | | **165** |
 
 <details>
-<summary>展开全部 138 个测试文件的相对路径</summary>
+<summary>展开全部 165 个测试文件的相对路径</summary>
 
 ```text
-command/BuiltinCommandsTest.java
-command/CommandParserTest.java
-command/CommandRegistryTest.java
-game/EventDetectorTest.java
-hud/KeystrokesLayoutTest.java
-hud/ScoreboardParserTest.java
-hud/WatermarkModelTest.java
-human/AimNoiseTest.java
-human/ClickTimingTest.java
-human/HumanProfileTest.java
-human/JitterTest.java
-human/MouseSensitivityTest.java
-human/RngTest.java
-human/RotationPathTest.java
-human/RotationUtilTest.java
-human/StrafeMathTest.java
-i18n/I18nCoverageTest.java
-i18n/I18nTest.java
-i18n/LangTest.java
-i18n/MiniJsonTest.java
-inventory/InventorySlotsTest.java
-modules/AimAssistModuleTest.java
-modules/AimTargetSelectorTest.java
-modules/AntiAfkModuleTest.java
-modules/AntiBotModuleTest.java
-modules/AntiFireballModuleTest.java
-modules/AntiVoidModuleTest.java
-modules/ArmorStatusModuleTest.java
-modules/AutoArmorModuleTest.java
-modules/AutoBlockModuleTest.java
-modules/AutoClickerModuleTest.java
-modules/AutoEatModuleTest.java
-modules/AutoGapModuleTest.java
-modules/AutoHealModuleTest.java
-modules/AutoPearlModuleTest.java
-modules/AutoReconnectModuleTest.java
-modules/AutoRespawnModuleTest.java
-modules/AutoToolModuleTest.java
-modules/AutoTotemModuleTest.java
-modules/AutoWeaponModuleTest.java
-modules/BacktrackModuleTest.java
-modules/BedPlatesModuleTest.java
-modules/BlockInModuleTest.java
-modules/BlockOverlayModuleTest.java
-modules/BridgeAssistModuleTest.java
-modules/ChamsModuleTest.java
-modules/ChatSpammerModuleTest.java
-modules/ChestStealerModuleTest.java
-modules/ClearWaterModuleTest.java
-modules/EspTracersModuleTest.java
-modules/FakeLagModuleTest.java
-modules/FastBreakModuleTest.java
-modules/FastPlaceModuleTest.java
-modules/FreeLookModelTest.java
-modules/FreeLookModuleTest.java
-modules/FullbrightModuleTest.java
-modules/HitboxesModuleTest.java
-modules/HitColorModuleTest.java
-modules/HitSelectModuleTest.java
-modules/hud/ArmorStatusModelTest.java
-modules/hud/CapeModelTest.java
-modules/hud/CompassModelTest.java
-modules/hud/CoordsFpsModelTest.java
-modules/hud/HudFormatsTest.java
-modules/hud/HudLayoutTest.java
-modules/hud/KeystrokesModelTest.java
-modules/hud/NameTagsModelTest.java
-modules/hud/PotionStatusModelTest.java
-modules/hud/RadarModelTest.java
-modules/hud/ReachDisplayModelTest.java
-modules/hud/ScoreboardModelTest.java
-modules/hud/TargetIndicatorModelTest.java
-modules/hud/TargetInfoModelTest.java
-modules/hud/TextGuiModelTest.java
-modules/inventory/ArmorEvaluatorTest.java
-modules/inventory/InventoryCleanerModelTest.java
-modules/InventoryBlurModuleTest.java
-modules/ItemEspModuleTest.java
-modules/JumpResetModuleTest.java
-modules/LagRangeModuleTest.java
-modules/ModulesTest.java
-modules/NametagsModuleTest.java
-modules/NoFallModuleTest.java
-modules/NoHitDelayModuleTest.java
-modules/NoJumpDelayModuleTest.java
-modules/NoSlowModuleTest.java
-modules/PitchLockModuleTest.java
-modules/PotionStatusModuleTest.java
-modules/RadarModuleTest.java
-modules/ReachModuleTest.java
-modules/RefillModuleTest.java
-modules/render/BedPlatesModelTest.java
-modules/render/BlockEspModelTest.java
-modules/render/BoxOutlineModelTest.java
-modules/render/CameraMathTest.java
-modules/render/ChamsModelTest.java
-modules/render/EspModelTest.java
-modules/render/ItemEspModelTest.java
-modules/render/RenderMathTest.java
-modules/render/SilentAuraModelTest.java
-modules/render/SkeletonModelTest.java
-modules/render/StorageEspModelTest.java
-modules/render/TrajectoryModelTest.java
-modules/render/XrayModelTest.java
-modules/RightClickerModuleTest.java
-modules/SafeWalkModelTest.java
-modules/ScaffoldModuleTest.java
-modules/SprintModuleTest.java
-modules/SprintResetModuleTest.java
-modules/StorageEspModuleTest.java
-modules/StrafeModuleTest.java
-modules/TargetIndicatorModuleTest.java
-modules/TextGuiModuleTest.java
-modules/ThrowPotModuleTest.java
-modules/TimeChangerModuleTest.java
-modules/TimerModuleTest.java
-modules/TrajectoriesModuleTest.java
-modules/TriggerBotModuleTest.java
-modules/VelocityModuleTest.java
-modules/WeatherChangerModuleTest.java
-modules/WTapModuleTest.java
-modules/XrayModuleTest.java
-render/ProjectileModelTest.java
-state/BindManagerTest.java
-state/CategoryTest.java
-state/FriendsModelTest.java
-state/JsonTest.java
-state/KeyNamesTest.java
-state/ModuleManagerTest.java
-state/ProfileStoreTest.java
-state/ProfileValidatorTest.java
-state/SettingTest.java
-ui/ClickGuiStateTest.java
-ui/HudEditorStateTest.java
-ui/HudWidgetLayoutTest.java
-ui/HudWidgetRegistryTest.java
-util/ChatFormatTest.java
-util/ColorUtilTest.java
+aac-core/command/BuiltinCommandsTest.java
+aac-core/command/CommandParserTest.java
+aac-core/command/CommandRegistryTest.java
+aac-core/game/EventDetectorTest.java
+aac-core/hud/KeystrokesLayoutTest.java
+aac-core/hud/ScoreboardParserTest.java
+aac-core/hud/WatermarkModelTest.java
+aac-core/human/AimNoiseTest.java
+aac-core/human/ClickTimingTest.java
+aac-core/human/HumanProfileTest.java
+aac-core/human/JitterTest.java
+aac-core/human/MouseSensitivityTest.java
+aac-core/human/RngTest.java
+aac-core/human/RotationPathTest.java
+aac-core/human/RotationUtilTest.java
+aac-core/human/StrafeMathTest.java
+aac-core/i18n/I18nCoverageTest.java
+aac-core/i18n/I18nTest.java
+aac-core/i18n/LangTest.java
+aac-core/i18n/MiniJsonTest.java
+aac-core/inventory/InventorySlotsTest.java
+aac-core/modules/AimAssistModuleTest.java
+aac-core/modules/AimTargetSelectorTest.java
+aac-core/modules/AntiAfkModuleTest.java
+aac-core/modules/AntiBotModelTest.java
+aac-core/modules/AntiBotModuleTest.java
+aac-core/modules/AntiDebuffModuleTest.java
+aac-core/modules/AntiFireballModuleTest.java
+aac-core/modules/AntiVoidModuleTest.java
+aac-core/modules/ArmorStatusModuleTest.java
+aac-core/modules/AutoArmorModuleTest.java
+aac-core/modules/AutoBlockModuleTest.java
+aac-core/modules/AutoClickerModuleTest.java
+aac-core/modules/AutoEatModuleTest.java
+aac-core/modules/AutoGapModuleTest.java
+aac-core/modules/AutoHealModuleTest.java
+aac-core/modules/AutoPearlModuleTest.java
+aac-core/modules/AutoReconnectModuleTest.java
+aac-core/modules/AutoRespawnModuleTest.java
+aac-core/modules/AutoToolModuleTest.java
+aac-core/modules/AutoTotemModuleTest.java
+aac-core/modules/AutoWeaponModuleTest.java
+aac-core/modules/BacktrackModuleTest.java
+aac-core/modules/BedPlatesModuleTest.java
+aac-core/modules/BlinkModuleTest.java
+aac-core/modules/BlockEspModuleTest.java
+aac-core/modules/BlockInModuleTest.java
+aac-core/modules/BlockOverlayModuleTest.java
+aac-core/modules/BridgeAssistModuleTest.java
+aac-core/modules/CapeModuleTest.java
+aac-core/modules/ChamsModuleTest.java
+aac-core/modules/ChatSpammerModuleTest.java
+aac-core/modules/ChestStealerModuleTest.java
+aac-core/modules/ClearWaterModuleTest.java
+aac-core/modules/ClockModuleTest.java
+aac-core/modules/CompassModuleTest.java
+aac-core/modules/CoordsFpsModuleTest.java
+aac-core/modules/EspTracersModuleTest.java
+aac-core/modules/FakeLagModuleTest.java
+aac-core/modules/FastBreakModuleTest.java
+aac-core/modules/FastPlaceModuleTest.java
+aac-core/modules/FreeLookModelTest.java
+aac-core/modules/FreeLookModuleTest.java
+aac-core/modules/FullbrightModuleTest.java
+aac-core/modules/HitboxesModuleTest.java
+aac-core/modules/HitColorModuleTest.java
+aac-core/modules/HitSelectModuleTest.java
+aac-core/modules/hud/ArmorStatusModelTest.java
+aac-core/modules/hud/CapeModelTest.java
+aac-core/modules/hud/CompassModelTest.java
+aac-core/modules/hud/CoordsFpsModelTest.java
+aac-core/modules/hud/HudFormatsTest.java
+aac-core/modules/hud/HudLayoutTest.java
+aac-core/modules/hud/HudSnapshotTest.java
+aac-core/modules/hud/KeystrokesModelTest.java
+aac-core/modules/hud/NameTagsModelTest.java
+aac-core/modules/hud/NotificationsModelTest.java
+aac-core/modules/hud/PotionStatusModelTest.java
+aac-core/modules/hud/RadarModelTest.java
+aac-core/modules/hud/ReachDisplayModelTest.java
+aac-core/modules/hud/ScoreboardModelTest.java
+aac-core/modules/hud/TargetIndicatorModelTest.java
+aac-core/modules/hud/TargetInfoModelTest.java
+aac-core/modules/hud/TextGuiModelTest.java
+aac-core/modules/inventory/ArmorEvaluatorTest.java
+aac-core/modules/inventory/InventoryCleanerModelTest.java
+aac-core/modules/InventoryBlurModuleTest.java
+aac-core/modules/InventoryCleanerModuleTest.java
+aac-core/modules/ItemEspModuleTest.java
+aac-core/modules/JumpResetModuleTest.java
+aac-core/modules/KeystrokesModuleTest.java
+aac-core/modules/LagRangeModuleTest.java
+aac-core/modules/ModulesTest.java
+aac-core/modules/movement/BlinkModelTest.java
+aac-core/modules/NametagsModuleTest.java
+aac-core/modules/NoFallModuleTest.java
+aac-core/modules/NoHitDelayModuleTest.java
+aac-core/modules/NoJumpDelayModuleTest.java
+aac-core/modules/NoSlowModuleTest.java
+aac-core/modules/PitchLockModuleTest.java
+aac-core/modules/PlayerEspModuleTest.java
+aac-core/modules/PotionStatusModuleTest.java
+aac-core/modules/RadarModuleTest.java
+aac-core/modules/ReachDisplayModuleTest.java
+aac-core/modules/ReachModuleTest.java
+aac-core/modules/RefillModuleTest.java
+aac-core/modules/render/BedPlatesModelTest.java
+aac-core/modules/render/BlockEspModelTest.java
+aac-core/modules/render/BoxOutlineModelTest.java
+aac-core/modules/render/CameraMathTest.java
+aac-core/modules/render/ChamsModelTest.java
+aac-core/modules/render/EspModelTest.java
+aac-core/modules/render/EspRenderTest.java
+aac-core/modules/render/ItemEspModelTest.java
+aac-core/modules/render/RenderMathTest.java
+aac-core/modules/render/SilentAuraModelTest.java
+aac-core/modules/render/SkeletonModelTest.java
+aac-core/modules/render/StorageEspModelTest.java
+aac-core/modules/render/TrajectoryModelTest.java
+aac-core/modules/render/XrayModelTest.java
+aac-core/modules/RightClickerModuleTest.java
+aac-core/modules/SafeWalkModelTest.java
+aac-core/modules/SafeWalkModuleTest.java
+aac-core/modules/ScaffoldModuleTest.java
+aac-core/modules/ScoreboardModuleTest.java
+aac-core/modules/SearchModuleTest.java
+aac-core/modules/SilentAuraModuleTest.java
+aac-core/modules/SprintModuleTest.java
+aac-core/modules/SprintResetModuleTest.java
+aac-core/modules/StorageEspModuleTest.java
+aac-core/modules/StrafeModuleTest.java
+aac-core/modules/TargetIndicatorModuleTest.java
+aac-core/modules/TextGuiModuleTest.java
+aac-core/modules/ThrowPotModuleTest.java
+aac-core/modules/TimeChangerModuleTest.java
+aac-core/modules/TimerModuleTest.java
+aac-core/modules/TrajectoriesModuleTest.java
+aac-core/modules/TriggerBotModuleTest.java
+aac-core/modules/VelocityModuleTest.java
+aac-core/modules/WatermarkModuleTest.java
+aac-core/modules/WeatherChangerModuleTest.java
+aac-core/modules/world/DeathScreenModelTest.java
+aac-core/modules/WTapModuleTest.java
+aac-core/modules/XrayModuleTest.java
+aac-core/render/ProjectileModelTest.java
+aac-core/state/BindManagerTest.java
+aac-core/state/CategoryTest.java
+aac-core/state/FriendsModelTest.java
+aac-core/state/JsonTest.java
+aac-core/state/KeyNamesTest.java
+aac-core/state/ModuleManagerTest.java
+aac-core/state/ProfileStoreTest.java
+aac-core/state/ProfileValidatorTest.java
+aac-core/state/SettingTest.java
+aac-core/ui/ClickGuiStateTest.java
+aac-core/ui/HudEditorStateTest.java
+aac-core/ui/HudRenderLayoutTest.java
+aac-core/ui/HudWidgetLayoutTest.java
+aac-core/ui/HudWidgetRegistryTest.java
+aac-core/util/ChatFormatTest.java
+aac-core/util/ColorUtilTest.java
+aac-game/dev/aac/game/BridgeContractTest.java
+aac-game/dev/aac/game/CbRoutingTest.java
+aac-game/dev/aac/game/HookPipelineTest.java
+aac-game/dev/aac/game/NameResolverTest.java
 ```
 
 </details>
 
-## 最近新增测试覆盖
+## 最近新增覆盖
 
-### 战斗与移动
+按当前目录中的实际文件名列出相关覆盖：
 
-- `BacktrackModuleTest` 检查按延迟回查历史位置的结果，以及历史记录不足时如何选取样本。`LagRangeModuleTest` 检查固定距离的边界、随机距离的取值范围和命中概率。
-- `AutoBlockModuleTest` 检查持剑、目标距离和使用键状态对格挡的影响，以及格挡成功后的冷却时间。
-- `JumpResetModuleTest`、`NoSlowModuleTest` 和 `SprintResetModuleTest` 分别检查落地移动、使用物品时按下疾跑键、向前疾跑时攻击等触发条件。三者都验证概率判定失败时不会开始冷却。
-
-### 视角与渲染
-
-- `PitchLockModuleTest` 检查俯仰角锁定和范围限制，包括上下限颠倒或相等的情况。`FreeLookModuleTest` 检查按住与切换两种模式、鼠标灵敏度和视角恢复。
-- `ChamsModuleTest` 检查渲染对象筛选和颜色透明度。`XrayModuleTest` 检查矿石列表与“显示全部”选项如何影响方块可见性。
-- `StorageEspModuleTest`、`ItemEspModuleTest` 和 `BedPlatesModuleTest` 都检查显示距离的边界，还分别检查储物方块识别、贵重物品筛选和床位标签的文字开关。
-- `TrajectoriesModuleTest` 检查线条与采样点的显示模式，以及步长和最大刻数是否传给轨迹模型。`ProjectileModelTest` 检查重力、水平阻力和越过世界下界时的采样终止条件。
-
-### HUD 与界面
-
-- `TargetIndicatorModuleTest` 检查目标指示器的模型和颜色能否随设置同步更新。`TextGuiModuleTest` 检查分类、排序、数量显示和紧凑模式。
-- `PotionStatusModuleTest` 和 `ArmorStatusModuleTest` 分别检查药水效果时长和护甲信息的显示选项，也检查模块停用或模型为空时是否隐藏所有行。
-- `CompassModelTest` 检查八个方位及刻度位置。`CoordsFpsModelTest` 和 `WatermarkModelTest` 检查切换显示选项后，坐标、朝向、帧率和水印各行的内容与顺序。
-- `ReachDisplayModelTest` 检查命中距离是否保留两位小数，以及淡出后是否清除记录。`ScoreboardParserTest` 检查空行过滤、格式码处理、分数提取和 15 行上限。
-- `KeystrokesLayoutTest` 检查按键排列、坐标和按下状态。`HudWidgetLayoutTest` 检查组件锚点和已保存的位置，确保组件不会超出屏幕边界。
-
-### 计算、物品栏与本地化
-
-- `RotationUtilTest` 检查角度归一化、最短转向角和俯仰角限制。`StrafeMathTest` 检查斜向移动归一化、摩擦减速和空中水平速度上限。
-- `InventorySlotsTest` 检查槽位范围、快捷栏索引与容器槽位的对应关系，以及快捷栏在屏幕上的位置。
-- `ChatFormatTest` 检查去除格式码和提取颜色的结果。`ColorUtilTest` 检查 ARGB 通道、十六进制颜色解析、插值和透明度调整。
-- `I18nCoverageTest` 逐一检查已注册模块及其设置在 `en_us` 和 `zh_cn` 中是否都有对应的翻译键。
+- PlayerEspModuleTest、BlockEspModuleTest、SilentAuraModuleTest、SilentAuraModelTest、CompassModuleTest、KeystrokesModuleTest、ClockModuleTest、CoordsFpsModuleTest、ReachDisplayModuleTest、InventoryCleanerModuleTest、WatermarkModuleTest、ScoreboardModuleTest、SafeWalkModelTest、SafeWalkModuleTest、CapeModuleTest、SearchModuleTest、AntiDebuffModuleTest、AntiVoidModuleTest、NoFallModuleTest、AutoGapModuleTest、AutoWeaponModuleTest、ClearWaterModuleTest、BlockOverlayModuleTest、HitColorModuleTest、InventoryBlurModuleTest、NametagsModuleTest、RadarModuleTest。
+- BlinkModelTest、CbRoutingTest、BridgeContractTest、EspRenderTest、HudRenderLayoutTest。
 
 ## 测试基础设施
 
