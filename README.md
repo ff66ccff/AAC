@@ -19,7 +19,7 @@ AAC 是面向 Java 版 Minecraft 的跨版本热注入层，以 ghost client 风
 
 ## 当前状态
 
-M0 工程骨架已完成。本次 [发布检查](docs/RELEASE_CHECKLIST.md) 以 **82 个内置模块** 为基准，其中战斗 18 个、移动 14 个、渲染 21 个、物品栏 10 个、世界 7 个、HUD 12 个。开发版启动时注册的模块以 [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 为准。
+M0 工程骨架已完成。源码注册 **97 个内置模块**，分为六类：战斗 18 个、移动 16 个、渲染 25 个、物品栏 14 个、世界 8 个、HUD 16 个；英文语言文件有 **431 个 i18n 键**。模块注册数不代表所有模块都已接入游戏行为。开发版启动时注册的模块以 [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 为准。
 
 Minecraft 1.8.9 的四个客户端均已实测冷启动（`premain`）、热 attach 和 HUD / ClickGUI 绘制。各模块能否正常工作，还取决于客户端桥接提供的数据和操作。
 
@@ -31,7 +31,7 @@ Minecraft 1.8.9 的四个客户端均已实测冷启动（`premain`）、热 att
 | CheatBreaker（CB） | ✅ `premain`、热 attach（构建 2026.11.0），用 CB 自带的 `FontRenderer` 和自定义正交投影绘制 HUD 与 ClickGUI | 规划中，未实测 |
 | Fabric | 未验证 | 规划中，未实测 |
 
-其他版本按 [路线图](docs/ROADMAP.md) 分阶段接入，规划范围为 1.7.10–26.x。各端的实测构建和桥接限制见 [兼容性矩阵](docs/COMPATIBILITY.md)。
+CB 的攻击、使用、前进和跳跃键位，以及 world、screen、GameSettings 字段绑定已修复；实体列表已改为精确字段绑定，但运行时列表内容仍待实测，实体属性与部分 HUD 数据也有桥接限制。Minecraft 1.8.9 的 OBF/SRG 聊天 hook 已接入本地命令：`.help`、`.toggle`、`.modules`、`.profile`、`.lang`；CB 尚未接入聊天拦截。世界 3D 渲染 hook 目前仅接好管线，尚未完成世界内绘制。其他版本按 [路线图](docs/ROADMAP.md) 分阶段接入，规划范围为 1.7.10–26.x。各端实测构建与限制见 [兼容性矩阵](docs/COMPATIBILITY.md) 和[已知问题](docs/KNOWN_ISSUES.md)。
 
 ### HUD 与 ClickGUI
 
@@ -40,7 +40,7 @@ HUD 编辑器提供 **8 个可拖动控件**。有些控件需要进入世界或
 - **基础信息**包括 AAC 水印、坐标与朝向、已启用模块列表（TextGUI）和按键显示（Keystrokes）。按键控件显示 WASD、空格和鼠标左右键的状态，左右键分别统计每秒点击次数（CPS）。
 - **状态与目标**包括药水效果、盔甲耐久、准星目标信息和雷达（Radar，半径 32 格）。另可开启 `tracers`，在游戏画面上绘制 ESP 方框和连线。
 
-Vanilla、Forge + OptiFine 和 Lunar 通过 `VanillaBridge` 读取盔甲、药水、准星目标和附近玩家。CB 已接入基础 HUD，盔甲、药水和准星目标仍待接入。CB 会尝试查找实体列表，找不到时雷达没有目标点，ESP 和连线也不会显示。
+Vanilla、Forge + OptiFine 和 Lunar 通过 `VanillaBridge` 读取盔甲、药水、准星目标和附近玩家。CB 已接入基础 HUD；键位及 world、screen、GameSettings 字段绑定已修复，实体列表使用精确字段绑定但其运行时内容仍待实测。盔甲、药水和准星目标数据仍不完整，实体目标属性也有近似值。
 
 进入世界后，按 **右 Shift** 开关 ClickGUI，按 **Esc** 也能关闭。悬停在模块上查看设置，左键切换模块，右键点击开关、模式或滑块可恢复该项的默认值。
 
@@ -205,7 +205,7 @@ AAC (Aether Assist Client) is a modular enhancement layer for Minecraft: Java Ed
 
 ### Status
 
-The M0 foundation is complete. The [release checklist](docs/RELEASE_CHECKLIST.md) covers **82 built-in modules** across six categories (18 Combat, 14 Movement, 21 Render, 10 Inventory, 7 World, and 12 HUD). See [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) for the modules registered at startup in the development build.
+The M0 foundation is complete. The source registers **97 built-in modules** across six categories (18 Combat, 16 Movement, 25 Render, 14 Inventory, 8 World, and 16 HUD). The English locale has **431 i18n keys**. Registration does not mean every module is wired to in-game behavior. See [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) for the development build registry.
 
 Four Minecraft 1.8.9 clients have been tested with `premain`, hot attach, and HUD / ClickGUI rendering. Individual modules depend on the data and actions available through each client bridge.
 
@@ -217,7 +217,7 @@ Four Minecraft 1.8.9 clients have been tested with `premain`, hot attach, and HU
 | CheatBreaker (CB) | ✅ `premain` and hot attach on build 2026.11.0. The HUD and ClickGUI use CB’s own `FontRenderer` and a custom orthographic projection. | Planned, untested |
 | Fabric | Unverified | Planned, untested |
 
-The [roadmap](docs/ROADMAP.md) covers 1.7.10–26.x. See the [compatibility matrix](docs/COMPATIBILITY.md) for tested builds and bridge limitations.
+CB bindings for attack, use, forward, and jump, along with its world, screen, and GameSettings fields, have been fixed. Its entity list now uses the exact field binding, though runtime contents remain unverified; entity attributes and some HUD data are still limited. Local chat commands (`.help`, `.toggle`, `.modules`, `.profile`, and `.lang`) are connected on the Minecraft 1.8.9 OBF/SRG chat hook; CB chat interception is not wired. The 3D world-render hook pipeline is in place, but world drawing is not implemented. See the [roadmap](docs/ROADMAP.md), [compatibility matrix](docs/COMPATIBILITY.md), and [known issues](docs/KNOWN_ISSUES.md) for coverage and limitations.
 
 ### HUD and ClickGUI
 
@@ -226,7 +226,7 @@ The HUD editor has **eight draggable widgets**. Some need an active world or a t
 - **Basics** include the AAC watermark, coordinates and facing direction, the enabled module list (TextGUI), and Keystrokes (WASD, space, mouse buttons, and CPS for each button).
 - **Status and targets** include potion effects, armor durability, crosshair target info, and Radar (32-block radius). Enable `tracers` to draw ESP boxes and tracer lines over the game.
 
-Vanilla, Forge + OptiFine, and Lunar use `VanillaBridge` to read armor, potion effects, crosshair targets, and nearby players. CB supports the basic HUD but still lacks armor, potion, and crosshair target data. If CB cannot locate the entity list, Radar shows no contacts and ESP boxes and tracers disappear.
+Vanilla, Forge + OptiFine, and Lunar use `VanillaBridge` to read armor, potion effects, crosshair targets, and nearby players. CB supports the basic HUD; its key bindings and world, screen, and GameSettings fields have been fixed. Its entity list uses the exact field binding, but runtime contents remain unverified. Armor, potion, and crosshair target data remain incomplete, and some entity attributes are approximate.
 
 In a world, press **Right Shift** to toggle ClickGUI or **Esc** to close it. Hover over a module to see its settings and left-click to toggle it. Right-click a switch, mode, or slider to reset that setting.
 
