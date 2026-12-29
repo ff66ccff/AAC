@@ -28,7 +28,19 @@ public final class NameProtectModel {
         Pattern pattern = Pattern.compile(Pattern.quote(realName),
                 Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
         Matcher matcher = pattern.matcher(text);
-        return matcher.replaceAll(Matcher.quoteReplacement(alias));
+        StringBuffer out = new StringBuffer();
+        while (matcher.find()) {
+            String matched = matcher.group();
+            String replacement = alias;
+            if (matched.equals(matched.toUpperCase(java.util.Locale.ROOT))) {
+                replacement = alias.toUpperCase(java.util.Locale.ROOT);
+            } else if (matched.equals(matched.toLowerCase(java.util.Locale.ROOT))) {
+                replacement = alias.toLowerCase(java.util.Locale.ROOT);
+            }
+            matcher.appendReplacement(out, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(out);
+        return out.toString();
     }
 
     /** Returns a new list with each line protected independently. */
