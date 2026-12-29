@@ -4,9 +4,9 @@ Vape V4 和 Drip Lite 两列中的 ✓ 表示参考资料列出了该功能，�
 
 ## 实现状态说明
 
-表中标为「核心逻辑」的 83 行对应已注册模块；另有 3 行对应纯模型文件。状态栏中 `modules/<id>` 的 `<id>` 对应模块注册时使用的 ID。HUD 组件和配置档案的进度见[路线图中的 M2](ROADMAP.md#m2--核心模块界面配置档案与本地化进行中)。
+功能矩阵共 107 行：Combat 19、Movement 14、Render 26、World / Utility 12、Inventory 12、Legit / HUD 24。其中 90 行覆盖全部 89 个已注册模块（Coords 和 FPS 共用 `coords_fps`），6 行仅有模型实现，11 行仍处于规划阶段。状态栏中 `modules/<id>` 的 `<id>` 是注册 ID；纯模型行不计入注册数。「已实现」指所列模块或模型代码已实现，不代表已接入游戏桥接；例如 `blink` 仍缺少网络包拦截钩子，详见[接线状态](WIRING_STATUS.md)。Blink 独立行仅记录 AAC 模块，参考列沿用 Fake Lag / Blink 合并项。HUD 组件和配置档案的进度见[路线图中的 M2](ROADMAP.md#m2--核心模块界面配置档案与本地化进行中)。
 
-[README「当前状态」](../README.md#当前状态)仍记录 39 个内置模块；[Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()` 和 `ids()` 各列出 82 项。
+[Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()` 和 `ids()` 各列出 89 项。按注册表中的分组统计：Combat 18、Movement 16、Render 24、Inventory 11、World 8、HUD 12。
 
 ## 游戏桥接说明
 
@@ -42,6 +42,7 @@ Vape V4 和 Drip Lite 两列中的 ✓ 表示参考资料列出了该功能，�
 | Combat | Right Clicker | — | ✓ | ✓ | ✅ 核心逻辑（modules/right_clicker） |
 | Movement | Strafe | — | ✓ | ✓ | ✅ 核心逻辑（modules/strafe） |
 | Movement | Fake Lag / Blink | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/fake_lag） |
+| Movement | Blink | — | — | ✓ | ✅ 已实现（`modules/blink` · `BlinkModule`） |
 | Movement | Timer | — | ✓ | ✓ | ✅ 核心逻辑（modules/timer） |
 | Movement | No Slow | — | — | ✓ | ✅ 核心逻辑（modules/no_slow） |
 | Movement | No Jump Delay | — | ✓ | ✓ | ✅ 核心逻辑（modules/no_jump_delay） |
@@ -68,8 +69,8 @@ Vape V4 和 Drip Lite 两列中的 ✓ 表示参考资料列出了该功能，�
 | Render | X-Ray | ✓ | — | ✓ | ✅ 核心逻辑（modules/xray） |
 | Render | Item ESP | ✓ | — | ✓ | ✅ 核心逻辑（modules/item_esp） |
 | Render | Cape | ✓ | — | ✓ | ✅ 核心逻辑（modules/cape） |
-| Render | Projectiles | ✓ | — | ✓ | 规划 |
-| Render | Spawner Finder | ✓ | — | ✓ | 规划 |
+| Render | Projectiles | ✓ | — | ✓ | ✅ 已实现（`modules/projectiles` · `ProjectilesModule`） |
+| Render | Spawner Finder | ✓ | — | ✓ | ✅ 已实现（`modules/spawner_finder` · `SpawnerFinderModule`） |
 | Render | Trajectories | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/trajectories） |
 | Render | Bed Plates | — | ✓ | ✓ | ✅ 核心逻辑（modules/bed_plates） |
 | Render | Target Indicator | — | ✓ | ✓ | ✅ 核心逻辑（modules/target_indicator） |
@@ -83,12 +84,12 @@ Vape V4 和 Drip Lite 两列中的 ✓ 表示参考资料列出了该功能，�
 | World / Utility | Auto Tool | ✓ | — | ✓ | ✅ 核心逻辑（modules/auto_tool） |
 | World / Utility | Chest Stealer | — | ✓ | ✓ | ✅ 核心逻辑（modules/chest_stealer） |
 | World / Utility | Fast Place | — | ✓ | ✓ | ✅ 核心逻辑（modules/fast_place） |
-| World / Utility | FreeCam | ✓ | — | ✓ | 规划 |
-| World / Utility | MLG | ✓ | — | ✓ | 规划 |
+| World / Utility | FreeCam | ✓ | — | ✓ | ✅ 已实现（`modules/freecam` · `FreeCamModule`） |
+| World / Utility | MLG | ✓ | — | ✓ | ✅ 已实现（`modules/mlg` · `MLGModule`） |
 | World / Utility | Fast Break | — | ✓ | ✓ | ✅ 核心逻辑（modules/fastbreak） |
 | World / Utility | Scaffold | ✓ | — | ✓ | ✅ 核心逻辑（modules/scaffold） |
 | World / Utility | Misplace | — | ✓ | ✓ | 规划 |
-| World / Utility | Panic | ✓ | — | ✓ | 规划 |
+| World / Utility | Panic | ✓ | — | ✓ | ✅ 已实现（`modules/panic` · `PanicModule`） |
 | World / Utility | Weather Changer | — | — | ✓ | ✅ 核心逻辑（modules/weather_changer） |
 | World / Utility | Auto Respawn | — | — | ✓ | ✅ 核心逻辑（modules/auto_respawn） |
 | World / Utility | Auto Reconnect | — | — | ✓ | ✅ 核心逻辑（modules/auto_reconnect） |
@@ -98,7 +99,7 @@ Vape V4 和 Drip Lite 两列中的 ✓ 表示参考资料列出了该功能，�
 | Inventory | Throw Debuff | ✓ | — | ✓ | 规划 |
 | Inventory | Throw Pot | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/throw_pot） |
 | Inventory | Inventory Manager | ✓ | — | ✓ | 规划 |
-| Inventory | Armor Switch | ✓ | — | ✓ | 规划 |
+| Inventory | Armor Switch | ✓ | — | ✓ | ✅ 已实现（`modules/armor_switch` · `ArmorSwitchModule`） |
 | Inventory | Refill | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/refill） |
 | Inventory | Auto Totem | — | ✓ | ✓ | ✅ 核心逻辑（modules/auto_totem） |
 | Inventory | Auto Eat | — | — | ✓ | ✅ 核心逻辑（modules/auto_eat） |
@@ -123,7 +124,8 @@ Vape V4 和 Drip Lite 两列中的 ✓ 表示参考资料列出了该功能，�
 | Legit / HUD | Macros | ✓ | — | ✓ | 规划 |
 | Legit / HUD | Friends | ✓ | — | ✓ | 规划 |
 | Legit / HUD | Profiles | ✓ | — | ✓ | 规划 |
-| Legit / HUD | Name Protect | ✓ | — | ✓ | 规划 |
-| Legit / HUD | Duel Info | ✓ | — | ✓ | 规划 |
+| Legit / HUD | Name Protect | ✓ | — | ✓ | ✅ 已实现（HUD 模型：`name_protect` · `NameProtectModel`） |
+| Legit / HUD | Chat Filter | — | — | ✓ | ✅ 已实现（HUD 模型：`chat_filter` · `ChatFilterModel`） |
+| Legit / HUD | Duel Info | ✓ | — | ✓ | ✅ 已实现（HUD 模型：`duel_info` · `DuelInfoModel`） |
 
 参考资料（2026 年 12 月查阅）　[Vape V4 features](https://www.vape.gg/features) · [Drip Lite products](https://neverlack.in/products)。
