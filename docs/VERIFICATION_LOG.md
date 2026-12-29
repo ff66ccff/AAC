@@ -83,12 +83,12 @@ overlay ready (mode=NAMED, receiverMc=true, drawStringWithShadow=true, scaledRes
 
 ## 自动化校验
 
-2026-12-29 在本地 Windows 开发环境中使用 Python 3.13.14、JDK 21.0.11 和 Gradle 8.10.2 完成校验。以下命令均可在仓库根目录重复执行。本次 Gradle 测试在仓库外的临时源码副本中运行，未启动游戏客户端。
+2026-12-29 在仓库根目录完成最近一次本地校验，未启动游戏客户端。`python tools/check_all.py` 默认跳过 Gradle 测试，以下结果均为实际运行结果。
 
 | 命令 | 本地结果 |
 | --- | --- |
-| `python tools/check_all.py` | 首次通过。复查时 `docs/CB_FINDINGS.md` 缺失，361 处相对链接中有 10 处指向该文件，导致 `check_links.py` 和总检查失败。其余检查通过，Java 静态检查提示 `EventDetector.java` 第 9–11 行含非 ASCII 字符。默认跳过 Gradle 测试。 |
-| `python tools/check_docs.py` | 首次检查 42 份文档，复查 41 份，均通过。文档中的模块总数（99）和翻译键总数（438）与源码一致。默认跳过 `CHANGELOG.md` 和 `VERIFICATION_LOG.md`。 |
-| `python tools/verify_profiles.py` | 5 个预设档案的结构、模块 ID 和设置 ID 均通过校验。 |
-| `python tools/check_i18n.py` | 中英文语言文件各有 438 个键，键集合一致。99 个模块的 198 个名称和说明键、133 个设置键均无缺失。 |
-| `gradle :aac-core:test :aac-game:test :aac-agent:test` | `BUILD SUCCESSFUL`。三个模块分别通过 1301、47、14 个测试用例，共 1362 个，无失败、错误或跳过。 |
+| `python tools/check_all.py` | **PASS**。`verify_profiles.py`、`check_i18n.py`、`check_links.py`、`check_docs.py` 和 Java 源码静态检查全部通过；静态检查报告 3 行非 ASCII 字符警告。 |
+| `python tools/check_links.py` | **PASS**。扫描 367 个本地 Markdown 链接，缺失 0 个，链接均有效。 |
+| `python tools/check_docs.py` | **PASS**。检查 42 份文档，0 个问题；源码中的 99 个模块和 438 个语言键与文档校验结果一致。 |
+| `python tools/verify_profiles.py` | **PASS**。5 个预设档案的结构、模块 ID 和设置 ID 均通过校验。 |
+| `python tools/check_i18n.py` | **PASS**。中英文语言文件各有 438 个键；99 个模块的 198 个名称和说明键、133 个设置键均无缺失。 |

@@ -13,9 +13,92 @@ PROFILES_DIR = ROOT / "config/profiles"
 
 ID_PATTERN = re.compile(r'"([a-z_]+)"')
 MODULE_CLASS_PATTERN = re.compile(r"new\s+([A-Za-z_$][\w$]*)\s*\(\s*\)")
-SETTING_PATTERN = re.compile(
-    r'Setting\.(?:bool|number|mode|key|color|text)\s*\(\s*"([a-z_]+)"'
+SETTING_CALL_PATTERN = re.compile(
+    r"Setting\.(?P<kind>bool|number|mode|key|color|text)\s*"
+    r"\((?P<args>.*?)\)",
+    re.DOTALL,
 )
+
+# KeyNames.java supports the unbound code, keyboard codes, and three mouse codes.
+KEYBIND_RANGES = ((-1, -1), (0, 255), (1000, 1002))
+
+
+def split_java_args(text):
+    """Split a simple Java argument list while respecting quoted strings."""
+    args = []
+    start = 0
+    in_string = False
+    escaped = False
+    for index, char in enumerate(text):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char == ",":
+            args.append(text[start:index].strip())
+            start = index + 1
+    args.append(text[start:].strip())
+    return args
+
+
+def parse_java_string(value):
+    match = re.fullmatch(r'"([a-zA-Z0-9_ ]*)"', value.strip())
+    return match.group(1) if match else None
+
+
+def parse_java_number(value):
+    value = value.strip().replace("D", "").replace("d", "")
+    try:
+        return float(value)
+    except ValueError:
+        return None
+
+
+def parse_setting_definitions(source):
+    settings = {}
+    for match in SETTING_CALL_PATTERN.finditer(source):
+        kind = match.group("kind")
+        args = split_java_args(match.group("args"))
+        if not args:
+            continue
+        setting_id = parse_java_string(args[0])
+        if setting_id is None:
+            continue
+
+        definition = {"kind": kind}
+        if kind == "number" and len(args) >= 5:
+            minimum = parse_java_number(args[2])
+            maximum = parse_java_number(args[3])
+            if minimum is not None and maximum is not None:
+                definition["min"] = minimum
+                definition["max"] = maximum
+        elif kind == "mode" and len(args) >= 2:
+            modes = [parse_java_string(arg) for arg in args[2:]]
+            if modes and all(mode is not None for mode in modes):
+                definition["modes"] = modes
+        settings[setting_id] = definition
+    return settings
+
+
+def is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def is_integer(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def valid_keybind(value):
+    return any(lower <= value <= upper for lower, upper in KEYBIND_RANGES)
+
+
+def format_number(value):
+    return str(int(value)) if value == int(value) else str(value)
 
 
 def load_registry():
@@ -45,7 +128,7 @@ def load_registry():
         if not module_file.is_file():
             raise ValueError(f"找不到模块源码：{module_file.name}")
         module_source = module_file.read_text(encoding="utf-8")
-        settings_by_module[module_id] = set(SETTING_PATTERN.findall(module_source))
+        settings_by_module[module_id] = parse_setting_definitions(module_source)
     return set(module_ids), settings_by_module
 
 
@@ -71,16 +154,68 @@ def validate_profile(path, module_ids, settings_by_module):
             if module_id not in module_ids:
                 errors.append(f"unknown module：moduleState.{section}.{module_id}")
                 continue
-            if section == "settings":
+            if section == "keybinds":
+                if not is_integer(settings):
+                    errors.append(
+                        f"moduleState.keybinds.{module_id} 必须是整数"
+                    )
+                elif not valid_keybind(settings):
+                    errors.append(
+                        f"moduleState.keybinds.{module_id} 超出 KeyNames 支持范围"
+                    )
+            elif section == "settings":
                 if not isinstance(settings, dict):
                     errors.append(f"moduleState.settings.{module_id} 必须是 JSON 对象")
                     continue
-                for setting_id in settings:
-                    if setting_id not in settings_by_module[module_id]:
+                for setting_id, value in settings.items():
+                    definition = settings_by_module[module_id].get(setting_id)
+                    if definition is None:
                         errors.append(
                             f"unknown setting：moduleState.settings.{module_id}.{setting_id}"
                         )
+                        continue
+                    errors.extend(
+                        validate_setting_value(
+                            module_id, setting_id, value, definition
+                        )
+                    )
     return errors
+
+
+def validate_setting_value(module_id, setting_id, value, definition):
+    path = f"moduleState.settings.{module_id}.{setting_id}"
+    kind = definition["kind"]
+    if kind == "bool":
+        return [] if isinstance(value, bool) else [f"{path} 必须是布尔值"]
+    if kind == "number":
+        if not is_number(value):
+            return [f"{path} 必须是数字"]
+        if not (-float("inf") < float(value) < float("inf")):
+            return [f"{path} 必须是有限数字"]
+        minimum = definition.get("min")
+        maximum = definition.get("max")
+        if minimum is not None and maximum is not None and not minimum <= value <= maximum:
+            return [
+                f"{path} 超出范围 [{format_number(minimum)}, {format_number(maximum)}]"
+            ]
+        return []
+    if kind == "mode":
+        if is_integer(value):
+            modes = definition.get("modes")
+            if modes is not None and not 0 <= value < len(modes):
+                return [f"{path} 的模式索引超出范围 [0, {len(modes) - 1}]"]
+            return []
+        if isinstance(value, str):
+            modes = definition.get("modes")
+            if modes is None or value in modes:
+                return []
+            return [f"{path} 不是已知模式：{value}"]
+        return [f"{path} 必须是整数模式索引或字符串模式名"]
+    if kind in ("key", "color"):
+        return [] if is_integer(value) else [f"{path} 必须是整数"]
+    if kind == "text":
+        return [] if isinstance(value, str) else [f"{path} 必须是字符串"]
+    return []
 
 
 def main():

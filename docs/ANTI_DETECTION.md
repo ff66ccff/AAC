@@ -1,113 +1,152 @@
 # AAC 反检测与性能说明
 
-AAC 关注行为拟真与最小侵入，但不承诺规避任何反作弊系统。本文件仅用于学习与个人使用，请遵守所连接服务器的规则。
+本文说明 Minecraft 1.8.9 客户端中 AAC 如何生成点击间隔和视角轨迹、哪些游戏方法会触发回调，以及这些回调会带来哪些开销。行为拟真无法保证规避反作弊检测。请遵守所在服务器的规则。
 
-## 1. 行为拟真层：humanization 数学层
+当前 `Modules.ids()` 列出 **99 个唯一模块 ID**，`en_us.json` 和 `zh_cn.json` 各有 **438 个顶层键**，两份文件的键名完全一致。这些数字只反映模块清单和语言资源的规模。客户端实测范围见[验证记录](VERIFICATION_LOG.md)，尚未完成的功能见[已知问题](KNOWN_ISSUES.md)。
 
-行为拟真代码位于 aac-core 的 dev.aac.core.human 包中，模块使用这些独立的数学和状态模型。
+## 1. 行为拟真模型
 
-### 1.1 Rng
+`aac-core` 的 `dev.aac.core.human` 包提供随机采样、点击计时和视角插值工具。模块自行决定何时采样、何时把结果写入游戏。
 
-Rng 封装受实例监视器保护的 SplittableRandom。Rng(long seed) 使用确定性种子，相同种子会产生相同序列；Rng() 使用 System.nanoTime() 作为种子。
+### 1.1 随机采样与角度计算
 
-实际公开 API：
+`Rng(long seed)` 在种子和调用顺序相同时可复现采样序列。`Rng()` 用 `System.nanoTime()` 作为种子。实例锁保护底层的 `SplittableRandom` 和缓存的高斯样本。
 
-- nextDouble()：返回 [0, 1) 的均匀 double。
-- nextFloat()：返回 [0, 1) 的均匀 float。
-- nextLong(long bound)：返回 [0, bound)；bound <= 0 时返回 0。
-- range(double min, double max)：返回 [min, max)；max <= min 时返回 min。
-- rangeInt(int min, int max)：返回包含两端的整数区间 [min, max]；max <= min 时返回 min。
-- gaussian()：通过带缓存样本的 Box–Muller 变换生成标准正态样本。
-- truncatedGaussian(double mean, double sd, double min, double max)：拒绝采样生成 [min, max] 内的高斯值，最多尝试 64 次，失败后返回被夹紧的 mean。
-- chance(double probability)：按概率返回布尔结果；不大于 0 总是 false，不小于 1 总是 true。
+| 方法 | 行为 |
+| --- | --- |
+| `nextDouble()`、`nextFloat()` | 前者在 `[0, 1)` 内均匀采样，后者把双精度样本转为 `float`，舍入后可能得到 `1.0f`。 |
+| `nextLong(bound)` | 在 `[0, bound)` 内取整数。`bound <= 0` 时返回 0。 |
+| `range(min, max)`、`rangeInt(min, max)` | 浮点采样区间为 `[min, max)`，整数采样包含两端。`max <= min` 时均返回 `min`。 |
+| `gaussian()` | 用 Box–Muller 变换生成一对标准正态样本，缓存其中一个供下次使用。 |
+| `truncatedGaussian(mean, sd, min, max)` | 先按大小排列边界。区间宽度不超过 `1e-12` 时返回下界。最多尝试 64 次，采样失败或标准差非正时，将均值限制在区间内返回。 |
+| `chance(probability)` | 概率不大于 0 时返回 `false`，不小于 1 时返回 `true`，其余按给定概率采样。 |
 
-### 1.2 ClickTiming
+`Jitter.wrapDegrees` 把角度归入 `[-180°, 180°)`，`wrapAngleDifference(from, to)` 对 `to - from` 做同样的处理，得到带符号的最短转角。`gaussianJitter` 在 `±maxAbs` 内采样，`sigma` 或 `maxAbs` 非正时返回 0。`randomSign` 等概率返回 ±1，`clamp` 提供 `float` 和 `double` 两种重载。
 
-ClickTiming 生成纳秒级点击间隔，结果至少为 MIN_DELAY_NANOS，即 1 ms。
+### 1.2 点击间隔与实际点击次数
 
-nextDelayNanos(long baseDelayNanos, double jitterPercent, Rng rng) 以基础间隔为中心加入 +/- jitterPercent * base 的均匀抖动，并以 15% 概率加入 [0.5, 1.5] * base * 0.10 的额外微停顿。基础间隔至少为 1 ms。
+`ClickTiming` 用纳秒表示间隔，下限为 1 毫秒（`MIN_DELAY_NANOS`）。抖动比例限制在 `[0, 0.9]`，`NaN` 按 0 处理。
 
-burst(Rng rng, long baseDelayNanos, double jitterPercent, int count) 返回 max(0, count) 个间隔。相邻值不会相同；jitterPercent > 0 时，相邻值至少相差基础间隔的 10%，最多重抽 32 次，仍不满足时使用后备值。非正 count 返回空数组。
+- `nextDelayNanos` 先把基础间隔提高到至少 1 毫秒，再按给定比例加入均匀抖动。每次有 15% 的概率再停顿一小段时间，时长约为基础间隔的 5% 到 15%。
+- `burst` 每次新建一个数组，数量非正时返回空数组。同一批内，相邻间隔的差值在有抖动时至少为基础间隔的 10%，无抖动时至少为 1 毫秒。最多重抽 32 次，仍不满足时取上一间隔加最小差值再加 1 毫秒。
+- `CpsDistribution.nextIntervalNanos` 使用实例配置或调用时指定的参数，以 `1e9 / targetCps` 纳秒为基准，扣除微停顿的期望增量。目标 CPS 非正或为 `NaN` 时取 1，上限为 1000。`mean()` 返回实例配置的目标 CPS，实际点击频率还受间隔下限和 tick 调度影响。
 
-CpsDistribution(double targetCps, double jitterPercent) 保存目标 CPS 和抖动比例；targetCps 被限制为正数且最多为 1000，jitterPercent 被限制到 [0, 0.9]。它提供 nextIntervalNanos(Rng rng)、nextIntervalNanos(Rng rng, double targetCps, double jitterPercent) 和 mean()。采样以 1e9 / targetCps 为平均间隔，在均匀抖动上加入低概率右偏微停顿，并用 PAUSE_COMPENSATION 抵消平均值。
+`AutoClickerModule` 在启用且处于世界中时，由 `onTick` 读取纳秒时钟，无需单独的线程或休眠。默认要求按住攻击键。未满足按键条件的每个 tick，以及刚开始连续点击的那个 tick，都会重新设置计时起点，并从 60 到 130 毫秒之间抽取整数作为起始等待时间。
 
-### 1.3 AimNoise
+每到一次预定时间，模块就调用 `game.leftClick()`，按刚用完的间隔推进 `lastClickNanos`，再由 `drawInterval()` 取下一个间隔。每个 tick 最多调用 3 次，若仍有积压，就把计时起点重置为当前时间。`HUMAN` 模式开启 `burst` 时按批取用 3 到 6 个间隔，关闭时每次新建 `CpsDistribution`。`LINEAR` 模式只加均匀抖动。
 
-AimNoise 提供平滑噪声、缓动和反应延迟：
+`clickCount()` 从本次启用开始累计点击调用次数。`lastCps()` 统计 64 个槽位的环形缓冲区中最近一秒的记录。两者都只统计模块发起的调用。
 
-- fractal1D(Rng rng, int seed, double t, int octaves)：返回 [-1, 1] 的一维分形 value noise；频率逐 octave 翻倍，振幅减半，最多 16 个 octave；rng 为对称 API 参数，实际不会消耗。
-- smoothStep(double from, double to, double t)：三次 smoothstep。
-- smootherStep(double from, double to, double t)：五次 smootherstep，两端的一阶和二阶导数为零。
-- easeOutExpo(double t)：指数 ease-out。
-- humanResponseDelaySeconds(Rng rng, double baseSeconds, double spreadSeconds)：以 spreadSeconds / 2 为标准差生成有界高斯反应延迟，结果不小于 0。
-- pitchWeightedError(Rng rng, double yawError, double pitchError)：按 pitch 误差将 yaw 修正因子限制在 [0.6, 1.0]；yaw 误差不超过 0.5 度时返回 1.0，rng 未使用。
+### 1.3 视角轨迹与反应延迟
 
-### 1.4 RotationPath
+`AimNoise.fractal1D` 用种子生成 `[-1, 1]` 范围的一维噪声，最多叠加 16 层，每层频率翻倍、振幅减半。`smoothStep`、`smootherStep` 和 `easeOutExpo` 分别提供三次、五次和指数缓动。`pitchWeightedError` 在水平误差绝对值不超过 0.5° 时返回 1，其余情况下按俯仰误差返回 0.6 到 1 之间的系数。它和 `fractal1D` 都不消耗传入的 `Rng`。
 
-RotationPath(Rng rng, double yaw0, double pitch0, double yaw1, double pitch1, double speedDegPerSec, double smoothness) 创建一次旋转。yaw 差值使用 Jitter.wrapAngleDifference(yaw0, yaw1)，pitch 使用直接差值；持续时间为角距离除以角速度，最短 0.03 秒，非正 speedDegPerSec 使用 180.0。
+`RotationPath` 用最短水平转角和俯仰角差计算角距离，再除以角速度得到持续时间，最短为 0.03 秒。角速度非正时取 180°/秒。`sample` 按限制在 `[0, 1]` 内的 `smoothness` 混合线性进度与三次缓动进度，到达持续时间后返回终点。
 
-sample(double secondsElapsed) 先计算 t，再用 AimNoise.smoothStep(0.0, 1.0, t) 与线性 t 按 smoothness 混合。smoothness 被限制到 [0, 1]。当 smoothness 不超过 0.8 且角距离非零时，有 20% 概率在后 20% 时间对主轴加入 1 至 4 度 overshoot；次轴加入振幅为 0.25 度且随时间衰减的 AimNoise.fractal1D wobble。secondsElapsed <= 0 返回起点，达到 duration 返回终点。
+平滑度不超过 0.8 且角距离至少为 `1e-9` 度时，每条轨迹有 20% 的概率在最后 20% 的时间内给主轴叠加一次先增后减的偏移。随机幅度参数取自 `[1°, 4°)`，实际偏移还取决于采样时刻。次轴的噪声幅度上限从 0.25° 逐渐减到 0。`isFinished`、`durationSeconds` 和 `target` 分别用于判断是否结束、读取持续时间和获取目标角度。
 
-其他 API 是 isFinished(double secondsElapsed)、durationSeconds() 和 target()。前者按总持续时间判断完成，后两者分别返回持续时间和新建的目标 {yaw, pitch} 数组。
+`AimAssistModule` 按 `game.tickCount()` 计时，每 tick 折算为 0.05 秒。开始跟踪、切换候选目标或目标任一轴的角度变化超过 3° 时，模块用 `reaction` 乘以 `[0.7, 1.3)` 内的均匀随机数。这里没有调用 `AimNoise.humanResponseDelaySeconds`，后者使用标准差为扩散范围一半的截断高斯采样，并保证结果非负。
 
-### 1.5 Jitter
+等待结束后，`HUMAN` 模式按轨迹已用时间采样，`NONE` 模式按角速度线性步进。两种模式都更新水平角，仅在开启 `vertical` 时更新俯仰角。误差超过 `range` 时停止跟踪，小于 0.05° 时直接对齐并结束轨迹。目标无效或离开世界时清除跟踪状态。
 
-Jitter 的实际静态 API 是 gaussianJitter(Rng rng, double sigma, double maxAbs)、randomSign(Rng rng)、wrapDegrees(double deg)、wrapAngleDifference(double from, double to)、clamp(double v, double min, double max) 和 clamp(float v, float min, float max)。其中 wrapDegrees 将角度放入 [-180, 180)，wrapAngleDifference 返回最短有符号旋转；非正高斯参数返回 0.0。
+### 1.4 HumanProfile 预设
 
-### 1.6 HumanProfile
+`HumanProfile` 的六个参数依次为 `aimSpeedDegPerSec`、`aimSmoothness`、`clickJitterPercent`、`clickMinDelayMs`、`responseSeconds` 和 `responseSpreadSeconds`，各有同名访问器。`AutoClickerModule` 和 `AimAssistModule` 各自在 `Setting` 中声明默认值，当前没有直接读取这些预设。
 
-HumanProfile 有三个预设：
+| 预设 | 角速度（°/秒） | 平滑度 | 点击抖动比例 | 最短点击间隔（毫秒） | 反应时间（秒） | 反应时间浮动范围（秒） |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `LEGIT` | 110 | 0.80 | 0.12 | 60 | 0.18 | 0.05 |
+| `BALANCED` | 170 | 0.65 | 0.18 | 45 | 0.14 | 0.06 |
+| `AGGRESSIVE` | 260 | 0.45 | 0.25 | 35 | 0.10 | 0.07 |
 
-- LEGIT(110.0, 0.80, 0.12, 60.0, 0.18, 0.05)
-- BALANCED(170.0, 0.65, 0.18, 45.0, 0.14, 0.06)
-- AGGRESSIVE(260.0, 0.45, 0.25, 35.0, 0.10, 0.07)
+## 2. Minecraft 1.8.9 的 hook 列表
 
-六个构造参数依次是 aimSpeedDegPerSec、aimSmoothness、clickJitterPercent、clickMinDelayMs、responseSeconds 和 responseSpreadSeconds。访问器是 aimSpeedDegPerSec()、aimSmoothness()、clickJitterPercent()、clickMinDelayMs()、responseSeconds() 和 responseSpreadSeconds()。它们是模块默认取值，模块仍可单独调整设置。
+`AacAgent.buildSpecs()` 汇总所有候选规则，按目标类分组。环境识别结果不会把规则筛成某一种映射。当前所有规则都在方法入口（`ENTRY`）执行。补丁器也支持在普通返回指令前插入通知（`BEFORE_RETURN`），当前计划未使用。
 
-### 1.7 AutoClickerModule 与 AimAssistModule
+下表按逻辑名称列出六种普通通知和一个聊天拦截，CB 指 CheatBreaker。槽 0 是实例方法的 `this`，槽 1 是第一个显式参数。完整方法描述符见[注入与运行协议](PROTOCOL.md)。
 
-AutoClickerModule 不创建线程，也不 sleep。onTick(GameApi game) 使用 nanoClock.getAsLong()、lastClickNanos 和 nextIntervalNanos 累加纳秒时间；达到间隔时调用 game.leftClick()，执行 lastClickNanos += nextIntervalNanos，并通过 drawInterval() 为每次点击重新抽取间隔，每 tick 最多发出 3 次点击。停止按键后和刚开始按住时，drawHesitation() 从 60 ms 到 130 ms 抽取犹豫间隔。
+| hook | 目标方法与映射 | 传入对象 | 回调行为 |
+| --- | --- | --- | --- |
+| `clientTick` | `Minecraft.runTick()`，覆盖 OBF 的 `ave#s`、SRG 的 `func_71407_l`、Lunar 的 `runTick` 和 CB 的 `CB_MC_RUN_TICK` | 槽 0，Minecraft | 首次调用时安装桥接层，每次都调用 `CoreBridge.tick`。 |
+| `clientRender` | 仅 CB 的 `Minecraft.runGameLoop()`（`CB_MC_RUN_GAME_LOOP`） | 槽 0，Minecraft | 增加 `renders` 计数，调用 `CoreBridge.overlay`。 |
+| `guiInput` | Lunar 计划中的 `GuiScreen.handleInput()`，类名和方法名均查 SRG 表 | 槽 0，GuiScreen | 只增加 `guiInputs` 计数。 |
+| `guiRender` | `GuiIngame.renderGameOverlay(float)` 和 `GuiScreen.drawScreen(int, int, float)`，均覆盖 OBF、SRG、NAMED | 槽 0，GuiIngame 或 GuiScreen | 增加 `overlays` 计数，调用 `CoreBridge.overlay`。 |
+| `renderBlock` | `BlockRendererDispatcher.renderBlock`，覆盖 OBF、SRG、NAMED | 槽 1，方块状态 `IBlockState` | 转交 `Adapter.onRenderBlock`，不传方块坐标。 |
+| `renderEntity` | `RenderManager.doRenderEntity`，覆盖 OBF、SRG、NAMED | 槽 1，实体 `Entity` | 转交 `Adapter.onRenderEntity`。 |
+| `chatSend` | `EntityPlayerSP.sendChatMessage(String)`，仅 OBF 的 `bew#e` 和 SRG 的 `func_71165_d` | 槽 1，原始消息字符串 | 由独立的聊天回调决定是否取消发送。 |
 
-HUMAN 模式的 burst 开启时按 3 到 6 个间隔调用 ClickTiming.burst，关闭时创建 ClickTiming.CpsDistribution；LINEAR 模式使用基础间隔和均匀抖动。模块还用固定的 recentClicks[64] 支持 clickCount() 和最近一秒的 lastCps()。
+`HookPlan.lunar1889()` 对 `runTick` 直接使用具名方法，对 `handleInput` 则读取映射。仓库中 1.8.9 的 SRG 表把 `GuiScreen` 映射为 `axu`，因此 `guiInput` 实际匹配 `axu#func_146269_k()V`。列入计划只表示存在候选规则，能否触发还取决于客户端加载的类名、方法名和描述符。
 
-AimAssistModule 按 game.tickCount() 计时，每 tick 为 0.05 秒。新目标或目标变化超过 3 度时，围绕 reaction 生成随机反应延迟；延迟结束后，HUMAN 模式创建 RotationPath，用 path.sample((tick - pathTick) * TICK_SECONDS) 取样，并调用 game.setYaw(float) 和可选的 game.setPitch(float)。目标超出 range、目标无效、世界离开或误差小于 STOP_ERROR_DEG 时清理或完成轨迹；NONE 模式使用 moveLinear 的匀速步进。
+## 3. 分发属性与字节码改写
 
-## 2. 字节码注入的最小侵入策略
+`aac.runtime` 和 `aac.chat` 都是 JVM 内部共享的对象。补丁通过 `System.getProperties().get(...)` 读取它们，不能用 `-D` 传入的字符串代替回调。新增指令直接写入目标方法，只引用 JDK 类型，不调用 `Hooks.*`，也不向宿主类添加分发方法。
 
-BytecodePatcher.patch(byte[] bytes, List<HookSpec> specs) 只在匹配的方法入口或返回点插入分发指令：普通通知从 `objectArgs[0]` 指定的局部变量槽位读取对象（未指定时传 `null`），聊天拦截读取槽 1 的消息。普通通知从 `aac.runtime` 取得 `BiConsumer`；聊天拦截独立从 `aac.chat` 取得 `Function`，两条路径互不混用。
+### 3.1 普通通知使用 `aac.runtime`
 
-写入器是 `new ClassWriter(reader, ClassWriter.COMPUTE_MAXS)`，不重算 frames，保留原有栈映射帧。普通通知只增加 JDK 类型的调用，不改变原方法控制流；聊天拦截为 `Boolean.TRUE` 增加条件返回，并捕获 `Throwable` 后继续原方法的异常路径。补丁不增加方法或字段，以符合 JVM 重转换不得改变类结构的限制；聊天路径会在原方法内增加捕获 `Throwable` 的异常表项。被改写的方法内联分发逻辑，只引用 JDK 类型，不调用 `Hooks` 或其他 AAC 类。
+`GameBootstrap.attachToAgent()` 把实现 `BiConsumer<String, Object>` 的 `GameRuntime` 写入 `aac.runtime`。每次通知都重新读取该属性，调用 `accept(hookName, arg)`。补丁只读取 `objectArgs[0]` 指定的对象，未指定槽位时传 `null`。两个世界渲染方法仍由游戏自己决定布尔返回值。
 
-`BytecodePatcher.isPatched(byte[] bytes)` 扫描 `aac.runtime` 和 `aac.chat` 两个属性键；`GameTransformer.transform` 看到任一标记便跳过，避免重复改写。没有匹配方法时 `patch` 返回 `null`。
+**普通通知没有空值检查或异常保护。** 如果属性缺失、类型不符或回调抛出异常，目标方法可能中断。`Hooks` 供测试和共享类加载器的调用方直接使用。它的 `dispatch` 会检查类型并捕获回调异常，这层保护不适用于内联指令。
 
-冷启动由 `AacAgent.premain(String, Instrumentation)` 安装 transformer，目标类在首次加载时转换。热注入由 `agentmain` 安装同一 transformer，并尝试重转换当时已加载、属于计划且可修改的类；随后调用 `retransformClasses`。源码未预先检查 JVM 是否支持重转换，调用失败会被捕获并记入日志；尚未加载的目标类仍走之后的正常加载路径。安装顺序是追加 agent JAR 到 bootstrap 搜索路径、注册可重转换 transformer、发布 `aac.runtime`，再处理已加载类，因此普通 hook 执行前分发对象已就绪。
+### 3.2 聊天拦截使用 `aac.chat`
 
-premain 默认会把 agent JAR 加入 `java.class.path`，可用 `-Daac.extendClassPath=false` 关闭。检测到 Lunar（`lunar.dataDir` 系统属性或 Genesis 类资源）时跳过 classpath 扩展；热注入也跳过 `exposeToGameLoaders`。Genesis 会将其可见类烘焙进缓存，因而不应把 agent JAR 暴露给它的加载器。隔离依赖于补丁内联的 JDK-only 分发，以及 `CoreBridge` 通过自身加载器加载桥接类。
+首次 `clientTick` 触发 `CoreBridge.install`。在安装适配器前，只有当 `aac.chat` 为空时，桥接层才会写入默认的 `Function<String, Boolean>`，把原始消息交给 `RootState.handleChatMessage`。安装回调本身不会增加聊天入口。当前没有 NAMED 或 CB 专用聊天 hook。
 
-## 3. 类加载器隔离与运行时共享
+`emitChat` 调用 `Function.apply(message)`，仅在 `Boolean.TRUE.equals(result)` 成立时提前返回，取消本次发送。属性缺失、类型不符、结果为 `false` 或 `null`，以及读取属性或执行回调时抛出 `Throwable`，都会继续执行原发送方法。
 
-AacAgent.install 会尝试通过 `appendToBootstrapClassLoaderSearch` 追加 agent JAR。非 Lunar 热注入还会检查已加载类的 `URLClassLoader`，并对符合条件的 Lunar/LaunchWrapper/游戏类加载器候选尝试反射调用 `addURL(URL)`；Lunar 宿主明确跳过 `exposeToGameLoaders`，避免 Genesis 烘焙缓存混入 agent 类。
+默认处理器先排除空引用、命令表尚未初始化和重入的情况，再对消息调用 `trim()`。只有以半角句点 `.` 开头且长度至少为 2 的文本才会交给命令表。普通聊天和单独的 `.` 原样放行。分发正常结束时，即使命令未知也会拦截原文。
 
-`aac.runtime` 是普通 hook 共用的 JVM 全局分发属性，保存实现 `BiConsumer<String, Object>` 的运行时对象；`renderBlock` 和 `renderEntity` 也通过它传递 hook 名及原对象。`aac.chat` 单独保存 `Function<String, Boolean>`，聊天入口不经过 `aac.runtime`；`CoreBridge.install` 仅在该键为空时安装默认函数。包括两个世界渲染 hook 在内，被改写的方法都只内联 JDK 类型分发，不含 AAC 类引用；AAC 逻辑在分发对象之后运行。
+**点号命令和反馈都有可能发往服务器。** 缺少匹配入口或处理失败时，原文可能照常发送。即使拦截成功，非空反馈也可能经 `GameApi.sendChat` 调用玩家的发送方法，重入保护会放行这条反馈。详见[聊天命令说明](COMMAND_HOOKS.md)。
 
-## 4. 性能设计
+### 3.3 匹配与重转换限制
 
-VanillaBridge 在绑定阶段解析 Minecraft 和玩家的 Field/Method，并把句柄保存在字段中；CoreBridge 缓存 installMethod、tickMethod、overlayMethod；Hooks 缓存 cachedRuntime 和 cachedOnHook。因此已完成绑定的主路径调用的是已缓存句柄，不会每 tick 重新查找这些主句柄。
+`GameTransformer.transform` 先按类名查找规则。`BytecodePatcher.isPatched` 在输入字节中扫描 `aac.runtime` 和 `aac.chat` 两个 ASCII 字符串，命中任意一个就跳过整个类。这项检查无法判断每个方法是否都已改写。其余类按方法名和描述符匹配，描述符也支持通配符 `*`。没有匹配的方法时，`patch` 返回 `null`。
 
-范围需要说清：源码仍会在目标实体角度计算中按实体类查找位置字段，在部分延迟绑定或 HUD 初始化路径中执行查找，反射调用本身也仍存在。因此不能把当前实现描述为整个 tick 完全没有反射开销。
+重转换（`retransformClasses`）受 JVM 类结构限制。补丁只修改现有方法体，不增删字段或方法，不改变方法签名和继承关系。ASM 使用 `ClassWriter.COMPUTE_MAXS` 计算最大栈深度和局部变量槽数，保留原有栈映射帧。普通通知不增加分支。聊天拦截需要条件返回和捕获 `Throwable` 的异常表项，补丁为异常处理入口和继续执行原方法的位置显式写入 `F_SAME1` 和 `F_SAME` 帧。
 
-OverlayRenderer.render(Object receiver) 每次 overlay hook 会轮询输入，但只有 gui.isOpen()，或玩家在世界中且 currentScreen() == null 时才调用 drawFrame()；drawHud 只在游戏内场景绘制，drawClickGui 只在 GUI 打开时绘制。绘制和 LWJGL 句柄在 bind 阶段保存。
+## 4. 安装顺序与类加载器
 
-分配控制包括 AutoClickerModule 的 fixed recentClicks[64]、按需生成并复用的 ClickTiming.burst long[]，以及单例和缓存字段。源码也明确存在 API 需要的分配：RotationPath.sample、RotationPath.target、AimAssistModule.currentError 返回新数组；ClickGUI 每次绘制重建 hits，ClickGuiState.visibleModules 和 visibleSettings 创建结果列表。
+冷启动的 `premain` 和热注入的 `agentmain` 共用 `AacAgent.install`。安装方法首次执行时就设置 `installed`，后续调用会直接返回。正常安装按以下顺序执行。
 
-## 5. 已实现注意点与仍有限制
+1. 识别 Lunar 宿主。能定位到 agent JAR 时，尝试用 `appendToBootstrapClassLoaderSearch` 把它加入引导类加载器的搜索路径。Lunar 也执行这一步。
+2. 检查已加载的类，记录环境，构建全部候选规则，通过 `addTransformer(t, true)` 注册支持重转换的 `GameTransformer`。
+3. 调用 `GameBootstrap.attachToAgent()` 发布 `aac.runtime`，再调用 `retransformLoaded`。这个顺序保证主动请求重转换前已发布运行时，但注册与发布之间仍可能有其他线程加载目标类。
+4. 从已加载的类中排除数组、基本类型和接口，只保留类名在计划内且通过 `isModifiableClass` 检查的类。若有目标，就一次性调用 `retransformClasses`。若没有，就等待后续类加载。
 
-这些实现细节描述工程行为，不代表规避检测的保证：
+两种入口都会尝试重转换。源码只在最后记录 `isRetransformClassesSupported()` 的结果，没有事先检查。注册 transformer 失败会中断本次安装，没有降级注册或自动重试。批量重转换失败时会记录错误，不会逐类重试，已注册的 transformer 仍可处理后续加载的类。
 
-- 普通 hook 在目标方法入口内联 JDK-only 分发，经 `aac.runtime` 调用 `BiConsumer`；聊天 hook 独立读取 `aac.chat` 并调用 `Function.apply`。聊天 hook 只注册于 OBF/SRG 的 1.8.9 `EntityPlayerSP.sendChatMessage(String)`：处理前去除首尾空白，仅以半角 `.` 开头且长度至少为 2 的消息进入本地命令分发。普通聊天放行；回调缺失、返回值不是 `Boolean.TRUE` 或抛出异常时也继续原方法，所以异常时点号命令可能照常发出。当前没有 CB 聊天 hook。
-- `renderBlock` 与 `renderEntity` 分别向普通分发传递方块状态和实体对象。它们的注入代码只使用 JDK 类型，不含 AAC 类引用；后续桥接回调才进入 AAC。
-- Lunar 宿主跳过 `java.class.path` 扩展和热注入 `exposeToGameLoaders`，避免 Genesis 将可见类烘焙进缓存；内联分发和 `CoreBridge` 的加载路径不要求被改写类解析 AAC 类型。这减少加载器耦合，但不隐藏 agent 或运行时属性。
-- CB bridge 使用特定 CheatBreaker 构建的混淆类名和字段/方法名，并通过反射绑定。只有设置 `-Daac.cbprobe=true` 时，才会在安装后和首次 tick 输出字段探测日志；默认关闭。构建变化可能使绑定失效，防御式查找失败时会退化为默认值；启用探针会暴露运行时结构信息。
-- `VanillaBridge` 的 yaw/pitch 写入、点击调用及 OverlayRenderer 的输入轮询仍是可观察的客户端行为。它们可能被客户端监控或完整性检查发现；行为拟真不能消除这类信号。
-- `renderBlock` 和 `renderEntity` hook 当前用于回调/数据采集，没有实现无世界 3D 绘制。HUD Tracers 等屏幕空间绘制不等同于世界内 3D 效果。
-- 当前实现没有混淆层或加密通信机制。注入 agent、系统属性分发、反射绑定及游戏状态变化仍可能留下可检查特征。
+### Lunar 与其他宿主的区别
+
+`detectLunarHost()` 检查 `lunar.dataDir` 属性是否存在（空字符串也算），或系统类加载器能否找到 `com/moonsworth/lunar/genesis/Genesis.class`。任一条件满足就设置 `lunarHost`。仅由 `HookPlan.detectEnvironment` 从已加载类名推断出 Lunar，不会设置这个标志。
+
+| 入口 | 非 Lunar 宿主在 `install` 返回后的操作 | Lunar 宿主 |
+| --- | --- | --- |
+| `premain` | 默认尝试把 agent JAR 路径追加到 `java.class.path`，已有该路径则跳过。仅当 `aac.extendClassPath` 的值严格等于小写 `false` 时关闭。 | 跳过路径扩展。 |
+| `agentmain` | 调用 `exposeToGameLoaders`，尝试通过公开的 `addURL(URL)` 向符合条件的 `URLClassLoader` 注册 JAR。 | 跳过 `exposeToGameLoaders`。 |
+
+热注入会排除引导类加载器和系统类加载器，按加载器实例去重。候选加载器的类名须以 `com.moonsworth.lunar.` 或 `net.minecraft.launchwrapper.` 开头，或者它已加载过 `net.minecraft.` 或 `com.cheatbreaker.` 下的类。
+
+Lunar 的 Genesis 会缓存它加载的类。跳过上述两项操作可减少缓存中残留旧版 AAC 类的风险。游戏方法内联的指令无需解析 AAC 类型。`CoreBridge` 在没有预设适配器且 Minecraft 对象非空时，用 `CoreBridge.class.getClassLoader()` 加载桥接类。对象类名与 CB 的混淆类名完全相同时选择 `CbBridge`，其他情况选择 `VanillaBridge`。
+
+## 5. CheatBreaker 字段探测
+
+`CbBridge` 按 CB 1.8.9 构建 2026.11.0 的混淆名称反射绑定字段和方法。换用其他构建后，绑定可能失效，部分查询会返回默认值。字段探测由 `Boolean.getBoolean("aac.cbprobe")` 控制，**默认关闭**。设置 `-Daac.cbprobe=true` 后，正常安装和运行期间有三个探测时机。
+
+| 日志标记 | 触发时机 |
+| --- | --- |
+| `cbprobe install` | `bind()` 完成后、创建 `OverlayRenderer` 前。 |
+| `cbprobe post` | 设置环境和游戏 API、调用 `RootState.start()` 后，仍在 `CbBridge.install` 内。 |
+| `cbprobe tick` | 首次同时满足开关开启、`probedInTick` 为假且 `player() != null` 的 tick，在 `RootState.tick()` 前执行。 |
+
+前两次探测不要求玩家对象存在，可能在记录 Minecraft 字段后输出 `cbprobe no player yet`。第三次会先把 `probedInTick` 设为真，因此同一桥接实例只尝试一次，切换世界不会重置。玩家对象若已就绪，三次探测可能发生在同一个客户端 tick 内。
+
+探测会记录类名、字段名、运行时类型以及部分集合和数组的大小。关闭探测后仍有常规安装日志。CB 的准星目标查询尚未接入，实体列表内容仍需在世界中验证，详见[已知问题](KNOWN_ISSUES.md)。
+
+## 6. 性能与可观察行为
+
+- **反射调用。** `CoreBridge` 缓存适配器的 `install`、`tick` 和 `renderOverlay` 方法。`VanillaBridge` 缓存部分游戏和玩家成员，但计算实体角度、读取装备和药水效果时仍会查找字段。`Hooks.wrap` 包装非 `BiConsumer` 对象时，每次调用都反射查找 `onHook`。正常的 `GameRuntime` 直接实现了 `BiConsumer`。
+- **世界渲染。** 对象为空或适配器未实现 `CoreBridge.Adapter` 时跳过通知，否则直接调用接口。`VanillaBridge` 只累计方块回调次数，并按对象身份去重缓存最多 128 个实体，每次 tick 开始时清空实体列表。Tracers 在 HUD 上绘制投影框和连线，世界内的 3D 效果仍未完成。详见[渲染入口](RENDER_HOOKS.md)。
+- **界面绘制。** `OverlayRenderer.render` 成功绑定且未因异常停用时才轮询输入。在世界中时更新 HUD 模型。只有处于世界中且 `currentScreen() == null` 时才绘制 HUD。打开 AAC 界面也会触发绘制，此时按状态显示 HUD 编辑器或 ClickGUI。
+- **对象分配。** `RotationPath.sample(secondsElapsed)`、`RotationPath.target()` 和 `AimAssistModule.currentError()` 都返回新数组。ClickGUI 复用 `hits` 列表，每次绘制会清空并重新添加命中区域。`visibleModules` 和 `visibleSettings` 会创建结果列表。
+- **统计口径。** `avgTickMs` 统计相邻两次客户端 tick 入口之间的平均间隔，只计入大于 0 且小于 5 秒的样本，无法单独衡量 AAC 的耗时。`renders` 和 `overlays` 在实际绘制前计数，不能据此推算 HUD 帧数。测量方法见[性能与测量](PERFORMANCE.md)。
+
+类加载器隔离解决的是类型解析和缓存兼容问题。已加载的 agent、改写后的字节码、共享属性和日志仍可检查，输入轮询、点击调用以及视角写入也都是可观察的客户端行为。

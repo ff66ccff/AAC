@@ -1,6 +1,7 @@
 # AAC 注入与运行协议
 
 本文记录 AAC 1.8.9 agent、游戏桥接层与 core 之间的运行约定，便于维护注入目标和排查运行状态。
+当前内置模块总数为 99，分类统计见[架构文档](ARCHITECTURE.md)。
 
 ## 注入入口与配置
 
@@ -16,14 +17,14 @@ agent 提供两种 JVM Instrumentation 入口：
 | `aac.home` | AAC 数据目录覆盖值。未设置或为空白时使用 `${user.home}/.aac`；设置后使用该目录。日志位于其 `logs/` 子目录，配置和 profile 也以此目录为根。 |
 | `aac.extendClassPath` | 仅影响 `premain` 的 agent JAR classpath 扩展。默认值为 `true`；值严格等于字符串 `false` 时关闭。Lunar host 会跳过此步骤。 |
 | `aac.debug` | 由 `Boolean.getBoolean` 读取并设置 GameRuntime 的 debug/logging 标志；因此通常设置为 `-Daac.debug=true`。 |
-| `aac.runtime` | AAC 内部运行时分发槽，不是用户启动参数。安装时写入实现 `BiConsumer<String,Object>` 的 `GameRuntime`；注入字节码从此属性取得分发对象。 |
-| `aac.chat` | 内部聊天回调，类型为 `Function<String, Boolean>`。返回 `true` 时取消发送。 |
+| `aac.runtime` | AAC 内部运行时分发槽，不是用户启动参数。`AacAgent.install` 注册 transformer 后，由 `GameBootstrap.attachToAgent()` 发布实现 `BiConsumer<String,Object>` 的 `GameRuntime`，再尝试重转换已加载类；注入字节码从此属性取得分发对象。 |
+| `aac.chat` | 独立的内部聊天回调，类型为 `Function<String, Boolean>`。首次 client tick 触发 `CoreBridge.install` 时，若属性尚未设置才注册默认回调；回调把消息交给 `RootState.handleChatMessage`。返回 `true` 时取消发送。 |
 
 安装时先注册 transformer，再发布 `aac.runtime`，最后尝试重转换已加载的目标类。热注入会在非 Lunar 环境尝试把 agent JAR 暴露给已加载的游戏类加载器。安装过程在同一 JVM 只执行一次。
 
 ## Hook 规格
 
-`HookSpec` 描述一条方法字节码插入规则，字段如下：
+[`HookSpec`](../modules/aac-agent/src/main/java/dev/aac/agent/HookSpec.java) 描述一条方法字节码插入规则，字段如下：
 
 | 字段 | 含义 |
 | --- | --- |
@@ -38,19 +39,19 @@ agent 提供两种 JVM Instrumentation 入口：
 
 ### 1.8.9 注入目标
 
-`AacAgent.buildSpecs()` 按 owner 汇总候选规则，`BytecodePatcher` 再匹配方法名和描述符。下表用规范名称表示映射目标，槽 0 是实例方法的 `this`，槽 1 是第一个显式参数。每个入口只传一个对象。
+[`AacAgent.buildSpecs()`](../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java) 按 owner 汇总候选规则，[`HookPlan`](../modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java) 提供映射目标，[`BytecodePatcher`](../modules/aac-agent/src/main/java/dev/aac/agent/BytecodePatcher.java) 再匹配方法名和描述符。下表用规范名称表示映射目标，槽 0 是实例方法的 `this`，槽 1 是第一个显式参数。每个入口只传一个对象。
 
 | 目标（owner#method） | descriptor | point | hook | 槽位与传入对象 |
 | --- | --- | --- | --- | --- |
 | `ave#s`（OBF） | `()V` | `ENTRY` | `clientTick` | 0 · `Minecraft` |
 | `net/minecraft/client/Minecraft#func_71407_l`（SRG） | `()V` | `ENTRY` | `clientTick` | 0 · `Minecraft` |
 | `net/minecraft/client/Minecraft#runTick`（Lunar） | `()V` | `ENTRY` | `clientTick` | 0 · `Minecraft` |
-| `net/minecraft/client/gui/GuiScreen#handleInput`（Lunar 计划中的 SRG 映射目标） | `()V` | `ENTRY` | `guiInput` | 0 · `GuiScreen` |
+| `net/minecraft/client/gui/GuiScreen#handleInput`（Lunar 计划中通过 SRG 映射解析的方法） | `()V` | `ENTRY` | `guiInput` | 0 · `GuiScreen` |
 | `net/minecraft/client/gui/GuiIngame#renderGameOverlay` | `(F)V` | `ENTRY` | `guiRender` | 0 · `GuiIngame` |
 | `net/minecraft/client/gui/GuiScreen#drawScreen` | `(IIF)V` | `ENTRY` | `guiRender` | 0 · `GuiScreen` |
 | `net/minecraft/client/renderer/BlockRendererDispatcher#renderBlock` | `(Lnet/minecraft/block/state/IBlockState;Lnet/minecraft/util/BlockPos;Lnet/minecraft/world/IBlockAccess;Lnet/minecraft/client/renderer/WorldRenderer;)Z` | `ENTRY` | `renderBlock` | 1 · 方块状态 `IBlockState` |
 | `net/minecraft/client/renderer/entity/RenderManager#doRenderEntity` | `(Lnet/minecraft/entity/Entity;DDDFFZ)Z` | `ENTRY` | `renderEntity` | 1 · 待渲染的 `Entity` |
-| `net/minecraft/client/entity/EntityPlayerSP#sendChatMessage`（OBF、SRG） | `(Ljava/lang/String;)V` | `ENTRY` | `chatSend` | 1 · 原始消息 `String` |
+| `bew#e`（OBF）/ `net/minecraft/client/entity/EntityPlayerSP#func_71165_d`（SRG） | `(Ljava/lang/String;)V` | `ENTRY` | `chatSend` | 1 · 原始消息 `String` |
 | `IlIIIlIlIllIllIllIIllIlIl#IlIIlIllIlIIIlIlIlllllIlI`（CB tick） | `()V` | `ENTRY` | `clientTick` | 0 · `Minecraft` |
 | `IlIIIlIlIllIllIllIIllIlIl#IlIIlIIIllIIIlIllIIllIIlI`（CB runGameLoop） | `()V` | `ENTRY` | `clientRender` | 0 · `Minecraft` |
 
@@ -58,7 +59,7 @@ HUD、GUI 绘制和世界渲染均注册 OBF、SRG、NAMED 三套目标。`HookP
 
 ## 内联分发字节码约定
 
-`BytecodePatcher` 将分发逻辑直接写入游戏方法。新增指令只引用 JDK 类型，通过 `System.getProperties().get(...)` 取得回调对象。两条分发路径都不得引用 AAC 类，也不直接调用 `Hooks.*`，这样游戏类加载器无需解析 AAC 类型。
+[`BytecodePatcher`](../modules/aac-agent/src/main/java/dev/aac/agent/BytecodePatcher.java) 将分发逻辑直接写入游戏方法。新增指令只引用 JDK 类型，通过 `System.getProperties().get(...)` 取得回调对象。两条分发路径都不得引用 AAC 类，也不直接调用 [`Hooks`](../modules/aac-agent/src/main/java/dev/aac/agent/Hooks.java)，这样游戏类加载器无需解析 AAC 类型。
 
 ### 普通通知（`aac.runtime`）
 
@@ -72,13 +73,13 @@ HUD、GUI 绘制和世界渲染均注册 OBF、SRG、NAMED 三套目标。`HookP
 
 ### 聊天拦截（`aac.chat`）
 
-`AacAgent.buildSpecs()` 只为 `EntityPlayerSP#sendChatMessage(String)V` 注册 OBF（`bew#e`）和 SRG（`net/minecraft/client/entity/EntityPlayerSP#func_71165_d`）两个目标。首次客户端 tick 时，`CoreBridge.install` 在安装适配器前检查 `aac.chat`。若该属性为空，就注册一个 `Function<String, Boolean>`，将消息交给 `RootState.get().handleChatMessage(message)`。
+[`AacAgent.buildSpecs()`](../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java) 只为 `EntityPlayerSP#sendChatMessage(String)V` 注册 OBF（`bew#e`）和 SRG（`net/minecraft/client/entity/EntityPlayerSP#func_71165_d`）两个目标。首次客户端 tick 时，[`CoreBridge.install`](../modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java) 在安装适配器前检查 `aac.chat`。若该属性为空，就注册一个 `Function<String, Boolean>`，将消息交给 [`RootState.handleChatMessage`](../modules/aac-core/src/main/java/dev/aac/core/RootState.java)；已有属性会保留。
 
-`BytecodePatcher.emitChat` 在原方法入口生成条件返回。它从槽 1 读取原始字符串，调用 `Function.apply(message)`，仅当 `Boolean.TRUE.equals(result)` 成立时执行 `RETURN`，取消本次发送。属性缺失、类型不符、返回 `false` 或 `null`，以及读取属性或调用回调时抛出 `Throwable`，都会继续执行原方法。
+`BytecodePatcher.emitChat` 在原方法入口生成条件返回。它从槽 1 读取原始字符串，取得 `aac.chat` 并调用 `Function.apply(message)`；仅当结果为 `Boolean.TRUE` 时执行 `RETURN`，取消本次发送。属性缺失、返回 `false` 或 `null`，以及读取属性或调用回调时抛出 `Throwable`，都会继续执行原方法。属性值若不是 `Function`，强制类型转换抛出的异常也由注入代码捕获，原方法照常继续。
 
 ### 本地命令
 
-`RootState.handleChatMessage` 在消息为 `null`、命令注册表缺失或正在处理另一条命令时直接返回 `false`。它对其余消息调用 `trim()` 去掉首尾空白。只有以 `.` 开头且长度至少为 2 的文本才会交给 `CommandRegistry.dispatch(trimmed, '.')`。普通聊天和单独的 `.` 都按原样放行。
+[`RootState.handleChatMessage`](../modules/aac-core/src/main/java/dev/aac/core/RootState.java) 在消息为 `null`、命令注册表缺失或正在处理另一条命令时直接返回 `false`。它对其余消息调用 `trim()` 去掉首尾空白。只有以 `.` 开头且长度至少为 2 的文本才会交给 `CommandRegistry.dispatch(trimmed, '.')`；普通聊天和单独的 `.` 都按原样放行。
 
 | 命令 | 别名 | 行为 |
 | --- | --- | --- |
@@ -88,13 +89,13 @@ HUD、GUI 绘制和世界渲染均注册 OBF、SRG、NAMED 三套目标。`HookP
 | `.profile [name]` | `.p` | 无参数时列出配置，指定名称时切换到已有配置。 |
 | `.lang [id]` | `.language` | 无参数时显示当前语言 ID，指定 ID 时切换语言。 |
 
-分发前，`RootState` 将 `chatHandling` 设为 `true`。如果反馈非空且已绑定游戏 API，就调用 `GameApi.sendChat(feedback)`。`VanillaBridge` 会尝试调用玩家的 `sendChatMessage`，因此反馈可能发往服务器。此时若再次进入 `handleChatMessage`，重入保护会直接返回 `false`，放行反馈，避免重复执行命令。`finally` 负责清除标记。
+分发前，`RootState` 将 `chatHandling` 设为 `true`。如果反馈非空且已绑定游戏 API，就调用 `GameApi.sendChat(feedback)`；该调用可能再次进入聊天 hook，此时重入保护直接返回 `false`，让反馈按正常路径继续发送，避免重复执行命令。`finally` 负责清除标记。
 
 处理正常结束时返回 `true`，即使是未知命令也会拦截原文。如果 `handleChatMessage` 捕获到分发或发送反馈时抛出的异常，也会返回 `false`。
 
 ## GameRuntime → CoreBridge → RootState 事件流
 
-`GameBootstrap.attachToAgent()` 将 `GameRuntime` 注册到 `aac.runtime`。`GameRuntime.accept(name, arg)` 把普通通知交给 `onHook`，当前处理以下六项。
+[`GameRuntime`](../modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java) 通过 `GameBootstrap.attachToAgent()` 注册到 `aac.runtime`。`GameRuntime.accept(name, arg)` 把普通通知交给 `onHook`，当前处理以下六个普通通知 hook：
 
 | hookName | 作用 |
 | --- | --- |
@@ -104,6 +105,8 @@ HUD、GUI 绘制和世界渲染均注册 OBF、SRG、NAMED 三套目标。`HookP
 | `guiInput` | 增加 `guiInputs` 计数。 |
 | `renderBlock` | `CoreBridge.renderBlock` 将方块状态传给 `Adapter.onRenderBlock`。 |
 | `renderEntity` | `CoreBridge.renderEntity` 将实体传给 `Adapter.onRenderEntity`。 |
+
+`chatSend` 是第七个逻辑 hook 名，但它走独立的 `aac.chat` 函数协议，不进入 `GameRuntime.onHook`；回调返回 `true` 才取消原发送。
 
 世界渲染回调直接传递原对象。参数为 `null` 或没有可用的 `Adapter` 时，`CoreBridge` 跳过回调。`VanillaBridge` 统计方块渲染调用次数，并按对象身份去重收集实体。
 

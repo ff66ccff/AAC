@@ -5,7 +5,7 @@
 - CheatBreaker（CB）更新后，即使 Minecraft 仍是 1.8.9，类名、方法名和字段名也可能重新随机化。先确认本机使用的补丁，再核对映射。
 - CB 启动并开始计时后，若本次运行的 `aac.log` 没有 `cb bridge installed`，或进入本地世界后仍没有 `world joined`，先按第 4 节检查日志。停在主菜单时没有 `world joined` 属于正常现象。
 
-下文命令从 `E:\AAC` 的 **Windows CMD** 执行。PowerShell 中把 `%APPDATA%`、`%TEMP%` 分别换成 `$env:APPDATA`、`$env:TEMP`。旧名称均来自 [CB_FINDINGS.md](CB_FINDINGS.md) 记录的 CB 2026.11.0，仅用于对照。
+下文命令从 `E:\AAC` 的 **Windows CMD** 执行。PowerShell 中把 `%APPDATA%`、`%TEMP%` 分别换成 `$env:APPDATA`、`$env:TEMP`。混淆名以 CB 1.8.9 构建 `2026.11.0` 为对照，参见[桥接字段与探针结论](CB_FINDINGS.md)。每次更新都要用当前补丁重新核对。
 
 ## 1. 生成结构表并解包
 
@@ -45,8 +45,8 @@ javap -c -p -cp "%CB_DIR%" IlIIIlIlIllIllIllIIllIlIl
 ### 定位 GameSettings、KeyBinding 和实体字段
 
 1. 在 `runTick` 中跟踪连续的 `getfield`，记录 Minecraft 上的设置字段、设置对象上被读取的按键字段，以及后续检查按键状态的调用。必要时用 `javap -p -s` 核对字段描述符。
-2. 对设置候选类执行同样的 `javap -c -p` 命令。GameSettings 通常持有大量同一类型的 KeyBinding 字段，构造器会反复创建并用 `putfield` 写入这些对象。旧笔记中有 53 个同类型字段、28 处构造赋值，这些数量只用于识别候选类。
-3. 进入 KeyBinding 类，核对键码 `int` 和按下状态 `boolean` 的读写。回到 `runTick`，根据按键判断后调用的左右键方法区分 attack 和 use。`CbBridge.bindMovementKeys()` 按默认键码找前进（W = 17）和跳跃（空格 = 57）。旧笔记中的设置类和按键类候选与当前 `CbBridge` 常量不同，以实际访问链为准。
+2. 从 GameSettings 构造器的 `putfield` 找到各个 KeyBinding。回到 `runTick`，根据左右键调用区分攻击和使用，再从移动输入方法定位前进和跳跃。详见[四个动作的访问路径](CB_KEYBINDING.md)。
+3. 在 KeyBinding 中区分按住状态（`boolean`）、键码和待处理的按键次数（均为 `int`）。`pressed()` 只读按住状态。核对改键行为时，以动作字段为准，避免调用会消耗按键次数的方法。
 4. 从 Minecraft 的玩家、世界和当前界面字段核对各自类型。从玩家类沿 `extends` 逐级查看父类，结合位置更新和视角读写区分三个坐标（`double`）与 yaw、pitch（`float`）。同类型字段很多，需核对具体用途和声明类。
 
 ## 3. 同步映射并重新构建
@@ -55,7 +55,7 @@ javap -c -p -cp "%CB_DIR%" IlIIIlIlIllIllIllIIllIlIl
 | --- | --- |
 | [HookPlan.java](../modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java) | 将 `CB_MC_CLASS`、`CB_MC_RUN_TICK`、`CB_MC_RUN_GAME_LOOP` 分别设为 Minecraft 类名、tick 方法名和每帧方法名。方法常量只填名称，`cheatbreaker1889()` 单独指定 `()V`。同步检查 `detectEnvironment()` 中的类名字面量。 |
 | [CoreBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java) | `install()` 按 Minecraft 实例的类名选择 `CbBridge`。同步更新这里的判断，否则 tick 可能正常增长却进入 `VanillaBridge`。 |
-| [CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) | 核对 `CB_MC`、`CB_ENTITY`、`CB_SETTINGS`、`CB_KEYBIND`。同步更新 `bind()` 中玩家、世界、界面、设置、左右键方法、坐标、视角、疾跑和 `fPressed` 的名称，以及 `bindKeys()` 中 `fAttackKey`、`fUseKey` 的名称。 |
+| [CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) | 核对 `CB_MC`、`CB_ENTITY`、`CB_PLAYER`、`CB_SETTINGS`、`CB_KEYBIND`。按第 5 节清单更新 `bind()`、`bindKeys()`、`ensureWorld()`、`fillArmor()` 和 `fillPotions()`。位置 X 的名称也用于实体列表回退查找，药水 Map 的名称还要同步到 `probeFields()`。 |
 | [cb_names.tsv](../mapping/1.8.9/cb_names.tsv) | 更新表头的构建号和哈希，逐行核实 Minecraft、EntityRenderer。每行三列为 `C`、MCP 内部类名、CB 类名，用实际 Tab 分隔，省略 `.class`。成员名保留在 Java 代码中。 |
 
 用完整 JDK 21 构建。映射作为资源打包，修改后要重新生成 agent 和热 attach 用的 launcher。
@@ -91,47 +91,90 @@ java -cp modules/aac-launcher/build/libs/aac-launcher-0.1.0-SNAPSHOT.jar dev.aac
 | --- | --- |
 | `~/.aac/logs/agent.log` 冷启动 | `agent start (premain)` 后有 `patched <新 Minecraft 类名>`，通常显示 `2 hook spec(s)`。此时环境探测可能早于 CB 类加载，首次加载目标类也无需 `retransformed`。 |
 | `~/.aac/logs/agent.log` 热 attach | 主菜单加载完成后应看到 `agent start (hot-inject)`、`detected environment: CHEATBREAKER`、目标类 `patched` 和 `retransformed 1 class(es)`。若附加过早，等目标类加载再看 `patched`，另开进程复测主菜单附加。 |
-| `~/.aac/logs/aac.log` | 查 `cb bridge installed` 及各字段的绑定结果，渲染初始化后查 `cb overlay ready`，进入本地世界后查 `world joined at tick ...`。 |
-| 游戏 stdout | 比较至少两条 `[AAC] started=true ticks=... renders=...`，确认 `ticks`、`renders` 持续增长，`mc=` 对应新类名。统计约每 5 秒输出一次。 |
+| `~/.aac/logs/aac.log` | 核对核心启动、桥接绑定和渲染初始化。进入本地世界后查 `world joined at tick ...`，退出世界后查 `world left at tick ...`。 |
+| 游戏 stdout | 比较同一次运行的至少两条 `[AAC] started=true ticks=... renders=...`，确认 `ticks` 和 `renders` 都在增长，完整统计行的 `mc=` 对应新类名。 |
 
-Windows 上 `~` 通常对应 `%USERPROFILE%`。若设置了 `-Daac.home`，改查该目录下的 `logs`。两种启动方式都要确认统计增长，实际进入世界并检查 HUD，单凭 launcher 的 `(ok)` 无法确认回调和绘制成功。
+Windows 上 `~` 通常对应 `%USERPROFILE%`。若设置了 `-Daac.home`，改查该目录下的 `logs`。日志会追加写入，按本次启动时间筛选。冷启动和热 attach 分开核对，launcher 的 `(ok)` 只能说明附加操作成功。
 
-## 5. CB 更新后的快速核对
+### 对照实测记录
 
-完成当前补丁的映射并重新构建后，在 CB 的 JVM 参数中加入 `-Daac.cbprobe=true` 启动。沿用前面的启动脚本时，例如：
+[验证日志](VERIFICATION_LOG.md) 中 2026-12-29 17:58 的 CB 2026.11.0 冷启动摘录如下。前三行来自 `aac.log`，最后一行来自游戏标准输出。
+
+```text
+root started: env=CHEATBREAKER version=1.8.9 profile=default modules=99 enabled=7
+cb bridge installed: player=true world=true screen=true click=true pos=true yaw=true keys=true/true health=true hurt=true fps=true
+cb overlay ready (font=CB FontRenderer, custom ortho)
+[AAC] started=true ticks=141 renders=674 overlays=0 guiInputs=0 avgTickMs=53.43
+```
+
+- **启动与绑定**　核对环境 `CHEATBREAKER`、版本 `1.8.9` 和注册模块数 `99`。`enabled=7` 是当次配置的启用数。桥接行的 `true` 只表示找到了对应字段或方法，具体覆盖范围见第 5 节。
+- **回调与画面**　`141` 和 `674` 是一次采样的 tick 和渲染回调次数，复测时只比较增长趋势。`cb overlay ready` 表示渲染器已初始化。进世界查看 HUD，再打开 ClickGUI，分别查 `hud drawn first time` 和 `clickgui drawn first time` 并对照画面。上述摘录无法证明世界中的 3D 绘制或各个 HUD 控件已通过验证。
+
+## 5. 用 cbprobe 复核字段
+
+将 `-Daac.cbprobe=true` 加到**游戏 JVM** 的启动参数。冷启动可直接运行下面的命令。热 attach 时，在第 4 节启动游戏的 Python 命令后追加 `--jvm-arg=-Daac.cbprobe=true`，再按原步骤附加。
 
 ```bat
 python tools/run_cb_1889.py --seconds 0 --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar --jvm-arg=-Daac.cbprobe=true
 ```
 
-查本次运行的 `aac.log`（默认位于 `%USERPROFILE%\.aac\logs\aac.log`；设置了 `-Daac.home` 时改查该目录下的 `logs\aac.log`）。日志还包含其他 AAC 信息，可用以下命令只筛出探针行：
+先停在主菜单，再进入本地世界。用以下命令筛选默认路径下的 `aac.log`。若日志已轮转，也检查同目录的 `aac.log.1`。
 
 ```bat
 findstr /C:"cbprobe" "%USERPROFILE%\.aac\logs\aac.log"
 ```
 
-PowerShell 可用 `Select-String -Path "$env:USERPROFILE\.aac\logs\aac.log" -Pattern 'cbprobe'`。探针会在桥接安装时立即输出 `install` 和 `post` 两轮，并在首次 `player()` 非空的 tick 输出一轮 `tick`。每轮都会列 Minecraft 字段；若该时刻玩家非空，也会列玩家字段、背包子字段及药水 Map 信息。主菜单没有玩家时，安装阶段会输出 `cbprobe no player yet`；这不会消耗延迟探测机会，进入世界后首次玩家非空的 tick 仍会补打。探针输出字段名、声明类型、可读取对象的运行时类以及部分集合规模，不会替代构建映射；下表列出当前源码实际使用的成员和应核对的结果。
+PowerShell 可用 `Select-String -Path "$env:USERPROFILE\.aac\logs\aac.log" -Pattern 'cbprobe'`。复核完毕后移除该参数。
 
-| 对象 | 当前绑定的字段或方法 | 日志/运行核对 |
+### 什么时候会调用探针
+
+| 阶段 | `CbBridge` 中的调用时机 | 如何判断 |
 | --- | --- | --- |
-| Minecraft `IlIIIlIlIllIllIllIIllIlIl` | `player=IlllllIIlIIIlllIIIllIIIII`、`world=IllIIIIIIllllIlIIIIIllIIl`、`screen=IllIIlIIllIIlIlIIllIlIIll`、`settings=IlIIIllIIIlllIllIlIIIIlIl`、`fps=IlIllIIlllllIlIlIlIllIlll` | 安装时有 `cbprobe install mc=...`、`cbprobe post mc=...`；玩家出现后另有 `cbprobe tick mc=...`。`cb bridge installed` 的布尔值只说明反射成员是否找到，不代表字段运行值已验证。进入世界后应有 `world joined at tick ...`。 |
-| World / WorldClient `IlIIIIllIIllIlIllllIlllll` | Minecraft 世界字段 `IllIIIIIIllllIlIIIIIllIIl`；World 父类主实体列表 `IlIIIIIlIIlIllIIIIllIIIll`（`List<Entity>`） | 有世界对象时，`cbprobe mcv IllIIIIIIllllIlIIIIIllIIl ... -> IlIIIIllIIllIlIllllIlllll` 才会出现。该列表用于 `espTargets()`，静态资料将其识别为已登记实体列表候选；实体内容和坐标仍需进世界实测，不能据此称为 tick 专用列表。 |
-| GameSettings `IllIlIlIlIllIlllIIIlIlIll` / KeyBinding `IlIlIIlllIlIIllIlIllIIlII` | Minecraft 上的设置字段 `IlIIIllIIIlllIllIlIIIIlIl`；攻击、使用、前进、跳跃绑定分别为 `IlIIIlIlIIlllIllIlIIIIllI`、`IlIIIllIIIllIlllIlIIIIIlI`、`IlIllIIIllIIlIIllIllIIIIl`、`IlIIlllIIIllIlIIIllIIIlII`；按下状态 `IllllIIlIIIlllllIIIlIlIlI` | 四种按键均已由 `bindKeys()` 绑定并由输入接口读取；`cb bridge installed` 的 `keys=true/true` 只汇报攻击键和前进键字段是否找到。逐一按下/释放四键验证行为；键码读取方法 `IlIIIlIllIlIlIlIlIIIIIIll()` 用于核验/回退扫描。 |
-| Entity `IllIllIIllllIllIIlIllllIl` | 坐标 `IlIIIlIlIIlllIllIlIIIIllI`、`IlllllIIllIIllIIIIIllIIIl`、`IllllIlIlIIlIIlIlllIIIIIl`；视角 `IlIlIIIIlIIIIIllllIlIIIII`、`IlIIIlllIIlllIllllIIllIlI`；疾跑 `IlIIlIllIllllIlIIIIlIllIl` | `cb bridge installed` 中 `pos=true yaw=true`；这两个标志只覆盖 X 和 yaw 的句柄，进入世界后还要实际核对 Y、Z、pitch 读数。 |
-| InventoryPlayer `IllIIIlIIlIlllllIlIllIIlI` | 玩家上的背包字段 `IlIIllIlllIlIlIIIIIIllIIl`；主背包 `IlIIllIIIIlIlIllIlIIlIlll`（`ItemStack[36]`）；护甲 `IlIIIIlIIlIlIlIllllIlIllI`（`ItemStack[4]`） | `cbprobe player class=...` 后应有 `cbprobe pf IlIIllIlllIlIlIIIIIIllIIl ... -> IllIIIlIIlIlllllIlIllIIlI`，并在 `cbprobe childf ...` 中看到两个数组及长度 `36`、`4`。 |
-| ItemStack `IllllIIlIlIIIIIIIIIIIIIlI` | 显示名 `IlIlIllllIIIllIlIIlIllI()String`；最大耐久 `IlIIllIIIIlIlIllIlIIlIlll()int`；损耗值 `IlIlIlIIlIIllIIIlllIIlIII()int` | 这些方法由 `fillArmor()` 调用，但探针不会调用它们；穿戴有耐久物品后核对 HUD 名称与剩余耐久。 |
-| PotionEffect `IlllIllIIlIlIllIIIlIIllIl` | 玩家父类上的 Map 字段 `IlIIIllIIIIIIIIllIIllIllI`；药水 ID `IlIIllIIIIlIlIllIlIIlIlll()`、时长 `IlIIllllIIIIIlIIIIllIIIll()`、等级 `IlIlIllllIIIllIlIlIIlIllI()` | `cbprobe map field holder=... type=java.util.Map value=...` 会报告 Map 字段持有者和运行时类型；方法由 `fillPotions()` 调用但探针不会调用。药水效果与护甲读取已接入，进入世界后仍应核对 HUD 显示和变化。 |
+| `cbprobe install mc=...` | `install()` 中的 `bind()` 完成后，创建渲染器之前 | [RootState.start()](../modules/aac-core/src/main/java/dev/aac/core/RootState.java) 才设置日志文件。[AacLog](../modules/aac-core/src/main/java/dev/aac/core/AacLog.java) 在文件未设置时跳过写入，因此首次启动可能看不到这一轮。 |
+| `cbprobe post mc=...` | `RootState.get().start()` 返回后，记录 `cb bridge installed` 之前 | 若还在主菜单，通常会看到 `cbprobe no player yet`。若已有玩家，这一轮也会列出玩家字段。 |
+| `cbprobe tick mc=...` | 开启探针后首次满足 `!probedInTick && player() != null` 的客户端 tick，在 `RootState.get().tick()` 之前 | 调用前就将 `probedInTick` 设为 `true`。安装阶段不消耗这次机会。同一桥接实例只执行一轮 tick 探测，切换世界不会重置。 |
 
-主菜单没有运行中的世界，玩家和世界字段通常为空；此时准星 `hitResult` 也没有可用的世界命中结果对象，所以没有相关运行时字段输出是正常的。CB 目前尚未定位或接入 `hitResult`，`hasTarget()` 固定返回 `false`、`targetName()` 返回 `null`、`targetHealth()` 返回 `-1`；即使进入世界，也需按 [准星目标探测方案](CB_TARGET_FIELDS.md) 分别测试空处、方块和实体后再判断字段。实体列表绑定已实现，但列表内容/坐标仍待实测；护甲、药水和四种按键已接入，按键有运行时核验记录。
+每轮先用 `cbprobe mc` 列出 Minecraft 声明的字段和类型。`cbprobe mcv` 显示可读取的非空对象的运行时类，跳过基本类型和字符串。`cbprobe mcv-entityfield` 只说明该对象中有声明类型为 `CB_ENTITY` 的字段。玩家为空时，本轮到 `cbprobe no player yet` 为止。
 
-同时核对初始化和运行状态：
+有玩家时，从 `cbprobe player class=` 开始看。`cbprobe pf` 列出玩家及父类字段，`cbprobe childf` 列出子对象中的数组和集合等字段。核对背包数组看 `len=`，核对药水 Map 大小看 `pf` 的 `size=`。`cbprobe map field holder=... type=... value=...` 单独给出药水 Map 的声明类、声明类型和实际类型或 `null`。探针不会调用装备或药水的 getter。
 
-- `root started: env=CHEATBREAKER version=1.8.9 profile=default modules=99 enabled=...`
-- `cb bridge installed: ... keys=true/true ...`
-- `cb overlay ready (font=CB FontRenderer, custom ortho)`
-- 进入本地世界后有 `world joined at tick ...`，游戏输出中的 `[AAC] started=true ticks=... renders=...` 持续增长。
+### 字段与方法清单（2026.11.0）
 
-字段、方法和继承关系会随 CB 构建重新混淆。每次更新都要对当前 patch 重新执行 `javap`，并用 `-Daac.cbprobe=true` 复核运行时对象链；不要直接沿用上一构建的名称。
+同一个混淆名可能出现在不同类上，也可能同时用作字段名和方法名。核对时一起看所属类、名称和签名。
+
+| 对象 | 字段或方法 | 核对要点 |
+| --- | --- | --- |
+| Minecraft `IlIIIlIlIllIllIllIIllIlIl` | 玩家 `IlllllIIlIIIlllIIIllIIIII`、世界 `IllIIIIIIllllIlIIIIIllIIl`、界面 `IllIIlIIllIIlIlIIllIlIIll` | `player`、`world`、`screen` 分别对应这三个字段。界面类型为 `IlIIIllIlIIIlIIIlIIIlllIl`。`inWorld()` 要求玩家和世界同时非空。 |
+| Minecraft 设置与 FPS | 设置 `IlIIIllIIIlllIllIlIIIIlIl`、帧率 `IlIllIIlllllIlIlIlIllIlll` | `fps` 只检查帧率字段。用 `mcv` 核对设置对象的运行时类。 |
+| Minecraft 点击方法 | 左击 `IlllllIIlIIIlllIIIllIIIII()V`、右击 `IlllIlIIIlIIllIIllIllIllI()V` | `click` 只检查左击方法。 |
+| GameSettings `IllIlIlIlIllIlllIIIlIlIll` | 攻击 `IlIIIlIlIIlllIllIlIIIIllI`、使用 `IlIIIllIIIllIlllIlIIIIIlI`、前进 `IlIllIIIllIIlIIllIllIIIIl`、跳跃 `IlIIlllIIIllIlIIIllIIIlII` | `bindKeys()` 按字段名查找四个动作。`keys=true/true` 依次只表示找到攻击和前进字段。 |
+| KeyBinding `IlIlIIlllIlIIllIlIllIIlII` | 按住状态 `IllllIIlIIIlllllIIIlIlIlI`（`boolean`）、当前键码 `IlIIIlIllIlIlIlIlIIIIIIll()I` | 只有找不到跳跃字段时才调用 `bindMovementKeys()`，尝试按 17、57 补齐缺失的前进、跳跃字段。 |
+| Entity `IllIllIIllllIllIIlIllllIl` | X `IlIIIlIlIIlllIllIlIIIIllI`、Y `IlllllIIllIIllIIIIIllIIIl`、Z `IllllIlIlIIlIIlIlllIIIIIl`（`double`），yaw `IlIlIIIIlIIIIIllllIlIIIII`、pitch `IlIIIlllIIlllIllllIIllIlI`（`float`） | `pos` 和 `yaw` 只检查 X 和 yaw。移动并转动视角，逐项核对五个读数。 |
+| Entity 状态与名称 | 疾跑 `IlIIlIllIllllIlIIIIlIllIl`、设置疾跑 `IlIIIllIlIlIlllIlIlIIllII(boolean)`、显示名 `f_()` | 设置疾跑时优先调用方法，缺失时写字段。`espTargets()` 用 `f_()` 读取名称。 |
+| 本地玩家 `IlIIIlIlIIlllIIlIlllIlIlI`，父类链中的 `CB_PLAYER` 为 `IllIIllIlIllllllllIlIlIlI` | 生命值 `IlIlIlIllIlIlllIllIIIlIlI()`、受伤计时 `IllllIIIlIIIlIllIIIIIllIl`、`fHealthData` 对应 `IllIlllIIIIIlIIlIIIIlIlIl` | `health` 检查生命值方法，`hurt` 检查受伤计时字段。`playerHealth()` 不读 `fHealthData`，有玩家但取值失败时返回 `20`。 |
+| WorldClient `IlIIIIllIIllIlIllllIlllll` → World `IlIlIIIIIlIllIIlllIIIIlll` | 父类的 `IlIIIIIlIIlIllIIIIllIIIll`（`List<Entity>`） | `ensureWorld()` 优先按名查找，失败时查找首项有 X 坐标字段的非空列表。`world=true` 只覆盖 Minecraft 的世界字段。 |
+
+进入本地世界后，逐一按下、释放四个动作键，再交换前进与跳跃的键位复测。测试结束后恢复原键位。
+
+根据[世界实体集合分析](CB_WORLD_ENTITIES.md)，World 父类中的列表最可能包含全部已登记实体，尚无证据表明它是 tick 专用列表。列表内容和坐标仍待实测。观察实体出现、移动和离开时 `espTargets()` 返回的名称、坐标、距离及玩家分类。该方法跳过本地玩家，给每个目标填入固定生命值 `20.0`。
+
+### 护甲和药水
+
+[护甲与药水的运行时实测补充](CB_ARMOR_POTIONS.md) 已确认对象链。`fillArmor()` 和 `fillPotions()` 都已接入，收到非空模型后先清空，缺少玩家时直接返回。进世界后的 HUD 显示仍需单独验证。
+
+| 对象 | 字段或方法 | 读取方式 |
+| --- | --- | --- |
+| 玩家 → InventoryPlayer `IllIIIlIIlIlllllIlIllIIlI` | 背包 `IlIIllIlllIlIlIIIIIIllIIl`、主背包 `IlIIllIIIIlIlIllIlIIlIlll`、护甲 `IlIIIIlIIlIlIlIllllIlIllI` | 用 `pf` 确认背包类型，用 `childf` 区分主背包 `ItemStack[36]` 和护甲 `ItemStack[4]`。`fillArmor()` 只读护甲数组，跳过空槽。 |
+| ItemStack `IllllIIlIlIIIIIIIIIIIIIlI` | 显示名 `IlIlIllllIIIllIlIIlIllI()`、最大耐久 `IlIIllIIIIlIlIllIlIIlIlll()`、损耗 `IlIlIlIIlIIllIIIlllIIlIII()` | 下标 0–3 依次为靴子、护腿、胸甲、头盔。剩余耐久取 `max(0, 最大耐久 - 损耗)`。最大耐久不大于零时填 `1/1`。 |
+| `CB_PLAYER` → `activePotionsMap` | `IlIIIllIIIIIIIIllIIllIllI`（`Map<Integer, PotionEffect>`） | `fillPotions()` 遍历 `values()`，跳过空值。空 Map 不产生效果条目。 |
+| PotionEffect `IlllIllIIlIlIllIIIlIIllIl` | ID `IlIIllIIIIlIlIllIlIIlIlll()`、持续时间 `IlIIllllIIIIIlIIIIllIIIll()`、等级增量 `IlIlIllllIIIllIlIlIIlIllI()` | 按 ID 查名称，跳过剩余时间不大于零的效果。时长单位为 tick，等级增量最低为 0，`ambient` 固定为 `false`。 |
+
+逐件穿脱护甲，核对 HUD 的槽位、名称和剩余耐久。施加已知药水效果，核对名称、等级和倒计时，再清除效果，确认对应条目消失。
+
+### 已知未接入项
+
+- **准星目标信息**　CB 尚未确认 `hitResult`。`hasTarget()` 固定返回 `false`，`targetName()` 返回 `null`，`targetHealth()` 返回 `-1.0`。实体列表无法判断准星命中了谁。按[准星目标探测方案](CB_TARGET_FIELDS.md)进世界分别对准空处、方块和实体，比较候选字段。
+- **聊天命令 hook**　`cheatbreaker1889()` 只挂接 tick 和渲染循环。CB 的聊天发送入口尚未确认，`CbBridge.chat(String)` 也是空实现。本地聊天命令及拦截行为未验证，详见[聊天发送 hook 调查](CB_CHAT_HOOK.md)。
 
 ## 6. 常见问题
 

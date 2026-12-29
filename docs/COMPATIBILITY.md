@@ -60,4 +60,3 @@ agent 已接入世界渲染 hook。`VanillaBridge` 目前只统计方块渲染�
 - CheatBreaker 的类名和成员名会随构建变化；本文的 CB 结论只对应 2026.11.0。
 - CB 实体列表字段虽已绑定，但内容和坐标仍待实测；准星目标、聊天命令和世界绘制尚未接入。
 - Fabric、Badlion、Feather、单独安装的 OptiFine，以及 1.8.9 以外未列出的客户端和版本尚未进行真实集成测试。
-
