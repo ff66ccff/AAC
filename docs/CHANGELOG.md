@@ -1,6 +1,6 @@
 # AAC 更新日志
 
-本文按阶段记录截至 `123610d` 的变更，模块清单和文档索引以该提交为准。
+本文按阶段记录截至 `ef26ba1` 的变更，模块清单和文档索引以该提交为准。
 
 ## M0 · 工程骨架
 
@@ -40,6 +40,7 @@
 - **ESP 投影**（`381a967`）启用 `tracers` 后，使用 `CameraMath` 和 `EspModel` 将附近玩家的包围盒投影到屏幕，绘制二维方框和追踪线。
 - **ClickGUI**（`c70f1bd`、`c0362fb`）支持按分类浏览、搜索和开关模块，切换中英文、轮换已保存的档案及设置模块按键绑定。标题主菜单也可打开面板。
 - **HUD 编辑器**（`b9c8d4c`）支持拖动组件调整位置、右键重置布局，并通过 `hud.json` 保存和恢复布局。
+- **雷达**（`3c9eca8`）根据玩家朝向和附近目标的相对位置绘制标记。没有 `HudSource` 时仅绘制底框和中心点。
 
 ## 内置模块 · 39 个
 
@@ -69,3 +70,4 @@
 - **使用指南** · [模块参考](MODULES.md)、[GUI 与 HUD](GUI.md)、[按键指南](KEYBINDS.md)、[配置与档案](CONFIGURATION.md)、[常见问题](FAQ.md)
 - **开发与性能** · [开发指南](DEVELOPMENT.md)、[核心 API](API.md)、[反检测与性能说明](ANTI_DETECTION.md)、[性能与测量](PERFORMANCE.md)
 - **启动与验证** · [Launcher](LAUNCHER.md)、[工具说明](../tools/README.md)、[测试与集成验证](TESTING.md)
+- **维护与发布** · [CheatBreaker 更新指南](CB_UPDATE_GUIDE.md)、[本地化](LOCALIZATION.md)、[中英术语表](GLOSSARY.md)、[发布检查清单](RELEASE_CHECKLIST.md)
