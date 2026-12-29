@@ -27,4 +27,39 @@ public interface GameApi {
     void chat(String text);
     /** A short on-screen notification (may be a no-op in tests). */
     void notify(String text);
+
+    // Optional capabilities: defaults keep existing test doubles and older bridges working.
+
+    /** Whether the local player is sneaking. */
+    default boolean isSneaking() { return false; }
+
+    /** Toggles sneaking on the local player when the bridge supports it. */
+    default void setSneaking(boolean sneaking) { }
+
+    /** Selected hotbar slot (0..8). */
+    default int selectedSlot() { return 0; }
+
+    /** Changes the selected hotbar slot (0..8) when the bridge supports it. */
+    default void setSelectedSlot(int slot) { }
+
+    /** Plays the hand swing animation. */
+    default void swing() { }
+
+    /** Sends a chat line to the server (falls back to the local chat display). */
+    default void sendChat(String text) { chat(text); }
+
+    /** World time in ticks, or -1 when unavailable. */
+    default long worldTime() { return -1L; }
+
+    /** Sets the client-side world time when the bridge supports it. */
+    default void setWorldTime(long time) { }
+
+    /** Player experience level, or 0 when unavailable. */
+    default int playerLevel() { return 0; }
+
+    /** Whether the backwards movement key is held. */
+    default boolean backKeyDown() { return false; }
+
+    /** Jumps once when the bridge supports it. */
+    default void jump() { }
 }

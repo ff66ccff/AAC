@@ -45,7 +45,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     // Key bindings, bound on first use (gameSettings may be created after the bridge installs).
     private boolean keysBound;
     private Field fKeyPressed;
-    private Object kbAttack, kbUse, kbForward, kbJump;
+    private Object kbAttack, kbUse, kbForward, kbJump, kbBack, kbSneak;
 
     // Player members, bound when the player object is first seen.
     private Class<?> playerClass;
@@ -57,6 +57,16 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private boolean chatBound;
     private Constructor<?> ctChatText;
     private Method mAddChatMessage;
+
+    // Optional GameApi capabilities, bound lazily.
+    private boolean extrasBound;
+    private Method mIsSneaking, mSetSneaking, mSwingItem, mSendChatMessage, mJump;
+    private Field fInventoryPlayer, fCurrentItem;
+    private Method mGetWorldTime, mSetWorldTime;
+    // World/timer tweaks (time_changer, weather_changer, timer).
+    private boolean tweaksBound;
+    private Field fTimer, fTimerSpeed;
+    private Method mSetRainStrength, mSetThunderStrength;
 
     private OverlayRenderer overlay;
 
@@ -109,6 +119,140 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             }
         } catch (Throwable t) {
             AacLog.warn("module wiring skipped: " + t);
+        }
+    }
+
+    private void ensureExtras() {
+        if (extrasBound) return;
+        extrasBound = true;
+        try {
+            mIsSneaking = playerMethod(ENTITY, "isSneaking", "()Z");
+            mSetSneaking = playerMethod(ENTITY, "setSneaking", "(Z)V");
+            mSwingItem = playerMethod(LIVING, "swingItem", "()V");
+            mJump = playerMethod(LIVING, "jump", "()V");
+            mSendChatMessage = playerMethod("net/minecraft/client/entity/EntityPlayerSP", "sendChatMessage", "(Ljava/lang/String;)V");
+            String invField = names.fieldName("net/minecraft/entity/player/EntityPlayer", "inventory");
+            fInventoryPlayer = invField == null ? null : findField(playerClass, invField);
+            String curField = names.fieldName("net/minecraft/entity/player/InventoryPlayer", "currentItem");
+            fCurrentItem = (invField == null || curField == null) ? null : findField(runtimeClass("net/minecraft/entity/player/InventoryPlayer"), curField);
+            if (runtimeClass("net/minecraft/world/World") != null) {
+                mGetWorldTime = findMethod(runtimeClass("net/minecraft/world/World"), names.methodName("net/minecraft/world/World", "getWorldTime", "()J"), new Class<?>[0]);
+                mSetWorldTime = findMethod(runtimeClass("net/minecraft/world/World"), names.methodName("net/minecraft/world/World", "setWorldTime", "(J)V"), new Class<?>[]{long.class});
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private Method playerMethod(String mcpOwner, String mcpName, String mcpDesc) {
+        String runtime = names.methodName(mcpOwner, mcpName, mcpDesc);
+        return runtime == null ? null : findMethod(playerClass, runtime, paramTypes(mcpDesc));
+    }
+
+    @Override
+    public boolean isSneaking() {
+        Object p = player();
+        if (p == null) return false;
+        ensurePlayer(p);
+        ensureExtras();
+        try {
+            return mIsSneaking != null && mIsSneaking.invoke(p) == Boolean.TRUE;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    @Override
+    public void setSneaking(boolean sneaking) {
+        Object p = player();
+        if (p == null) return;
+        ensurePlayer(p);
+        ensureExtras();
+        try {
+            if (mSetSneaking != null) mSetSneaking.invoke(p, Boolean.valueOf(sneaking));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public int selectedSlot() {
+        Object p = player();
+        if (p == null) return 0;
+        ensurePlayer(p);
+        ensureExtras();
+        try {
+            if (fInventoryPlayer == null || fCurrentItem == null) return 0;
+            Object inv = fInventoryPlayer.get(p);
+            return inv == null ? 0 : fCurrentItem.getInt(inv);
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    @Override
+    public void setSelectedSlot(int slot) {
+        Object p = player();
+        if (p == null) return;
+        ensurePlayer(p);
+        ensureExtras();
+        try {
+            if (fInventoryPlayer == null || fCurrentItem == null) return;
+            Object inv = fInventoryPlayer.get(p);
+            if (inv != null) fCurrentItem.setInt(inv, Math.max(0, Math.min(8, slot)));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public void swing() {
+        Object p = player();
+        if (p == null) return;
+        ensurePlayer(p);
+        ensureExtras();
+        try {
+            if (mSwingItem != null) mSwingItem.invoke(p);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public void sendChat(String text) {
+        Object p = player();
+        if (p == null || text == null) return;
+        ensurePlayer(p);
+        ensureExtras();
+        try {
+            if (mSendChatMessage != null) mSendChatMessage.invoke(p, text);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public long worldTime() {
+        Object w = world();
+        if (w == null) return -1L;
+        long boundMarker = boundExtrasWorld(w);
+        if (mGetWorldTime == null) return -1L;
+        try {
+            Object v = mGetWorldTime.invoke(w);
+            return v instanceof Number ? ((Number) v).longValue() : -1L;
+        } catch (Throwable t) {
+            return -1L;
+        }
+    }
+
+    private long boundExtrasWorld(Object w) {
+        if (!extrasBound && player() != null) ensureExtras();
+        return 0L;
+    }
+
+    @Override
+    public void setWorldTime(long time) {
+        Object w = world();
+        if (w == null) return;
+        boundExtrasWorld(w);
+        try {
+            if (mSetWorldTime != null) mSetWorldTime.invoke(w, Long.valueOf(time));
+        } catch (Throwable ignored) {
         }
     }
 
@@ -405,6 +549,128 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         RootState.get().tick();
         applyTriggerBot();
         applyVelocity();
+        applyWorldTweaks();
+        applyBridgeAssist();
+        applyAntiAfk();
+        applyNoJumpDelay();
+        applyChatSpammer();
+    }
+
+    private void ensureTweaks() {
+        if (tweaksBound) return;
+        tweaksBound = true;
+        try {
+            String tf = names.fieldName(MC, "timer");
+            fTimer = tf == null ? null : findField(mcClass, tf);
+            if (fTimer != null) {
+                String ts = names.fieldName("net/minecraft/util/Timer", "timerSpeed");
+                fTimerSpeed = ts == null ? null : findField(fTimer.getType(), ts);
+            }
+            Class<?> wc = runtimeClass("net/minecraft/world/World");
+            if (wc != null) {
+                String rain = names.methodName("net/minecraft/world/World", "setRainStrength", "(F)V");
+                mSetRainStrength = rain == null ? null : findMethod(wc, rain, new Class<?>[]{float.class});
+                String thunder = names.methodName("net/minecraft/world/World", "setThunderStrength", "(F)V");
+                mSetThunderStrength = thunder == null ? null : findMethod(wc, thunder, new Class<?>[]{float.class});
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** time_changer / weather_changer / timer. */
+    private void applyWorldTweaks() {
+        try {
+            ensureTweaks();
+            // Timer.
+            dev.aac.core.state.AacModule tm = RootState.get().modules().get("timer");
+            if (tm instanceof dev.aac.core.modules.TimerModule && fTimer != null && fTimerSpeed != null) {
+                dev.aac.core.modules.TimerModule timer = (dev.aac.core.modules.TimerModule) tm;
+                Object t = fTimer.get(minecraft);
+                if (t != null) {
+                    float mult = timer.isEnabled() ? timer.speedMultiplier(this) : 1.0f;
+                    if (mult <= 0f) mult = 1.0f;
+                    fTimerSpeed.setFloat(t, mult);
+                }
+            }
+            Object w = world();
+            if (w == null) return;
+            dev.aac.core.state.AacModule tc = RootState.get().modules().get("time_changer");
+            if (tc instanceof dev.aac.core.modules.TimeChangerModule) {
+                dev.aac.core.modules.TimeChangerModule changer = (dev.aac.core.modules.TimeChangerModule) tc;
+                if (changer.isEnabled() && changer.overridesTime()) {
+                    int time = changer.worldTime();
+                    if (time >= 0 && mSetWorldTime != null) mSetWorldTime.invoke(w, Long.valueOf(time));
+                }
+            }
+            dev.aac.core.state.AacModule wcMod = RootState.get().modules().get("weather_changer");
+            if (wcMod instanceof dev.aac.core.modules.WeatherChangerModule) {
+                dev.aac.core.modules.WeatherChangerModule wc = (dev.aac.core.modules.WeatherChangerModule) wcMod;
+                if (wc.isEnabled() && wc.overridesWeather()) {
+                    int strength = wc.rainStrength();
+                    float rain = strength <= 0 ? 0f : (strength >= 20 ? 1f : 0.6f);
+                    if (mSetRainStrength != null) mSetRainStrength.invoke(w, Float.valueOf(rain));
+                    if (mSetThunderStrength != null) mSetThunderStrength.invoke(w, Float.valueOf(strength >= 20 ? 1f : 0f));
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Bridge Assist: hold sneak while bridging near the edge. */
+    private void applyBridgeAssist() {
+        try {
+            dev.aac.core.state.AacModule bam = RootState.get().modules().get("bridge_assist");
+            if (!(bam instanceof dev.aac.core.modules.BridgeAssistModule) || !bam.isEnabled()) return;
+            dev.aac.core.modules.BridgeAssistModule ba = (dev.aac.core.modules.BridgeAssistModule) bam;
+            Object p = player();
+            if (p == null) return;
+            ensurePlayer(p);
+            boolean onGround = getBool(fOnGround, p);
+            boolean sneak = ba.shouldSneak(onGround, backKeyDown(), forwardKeyDown(), this);
+            if (sneak) setSneaking(true);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Anti AFK: periodic rotation + optional jump/swing. */
+    private void applyAntiAfk() {
+        try {
+            dev.aac.core.state.AacModule aam = RootState.get().modules().get("anti_afk");
+            if (!(aam instanceof dev.aac.core.modules.AntiAfkModule) || !aam.isEnabled()) return;
+            dev.aac.core.modules.AntiAfkModule aa = (dev.aac.core.modules.AntiAfkModule) aam;
+            if (aa.shouldAct(System.nanoTime(), this)) {
+                setYaw(aa.nextYaw(yaw()));
+                if (aa.setting("swing").asBool()) swing();
+                if (aa.setting("jump").asBool()) jump();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** No Jump Delay: trigger jump as soon as the module allows it. */
+    private void applyNoJumpDelay() {
+        try {
+            dev.aac.core.state.AacModule njm = RootState.get().modules().get("no_jump_delay");
+            if (!(njm instanceof dev.aac.core.modules.NoJumpDelayModule) || !njm.isEnabled()) return;
+            dev.aac.core.modules.NoJumpDelayModule nj = (dev.aac.core.modules.NoJumpDelayModule) njm;
+            if (jumpKeyDown() && nj.canJump(this)) {
+                jump();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Sends the Chat Spammer module's next line when it is due. */
+    private void applyChatSpammer() {
+        try {
+            dev.aac.core.state.AacModule cs = RootState.get().modules().get("chat_spammer");
+            if (!(cs instanceof dev.aac.core.modules.ChatSpammerModule)) return;
+            dev.aac.core.modules.ChatSpammerModule spammer = (dev.aac.core.modules.ChatSpammerModule) cs;
+            if (!spammer.isEnabled()) return;
+            String line = spammer.nextMessage(System.nanoTime());
+            if (line != null && !line.isEmpty()) sendChat(line);
+        } catch (Throwable ignored) {
+        }
     }
 
     /** Feeds the TriggerBot module the current crosshair target and attacks when it says so. */
@@ -574,6 +840,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             kbUse = gsField(gs, "keyBindUseItem");
             kbForward = gsField(gs, "keyBindForward");
             kbJump = gsField(gs, "keyBindJump");
+            kbBack = gsField(gs, "keyBindBack");
+            kbSneak = gsField(gs, "keyBindSneak");
             Object any = kbAttack != null ? kbAttack : (kbForward != null ? kbForward : kbUse);
             if (any != null) {
                 String pressed = names.fieldName(KEY_BINDING, "pressed");
@@ -723,6 +991,21 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
 
     @Override
     public boolean jumpKeyDown() { return keyDown(kbJump); }
+
+    @Override
+    public boolean backKeyDown() { return keyDown(kbBack); }
+
+    @Override
+    public void jump() {
+        Object p = player();
+        if (p == null) return;
+        ensurePlayer(p);
+        ensureExtras();
+        try {
+            if (mJump != null) mJump.invoke(p);
+        } catch (Throwable ignored) {
+        }
+    }
 
     @Override
     public void leftClick() {
