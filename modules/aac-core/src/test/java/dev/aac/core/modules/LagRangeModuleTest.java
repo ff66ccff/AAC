@@ -43,6 +43,7 @@ class LagRangeModuleTest {
         module.setting("mode").setMode("STATIC");
         assertFalse(module.canHit(3.0, game));
         module.setEnabled(true);
+        assertFalse(module.canHit(3.0, null));
         game.inWorld = false;
         assertFalse(module.canHit(3.0, game));
         assertFalse(module.canHit(0.0, game));
