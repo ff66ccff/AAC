@@ -431,5 +431,8 @@
   "setting.prefix": "Prefix",
   "setting.sort": "Sort",
   "module.duel_info.name": "决斗信息",
-  "module.duel_info.desc": "显示决斗对手与双方血量。"
+  "module.duel_info.desc": "显示决斗对手与双方血量。",
+  "setting.enabled_delay": "Enabled Delay",
+  "setting.max_clicks": "Max Clicks",
+  "setting.min_clicks": "Min Clicks"
 }

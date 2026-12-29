@@ -54,7 +54,8 @@ class ModulesTest {
             {"clock", "HUD"}, {"coords_fps", "HUD"}, {"reach_display", "HUD"},
             {"watermark", "HUD"}, {"scoreboard", "HUD"},
             {"chat_filter", "HUD"}, {"name_protect", "HUD"},
-            {"friends", "HUD"}, {"macros", "HUD"}, {"duel_info", "HUD"}
+            {"friends", "HUD"}, {"macros", "HUD"}, {"duel_info", "HUD"},
+            {"no_click_delay", "HUD"}
     };
 
     private static Map<String, AacModule> byId(List<AacModule> all) {
@@ -146,6 +147,7 @@ class ModulesTest {
         assertTrue(m.get("friends") instanceof FriendsModule);
         assertTrue(m.get("macros") instanceof MacrosModule);
         assertTrue(m.get("duel_info") instanceof DuelInfoModule);
+        assertTrue(m.get("no_click_delay") instanceof NoClickDelayModule);
         assertTrue(m.get("auto_item") instanceof AutoItemModule);
         assertTrue(m.get("inventory_manager") instanceof InventoryManagerModule);
         for (AacModule mod : m.values()) {

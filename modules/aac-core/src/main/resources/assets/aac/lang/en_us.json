@@ -431,5 +431,8 @@
   "setting.prefix": "Prefix",
   "setting.sort": "Sort",
   "module.duel_info.name": "Duel Info",
-  "module.duel_info.desc": "Shows duel opponents and health."
+  "module.duel_info.desc": "Shows duel opponents and health.",
+  "setting.enabled_delay": "Enabled Delay",
+  "setting.max_clicks": "Max Clicks",
+  "setting.min_clicks": "Min Clicks"
 }

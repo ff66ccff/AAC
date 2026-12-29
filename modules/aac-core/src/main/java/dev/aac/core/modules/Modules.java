@@ -123,6 +123,7 @@ public final class Modules {
         list.add(new FriendsModule());
         list.add(new MacrosModule());
         list.add(new DuelInfoModule());
+        list.add(new NoClickDelayModule());
         return Collections.unmodifiableList(list);
     }
 
@@ -161,6 +162,6 @@ public final class Modules {
                 "target_indicator", "potion_status", "armor_status", "text_gui", "radar",
                 "compass", "keystrokes", "clock", "coords_fps", "reach_display", "watermark",
                 "scoreboard", "chat_filter", "name_protect", "friends", "macros",
-                "duel_info"));
+                "duel_info", "no_click_delay"));
     }
 }

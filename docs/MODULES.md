@@ -1,6 +1,6 @@
 # AAC 模块参考
 
-这里记录 Minecraft 1.8.9 中由 `Modules.createAll()` 注册的模块。核对 `Modules.createAll()` 与 `Modules.ids()` 后，实际注册数量为 97 个：Combat 18、Movement 16、Render 25、Inventory 14、World 8、HUD 16。模块核心通过 `GameApi` 暴露决策与操作接口；对应单元测试可用 `FakeGame` 提供游戏状态与操作替身。`RootState.start()` 在模块管理器为空时调用 `Modules.register(manager)` 注册。
+这里记录 Minecraft 1.8.9 中由 `Modules.createAll()` 注册的模块。核对 `Modules.createAll()` 与 `Modules.ids()` 后，实际注册数量为 98 个：Combat 18、Movement 16、Render 25、Inventory 14、World 8、HUD 17。模块核心通过 `GameApi` 暴露决策与操作接口；对应单元测试可用 `FakeGame` 提供游戏状态与操作替身。`RootState.start()` 在模块管理器为空时调用 `Modules.register(manager)` 注册。
 
 ## 模块总表
 
@@ -110,7 +110,7 @@
 | `auto_reconnect` | `AutoReconnectModule` | `WORLD`（世界） | 按断开/踢出条件、时间间隔和概率判断是否重连。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoReconnectModule.java` |
 | `panic` | `PanicModule` | `WORLD`（世界） | 按按住或切换触发方式请求关闭全部模块，并提供淡出选项。 | `modules/aac-core/src/main/java/dev/aac/core/modules/PanicModule.java` |
 
-### Hud（HUD，16 个）
+### Hud（HUD，17 个）
 
 | id | 类名 | 类别 | 一句话说明 | 源码文件 |
 | --- | --- | --- | --- | --- |
@@ -130,6 +130,7 @@
 | `name_protect` | `NameProtectModule` | `HUD`（HUD） | 用可配置别名替换真实名称，并可分别启用聊天和玩家列表文本保护。 | `modules/aac-core/src/main/java/dev/aac/core/modules/NameProtectModule.java` |
 | `friends` | `FriendsModule` | `HUD`（HUD） | 管理好友名单，并提供提醒/高亮模式、颜色及提醒和高亮开关。 | `modules/aac-core/src/main/java/dev/aac/core/modules/FriendsModule.java` |
 | `macros` | `MacrosModule` | `HUD`（HUD） | 管理按键绑定的宏，可按数量上限保存并展开带指定前缀的聊天文本。 | `modules/aac-core/src/main/java/dev/aac/core/modules/MacrosModule.java` |
+| `duel_info` | `DuelInfoModule` | `HUD`（HUD） | 显示决斗双方名称和可选生命值；通过 `begin(...)`、`setHealth(...)` 和 `lines()` 管理与读取显示内容，依赖 `DuelInfoModel`。 | `modules/aac-core/src/main/java/dev/aac/core/modules/DuelInfoModule.java` |
 
 ## 模块详情
 
@@ -1222,6 +1223,17 @@
 | `scale` | `NUMBER` | `1.0` | 0.5–2.0，步长 0.05 | 始终 |
 
 测试：[`ScoreboardModuleTest.java`](../modules/aac-core/src/test/java/dev/aac/core/modules/ScoreboardModuleTest.java)。
+
+### Duel Info（`duel_info`）
+
+显示当前决斗双方名称及可选的双方生命值；`begin(...)` 开始一场决斗，`setHealth(...)` 更新生命值，模块启用后由 `lines()` 返回显示行，没有对手时显示“No duel”。该模块属于 HUD，内部使用 `DuelInfoModel` 保存和格式化数据；目前未接入游戏桥接自动提供决斗信息。
+
+| id | 类型 | 默认值 | 范围/可选值 | 可见性条件 |
+| --- | --- | --- | --- | --- |
+| `show_health` | `BOOL` | `true` | true / false | 始终 |
+| `mode` | `MODE` | `LEGIT` | LEGIT / STATIC | 始终 |
+
+测试：[`DuelInfoModuleTest.java`](../modules/aac-core/src/test/java/dev/aac/core/modules/DuelInfoModuleTest.java)。
 
 ### 预设与源码默认值
 
