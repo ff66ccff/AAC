@@ -347,3 +347,7 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | worldRender 3D 通道 | `HookPlan.worldRender1889` 新增 `EntityRenderer#renderWorldPass(IFJ)V`（OBF/SRG/NAMED，`Hooks.WORLD_RENDER` → `GameRuntime` → `CoreBridge.worldRender` → `VanillaBridge.onWorldRender`）；`WorldGl` 反射 GL11 保存/恢复状态并绘制相机相对坐标；实现 Storage/Item ESP 3D AABB、Hitboxes AABB、Trajectories 折线/点、BedPlates 投影标签（`OverlayRenderer.bedMarkers`）。`AgentCoreTest` 新增 HookPlan 目标断言（worldRender 目标数 5→6），`OverlayRendererTest` 新增 BedPlates 用例，单测全绿。**进世界 GL 画面/深度/坐标偏移未实测** |
 | 已知风险 | 世界通道中相机相对坐标假设（1.8.9 `renderWorldPass` modelview 仅旋转不含平移）、深度测试关闭后的透视次序、`only_while_holding` 的物品判定、Lunar/Forge 命名空间下的映射与自定义加载器行为均需实机确认；CB 无 worldRender 3D。 |
 
+## 2026-12-30 03:04（UTC+8）Lunar 1.8.9 离线启动修复
+
+- 失败原因与修复：旧脚本的 `-cp *` 加载了 29 个 jar，残留的 `legacy-0.1.0-SNAPSHOT-all.jar` 中的 Mixin 仍引用 `net.kyori.adventure.text.AbstractComponent`。`tools/run_lunar_1889.py` 按 `profiles/1.8/logs/ichor-boot.log` 为 JVM 与 Ichor 选取相同的 7 个 jar，单独传入 OptiFine、外部数据、UI 和原生库路径，未改安装包。
+- 实测通过：`--seconds 0` 和 AAC `-javaagent` 配合 `--seconds 40` 均显示单人及多人游戏菜单。`agent.log` 确认 premain 安装及 `net/minecraft/client/Minecraft` 补丁，`aac.log` 确认 `env=LUNAR` 与 NAMED 桥接，ticks 从 47 增至 335。测试进程均已停止，未进世界。
