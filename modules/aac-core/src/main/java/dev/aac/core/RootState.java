@@ -35,9 +35,7 @@ public final class RootState {
     private volatile long ticks;
     private ProfileStore profiles;
     private volatile String activeProfile = "default";
-    private boolean wasInWorld;
-    private int lastHurtTime;
-    private boolean lastAttackDown;
+    private final dev.aac.core.game.EventDetector events = new dev.aac.core.game.EventDetector();
 
     private RootState() {}
 
@@ -90,34 +88,16 @@ public final class RootState {
         ticks++;
         GameApi api = game;
         if (api == null) return;
-        boolean inWorld = false;
-        try {
-            inWorld = api.inGame() && api.inWorld();
-        } catch (RuntimeException ignored) {
+        dev.aac.core.game.EventDetector.Events ev = events.poll(api);
+        if (ev.worldJoin) {
+            AacLog.info("world joined at tick " + ticks);
+            modules.dispatchWorldJoin(api);
+        } else if (ev.worldLeave) {
+            AacLog.info("world left at tick " + ticks);
+            modules.dispatchWorldLeave(api);
         }
-        if (inWorld != wasInWorld) {
-            wasInWorld = inWorld;
-            AacLog.info("world " + (inWorld ? "joined" : "left") + " at tick " + ticks);
-            if (inWorld) {
-                modules.dispatchWorldJoin(api);
-            } else {
-                modules.dispatchWorldLeave(api);
-            }
-        }
-        if (inWorld) {
-            try {
-                int hurt = api.playerHurtTime();
-                if (hurt > lastHurtTime) modules.dispatchDamage(api);
-                lastHurtTime = hurt;
-                boolean attack = api.attackKeyDown();
-                if (attack && !lastAttackDown) modules.dispatchAttack(api);
-                lastAttackDown = attack;
-            } catch (RuntimeException ignored) {
-            }
-        } else {
-            lastHurtTime = 0;
-            lastAttackDown = false;
-        }
+        if (ev.damaged) modules.dispatchDamage(api);
+        if (ev.attacked) modules.dispatchAttack(api);
         modules.tick(api);
     }
 
