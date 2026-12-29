@@ -42,6 +42,42 @@ def run_script(label: str, script: str) -> bool:
     return status
 
 
+def run_tool_tests() -> bool:
+    label = "test_tools.py"
+    print(f"\n== {label} ==", flush=True)
+    try:
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / label)],
+            cwd=ROOT,
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+    except OSError as exc:
+        print(f"FAIL: 无法启动 {label}: {exc}")
+        print(f"{label}: FAIL")
+        return False
+
+    output = "\n".join(part.strip() for part in (result.stdout, result.stderr) if part.strip())
+    if result.returncode == 0:
+        summary = next(
+            (line for line in output.splitlines() if line.startswith("Ran ")),
+            "测试完成",
+        )
+        print(summary)
+        print("test_tools.py: " + next(
+            (line for line in output.splitlines() if line in {"OK", "OK (skipped=1)"}),
+            "OK",
+        ))
+        print(f"{label}: PASS (exit {result.returncode})")
+        return True
+
+    if output:
+        print(output)
+    print(f"{label}: FAIL (exit {result.returncode})")
+    return False
+
+
 def run_detection_scan() -> bool | None | str:
     label = "scan_detection.py（报告模式）"
     agent_jar = ROOT / "modules" / "aac-agent" / "build" / "libs" / "aac-agent.jar"
@@ -256,6 +292,7 @@ def main() -> int:
 
     results: list[tuple[str, bool | None | str]] = []
     results.append(("Python 语法检查", check_python_syntax()))
+    results.append(("test_tools.py", run_tool_tests()))
     results.append(("verify_profiles.py", run_script("verify_profiles.py", "verify_profiles.py")))
     results.append(("check_i18n.py", run_script("check_i18n.py", "check_i18n.py")))
     results.append(("check_links.py", run_script("检查 Markdown 相对链接", "check_links.py")))

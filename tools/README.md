@@ -225,7 +225,7 @@ powershell -ExecutionPolicy Bypass -File tools/regression/lunar-1.8.9.ps1 -SkipB
 
 ### `tools/check_all.py`
 
-依次检查 `tools/` 下所有 `.py` 文件的 Python 语法，然后运行 `verify_profiles.py`、`check_i18n.py`、`check_links.py`、`check_docs.py`、轻量 Java 源码静态检查、`scan_detection.py` 报告扫描，以及 agent JAR 校验。Python 语法检查使用当前 Python 解释器，不检查 `.ps1` 文件。若 `modules/aac-agent/build/libs/aac-agent.jar` 存在，会以非严格 JSON 报告模式运行 `scan_detection.py`，只显示各类别和总数摘要；发现特征记为 `PASS-INFO`，不因此判失败。JAR 不存在时该扫描记为 `SKIP`。同一 JAR 存在时还会运行 `verify_agent_jar.py`；若不存在则记为 `SKIP` 并提示先构建 `:aac-agent:shadowJar`。静态检查会报告 `modules/aac-core/src/main/java` 中含非 ASCII 字符的文件与行号（最多 20 条，作为警告），检查 `Modules.ids()` 无重复 ID，并按 `ModulesTest.SPEC` 核对 `createAll()` 模块构造顺序、模块 ID、`ids()` 顺序和各模块源码中的类别。默认跳过 Gradle 测试。
+依次检查 `tools/` 下所有 `.py` 文件的 Python 语法，运行 `test_tools.py`、`verify_profiles.py`、`check_i18n.py`、`check_links.py`、`check_docs.py`、轻量 Java 源码静态检查、`scan_detection.py` 报告扫描，以及 agent JAR 校验。Python 语法检查使用当前 Python 解释器，不检查 `.ps1` 文件。`test_tools.py` 使用当前 Python 解释器运行 unittest 回归测试；成功时汇报测试数量和结果，失败时显示测试输出并标记为 `FAIL`。若 `modules/aac-agent/build/libs/aac-agent.jar` 存在，会以非严格 JSON 报告模式运行 `scan_detection.py`，只显示各类别和总数摘要；发现特征记为 `PASS-INFO`，不因此判失败。JAR 不存在时该扫描记为 `SKIP`。同一 JAR 存在时还会运行 `verify_agent_jar.py`；若不存在则记为 `SKIP` 并提示先构建 `:aac-agent:shadowJar`。静态检查会报告 `modules/aac-core/src/main/java` 中含非 ASCII 字符的文件与行号（最多 20 条，作为警告），检查 `Modules.ids()` 无重复 ID，并按 `ModulesTest.SPEC` 核对 `createAll()` 模块构造顺序、模块 ID、`ids()` 顺序和各模块源码中的类别。默认跳过 Gradle 测试。
 
 用法：
 
