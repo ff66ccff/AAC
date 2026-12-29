@@ -33,13 +33,23 @@
 | 项目 | 当前进展 | 待完成或验证的部分 |
 | --- | --- | --- |
 | [HUD 控件](HUD_WIDGETS.md) | 13 个控件随模块开关显示或隐藏。编辑器可预览已关闭模块的控件。CB 已接入[盔甲耐久和药水效果](CB_ARMOR_POTIONS.md#运行时实测补充已接入-cbbridge)。 | 逐项核对游戏中的显示内容、开关效果和编辑器预览。 |
-| [世界 3D 渲染](RENDER_HOOKS.md) | 世界渲染 hook 已接入。`VanillaBridge` 目前只统计方块回调并缓存实体。Tracers 仅在 HUD 上绘制投影框和追踪线。 | Xray、Chams、Block ESP、Storage ESP、Item ESP、Bed Plates、Trajectories 和 Hitboxes 的 3D 绘制均未完成，详见[缺口分析](GAP_ANALYSIS.md)。 |
-| [CB 实体列表](CB_WORLD_ENTITIES.md) | `CbBridge.ensureWorld()` 已绑定实体列表字段。 | 需在附近有实体时核对列表内容和坐标。ESP 目前使用固定的实体尺寸和生命值。 |
-| [CB 准星目标](CB_TARGET_FIELDS.md) | 尚未定位 `hitResult` 字段，无法显示目标信息。 | 进入世界后分别对准空处、方块和实体，确认字段和结果类型，再接入目标名称与生命值。 |
-| [聊天命令](COMMAND_HOOKS.md) | Vanilla/OptiFine 和 Forge 1.8.9 已通过 OBF/SRG 聊天 hook 接入本地命令。 | CB 尚未接入聊天 hook。接入后需验证本地命令不会发往服务器，普通聊天能正常发送。 |
-| [客户端回归](CLIENT_REGRESSION.md) | [Forge](../tools/regression/forge-1.8.9.ps1) 和 [Lunar](../tools/regression/lunar-1.8.9.ps1) 已有脚本检查注入、桥接、tick 和渲染初始化。 | [实测记录](VERIFICATION_LOG.md)中尚无这两个脚本的完整运行结果，需分别运行并留存日志。 |
+| [世界渲染](RENDER_HOOKS.md) | 1.8.9 方块渲染 hook 已将 `BlockPos` 传入回调；VanillaBridge 采集方块记录。OverlayRenderer 已按记录将方块中心投影到屏幕，绘制二维标记、可选追踪线和距离；实体 ESP/Tracers 绘制二维投影框和追踪线。 | 方块标记不是方块边界框，也不是 3D 替换绘制；Xray、Chams 等世界效果仍未完成，详见[缺口分析](GAP_ANALYSIS.md)。 |
+| [CB 实体列表](CB_WORLD_ENTITIES.md) | `CbBridge.ensureWorld()` 已绑定实体列表字段；ESP 读取实体坐标、名称并估算距离。 | 需在附近有实体时核对列表内容和坐标；实体尺寸和生命值仍使用固定回退值。 |
+| [CB 准星目标](CB_TARGET_FIELDS.md) | 已加入 best-effort 的 CB 目标读取路径。 | 反射字段和目标类型尚未在进世界场景验证；空处、方块、实体目标及名称/生命值显示仍需实测。 |
+| [聊天命令](COMMAND_HOOKS.md) | 1.8.9 Vanilla/OptiFine、Forge 和 CB 均已有聊天发送 hook；CB 目标已插桩，`.命令` 由本地处理器拦截。 | CB 尚未端到端实测输入本地命令及普通聊天发送；hook 插桩记录不代表游戏内行为已验证。 |
+| [客户端回归](CLIENT_REGRESSION.md) | [Forge](../tools/regression/forge-1.8.9.ps1) 和 [Lunar](../tools/regression/lunar-1.8.9.ps1) 有注入、桥接、tick 和渲染初始化检查脚本。 | 尚缺进世界后的回归实测；也需运行脚本并留存完整结果，核实模块关闭和切换世界后的绘制状态。 |
 
-**验收条件**包括逐项验证上述功能，在 Vanilla、Forge 和 Lunar 1.8.9 中确认世界渲染 hook 各自只有一个匹配位置，并确认关闭模块或切换世界后没有绘制残留。客户端和版本的覆盖范围见[已知问题](KNOWN_ISSUES.md)，扩展计划见 M4 和 M5。
+### P0/P1 进展
+
+| 项目 | 当前进展 | 剩余工作或边界 |
+| --- | --- | --- |
+| P0 聊天命令 hook | Vanilla/Forge/CB 的 1.8.9 发送入口已接入；CB 最新 JAR 日志确认目标已插桩。 | CB 本地命令拦截和普通聊天放行仍需游戏内端到端验证；反馈消息仍会发送，不能据此称为通用聊天或名字保护。 |
+| P1 Panic | 已有 panic 触发路径，可关闭已启用模块并保存配置。 | 不会撤销注入 hook，也未证明聊天及所有回调都停止。 |
+| P1 平滑与抖动 | AimAssist 已有平滑旋转路径；AutoClicker 已实现可配置间隔抖动。 | 仍需按客户端验证实际效果；这些实现不代表不可检测或能规避服务端判定。 |
+| P1 日志控制 | `aac.nolog=true` 可关闭 agent/core 文件日志。 | 周期统计仍写 stdout；当前不是覆盖所有输出的静默模式。 |
+| P1 基准 | 核心微基准已有实现和一次记录结果，覆盖模块 tick、HUD 格式化及 ESP 方框投影。 | 属于简易微基准，不是游戏内帧时间或真实客户端性能结论；比较时需控制环境并重复采样。 |
+
+**验收条件**包括逐项验证上述功能，在 Vanilla、Forge 和 Lunar 1.8.9 中确认世界渲染 hook 各自只有一个匹配位置，并确认关闭模块或切换世界后没有绘制残留。当前仍未完成 Xray/Chams 的 3D 替换绘制、CB 目标进世界验证、其余模块接线及进世界回归实测。客户端和版本的覆盖范围见[已知问题](KNOWN_ISSUES.md)，扩展计划见 M4 和 M5。
 
 ## M4 — 更多客户端与加载器（规划中，未实测）
 
@@ -53,6 +63,7 @@
 
 - 持续改善已支持环境中的兼容性、运行稳定性和性能。
 - 对启动、渲染和模块更新负载进行分析，并处理已测得的瓶颈。
+- [核心微基准](BENCHMARKS.md)已实现并记录一次采样；它覆盖模块 tick、HUD 格式化和 ESP 方框投影，不替代游戏内帧时间测量。
 - [2026-12-29 实测记录](VERIFICATION_LOG.md)中，Lunar 和 CB 的 `avgTickMs` 在当天较早的采样中分别为 60.46 ms 和 52.66 ms，在 17:58 复测时分别为 56.28 ms 和 53.43 ms。该指标反映相邻 tick 回调的平均间隔，无法据此推算 AAC 的执行耗时。帧时间和模块开销仍需按[性能测量方法](PERFORMANCE.md)在相同场景下对比。
 
 **验收：** 已支持目标的兼容性矩阵有记录并通过；没有已知的严重重复性帧时间或启动回归；矩阵中发现的问题均有修复或明确限制。
