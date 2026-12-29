@@ -39,15 +39,13 @@ javap -c -p -cp "E:\personal\Temp\opencode\cb_patch" IlIlIIlllIlIIllIlIllIIlII
 
 ## 备注
 
-用户指定的 `IlIlIIlllIlIIllIlIllIIlII` 在补丁中实际存在，并且本身就是包含键码和按下状态的 KeyBinding 相关类。现有 `docs/CB_FINDINGS.md` 还列出了 `IlllllIlIIllIlIIIIIIIIIIl` 作为 KeyBinding 候选；本次按用户给定字段 `IllllIIlIIIlllllIIIlIlIlI` 反查后，公开 getter 明确落在 `IlIlIIlllIlIIllIlIllIIlII`。
-
-报告行数：68
+2026.11.0 的 KeyBinding 类型已确认为 `IlIlIIlllIlIIllIlIllIIlII`。`fpsCounter` 是逐帧累加并定期清零的字段。`fps=true` 只表示已找到字段，坐标控件当前只显示坐标和朝向。
 
 ## 2026-12 补充：GameSettings 与按键
 
 已在 `E:\personal\Temp\opencode\cb_patch` 的解包类中用 `javap` 核对字段声明。Minecraft 类 `IlIIIlIlIllIllIllIIllIlIl` 的 GameSettings 实例字段为 `IlIIIllIIIlllIllIlIIIIlIl`，类型是 `IllIlIlIlIllIlllIIIlIlIll`。该字段名中第 9 个字符为大写 `I`。
 
-GameSettings（GS）中的四个动作绑定字段类型均为 KeyBinding（KB，`IlIlIIlllIlIIllIlIllIIlII`）：
+GameSettings（GS）中的五个动作绑定字段类型均为 KeyBinding（KB，`IlIlIIlllIlIIllIlIllIIlII`）：
 
 | 动作 | GS 字段 |
 |---|---|
@@ -55,10 +53,11 @@ GameSettings（GS）中的四个动作绑定字段类型均为 KeyBinding（KB�
 | use | `IlIIIllIIIllIlllIlIIIIIlI` |
 | forward | `IlIllIIIllIIlIIllIllIIIIl` |
 | jump | `IlIIlllIIIllIlIIIllIIIlII` |
+| sneak | `IlllIllIIIIllIlllllIIlIII` |
 
-KB 的按下状态 bool 字段准确名称为 `IllllIIlIIIlllllIIIlIlIlI`。`javap -p` 会同时显示同名的无参方法；字段行以 `boolean` 后直接跟名称为准。实测日志记录 `keys=true/true`，即按键状态读取结果为真。
+KB 的按下状态 bool 字段准确名称为 `IllllIIlIIIlllllIIIlIlIlI`。`javap -p` 会同时显示同名的无参方法；字段行以 `boolean` 后直接跟名称为准。[离线冒烟](CB_REMAP_2026_12_3.md)中的 `keys=true/true` 仅表示已找到攻击和前进键字段。五个动作键的实际按下、松开和改键响应待进世界验证。
 
-**废弃字段名更正**：旧 MC 字段名 `IlIIIllIlIlllIllIlIIIIlIl` 已废弃，应使用 `IlIIIllIIIlllIllIlIIIIlIl`。旧 GS `use` 字段名 `IlllIIllIlIllIlIllIIllIIl` 已废弃，应使用 `IlIIIllIIIllIlllIlIIIIIlI`。这两个旧名均不可作为当前字段反射查找名。
+**2026.11.0 字段名更正**：旧 MC 字段名 `IlIIIllIlIlllIllIlIIIIlIl` 已废弃，应使用 `IlIIIllIIIlllIllIlIIIIlIl`。旧 GS `use` 字段名 `IlllIIllIlIllIlIllIIllIIl` 已废弃，应使用 `IlIIIllIIIllIlllIlIIIIIlI`。2026.12.3 的字段以 `CbNames.V_2026_12_3` 为准。
 
 PowerShell 下的 `javap` 验证命令：
 
@@ -74,11 +73,9 @@ javap -p -classpath $root IlIlIIlllIlIIllIlIllIIlII | Select-String -CaseSensiti
 以下内容由 `docs/CB_ARMOR_POTIONS.md` 的 CB 1.8.9（2026.11.0）运行时探测记录，并与 `CbBridge.java` 的读取代码及 `docs/CB_WORLD_ENTITIES.md` 核对：
 
 - 玩家运行时类为 `IlIIIlIlIIlllIIlIlllIlIlI`。其背包字段 `IlIIllIlllIlIlIIIIIIllIIl` 指向 `IllIIIlIIlIlllllIlIllIIlI`（InventoryPlayer）。背包字段 `IlIIllIIIIlIlIllIlIIlIlll` 是 `ItemStack[36]` 主背包；`IlIIIIlIIlIlIlIllllIlIllI` 是 `ItemStack[4]` 护甲数组，索引依次为靴子、护腿、胸甲、头盔。
-- ItemStack 运行时类为 `IllllIIlIlIIIIIIIIIIIIIlI`。显示名 getter 为 `IlIlIllllIIIllIlIIlIllI()String`，最大耐久 getter 为 `IlIIllIIIIlIlIllIlIIlIlll()int`，损耗值 getter 为 `IlIlIlIIlIIllIIIlllIIlIII()int`；剩余耐久按最大耐久减损耗值计算。
+- ItemStack 运行时类为 `IllllIIlIlIIIIIIIIIIIIIlI`。显示名 getter 为 `IlIlIllllIIIllIlIlIIlIllI()String`，最大耐久 getter 为 `IlIIllIIIIlIlIllIlIIlIlll()int`，损耗值 getter 为 `IlIlIlIIlIIllIIIlllIIlIII()int`；剩余耐久按最大耐久减损耗值计算。
 - `activePotionsMap` 是 `IllIIllIlIllllllllIlIlIlI.IlIIIllIIIIIIIIllIIllIllI`，类型为 `Map<Integer, IlllIllIIlIlIllIIIlIIllIl>`。PotionEffect 的 id、持续时间和 amplifier getter 依次为 `IlIIllIIIIlIlIllIlIIlIlll()int`、`IlIIllllIIIIIlIIIIllIIIll()int`、`IlIlIllllIIIllIlIlIIlIllI()int`。
-- World 实体列表字段为 `IlIIIIIlIIlIllIIIIllIIIll`（`List<Entity>`）；Entity 显示名称由无参 `String f_()` 返回。`CbBridge` 分别以该字段遍历实体、调用 `f_()` 读取名称。
+- World 实体列表字段为 `IlIIIIIlIIlIllIIIIllIIIll`（`List<Entity>`）；Entity 显示名称由无参 `String f_()` 返回。`CbBridge` 按名表选择 `fieldEntityList` 与 `methodEntityName`。2026.12.3 的名称方法已改为 `c_()`，列表内容和名称待进世界核对。
 - 添加 JVM 参数 `-Daac.cbprobe=true` 可在游戏启动后的 tick 中重新在日志中输出字段清单。探测需在玩家对象可用时执行。
 
-**废弃字段名**：本文前文所列旧 MC 字段名 `IlIIIllIlIlllIllIlIIIIlIl` 和旧 GS `use` 字段名 `IlllIIllIlIllIlIllIIllIIl` 已核对为错误名称，均不可用于反射查找；对应正确名称分别为 `IlIIIllIIIlllIllIlIIIIlIl` 和 `IlIIIllIIIllIlllIlIIIIIlI`。本文早期静态分析中对玩家类、背包、装备数组及药水 Map 标为“未确认”的结论也由本节运行时结果更新。
-
-报告行数：82
+2026.11.0 的探针记录只适用于该构建。2026.12.3 的实测范围见[验证记录](VERIFICATION_LOG.md)。

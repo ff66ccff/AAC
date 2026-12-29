@@ -205,7 +205,7 @@
 | 渲染分发 | `guiRender` | `guiRender` | `guiRender` | `clientRender` |
 | 字体 | 游戏 `FontRenderer` | 游戏 `FontRenderer` | 游戏 `FontRenderer` | CB 自带 `FontRenderer`，按字段类型和方法签名绑定 |
 | HUD 绘制 | `ScaledResolution` + GL11 | `ScaledResolution` + GL11 | `ScaledResolution` + GL11 | `Display` 宽高各减半，自建 GL11 正交投影 |
-| ClickGUI | 右 Shift 切换，Esc 关闭 | 同 Vanilla | 同 Vanilla | 同一套输入和面板，缺少界面阻挡判断 |
+| ClickGUI | Home 切换，Esc 关闭 | 同 Vanilla | 同 Vanilla | 同一套输入和面板，缺少界面阻挡判断 |
 | `hit_select` / `no_hit_delay` / `reach` / `lag_range` | 左击门控 | 同 Vanilla | 同 Vanilla | 左击路径未接入 |
 | `fullbright` / `velocity` | 写回亮度与受伤速度 | 同 Vanilla | 同 Vanilla | 无对应字段写入 |
 | `triggerbot` / `aim_assist` | 准星目标驱动，辅助瞄准另可搜索附近玩家 | 同 Vanilla | 同 Vanilla | 未提供目标 |

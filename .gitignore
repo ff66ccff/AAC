@@ -13,3 +13,4 @@ run/
 .codex-orchestrator/
 tools/__pycache__/
 __pycache__/
+dist/

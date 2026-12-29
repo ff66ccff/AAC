@@ -18,6 +18,7 @@ public final class StorageEspModule extends AacModule {
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
 
     private Rng rng = new Rng();
+    private final long renderSeed = rng.nextLong(Long.MAX_VALUE);
 
     @Override
     public Category category() {
@@ -38,14 +39,25 @@ public final class StorageEspModule extends AacModule {
 
     /** Returns whether a storage block should be rendered at the given distance. */
     public boolean shouldDraw(String blockId, double blockDistance) {
-        if (!isEnabled() || Double.isNaN(blockDistance) || blockDistance <= 0.0
-                || blockDistance > distance.asNumber()) {
-            return false;
-        }
-        if (!StorageEspModel.matches(blockId, null)) {
-            return false;
-        }
-        return rng.chance(chance.asNumber() / 100.0);
+        return eligible(blockId, blockDistance) && rng.chance(chance.asNumber() / 100.0);
+    }
+
+    /** Both render passes must make the same chance decision for a given block. */
+    public boolean shouldDrawAt(String blockId, double blockDistance, double x, double y, double z) {
+        if (!eligible(blockId, blockDistance)) return false;
+        double percent = chance.asNumber();
+        if (percent <= 0 || percent >= 100) return percent >= 100;
+        long pos = ((long) Math.floor(x) & 0x3ffffffL) << 38
+                | ((long) Math.floor(z) & 0x3ffffffL) << 12
+                | ((long) Math.floor(y) & 0xfffL);
+        return new java.util.SplittableRandom(renderSeed ^ pos).nextDouble() < percent / 100.0;
+    }
+
+    private boolean eligible(String blockId, double blockDistance) {
+        if (!isEnabled() || !(blockDistance > 0 && blockDistance <= distance.asNumber())
+                || blockId == null) return false;
+        String id = blockId.indexOf(':') < 0 ? "minecraft:" + blockId.trim() : blockId;
+        return StorageEspModel.matches(id, null);
     }
 
     /** Returns the fixed tracer color for a storage block identifier. */

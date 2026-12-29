@@ -201,9 +201,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         fTag = field(stack, n.fieldTag);
         if (fItem != null) mItemId = methodWith(fItem.getType(), n.methodGetIdFromItem, fItem.getType());
         mDisplayName = method(stack, n.methodDisplayName);
-        if (mDisplayName == null) mDisplayName = method(stack, n.methodDisplayNameLegacy);
         mMaxDamage = method(stack, n.methodMaxDamage);
-        if (mMaxDamage == null) mMaxDamage = method(stack, n.methodMaxDamageAlt);
         mDamage = method(stack, n.methodItemDamage);
         mDamageable = method(stack, n.methodDamageable);
 
@@ -244,15 +242,17 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private void bindKeys() {
         if (fSettings == null) return;
         try {
-            Object gs = fSettings.get(minecraft);
-            if (gs == null) return;
-            Class<?> gsClass = gs.getClass();
+            // The settings instance may still be null when the bridge is installed.
+            Class<?> gsClass = fSettings.getType();
             fAttackKey = field(gsClass, n.fieldAttackKey);
             fUseKey = field(gsClass, n.fieldUseKey);
             fForwardKey = field(gsClass, n.fieldForwardKey);
             fJumpKey = field(gsClass, n.fieldJumpKey);
             fSneakKey = field(gsClass, n.fieldSneakKey);
-            if (fJumpKey == null) bindMovementKeys(gs);
+            if (fForwardKey == null || fJumpKey == null) {
+                Object gs = fSettings.get(minecraft);
+                if (gs != null) bindMovementKeys(gs);
+            }
         } catch (Throwable t) {
             AacLog.warn("cb key bindings unavailable: " + t);
         }
@@ -665,14 +665,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         if (material < 0 || material > 4 || within < 0 || 3 - within != armorSlot) return null;
         int[][] defense = {{1, 3, 2, 1}, {2, 5, 4, 1}, {2, 6, 5, 2},
                 {3, 8, 6, 3}, {2, 5, 3, 1}};
-        // These are the runtime-confirmed ItemStack durability getters. mMaxDamage is
-        // also used by the hotbar/tool path and has a build-specific fallback there.
-        int max = invokeInt(stack, n.methodMaxDamageAlt);
+        int max = invokeInt(stack, n.methodMaxDamage);
         int damage = invokeInt(stack, n.methodItemDamage);
         int maxDurability = Math.max(1, max);
-        int durability = max > 0 ? Math.max(0, max - damage) : 1;
+        int durability = max > 0 ? remaining(max, damage) : 1;
         String name = invokeString(stack, n.methodDisplayName);
-        if (name == null) name = invokeString(stack, n.methodDisplayNameLegacy);
         int tier = material;
         return new ArmorStats(name == null ? "" : name, tier, defense[material][within],
                 durability, maxDurability, max <= 0 ? 100 : durability * 100 / maxDurability);
@@ -1164,13 +1161,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             for (int i = 0; i < stacks.length && i < slots.length; i++) {
                 Object stack = stacks[i];
                 if (stack == null) continue;
-                Class<?> sc = stack.getClass();
                 String name = invokeString(stack, n.methodDisplayName);
-                if (name == null) name = invokeString(stack, n.methodDisplayNameLegacy);
-                int max = invokeInt(stack, n.methodMaxDamageAlt);
+                int max = invokeInt(stack, n.methodMaxDamage);
                 int dmg = invokeInt(stack, n.methodItemDamage);
                 int maxDur = max > 0 ? max : 1;
-                int dur = max > 0 ? Math.max(0, max - dmg) : 1;
+                int dur = max > 0 ? remaining(max, dmg) : 1;
                 model.set(new dev.aac.core.modules.hud.ArmorStatusModel.Piece(
                         slots[i], name == null ? "" : name, dur, maxDur));
             }
@@ -1397,22 +1392,16 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         try {
             Object raw = fWorldEntities.get(mcField(fWorld));
             if (!(raw instanceof Iterable)) return out;
+            Class<?> playerType = classFor(n.entityPlayerClass);
             double px = playerX(), py = playerY(), pz = playerZ();
             for (Object e : (Iterable<?>) raw) {
                 if (e == null || e == self) continue;
-                Class<?> ec = e.getClass();
                 double x = readDouble(fPosX, e);
                 double y = readDouble(fPosY, e);
                 double z = readDouble(fPosZ, e);
                 double dist = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py) + (z - pz) * (z - pz));
                 String name = entityName(e);
-                boolean isPlayer = false;
-                Class<?> playerType = classFor(n.livingBaseClass);
-                if (playerType != null) {
-                    for (Class<?> c = ec; c != null; c = c.getSuperclass()) {
-                        if (n.livingBaseClass.equals(c.getName())) { isPlayer = true; break; }
-                    }
-                }
+                boolean isPlayer = playerType != null && playerType.isInstance(e);
                 out.add(new EspTarget(x, y, z, 0.6, 1.8, name, 20.0, isPlayer, dist));
             }
         } catch (Throwable t) {

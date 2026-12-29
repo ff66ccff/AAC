@@ -330,6 +330,8 @@ class ToolCliTests(unittest.TestCase):
     def test_native_inject_module_paths(self):
         self.assertTrue(native_inject.DLL_SRC.is_file())
         self.assertTrue(native_inject.EXE_SRC.is_file())
+        self.assertTrue(native_inject.GUI_SRC.is_file())
+        self.assertTrue(native_inject.USAGE_SRC.is_file())
         self.assertFalse(native_inject.pid_exists(0))
         self.assertIn("aac", str(native_inject.DEFAULT_JAR).lower())
 

@@ -2,7 +2,7 @@
 
 ## 何时需要更新
 
-CheatBreaker 更新后，即使 Minecraft 仍是 1.8.9，类名、方法名和字段名也可能重新随机化。先确认当前补丁和构建号，再按本指南重新核对映射。本文命令从 E:\AAC 的 Windows CMD 执行；PowerShell 中把 %APPDATA%、%TEMP% 换成对应的 $env: 表达式。混淆名以 CB 1.8.9 build 2026.11.0 为当前对照，字段静态记录见 [CB_FINDINGS.md](CB_FINDINGS.md)。
+CheatBreaker 更新后，即使 Minecraft 仍是 1.8.9，类名、方法名和字段名也可能重新随机化。先确认当前补丁和构建号，再按本指南重新核对映射。本文命令从 E:\AAC 的 Windows CMD 执行；PowerShell 中把 %APPDATA%、%TEMP% 换成对应的 $env: 表达式。当前对照构建为 2026.12.3，2026.11.0 仅作兼容性对照，字段静态记录见 [CB_FINDINGS.md](CB_FINDINGS.md)。
 
 ## 2026.12.3 更新（当前构建）
 
@@ -26,13 +26,13 @@ python -m zipfile -e "%APPDATA%\CheatBreaker\downloads\versions\1.8.9\1.8.9.patc
 
 ## 2. 从入口反查类、方法和字段
 
-使用 javap -c -p -cp <解包目录> <类> 查看入口和调用关系。当前 CB 对照如下：
+使用 javap -c -p -cp <解包目录> <类> 查看入口和调用关系。下表保留 2026.11.0 的历史名称。
 
 | 项目 | 2026.11.0 对照 |
 | --- | --- |
 | Minecraft 类 | IlIIIlIlIllIllIllIIllIlIl |
 | run() | IlllIIlIIlIIlIllIllllllII()V |
-| runGameLoop() | IlIIlIIIllIIIlIlIllIIllIIlI()V |
+| runGameLoop() | IlIIlIIIllIIIlIllIIllIIlI()V |
 | runTick() | IlIIlIllIlIIIlIlIlllllIlI()V |
 
 从 runTick() 的连续 getfield 核对 GameSettings、KeyBinding、玩家、世界和 Screen；从左右键处理方法核对准星结果字段。按住状态读取 KeyBinding 的布尔字段，避免把键码或事件计数当作持续按键状态。实体位置字段、名称方法、世界实体列表、盔甲和药水对象链分别见 [CB_KEYBINDING.md](CB_KEYBINDING.md)、[CB_WORLD_ENTITIES.md](CB_WORLD_ENTITIES.md)、[CB_ARMOR_POTIONS.md](CB_ARMOR_POTIONS.md)。
@@ -41,7 +41,7 @@ python -m zipfile -e "%APPDATA%\CheatBreaker\downloads\versions\1.8.9\1.8.9.patc
 
 | 位置 | 更新内容 |
 | --- | --- |
-| [HookPlan.java](../modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java) | 更新 CB Minecraft 类、tick、游戏循环和聊天发送入口。聊天入口是 IlllIIIIlllIIIllllIIlIllI.IllIIIIllIIlIIIllIIllIlll(String)V，参数槽为 1。 |
+| [HookPlan.java](../modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java) | 更新 CB Minecraft 类、tick、游戏循环和聊天发送入口。按映射表的 `sendChatMessage` 行区分两个构建，字符串参数槽均为 1。 |
 | [AacAgent.java](../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java) | 确认 buildSpecs() 同时加入 cheatbreaker1889() 和 cheatbreakerChat1889()。 |
 | [CoreBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java) | 确认 CB Minecraft 类名判断仍选择 CbBridge。 |
 | [CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) | 核对实体、玩家、设置、按键和动作字段；同步准星目标、世界实体列表、盔甲、药水及 hotbar 接线。 |
@@ -56,6 +56,8 @@ python -m zipfile -e "%APPDATA%\CheatBreaker\downloads\versions\1.8.9\1.8.9.patc
 ~~~
 
 ## 4. 分别验证冷启动和热 attach
+
+[2026.12.3 离线冷启动](CB_REMAP_2026_12_3.md)与[原生热注入](NATIVE_INJECTION.md)已有记录。下文 JDK Attach API 的历史结果来自 2026.11.0。CB 官方启动器路径和进世界功能仍待回归。
 
 ### 冷启动
 
@@ -108,7 +110,7 @@ findstr /C:"cbprobe" "%USERPROFILE%\.aac\logs\aac.log"
 
 ## 7. 聊天 hook 核对
 
-HookPlan.cheatbreakerChat1889() 和 AacAgent.buildSpecs() 已完成源码接线。2026-12-29 的冷启动与热 attach 日志均有聊天类 `patched ... (1 hook spec(s))`；热 attach 还记录 Minecraft 类 patched、`retransformed 2 class(es)`、桥接/overlay ready 及增长中的 ticks/renders。这只证明 agent 已插桩和运行初始化，不证明聊天端到端。还要在 CB 游戏聊天栏实机输入本地命令和普通聊天，核对 hook 命中、命令处理、聊天包发送和反馈显示。`CbBridge.chat(String)` 当前为空实现。详见 [CB_CHAT_HOOK.md](CB_CHAT_HOOK.md) 与 [VERIFICATION_LOG.md](VERIFICATION_LOG.md)。
+HookPlan.cheatbreakerChat1889() 和 AacAgent.buildSpecs() 已完成源码接线。2026-12-29 的 2026.11.0 冷启动与热 attach 日志均有聊天类 `patched ... (1 hook spec(s))`；热 attach 还记录 Minecraft 类 patched、`retransformed 2 class(es)`、桥接/overlay ready 及增长中的 ticks/renders。这只证明 agent 已插桩和运行初始化，不证明聊天端到端。还要在 CB 游戏聊天栏实机输入本地命令和普通聊天，核对 hook 命中、命令处理、聊天包发送和反馈显示。`CbBridge.chat(String)` 当前为空实现。详见 [CB_CHAT_HOOK.md](CB_CHAT_HOOK.md) 与 [VERIFICATION_LOG.md](VERIFICATION_LOG.md)。
 
 ## 常见问题
 

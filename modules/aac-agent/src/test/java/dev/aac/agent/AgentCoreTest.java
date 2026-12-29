@@ -113,13 +113,13 @@ class AgentCoreTest {
         assertEquals("IlIIlIllIlIIIlIlIlllllIlI", t.get(0).method);
         assertEquals("()V", t.get(0).descriptor);
         assertEquals(Hooks.CLIENT_TICK, t.get(0).hook);
-        assertEquals("IlIIlIIIllIIIlIllIIllIIlI", t.get(1).method);
+        assertEquals("IlIIIlIllIlIlIlIlIIIIIIll", t.get(1).method);
         assertEquals(Hooks.CLIENT_RENDER, t.get(1).hook);
         // 2026.12.3 (all names re-randomized)
         assertEquals("IllllIIIIIlIllllIIIlIlIll", t.get(2).owner);
         assertEquals("IlIlIlIlIIllIllIlIlllIIll", t.get(2).method);
         assertEquals(Hooks.CLIENT_TICK, t.get(2).hook);
-        assertEquals("IlllIIllIIIlIllllIlllIlIl", t.get(3).method);
+        assertEquals("IllllIllIIlIIlIIlllIIIIIl", t.get(3).method);
         assertEquals(Hooks.CLIENT_RENDER, t.get(3).hook);
         assertTrue(AacAgent.buildSpecs().containsKey(HookPlan.CB_MC_CLASS));
         assertTrue(AacAgent.buildSpecs().containsKey(HookPlan.CB_MC_CLASS_2026_12_3));

@@ -2,7 +2,7 @@
 
 > 注：本页混淆名与行号对应 CB 2026.11.0；2026.12.3（当前构建）的新名见 [cb_2026_12_3.tsv](../mapping/1.8.9/cb_2026_12_3.tsv) 与 `CbNames`，旧名作为兼容表保留。
 
-从 Minecraft 实例读取 **`IlIIIllIIIlllIllIlIIIIlIl`** 即可取得 GameSettings。该字段为公开实例字段，声明类型为 `IllIlIlIlIllIlllIIIlIlIll`。四个动作都有独立的公开字段，建议 CbBridge 按字段取绑定，再读按住状态。无需静态单例或按默认键码搜索。
+从 Minecraft 实例读取 **`IlIIIllIIIlllIllIlIIIIlIl`** 即可取得 GameSettings。该字段为公开实例字段，声明类型为 `IllIlIlIlIllIlllIIIlIlIll`。下表保留四个动作的字节码证据。当前桥接还读取潜行键，共五个动作键。
 
 本次用 `javap -p -c` 检查解包类，并将下文涉及的 12 个类文件与 `C:\Users\66ccff\AppData\Roaming\CheatBreaker\downloads\versions\1.8.9\1.8.9.patch` 内同名根级条目逐字节比对，均一致。下文数字为各方法内的字节码偏移，数组下标从 0 开始。未启动客户端。
 
@@ -60,14 +60,13 @@ Minecraft（下称 MC）为 `IlIIIlIlIllIllIllIIllIlIl`，`runTick` 为 `IlIIlIl
 
 直接区分两个设置对象的证据在 `IlIlIIIlIlllIIlllIIIIlIll` 的构造器中。854–863 先加入 MC 的 GS 总数组，869–878 再加入候选类的 5 项数组，886–903 转回 KB 数组并写回 GS。`IlIllIllIllIlIlllllIlllIl()` 在 12286–12325 也会追加 5 项并替换 GS 总数组。由此可见数组引用可能变化，宜缓存字段。
 
-## 给 CbBridge 的建议
+## CbBridge 当前接线与验证范围
 
-对照 [CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 的 `bind()`、`bindKeys()`、`bindMovementKeys()` 和 `pressed()`，本次只记录建议。
+[CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 按运行时类名选用 [CbNames](../modules/aac-game/src/main/java/dev/aac/game/CbNames.java) 的 2026.11.0 或 2026.12.3 名表。`bindKeys()` 从 GameSettings 读取攻击、使用、前进、跳跃和潜行字段。`pressed()` 再读取对应绑定的按住状态。
 
-1. 保留 `CB_SETTINGS` 和 `CB_KEYBIND`。将 `fSettings` 的查找名从 `IlIIIllIlIlllIllIlIIIIlIl` 改为 `IlIIIllIIIlllIllIlIIIIlIl`。从 1 开始数，第 9 个字符应为大写 `I`。旧名无法命中 MC 的声明，`fSettings == null` 会让 `bindKeys()` 直接退出。
-2. 用 `gs = fSettings.get(minecraft)` 取实例。保留 `fAttackKey`，将 `fUseKey` 改为 `IlIIIllIIIllIlllIlIIIIIlI`。旧字段 `IlllIIllIlIllIlIllIIllIIl` 对应总数组下标 10，构造器 516–532 写入默认码 18（E），`runTick` 在 1849–1907 走打开界面的分支。
-3. 按表绑定 `fForwardKey` 和 `fJumpKey`，取消依赖当前键码 17、57 的扫描。可缓存四个 `Field`，每次按 `bindingField.get(gs)` 取得 KB，沿用 `pressed()`。若初始化时 GS 为空，待 GS 可用后重试绑定。
-4. **待运行时验证**的项目包括客户端实际加载的 GS 类型，以及四个字段与总数组的对应元素是否指向同一对象。逐键按下和释放，检查状态从假变真再变假。交换前进与跳跃的键码后，确认动作仍跟随各自字段。静态分析未验证加载时修改或用户配置的影响。
+- 2026.11.0 的设置字段和使用键字段已按上表修正。旧记录中的 `IlllIIllIlIllIlIllIIllIIl` 对应下标 10，默认码为 18（E），不能用作使用键。
+- 只有跳跃字段未找到时才调用 `bindMovementKeys()`，按当前键码 17、57 补查缺失的前进和跳跃字段。改键可能影响这条回退路径。
+- [2026.12.3 离线冒烟](CB_REMAP_2026_12_3.md)的 `keys=true/true` 仅表示找到了攻击和前进字段。五个动作的按下、松开和改键响应都待进世界逐项核对。
 
 ## 复查命令（PowerShell）
 

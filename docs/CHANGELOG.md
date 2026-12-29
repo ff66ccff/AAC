@@ -1,3 +1,18 @@
+## 2026-12-30 收尾批次三：ClickGUI 平滑字体与自适应缩放
+
+- **平滑字体**：新增 `modules/aac-game/src/main/java/dev/aac/game/SmoothFont.java`：AWT 抗锯齿字形栅格化到 512×512 RGBA 纹理图集，经反射调用 LWJGL GL11（`glTexImage2D`/`glTexSubImage2D`/线性过滤）绘制，支持中文/英文与字号/粗体变化；AWT 或 GL 不可用时自动回退到 CB/vanilla `FontRenderer`。`OverlayRenderer.text/textWidth` 统一走平滑字体（新增可指定字号/粗体的重载）。
+- **自适应缩放**：`OverlayRenderer.drawClickGui` 改用 620×400 虚拟画布，按当前 GUI 分辨率计算统一缩放 `k=clamp(min((w-12)/620,(h-12)/400),0.42,1.38)` 并居中；所有面板/卡片/圆角/字体/命中区域随 `k` 等比缩放（427×240 紧凑窗口与 1280×747 大窗口均适配）。关闭状态的开关轨道提亮为 `#52525B` 以提升可见性。
+- **验证**：离线 CB 2026.12.3 进程注入后按 Home 打开 ClickGUI，截图 `E:\personal\Temp\opencode\clickgui_smooth.png` 显示平滑抗锯齿文字、自适应布局与完整设置面板；`gradle` 全模块测试通过，`python tools/check_all.py` 待最终复跑。
+
+## 2026-12-30 收尾批次二：ClickGUI 重绘与 CB 可见性修复、Home 键、注入器 GUI 重做
+
+- **CB ClickGUI 不可见修复**：根因有二：CB 的 `clientRender` hook 原来挂在 `runGameLoop` 入口，随后 `glClear` 会清掉绘制；且 CB 路径的 `glOrtho` near/far 让 `z=0` 落在裁剪体外。现将 CB `clientRender` hook 迁到 `Minecraft.updateDisplay()` 入口（`Display.update()` 调用者，2026.11.0/2026.12.3 双构建映射），`glOrtho` 改为对称深度范围并保存/恢复 CB 的深度/裁剪/Alpha/光照/雾/混合/纹理状态。离线 CB 实机验证 ClickGUI 可见：`clickgui opened (mode=CB)`、`clickgui drawn first time`，截图见 `VERIFICATION_LOG.md`。
+- **CB 主字体修复**：CB 有两个 `FontRenderer` 实例（ASCII 主字体 + galactic 附魔字体）；`OverlayRenderer.bindCheatBreaker` 之前取到声明靠前的 galactic 渲染器导致文字显示为乱码。新增 `CbNames.fieldFont` / TSV `fontRenderer` 行（`verify_cb_mapping.py` 112 行 PASS），改用主字体后文字正常可读。
+- **默认 ClickGUI 键改为 Home**：`OverlayRenderer` 使用 `KEY_HOME=199`，i18n `hud.gui_hint` 与 README/docs/使用说明同步；模块绑定保留键改为 Home + Esc。
+- **ClickGUI 视觉重绘**：`OverlayRenderer.drawClickGui` 改为 shadcn/ui 风格深色界面（zinc 背景、圆角卡片、紫色渐变强调、胶囊开关/模式/滑条、搜索与状态徽章、悬浮显示设置），支持小分辨率紧凑布局；新增 `roundRect`/`card` 等 GL11 即时模式绘制辅助。
+- **注入器 GUI 重做**：`tools/native_injector/aac_injector_gui.cpp` 重写为 GDI+ 双缓冲无边框深色界面（AAC 渐变 Logo、状态点、自动识别客户端卡片、状态胶囊、渐变主按钮、注入进度动画、成功自动切回游戏、DPI 缩放）；保留 `--list-out`/`--inject` 自动化接口与 DLL/CLI 工具；`python tools/native_inject.py --package` 重新生成 `dist/AacInjector/`。
+- **验证**：Gradle 全模块测试通过；`python tools/check_all.py` 全 PASS（`verify_cb_mapping` 112 行、agent jar 校验通过）；离线 CB 注入 + Home 打开 ClickGUI 截图正常；最小 JVM 与 CB 离线进程 GUI `--inject` 成功。
+
 ## 2026-12-30 收尾批次一：CB 2026.12.3 重映射、原生热注入、ESP Overlay 与 3D 渲染、反作弊对照审计
 
 - **CB 2026.12.3 重映射**：新增 `mapping/1.8.9/cb_2026_12_3.tsv`（110 行：28 类 + 82 成员）与 `dev.aac.game.CbNames`（`V_2026_11_0`/`V_2026_12_3` 双表）；`CbBridge`/`OverlayRenderer` 按 Minecraft 类名自动选表，`HookPlan.cheatbreaker1889()/cheatbreakerChat1889()` 同时挂旧/新 hook；`CoreBridge`/`NameResolver`/`cb_names.tsv` 识别两种 CB 类名。新增 `tools/verify_cb_mapping.py`（表↔类文件、CbNames↔表、HookPlan 常量、字面量覆盖）并接入 `check_all.py`；离线脚本冒烟：`started=true ticks` 递增、`cb bridge installed` 全 true、`cb overlay ready`。记录见 `docs/CB_REMAP_2026_12_3.md`、`VERIFICATION_LOG.md`。

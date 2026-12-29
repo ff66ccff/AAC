@@ -4,9 +4,9 @@
 
 ## 结论
 
-CB 2026.11.0 的聊天发送入口已由静态字节码定位，当前 agent 源码已插入入口 hook。普通聊天框和子类最终都调用同一个玩家实例方法；该方法接收字符串并继续构造聊天包。当前已有 agent 日志 patched 记录，游戏内实际输入聊天仍待验证。
+`HookPlan.cheatbreakerChat1889()` 已包含 CB 2026.11.0 和 2026.12.3 的 `chatSend` 目标。两版均有目标类插桩记录。2026.11.0 的静态分析显示，普通聊天框和子类最终调用同一个玩家实例方法。两个构建的游戏内输入和命令处理都待手测。
 
-| HookSpec 字段 | 当前取值 | 依据 |
+| HookSpec 字段 | 2026.11.0 取值 | 依据 |
 | --- | --- | --- |
 | owner | IlllIIIIlllIIIllllIIlIllI | 玩家直接父类声明该方法。 |
 | method | IllIIIIllIIlIIIllIIllIlll | 聊天框路径调用同一玩家方法。 |
@@ -27,7 +27,9 @@ new Target("IlllIIIIlllIIIllllIIlIllI",
 
 HookPlan.cheatbreakerChat1889() 已声明上述目标；[AacAgent.buildSpecs()](../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java) 已调用 addChat(specs, HookPlan.cheatbreakerChat1889())。因此 CB 规格包含 tick、游戏循环和聊天发送三类入口。
 
-2026-12-29 的 CB 实测日志记录：
+[2026.12.3 离线冷启动](CB_REMAP_2026_12_3.md)与[原生热注入](NATIVE_INJECTION.md)均记录了聊天目标类的 `patched`。这些记录没有覆盖官方启动器或实际聊天输入。CB 也没有通用的入站 `chatReceive` 回调。
+
+2026-12-29 的 CB 2026.11.0 实测日志记录如下。
 
 ~~~text
 agent.log: patched IlllIIIIlllIIIllllIIlIllI (1 hook spec(s))

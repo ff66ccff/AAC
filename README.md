@@ -17,32 +17,46 @@ AAC 是面向 Java 版 Minecraft 的跨版本热注入层，以 ghost client 风
 | 反检测性 | 关注行为拟真与最小字节码改动，不保证规避反作弊检测。 |
 | 性能 | Hook 入口只做常数时间的基础判断，限制热路径上的工作量和分配。 |
 
+## 快速开始（普通用户）
+
+1. 打开 Minecraft 1.8.9（Vanilla / Forge + OptiFine / Lunar Client / CheatBreaker），进入世界。
+2. 运行 `python tools/native_inject.py --package` 生成 `dist/AacInjector/`，然后双击 `dist/AacInjector/AacInjector.exe`（`AacInjector.exe`、`aac_inject.dll`、`aac-agent.jar` 需在同一目录）。
+3. 注入器会自动识别正在运行的游戏客户端；在列表里选中它，点击 **注入所选客户端**。注入成功后会自动切回游戏。
+4. 回到游戏按 **Home** 打开 ClickGUI：点击模块开关功能，鼠标悬停在模块上即可在右侧调整具体参数；`Esc` 或再次按 **Home** 关闭。
+
+> 界面采用深色 shadcn/ui 风格（注入器与游戏内 ClickGUI），ClickGUI 使用平滑字体并按分辨率自适应缩放；无需手动查找 PID、无需命令行、无需重启游戏。
+
 ## 当前状态
 
-M0 工程骨架已完成。源码注册 **99 个内置模块**（含 `duel_info` 和新增的 `no_click_delay`），分为六类：战斗 18 个、移动 16 个、渲染 25 个、物品栏 14 个、世界 8 个、HUD 18 个。模块注册数不代表所有模块都已接入游戏行为。开发版启动时注册的模块以 [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 为准。
+M0 工程骨架已完成。源码注册 **99 个内置模块**（含 `duel_info` 和新增的 `no_click_delay`），分为六类：战斗 18 个、移动 16 个、渲染 25 个、物品栏 14 个、世界 8 个、HUD 18 个。按[源码接线表](docs/WIRING_STATUS.md)去重，86 个模块至少在一种客户端有游戏入口，13 个仍待接线。开发版启动时注册的模块以 [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 为准。
 
 简体中文和英文语言文件各有 **441 个 i18n 键**，两份文件的键完全一致，涵盖全部 99 个模块的名称和说明，以及设置等界面文本。键名约定和校验方法见[本地化指南](docs/LOCALIZATION.md)。
 
-Minecraft 1.8.9 的四种环境均有冷启动（`premain`）和热 attach 通过记录。Vanilla 和 Forge + OptiFine 沿用[历史实测记录](docs/VERIFICATION_LOG.md#四客户端注入实测历史)，未记录日期。2026-12-29 的两次热 attach 均在未带 `-javaagent` 启动的进程上完成，时间为 UTC+8。
+下表汇总 Minecraft 1.8.9 的冷启动（`premain`）和 JDK Attach API 历史记录。Vanilla 和 Forge + OptiFine 沿用[历史实测记录](docs/VERIFICATION_LOG.md#四客户端注入实测历史)，未记录日期。2026-12-29 的两次热 attach 均在未带 `-javaagent` 启动的进程上完成，时间为 UTC+8。
 
 | 客户端 | 1.8.9 注入验证 | 热 attach 记录 |
 | --- | --- | --- |
 | Vanilla（官方） | 冷启动、热 attach 通过 | 历史实测 |
 | Forge + OptiFine | 冷启动、热 attach 通过 | 历史实测，仅限组合实例 |
 | CheatBreaker（CB 2026.11.0） | 冷启动、热 attach 通过 | [20:15–20:16，PID 73844](docs/VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189)，`retransformed 2 class(es)`，`ticks` 92 → 289，`renders` 435 → 1335 |
-| Lunar Client（Genesis） | 冷启动、热 attach 通过 | [20:31–20:32，PID 20080](docs/VERIFICATION_LOG.md#热-attach-实测lunar-client-189)，`retransformed 8 class(es)`，`ticks` 97 → 297，`overlays` 1147 → 3607，`renders=0` |
+| Lunar Client（Genesis 离线脚本） | 冷启动、热 attach 通过 | [20:31–20:32，PID 20080](docs/VERIFICATION_LOG.md#热-attach-实测lunar-client-189)，`retransformed 8 class(es)`，`ticks` 97 → 297，`overlays` 1147 → 3607，`renders=0` |
 
 两次日志均有 `AAC agent installed (hot-inject)`，核心、桥接和 overlay 初始化成功。Lunar 的 `overlays` 统计 `guiRender` 回调。两次测试都未核验进世界后的 HUD、ClickGUI 或 3D 画面。Fabric、Badlion、Feather 和 1.8.9 以外的版本尚未验证，详见[兼容性矩阵](docs/COMPATIBILITY.md)。
 
+**CB 2026.12.3 与原生热注入**　[重映射](docs/CB_REMAP_2026_12_3.md)已完成，`CbNames` 保留 2026.11.0 和 2026.12.3 两套名表。新构建的离线脚本冷启动记录确认桥接和 Overlay 初始化，`ticks`、`renders` 持续增长。[JVMTI 原生热注入](docs/NATIVE_INJECTION.md)已在最小 Java 17 JVM 和 CB 2026.12.3 离线脚本启动的 Java 25 进程验证。后者在进入单人世界后注入，未核验画面和模块操作。
+
+**待验证**　Lunar Home 和 CB 官方启动器实机回归、Vanilla 与 Forge + OptiFine 新代码回归、进世界画面及 CB 功能手测仍待完成。
+
 ### 功能接入与验证范围
 
-- **世界渲染**　Vanilla、Forge 和 Lunar 的 [Xray](docs/RENDER_HOOKS.md#xray-接线实现状态) 已通过 `CoreBridge` 接入 `renderBlockCancel` 白名单判定。开关或设置变化后尚不会自动重建区块。Chams 在 [VanillaBridge](modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 的 `renderEntity` 入口着色，在 `renderEntityReturn` 正常返回时恢复 GL 状态。两者均待进世界实测，部分标记仍采用 2D 投影。
+- **世界渲染**　Vanilla、Forge 和 Lunar 的 [Xray](docs/RENDER_HOOKS.md) 已通过 `CoreBridge` 接入 `renderBlockCancel` 白名单判定。开关或设置变化后尚不会自动重建区块。Chams 在 [VanillaBridge](modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 的 `renderEntity` 入口着色，在 `renderEntityReturn` 正常返回时恢复 GL 状态。两者均待进世界实测。
+- **[ESP 与世界标记](docs/RENDER_HOOKS.md)**　上述三端已实现 Item/Storage ESP 的 2D 框、标签和连线。`renderWorldPass` 入口通过 `worldRender` 回调接入 `WorldGl`，绘制 Item/Storage ESP、Hitboxes 的 3D 包围框和 Trajectories 的预测轨迹。Bed Plates 在覆盖层投影 2D 床标签。已有 Hook 目标和投影等单测，实际画面、深度和坐标偏移待进世界验证。
 - **AntiBot**　启用后，`VanillaBridge.espTargets()` 会过滤判定为机器人的玩家。该过滤只作用于 ESP 目标列表，CB 未接入。
 - **[网络包 Hook](docs/NETWORK_HOOKS.md)**　单参数 `sendPacket(Packet)` 先发出 `packetSend` 通知，再调用 `packetCancel`。Blink 和 FakeLag 共用最多容纳 512 个出站包的队列，成功入队后取消原发送，满足释放条件后按入队顺序重发。`packetReceive` 仅通知入站聊天处理。联机时序和重连行为待验证。
 - **[聊天命令](docs/COMMAND_HOOKS.md)**　Vanilla/OptiFine 和 Forge 的 OBF/SRG 入口支持 `.help`、`.toggle`、`.modules`、`.profile` 和 `.lang`。CB 日志确认聊天发送方法已插桩，本地命令拦截与普通聊天放行待实测。Lunar 暂无对应的 NAMED 入口。
-- **CheatBreaker**　已绑定世界、界面、游戏设置及四个动作键，盔甲与药水已接入 HUD。`keys=true/true` 只确认找到攻击键和前进键字段。实体列表内容和[准星目标信息](docs/CB_TARGET_FIELDS.md)仍需进世界核对。CB 尚未接入通用网络包和方块、实体世界渲染 hook。
+- **CheatBreaker**　桥接按构建查找世界、界面、游戏设置和五个动作键，盔甲与药水已接入 HUD。`keys=true/true` 只确认找到攻击键和前进键字段。实体列表内容和[准星目标信息](docs/CB_TARGET_FIELDS.md)仍需进世界核对。CB 缺少通用网络包与世界渲染回调，也未提供物品、容器及方块标记所需的数据。
 
-[核心微基准](docs/BENCHMARKS.md)覆盖模块 tick、HUD 格式化和 ESP 方框投影。同日复测中模块 tick 触发了回归警告，游戏帧时间仍需单独测量。[反检测扫描](docs/ANTI_DETECTION_AUDIT.md#7-agent-jar-扫描结果2026-12-29)发现明文属性键，严格模式未通过，属性键混淆尚未完成。Panic 全关、视角平滑和点击间隔抖动已实现。`aac.nolog` 可关闭文件日志，周期统计仍写入标准输出。
+[核心微基准](docs/BENCHMARKS.md)覆盖模块 tick、HUD 格式化和 ESP 方框投影，游戏帧时间仍需单独测量。[反作弊静态审计](docs/ANTICHEAT_CHECKLIST.md)已完成，统计线程名已改为 `Common-Cleaner`。[JAR 扫描记录](docs/ANTI_DETECTION_AUDIT.md#7-agent-jar-扫描结果2026-12-29)中剩余 7 条配置和诊断属性键命中，严格扫描返回 1。静态审计无法验证实际反作弊表现。Panic 全关、视角平滑和点击间隔抖动已实现。`aac.nolog` 可关闭文件日志，周期统计仍写入标准输出。
 
 [参考项目审计](docs/REFERENCES.md)汇总五个仓库的设计对照与许可记录，三篇专题见 [docs/refs](docs/refs/)。其余限制与计划见[已知问题](docs/KNOWN_ISSUES.md)和[路线图](docs/ROADMAP.md)。
 
@@ -58,11 +72,11 @@ HUD 编辑器支持 **13 个可拖动控件**。游戏中需要开启对应模�
 
 ReachDisplay 和 DuelInfo 需要相应的命中记录和决斗数据。即使模块已开启，缺少数据时也只会显示 `Reach --` 或 `No duel`。
 
-`tracers` 单独控制屏幕上的 ESP 方框和连线，不计入这 13 个控件。
+实体方框、连线和名称由 `player_esp`、`tracers`、`nametags` 等模块控制，均不计入这 13 个控件。
 
 Vanilla、Forge + OptiFine 和 Lunar 通过 `VanillaBridge` 读取盔甲、药水、准星目标和附近玩家。CB 通过 `CbBridge` 从 `InventoryPlayer` 的四个盔甲槽读取装备和剩余耐久，从玩家的药水 `Map` 字段读取效果、等级和剩余时间。`CbBridge` 每次读取前都会先清空对应模型，再跳过空槽、空条目和已过期的效果。若读取时缺少玩家、背包或药水数据，对应模型会保持为空。
 
-进入世界后，按 **右 Shift** 开关 ClickGUI，按 **Esc** 也能关闭。悬停在模块上查看设置，左键切换模块，右键点击开关、模式或滑块可恢复该项的默认值。
+进入世界后，按 **Home** 开关 ClickGUI，按 **Esc** 也能关闭。悬停在模块上查看设置，左键切换模块，右键点击开关、模式或滑块可恢复该项的默认值。
 
 | 功能 | 操作 |
 | --- | --- |
@@ -135,7 +149,7 @@ python tools/run_forge_1889.py --java D:\JDK8\bin\java.exe --cp cp-forge.txt --a
 python tools/run_forge_1889.py --java D:\JDK8\bin\java.exe --cp cp-forge.txt --assets D:\MC\assets --game-dir D:\MC\forge --natives D:\MC\forge\natives --optifine --seconds 120
 ```
 
-Lunar 1.8.9 已验证 Genesis 冷启动和热 attach。以下示例用于冷启动。复用本机 Genesis 命令的 Java、classpath、主类和参数，只加上绝对路径的 agent JVM 参数：
+Lunar 1.8.9 的 Genesis 离线脚本曾通过冷启动和热 attach。[离线启动脚本修复后的复测](docs/VERIFICATION_LOG.md)已到达菜单，未进世界。Lunar Home 官方启动器仍待回归。以下示例用于冷启动。复用本机 Genesis 命令的 Java、classpath、主类和参数，只加上绝对路径的 agent JVM 参数：
 
 ```powershell
 & $java "-javaagent:$agent" @genesisJvmArgs -cp $genesisCp $genesisMain @genesisGameArgs
@@ -168,11 +182,14 @@ gradle :aac-core:test :aac-game:test :aac-agent:test
 
 | 检查项 | 检查范围 |
 | --- | --- |
+| Python 语法与 `test_tools.py` | 检查工具脚本语法并运行工具测试。 |
 | `verify_profiles.py` | 校验预设档案的结构、模块 ID 和设置 ID。 |
+| `verify_cb_mapping.py` | 核对 CB 映射与源码。缺少旧版或新版补丁时跳过类文件比对。 |
 | `check_i18n.py` | 比对中英文语言文件的键集合，检查模块名称、说明和设置所需的翻译键是否齐全。 |
 | `check_links.py` | 检查 README 和 `docs/*.md` 中的相对链接，包括图片链接。 |
 | `check_docs.py` | 核对 `docs/*.md` 中的模块总数和语言键数，默认跳过 `CHANGELOG.md` 和 `VERIFICATION_LOG.md`。 |
 | Java 源码静态检查 | 检查模块 ID 是否重复，核对注册顺序和分类。对 `modules/aac-core/src/main/java` 下 Java 文件中的非 ASCII 字符仅发出警告。 |
+| `scan_detection.py` 与 `verify_agent_jar.py` | 有自包含 agent JAR 时运行报告模式扫描和 JAR 校验，缺少 JAR 时跳过。 |
 
 使用 Gradle Wrapper 时，将第二条命令中的 `gradle` 换成 `./gradlew`（Windows 下用 `.\gradlew.bat`）。要运行全部测试，可用 `./gradlew test`。
 
@@ -238,6 +255,7 @@ AAC/
 | --- | --- |
 | [使用示例](docs/EXAMPLES.md) | 演示如何切换模块、创建个人档案、布置 HUD 和绑定按键。 |
 | [启动器](docs/LAUNCHER.md) | 列出启动器的命令、参数和退出码。 |
+| [原生热注入](docs/NATIVE_INJECTION.md) | 区分最小 JVM、CB 离线脚本进程与官方启动器的验证范围。 |
 | [配置与档案](docs/CONFIGURATION.md) | 说明用户文件的位置、档案 JSON 字段和预设内容。 |
 | [场景与预设](docs/LOADOUTS.md) | 按游戏场景比较预设档案和模块组合。 |
 | [模块参考](docs/MODULES.md) | 按模块查阅功能、设置和默认值。 |
@@ -293,10 +311,11 @@ AAC/
 
 | 文档 | 内容 |
 | --- | --- |
+| [CB 2026.12.3 重映射](docs/CB_REMAP_2026_12_3.md) | 记录两套构建名表、校验方法和离线冒烟结果。 |
 | [适配调查汇总](docs/CB_FINDINGS.md) | 汇总已确认的字段、游戏入口和主循环信息。 |
 | [接入计划](docs/CB_WIRING_PLAN.md) | 列出已完成的桥接工作、待办事项和验收顺序。 |
 | [更新指南](docs/CB_UPDATE_GUIDE.md) | 说明客户端更新后需要复核的映射和适配项。 |
-| [按键状态](docs/CB_KEYBINDING.md) | 说明攻击、使用、前进和跳跃四个动作对应的键位和状态。 |
+| [按键状态](docs/CB_KEYBINDING.md) | 说明五个动作键的绑定范围和待验证的按键状态。 |
 | [玩家状态与帧率](docs/CB_FIELDS_MORE.md) | 整理生命值、受击计时和帧率等字段的分析结果。 |
 | [世界与实体列表](docs/CB_FIELDS_WORLD.md) | 对照世界对象和实体列表字段检查当前桥接实现。 |
 | [实体集合核查](docs/CB_WORLD_ENTITIES.md) | 汇总各实体集合的静态分析结果和待实测项。 |
@@ -316,11 +335,11 @@ AAC (Aether Assist Client) is a modular enhancement layer for Minecraft: Java Ed
 
 ### Status
 
-The M0 foundation is complete. The source registers **99 built-in modules**, including `duel_info` and the new `no_click_delay`, across six categories (18 Combat, 16 Movement, 25 Render, 14 Inventory, 8 World, and 18 HUD). Registration does not mean every module is wired to in-game behavior. See [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) for the development build registry.
+The M0 foundation is complete. The source registers **99 built-in modules**, including `duel_info` and the new `no_click_delay`, across six categories (18 Combat, 16 Movement, 25 Render, 14 Inventory, 8 World, and 18 HUD). The [wiring review](docs/WIRING_STATUS.md) found game entry points for 86 modules on at least one client. The remaining 13 still need integration. See [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) for the development build registry.
 
 Each locale has **441 i18n keys**, including names and descriptions for all 99 modules and the remaining interface settings and text.
 
-Cold start (`premain`) and hot attach passed on four Minecraft 1.8.9 setups. Vanilla and Forge + OptiFine are covered by [undated historical records](docs/VERIFICATION_LOG.md#四客户端注入实测历史). Two hot-attach tests passed on December 29, 2026 (UTC+8).
+Four Minecraft 1.8.9 setups have historical records for cold start (`premain`) and JDK Attach API tests. Vanilla and Forge + OptiFine are covered by [undated historical records](docs/VERIFICATION_LOG.md#四客户端注入实测历史). Two hot-attach tests passed on December 29, 2026 (UTC+8).
 
 | Client | Time and PID | Hot-attach evidence |
 | --- | --- | --- |
@@ -329,11 +348,14 @@ Cold start (`premain`) and hot attach passed on four Minecraft 1.8.9 setups. Van
 
 Both clients initialized the core, bridge, and overlay. Lunar’s `overlays` count tracks GUI callbacks. Neither run verified in-world HUD, ClickGUI, or 3D rendering. See [Compatibility](docs/COMPATIBILITY.md) for untested clients and versions.
 
-- **Rendering** on Vanilla, Forge, and Lunar includes [Xray filtering](docs/RENDER_HOOKS.md#xray-接线实现状态) via `renderBlockCancel` and Chams coloring via `renderEntity` with GL state restoration on normal `renderEntityReturn`. Automatic chunk rebuilds after Xray settings change are pending. AntiBot filters the ESP player list in `VanillaBridge`.
+The [CB 2026.12.3 remap](docs/CB_REMAP_2026_12_3.md) retains the 2026.11.0 mapping. An offline cold start on 2026.12.3 confirmed bridge and overlay initialization and increasing callback counts. [Native JVMTI injection](docs/NATIVE_INJECTION.md) was verified on a minimal Java 17 JVM and a Java 25 CB 2026.12.3 process started by the offline script. The CB process was already in a single-player world when injected. A separate Lunar offline retest reached the menu. In-world visual and functional checks remain open, along with regression tests on Lunar Home, the official CB launcher, Vanilla, and Forge + OptiFine.
+
+- **Rendering** on Vanilla, Forge, and Lunar includes [Xray filtering](docs/RENDER_HOOKS.md) via `renderBlockCancel` and Chams coloring via `renderEntity` with GL state restoration on normal `renderEntityReturn`. Automatic chunk rebuilds after Xray settings change are pending. AntiBot filters the ESP player list in `VanillaBridge`.
+- **[ESP and world markers](docs/RENDER_HOOKS.md)** include 2D overlays for Item and Storage ESP. The `worldRender` callback at `renderWorldPass` draws 3D boxes for both modules and Hitboxes, plus predicted paths for Trajectories. Bed Plates projects 2D labels. Unit tests cover hook targets and projection logic. In-world visuals, depth, and alignment remain unverified.
 - **[Network hooks](docs/NETWORK_HOOKS.md)** notify `packetSend` before `packetCancel` for single-argument sends. Blink and FakeLag share a 512-packet outbound queue. Only queued requests are canceled by the bridge and replayed in FIFO order when ready. `packetReceive` covers inbound chat only. Live network behavior remains unverified.
 - **Chat and CB support** include local commands on Vanilla/OptiFine and Forge. Lunar lacks the corresponding chat hook. CB’s chat hook was patched, with command handling still unverified. CB reads key bindings, armor, and potions. Entity lists and crosshair targets need in-world checks. CB lacks general packet hooks and world rendering hooks.
 
-[Core benchmarks](docs/BENCHMARKS.md) cover module ticks, HUD formatting, and ESP projection. A repeat run triggered a module tick warning. The [static audit](docs/ANTI_DETECTION_AUDIT.md) recorded a failed strict scan for plaintext property keys. Panic, smoothing, and jitter are implemented. `aac.nolog` disables file logs while periodic statistics continue on stdout. See [reference audits](docs/REFERENCES.md), [project comparisons](docs/refs/), and [known issues](docs/KNOWN_ISSUES.md).
+[Core benchmarks](docs/BENCHMARKS.md) cover module ticks, HUD formatting, and ESP projection. A repeat run triggered a module tick warning. The [static review](docs/ANTICHEAT_CHECKLIST.md) records the statistics thread rename to `Common-Cleaner`. The [strict scan](docs/ANTI_DETECTION_AUDIT.md) flagged seven configuration and diagnostic property occurrences. These checks do not establish anti-cheat compatibility. Panic, smoothing, and jitter are implemented. `aac.nolog` disables file logs while periodic statistics continue on stdout. See [reference audits](docs/REFERENCES.md), [project comparisons](docs/refs/), and [known issues](docs/KNOWN_ISSUES.md).
 
 ### HUD and ClickGUI
 
@@ -345,11 +367,11 @@ The HUD editor supports **13 draggable widgets**. Each widget requires its modul
 
 Even when enabled, ReachDisplay shows `Reach --` until it receives a hit measurement, and DuelInfo shows `No duel` until it receives duel data.
 
-The `tracers` module draws ESP boxes and lines separately from the 13 draggable widgets.
+Entity boxes, lines, and names use separate module controls (`player_esp`, `tracers`, and `nametags`) outside the 13 draggable widgets.
 
 Vanilla, Forge + OptiFine, and Lunar use `VanillaBridge` to read armor, potion effects, crosshair targets, and nearby players. On CB, `CbBridge` reads equipment and remaining durability from the four armor slots in `InventoryPlayer`, and active effects, levels, and remaining time from the player’s potion `Map` field. Each read clears the corresponding model first, then skips empty slots, null entries, and expired effects. If the player, inventory, or potion data is unavailable at read time, the corresponding model stays empty.
 
-In a world, press **Right Shift** to toggle ClickGUI or **Esc** to close it. Hover over a module to see its settings and left-click to toggle it. Right-click a switch, mode, or slider to reset that setting.
+In a world, press **Home** to toggle ClickGUI or **Esc** to close it. Hover over a module to see its settings and left-click to toggle it. Right-click a switch, mode, or slider to reset that setting.
 
 | Feature | How to use it |
 | --- | --- |

@@ -3685,6 +3685,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         if (!(raw instanceof Iterable) || names == null) return out;
         try {
             int inspected = 0;
+            ItemIds ids = null;
             for (Object entity : (Iterable<?>) raw) {
                 if (++inspected > 256) break;
                 if (entity == null || !isEntityItem(entity.getClass(), names)) continue;
@@ -3706,8 +3707,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                         if (value instanceof String) label = (String) value;
                     }
                 } catch (Throwable ignored) { }
-                if (label == null || label.isEmpty()) label = "Item";
-                String itemId = itemRegistryId(stack, names);
+                if (label == null || label.trim().isEmpty()) label = "Item";
+                if (stack != null && (ids == null || ids.type != stack.getClass())) {
+                    ids = new ItemIds(stack.getClass(), names);
+                }
+                String itemId = ids == null ? "" : ids.itemRegistryId(stack);
                 if (itemId.isEmpty()) itemId = dev.aac.core.modules.render.ItemEspModel.key(label);
                 out.add(new EspTarget(x, y, z, 0.25, 0.25, label, 0.0, false, 0.0, itemId));
             }
@@ -3739,26 +3743,57 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         return out;
     }
 
-    /** Registry id (bare, e.g. {@code diamond}) of an ItemStack; empty when unavailable. */
-    private static String itemRegistryId(Object stack, NameResolver names) {
-        if (stack == null || names == null) return "";
-        try {
-            String itemField = names.fieldName(STACK, "item");
-            Field f = itemField == null ? null : findField(stack.getClass(), itemField);
-            Object item = f == null ? null : f.get(stack);
-            if (item == null) return "";
-            String registryField = names.fieldName("net/minecraft/item/Item", "itemRegistry");
-            Field registry = registryField == null ? null : findField(item.getClass(), registryField);
-            if (registry == null) return "";
-            String methodName = names.methodName("net/minecraft/util/RegistryNamespaced", "getNameForObject",
-                    "(Ljava/lang/Object;)Ljava/lang/Object;");
-            Method key = methodName == null ? null
-                    : findMethod(registry.getType(), methodName, new Class<?>[]{Object.class});
-            if (key == null) return "";
-            Object value = key.invoke(registry.get(null), item);
-            return value == null ? "" : normalizeItem(value.toString());
-        } catch (Throwable ignored) {
-            return "";
+    /** Cache member lookups for a scan, without retaining a world or registry instance. */
+    private static final class ItemIds {
+        final Class<?> type;
+        final NameResolver names;
+        final Method getter;
+        final Field item;
+        private Class<?> itemType, registryType;
+        private Field registry;
+        private Method key;
+
+        ItemIds(Class<?> type, NameResolver names) {
+            this.type = type;
+            this.names = names;
+            getter = findMethod(type, names.methodName(STACK, "getItem", "()Lnet/minecraft/item/Item;"),
+                    new Class<?>[0]);
+            item = findField(type, names.fieldName(STACK, "item"));
+        }
+
+        String itemRegistryId(Object stack) {
+            if (stack == null) return "";
+            try {
+                Object value = null;
+                if (getter != null) {
+                    try {
+                        value = getter.invoke(stack);
+                    } catch (ReflectiveOperationException ignored) { }
+                }
+                if (value == null && item != null) value = item.get(stack);
+                if (value == null) return "";
+                // Subclasses can hide short obfuscated field names. Prefer the declared Item type.
+                Class<?> owner = item != null && item.getType() != Object.class
+                        && item.getType().isInstance(value) ? item.getType() : value.getClass();
+                if (owner != itemType) {
+                    itemType = owner;
+                    registry = findField(owner, names.fieldName(ITEM, "itemRegistry"));
+                }
+                if (registry == null || !Modifier.isStatic(registry.getModifiers())) return "";
+                Object table = registry.get(null);
+                if (table == null) return "";
+                if (table.getClass() != registryType) {
+                    registryType = table.getClass();
+                    String method = names.methodName("net/minecraft/util/RegistryNamespaced",
+                            "getNameForObject", "(Ljava/lang/Object;)Ljava/lang/Object;");
+                    key = findMethod(registryType, method, new Class<?>[]{Object.class});
+                }
+                if (key == null || Modifier.isStatic(key.getModifiers())) return "";
+                Object id = key.invoke(table, value);
+                return id == null ? "" : dev.aac.core.modules.render.ItemEspModel.key(id.toString());
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+                return "";
+            }
         }
     }
 

@@ -8,7 +8,8 @@ Checks:
   2. CbNames.java carries exactly the table values for both builds;
   3. HookPlan constants and the other CB-aware Java sources only use names that
      appear in the table;
-  4. mapping/1.8.9/cb_names.tsv agrees with the table's class rows.
+  4. mapping/1.8.9/cb_names.tsv agrees with the table's class rows;
+  5. reflection resolves the expected members from the bridge's starting types.
 
 Usage:
   python tools/verify_cb_mapping.py
@@ -21,6 +22,7 @@ The old/new inputs default to the local build machine's CheatBreaker layout
 from __future__ import print_function
 
 import argparse
+import functools
 import os
 import re
 import sys
@@ -117,7 +119,7 @@ ROLE_FIELD = {
     "tag": "fieldTag",
     "getDisplayName": "methodDisplayName",
     "getMaxDamage": "methodMaxDamage",
-    "getMaxDamageAlt": "methodMaxDamageAlt",
+    "getMaxStackSize": "methodMaxStackSize",
     "getItemDamage": "methodItemDamage",
     "isDamageable": "methodDamageable",
     "getStrVsBlock": "methodGetStrVsBlock",
@@ -143,6 +145,7 @@ ROLE_FIELD = {
     "getFoodLevel": "methodFoodLevel",
     "drawString": "methodFontDraw",
     "getStringWidth": "methodFontWidth",
+    "fontRenderer": "fieldFont",
 }
 
 
@@ -169,6 +172,7 @@ class Store(object):
     def has(self, simple_name):
         return simple_name in self.files
 
+    @functools.lru_cache(maxsize=80)
     def load(self, simple_name):
         entry = self.files[simple_name]
         if self.zip is not None:
@@ -224,7 +228,12 @@ def check_rows(rows, old, new):
 
 
 def parse_cb_names_arrays(path):
-    text = open(path, "r", encoding="utf-8").read()
+    with open(path, encoding="utf-8") as source:
+        text = source.read()
+    # Array comments can agree with the TSV even when the constructor reads a wrong slot.
+    slots = re.findall(r'this\.(\w+)\s*=\s*v\[(\d+)\];', text)
+    if len(dict(slots)) != len(slots) or sorted(int(i) for _, i in slots) != list(range(len(slots))):
+        raise ValueError("duplicate or missing CbNames constructor slot")
     result = {}
     for build, start_marker in (("2026_11_0", "V_2026_11_0 = new CbNames"),
                                ("2026_12_3", "V_2026_12_3 = new CbNames")):
@@ -233,16 +242,23 @@ def parse_cb_names_arrays(path):
             raise ValueError("missing %s in CbNames.java" % start_marker)
         end = text.find("});", idx)
         block = text[idx:end]
-        values = {}
-        for m in re.finditer(r'"([^"]+)",\s*//\s*(\w+)', block):
-            values[m.group(2)] = m.group(1)
+        array = re.findall(r'"([^"]+)"', re.sub(r'//.*', '', block))
+        if len(array) != len(slots):
+            raise ValueError("CbNames %s has %d names for %d slots" % (build, len(array), len(slots)))
+        values = {field: array[int(i)] for field, i in slots}
+        constant = re.search(r'\bMC_' + build + r'\s*=\s*"([^"]+)"', text)
+        if not constant or constant.group(1) != values.get("mcClass"):
+            raise ValueError("CbNames MC_%s disagrees with mcClass" % build)
         result[build] = values
     return result
 
 
 def check_cb_names(rows, path):
     errors = []
-    arrays = parse_cb_names_arrays(path)
+    try:
+        arrays = parse_cb_names_arrays(path)
+    except ValueError as exc:
+        return [str(exc)]
     expected = {"2026_11_0": {}, "2026_12_3": {}}
     for r in rows:
         field = ROLE_FIELD.get(r["role"])
@@ -250,8 +266,6 @@ def check_cb_names(rows, path):
             continue
         expected["2026_11_0"][field] = r["old_name"]
         expected["2026_12_3"][field] = r["new_name"]
-    expected["2026_11_0"]["methodDisplayNameLegacy"] = expected["2026_11_0"]["methodDisplayName"]
-    expected["2026_12_3"]["methodDisplayNameLegacy"] = expected["2026_12_3"]["methodDisplayName"]
     for build in ("2026_11_0", "2026_12_3"):
         got = arrays[build]
         for field, value in expected[build].items():
@@ -294,6 +308,8 @@ def check_sources(rows, names_path):
         "CB_MC_RUN_TICK_2026_12_3": by_role["runTick"]["new_name"],
         "CB_MC_RUN_GAME_LOOP": by_role["runGameLoop"]["old_name"],
         "CB_MC_RUN_GAME_LOOP_2026_12_3": by_role["runGameLoop"]["new_name"],
+        "CB_MC_UPDATE_DISPLAY": by_role["updateDisplay"]["old_name"],
+        "CB_MC_UPDATE_DISPLAY_2026_12_3": by_role["updateDisplay"]["new_name"],
         "CB_CHAT_CLASS_2026_12_3": by_role["sendChatMessage"]["new_owner"],
         "CB_CHAT_SEND_2026_12_3": by_role["sendChatMessage"]["new_name"],
     }
@@ -326,8 +342,8 @@ def main(argv=None):
 
     rows = read_tsv(args.tsv)
     errors = []
-    src_errors = check_sources(rows, args.names)
-    errors.extend(src_errors)
+    errors.extend(check_sources(rows, args.names))
+    errors.extend(check_cb_names(rows, os.path.join(REPO_ROOT, SOURCES[2])))
 
     have_old = os.path.exists(args.old)
     have_new = os.path.exists(args.new)
@@ -347,7 +363,6 @@ def main(argv=None):
     old = Store(args.old)
     new = Store(args.new)
     errors.extend(check_rows(rows, old, new))
-    errors.extend(check_cb_names(rows, os.path.join(REPO_ROOT, SOURCES[2])))
     if errors:
         for e in errors:
             print("FAIL: " + e)

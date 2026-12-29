@@ -53,7 +53,7 @@ import java.util.function.Predicate;
  * In-game HUD and ClickGUI renderer for 1.8.9. It is called from the GuiIngame overlay hook
  * (see {@code Hooks.guiRender}) and draws through LWJGL's GL11 + the game's FontRenderer via
  * reflection, so neither the agent nor the core needs a compile-time Minecraft dependency.
- * Input (RSHIFT to open/close, mouse buttons, cursor) is polled directly from LWJGL; while the
+ * Input (HOME to open/close, mouse buttons, cursor) is polled directly from LWJGL; while the
  * GUI is open the game loses input focus and the cursor is released.
  */
 final class OverlayRenderer {
@@ -65,6 +65,11 @@ final class OverlayRenderer {
     private static final int GL_LINES = 1;
     private static final int GL_LINE_LOOP = 2;
     private static final int GL_TRIANGLE_FAN = 6;
+    private static final int GL_DEPTH_TEST = 0x0B71;
+    private static final int GL_CULL_FACE = 0x0B44;
+    private static final int GL_ALPHA_TEST = 0x0BC0;
+    private static final int GL_LIGHTING = 0x0B50;
+    private static final int GL_FOG = 0x0B60;
 
     private static final int ESP_RANGE = 64;
     private static final float ESP_NEAR = 0.05f;
@@ -74,7 +79,7 @@ final class OverlayRenderer {
     private static final int RADAR_BASE_SIZE = HudWidgetRegistry.byId(HudEditorState.RADAR).defaultWidth;
     private static final double RADAR_DEFAULT_RANGE = new RadarModule().setting("range").asNumber();
 
-    private static final int KEY_RSHIFT = 54;
+    private static final int KEY_HOME = 199;
     private static final int KEY_ESCAPE = 1;
 
     private static final int C_ACCENT = 0xFF7C8CFF;
@@ -87,6 +92,20 @@ final class OverlayRenderer {
     private static final int C_ON = 0xFF6FCF97;
     private static final int C_OFF = 0xFF555C6E;
     private static final int C_SEP = 0xFF2A3145;
+
+    // Modern dark palette (shadcn/ui-inspired) for the ClickGUI.
+    private static final int GUI_BG = 0xF50B0D12;
+    private static final int GUI_SIDEBAR = 0xFF0F1115;
+    private static final int GUI_CARD = 0xFF18181B;
+    private static final int GUI_CARD_HOVER = 0xFF1F2430;
+    private static final int GUI_BORDER = 0xFF27272A;
+    private static final int GUI_INPUT = 0xFF111318;
+    private static final int GUI_TEXT = 0xFFFAFAFA;
+    private static final int GUI_MUTED = 0xFFA1A1AA;
+    private static final int GUI_ACCENT = 0xFF8B5CF6;
+    private static final int GUI_ACCENT2 = 0xFF6366F1;
+    private static final int GUI_ON = 0xFF22C55E;
+    private static final int GUI_OFF = 0xFF52525B;
 
     private static final int HIT_CATEGORY = 0;
     private static final int HIT_MODULE = 1;
@@ -125,6 +144,9 @@ final class OverlayRenderer {
     private final ClassLoader loader;
     private final NameResolver names;
     private final ClickGuiState gui = new ClickGuiState();
+    private SmoothFont smoothFont;
+    private boolean smoothTried;
+    private float tx = 0f, ty = 0f, ts = 1f;
     private final List<Hit> hits = new ArrayList<Hit>();
 
     private boolean bound;
@@ -137,7 +159,7 @@ final class OverlayRenderer {
     private Object mouseHelper;
     private Method mGrabCursor, mUngrabCursor;
 
-    private Method glPush, glPop, glEnable, glDisable, glBlendFunc, glColor4f, glBegin, glEnd, glVertex2f;
+    private Method glPush, glPop, glEnable, glDisable, glIsEnabled, glBlendFunc, glColor4f, glBegin, glEnd, glVertex2f;
     private Method kIsKeyDown, mIsButtonDown, mGetMouseX, mGetMouseY, mSetGrabbed;
     private Method dGetWidth, dGetHeight;
     // CheatBreaker path: font renderer + custom ortho (no ScaledResolution/GuiIngame hooks).
@@ -155,7 +177,7 @@ final class OverlayRenderer {
     private boolean guiLogged;
     private boolean textMode;
     private boolean prevLeft, prevRight;
-    private boolean rshiftDown, escDown;
+    private boolean homeDown, escDown;
     private boolean guiWasOpen;
     private int mouseX, mouseY;
     private Setting dragSetting;
@@ -283,6 +305,10 @@ final class OverlayRenderer {
             glPop = gl.getMethod("glPopMatrix");
             glEnable = gl.getMethod("glEnable", int.class);
             glDisable = gl.getMethod("glDisable", int.class);
+            try {
+                glIsEnabled = gl.getMethod("glIsEnabled", int.class);
+            } catch (Throwable ignored) {
+            }
             glBlendFunc = gl.getMethod("glBlendFunc", int.class, int.class);
             glColor4f = gl.getMethod("glColor4f", float.class, float.class, float.class, float.class);
             glBegin = gl.getMethod("glBegin", int.class);
@@ -323,12 +349,16 @@ final class OverlayRenderer {
         cbMode = true;
         activeMc = mc;
         try {
-            String fontClass = CbNames.forMinecraftClass(mcClass.getName()).fontClass;
-            String drawName = CbNames.forMinecraftClass(mcClass.getName()).methodFontDraw;
-            String widthName = CbNames.forMinecraftClass(mcClass.getName()).methodFontWidth;
+            CbNames cbNames = CbNames.forMinecraftClass(mcClass.getName());
+            String fontClass = cbNames.fontClass;
+            String mainFontField = cbNames.fieldFont;
+            String drawName = cbNames.methodFontDraw;
+            String widthName = cbNames.methodFontWidth;
             for (Field f : allFields(mcClass)) {
                 String tn = f.getType().getName();
                 if (!fontClass.equals(tn)) continue;
+                // CB keeps two FontRenderer instances (ascii + galactic); use the main one.
+                if (mainFontField != null && !mainFontField.equals(f.getName())) continue;
                 f.setAccessible(true);
                 Object obj = f.get(mc);
                 if (obj == null) continue;
@@ -350,6 +380,10 @@ final class OverlayRenderer {
             glPop = gl.getMethod("glPopMatrix");
             glEnable = gl.getMethod("glEnable", int.class);
             glDisable = gl.getMethod("glDisable", int.class);
+            try {
+                glIsEnabled = gl.getMethod("glIsEnabled", int.class);
+            } catch (Throwable ignored) {
+            }
             glBlendFunc = gl.getMethod("glBlendFunc", int.class, int.class);
             glColor4f = gl.getMethod("glColor4f", float.class, float.class, float.class, float.class);
             glBegin = gl.getMethod("glBegin", int.class);
@@ -411,15 +445,15 @@ final class OverlayRenderer {
         boolean mainMenu = isMainMenu(screen);
         boolean blockingScreen = screen != null && !mainMenu;
         boolean guiOpenBefore = gui.isOpen();
-        boolean rshift = keyDown(KEY_RSHIFT);
+        boolean home = keyDown(KEY_HOME);
         boolean esc = keyDown(KEY_ESCAPE);
-        if (!blockingScreen && rshift && !rshiftDown) {
+        if (!blockingScreen && home && !homeDown) {
             setOpen(!gui.isOpen());
         }
         if (gui.isOpen() && esc && !escDown) {
             setOpen(false);
         }
-        rshiftDown = rshift;
+        homeDown = home;
         escDown = esc;
         if (blockingScreen && gui.isOpen()) {
             setOpen(false);
@@ -496,7 +530,7 @@ final class OverlayRenderer {
             if (map.isEmpty()) return;
             for (Integer code : map.keySet()) {
                 int k = code.intValue();
-                if (k == KEY_RSHIFT || k == KEY_ESCAPE) continue;
+                if (k == KEY_HOME || k == KEY_ESCAPE) continue;
                 boolean down = keyDown(k);
                 boolean wasDown = binds.isDown(k);
                 PanicModule panic = null;
@@ -519,6 +553,7 @@ final class OverlayRenderer {
         if (gui.isOpen() == open) return;
         gui.setOpen(open);
         if (open) {
+            AacLog.info("clickgui opened (mode=" + (cbMode ? "CB" : "VANILLA") + ")");
             hits.clear();
             dragSetting = null;
             prevLeft = false;
@@ -710,17 +745,33 @@ final class OverlayRenderer {
     private void drawFrame() throws Exception {
         int w;
         int h;
+        boolean depthWas = false, cullWas = false, alphaWas = false, lightWas = false, fogWas = false;
+        boolean blendWas = false, textureWas = false;
         if (cbMode) {
             int dw = ((Integer) dGetWidth.invoke(null)).intValue();
             int dh = ((Integer) dGetHeight.invoke(null)).intValue();
             w = Math.max(1, dw / 2);
             h = Math.max(1, dh / 2);
-            // Set up our own GUI ortho projection (y down), independent of CB's GL state.
+            // Our overlay hook runs before Display.update(), after the world and GUIs are drawn.
+            // Snapshot the fixed-function state left behind by CB, then isolate our 2D pass.
+            depthWas = glFlag(GL_DEPTH_TEST, false);
+            cullWas = glFlag(GL_CULL_FACE, false);
+            alphaWas = glFlag(GL_ALPHA_TEST, false);
+            lightWas = glFlag(GL_LIGHTING, false);
+            fogWas = glFlag(GL_FOG, false);
+            blendWas = glFlag(GL_BLEND, false);
+            textureWas = glFlag(GL_TEXTURE_2D, false);
+            disableIf(GL_CULL_FACE);
+            disableIf(GL_ALPHA_TEST);
+            disableIf(GL_LIGHTING);
+            disableIf(GL_FOG);
+            disableIf(GL_DEPTH_TEST);
+            // GUI ortho projection (y down). Vertices are emitted at z=0, so keep zero inside near/far.
             glMatrixMode.invoke(null, Integer.valueOf(GL_PROJECTION));
             glPush.invoke(null);
             glLoadIdentity.invoke(null);
             glOrtho.invoke(null, Double.valueOf(0), Double.valueOf(w), Double.valueOf(h), Double.valueOf(0),
-                    Double.valueOf(1000), Double.valueOf(3000));
+                    Double.valueOf(-2000), Double.valueOf(2000));
             glMatrixMode.invoke(null, Integer.valueOf(GL_MODELVIEW));
             glPush.invoke(null);
             glLoadIdentity.invoke(null);
@@ -756,9 +807,42 @@ final class OverlayRenderer {
                 glMatrixMode.invoke(null, Integer.valueOf(GL_PROJECTION));
                 glPop.invoke(null);
                 glMatrixMode.invoke(null, Integer.valueOf(GL_MODELVIEW));
+                if (blendWas) glEnable.invoke(null, Integer.valueOf(GL_BLEND));
+                if (textureWas) glEnable.invoke(null, Integer.valueOf(GL_TEXTURE_2D));
+                else glDisable.invoke(null, Integer.valueOf(GL_TEXTURE_2D));
+                restoreFlag(GL_DEPTH_TEST, depthWas);
+                restoreFlag(GL_CULL_FACE, cullWas);
+                restoreFlag(GL_ALPHA_TEST, alphaWas);
+                restoreFlag(GL_LIGHTING, lightWas);
+                restoreFlag(GL_FOG, fogWas);
+                textMode = textureWas;
             } else {
                 glPop.invoke(null);
             }
+        }
+    }
+
+    private boolean glFlag(int cap, boolean fallback) {
+        if (glIsEnabled == null) return fallback;
+        try {
+            return ((Boolean) glIsEnabled.invoke(null, Integer.valueOf(cap))).booleanValue();
+        } catch (Throwable ignored) {
+            return fallback;
+        }
+    }
+
+    private void disableIf(int cap) {
+        try {
+            glDisable.invoke(null, Integer.valueOf(cap));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void restoreFlag(int cap, boolean enabled) {
+        try {
+            if (enabled) glEnable.invoke(null, Integer.valueOf(cap));
+            else glDisable.invoke(null, Integer.valueOf(cap));
+        } catch (Throwable ignored) {
         }
     }
 
@@ -792,7 +876,7 @@ final class OverlayRenderer {
     private void drawHudEditor(int w, int h) {
         hits.clear();
         drawHudInternal(w, h, true);
-        String hint = "HUD editor: drag widgets  |  RMB reset  |  RSHIFT close";
+        String hint = "HUD editor: drag widgets  |  RMB reset  |  HOME close";
         int hw = textWidth(hint);
         rect((w - hw) / 2 - 6, h - 16, hw + 12, 13, C_BG);
         text(hint, (w - hw) / 2, h - 13, C_ACCENT);
@@ -1247,50 +1331,106 @@ final class OverlayRenderer {
         }
     }
 
+    /** Use one camera snapshot per HUD pass. Subtract in double precision before projection. */
+    private static final class EspCamera {
+        final double x, y, z;
+        final float[] view, proj;
+        final int w, h;
+
+        EspCamera(HudSource source, int w, int h) {
+            this.w = w;
+            this.h = h;
+            x = source.eyeX();
+            y = source.eyeY();
+            z = source.eyeZ();
+            view = CameraMath.viewMatrix(0, 0, 0, source.cameraYaw(), source.cameraPitch());
+            proj = CameraMath.perspective(source.fovDegrees(), (float) w / h, ESP_NEAR, 1000f);
+        }
+
+        static EspCamera read(HudSource source, int w, int h) {
+            try {
+                return new EspCamera(source, w, h);
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+
+        boolean inFront(double dx, double dy, double dz) {
+            return RenderCullingModel.inFront(view[2] * dx + view[6] * dy + view[10] * dz, ESP_NEAR);
+        }
+
+        EspModel.ScreenRect box(EspTarget t, double bottom, double width, double height) {
+            EspModel.ScreenRect r = EspModel.projectBox(t.x - x, bottom - y, t.z - z,
+                    width, height, view, proj, w, h);
+            if (!r.valid) return null;
+            float left = Math.max(0, r.x), top = Math.max(0, r.y);
+            float right = Math.min(w, r.right()), end = Math.min(h, r.bottom());
+            if (!(right > left && end > top)) return null;
+            if (left == r.x && top == r.y && right == r.right() && end == r.bottom()) return r;
+            return new EspModel.ScreenRect(left, top, right - left, end - top, true);
+        }
+    }
+
     /** Projects bed blocks from recent render records for the Bed Plates overlay. */
     static List<EspMarker> bedMarkers(HudSource source, ModuleManager modules, int w, int h) {
         if (source == null || modules == null || w <= 0 || h <= 0) return Collections.emptyList();
         BedPlatesModule bed = enabledModule(modules, "bed_plates", BedPlatesModule.class);
         if (bed == null) return Collections.emptyList();
-        double eyeX, eyeY, eyeZ;
-        float[] view, proj;
+        EspCamera camera = EspCamera.read(source, w, h);
+        return camera == null ? Collections.emptyList() : bedMarkers(source, bed, camera);
+    }
+
+    private static List<EspMarker> bedMarkers(HudSource source, BedPlatesModule bed, EspCamera camera) {
         List<VanillaBridge.BlockRecord> records;
         try {
-            eyeX = source.eyeX();
-            eyeY = source.eyeY();
-            eyeZ = source.eyeZ();
-            view = CameraMath.viewMatrix(eyeX, eyeY, eyeZ, source.cameraYaw(), source.cameraPitch());
-            proj = CameraMath.perspective(source.fovDegrees(), (float) w / h, ESP_NEAR, 1000f);
             records = source.blockRecords();
         } catch (Throwable ignored) {
             return Collections.emptyList();
         }
         if (records == null || records.isEmpty()) return Collections.emptyList();
-        String label = bed.showText() ? "Bed" : "";
-        int color = 0xFF55FFFF;
-        EspModel.Viewport viewport = new EspModel.Viewport(w, h);
-        List<EspMarker> markers = new ArrayList<>();
-        java.util.HashSet<String> seen = new java.util.HashSet<>();
-        for (int i = records.size() - 1; i >= 0; i--) {
-            VanillaBridge.BlockRecord record = records.get(i);
+        // Oldest first. A later non-bed record at the same position invalidates a stale bed.
+        java.util.Map<Long, VanillaBridge.BlockRecord> beds = new java.util.LinkedHashMap<>();
+        for (VanillaBridge.BlockRecord record : records) {
             if (record == null || record.state == null) continue;
-            String state = record.state.toLowerCase(java.util.Locale.ROOT);
+            String state = record.state;
             int bracket = state.indexOf('[');
-            String base = bracket >= 0 ? state.substring(0, bracket) : state;
-            if (!base.endsWith(":bed") && !base.equals("bed")) continue;
-            String key = record.x + ":" + record.y + ":" + record.z;
-            if (!seen.add(key)) continue;
-            double x = record.x + 0.5, y = record.y + 1.0, z = record.z + 0.5;
-            double dx = x - eyeX, dy = y - eyeY, dz = z - eyeZ;
-            if (!espVisible(view, dx, dy, dz)) continue;
-            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            if (!bed.shouldShow(distance)) continue;
-            RenderMath.Projected point = RenderMath.project(new RenderMath.Vec3(x, y, z), view, proj, 0, 0, w, h);
+            int end = bracket < 0 ? state.length() : bracket;
+            boolean isBed = (end == 3 || (end > 3 && state.charAt(end - 4) == ':'))
+                    && state.regionMatches(true, end - 3, "bed", 0, 3);
+            if (!isBed && beds.isEmpty()) continue;
+            long key = blockKey(record.x, record.y, record.z);
+            if (isBed) beds.put(key, record);
+            else beds.remove(key);
+        }
+        if (beds.isEmpty()) return Collections.emptyList();
+        boolean text = bed.showText();
+        EspModel.Viewport viewport = new EspModel.Viewport(camera.w, camera.h);
+        List<EspMarker> markers = new ArrayList<>();
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        for (VanillaBridge.BlockRecord record : beds.values()) {
+            // Canonicalize both halves to the foot and anchor the label halfway to the head.
+            String state = record.state.toLowerCase(java.util.Locale.ROOT);
+            int sx = state.contains("facing=east") ? 1 : state.contains("facing=west") ? -1 : 0;
+            int sz = state.contains("facing=south") ? 1 : state.contains("facing=north") ? -1 : 0;
+            boolean head = state.contains("part=head");
+            if (!head && !state.contains("part=foot")) sx = sz = 0;
+            int x = record.x - (head ? sx : 0), z = record.z - (head ? sz : 0);
+            if (!seen.add(blockKey(x, record.y, z))) continue;
+            double dx = x + 0.5 + sx * 0.5 - camera.x, dy = record.y + 1.0 - camera.y;
+            double dz = z + 0.5 + sz * 0.5 - camera.z;
+            if (!camera.inFront(dx, dy, dz) || !bed.shouldShow(Math.sqrt(dx * dx + dy * dy + dz * dz))) continue;
+            RenderMath.Projected point = RenderMath.project(new RenderMath.Vec3(dx, dy, dz),
+                    camera.view, camera.proj, 0, 0, camera.w, camera.h);
             if (!point.visible || !viewport.contains(point.screenX, point.screenY)) continue;
-            markers.add(new EspMarker(new EspModel.ScreenRect(point.screenX, point.screenY, 0f, 0f, true),
-                    color, label, false, false, false));
+            float radius = text ? 0f : 2f;
+            markers.add(new EspMarker(new EspModel.ScreenRect(point.screenX - radius, point.screenY - radius,
+                    2 * radius, 2 * radius, true), 0xFF55FFFF, text ? "Bed" : "", !text, false, false));
         }
         return markers;
+    }
+
+    private static long blockKey(int x, int y, int z) {
+        return ((long) x & 0x3ffffffL) << 38 | ((long) z & 0x3ffffffL) << 12 | (y & 0xfff);
     }
 
     /** One projected item/storage marker for the 2D ESP overlay. */
@@ -1323,17 +1463,12 @@ final class OverlayRenderer {
         ItemEspModule itemEsp = enabledModule(modules, "item_esp", ItemEspModule.class);
         StorageEspModule storageEsp = enabledModule(modules, "storage_esp", StorageEspModule.class);
         if (itemEsp == null && storageEsp == null) return Collections.emptyList();
-        double eyeX, eyeY, eyeZ;
-        float[] view, proj;
-        try {
-            eyeX = source.eyeX();
-            eyeY = source.eyeY();
-            eyeZ = source.eyeZ();
-            view = CameraMath.viewMatrix(eyeX, eyeY, eyeZ, source.cameraYaw(), source.cameraPitch());
-            proj = CameraMath.perspective(source.fovDegrees(), (float) w / h, ESP_NEAR, 1000f);
-        } catch (Throwable ignored) {
-            return Collections.emptyList();
-        }
+        EspCamera camera = EspCamera.read(source, w, h);
+        return camera == null ? Collections.emptyList() : itemStorageMarkers(source, itemEsp, storageEsp, camera);
+    }
+
+    private static List<EspMarker> itemStorageMarkers(HudSource source, ItemEspModule itemEsp,
+                                                       StorageEspModule storageEsp, EspCamera camera) {
         List<EspMarker> markers = new ArrayList<>();
         if (itemEsp != null) {
             List<EspTarget> items;
@@ -1343,18 +1478,12 @@ final class OverlayRenderer {
                 items = null;
             }
             if (items != null) {
-                for (int i = 0; i < items.size(); i++) {
-                    EspTarget t = items.get(i);
-                    if (t == null) continue;
-                    double dx = t.x - eyeX, dy = t.y - eyeY, dz = t.z - eyeZ;
-                    if (!espVisible(view, dx, dy, dz)) continue;
-                    double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                    String id = t.id.isEmpty() ? dev.aac.core.modules.render.ItemEspModel.key(t.name) : t.id;
-                    if (!itemEsp.shouldShow(id, distance)) continue;
-                    EspModel.ScreenRect r = EspModel.projectBox(t.x, t.y, t.z,
-                            t.width <= 0 ? 0.25 : t.width, t.height <= 0 ? 0.25 : t.height, view, proj, w, h);
-                    if (!r.valid) continue;
-                    String label = t.name == null || t.name.isEmpty() ? "Item" : t.name;
+                for (EspTarget t : items) {
+                    if (t == null || !t.finite() || !camera.inFront(t.x - camera.x, t.y - camera.y, t.z - camera.z)
+                            || !itemEsp.shouldShow(t.identifier(), t.distanceFrom(camera.x, camera.y, camera.z))) continue;
+                    EspModel.ScreenRect r = camera.box(t, t.y, t.boxWidth(false), t.boxHeight(false));
+                    if (r == null) continue;
+                    String label = t.name == null || t.name.trim().isEmpty() ? "Item" : t.name;
                     markers.add(new EspMarker(r, itemEsp.color(), label, true, false, itemEsp.tracers()));
                 }
             }
@@ -1367,20 +1496,16 @@ final class OverlayRenderer {
                 storages = null;
             }
             if (storages != null) {
-                for (int i = 0; i < storages.size(); i++) {
-                    EspTarget t = storages.get(i);
-                    if (t == null) continue;
-                    double dx = t.x - eyeX, dy = t.y - eyeY, dz = t.z - eyeZ;
-                    if (!espVisible(view, dx, dy, dz)) continue;
-                    double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                    String id = t.id.isEmpty() ? t.name : t.id;
-                    if (!storageEsp.shouldDraw(id, distance)) continue;
-                    double bw = t.width <= 0 ? 1.0 : t.width;
-                    double bh = t.height <= 0 ? 1.0 : t.height;
-                    // Storage targets sit at the block centre; project from the block bottom.
-                    EspModel.ScreenRect r = EspModel.projectBox(t.x, t.y - bh / 2.0, t.z, bw, bh, view, proj, w, h);
-                    if (!r.valid) continue;
-                    markers.add(new EspMarker(r, storageEsp.colorFor(id), t.name,
+                java.util.Set<Long> seen = new java.util.HashSet<>();
+                for (EspTarget t : storages) {
+                    if (t == null || !t.finite() || !camera.inFront(t.x - camera.x, t.y - camera.y, t.z - camera.z)) continue;
+                    String id = t.identifier();
+                    if (!storageEsp.shouldDrawAt(id, t.distanceFrom(camera.x, camera.y, camera.z), t.x, t.y, t.z)) continue;
+                    EspModel.ScreenRect r = camera.box(t, t.boxBottom(true), t.boxWidth(true), t.boxHeight(true));
+                    if (r == null || !seen.add(blockKey((int) Math.floor(t.x), (int) Math.floor(t.y),
+                            (int) Math.floor(t.z)))) continue;
+                    String label = t.name == null || t.name.trim().isEmpty() ? id : t.name;
+                    markers.add(new EspMarker(r, storageEsp.colorFor(id), label,
                             storageEsp.drawOutline(), storageEsp.drawFill(), storageEsp.tracers()));
                 }
             }
@@ -1389,7 +1514,7 @@ final class OverlayRenderer {
     }
 
     void drawEsp(ModuleManager modules, int w, int h) {
-        if (source == null || w <= 0 || h <= 0) return;
+        if (source == null || modules == null || w <= 0 || h <= 0) return;
         EspTracersModule tracers = enabledModule(modules, "tracers", EspTracersModule.class);
         PlayerEspModule players = enabledModule(modules, "player_esp", PlayerEspModule.class);
         NametagsModule tags = enabledModule(modules, "nametags", NametagsModule.class);
@@ -1407,26 +1532,19 @@ final class OverlayRenderer {
                 targets = null;
             }
         }
-        double eyeX, eyeY, eyeZ;
-        float[] view, proj;
-        try {
-            eyeX = source.eyeX();
-            eyeY = source.eyeY();
-            eyeZ = source.eyeZ();
-            view = CameraMath.viewMatrix(eyeX, eyeY, eyeZ, source.cameraYaw(), source.cameraPitch());
-            proj = CameraMath.perspective(source.fovDegrees(), (float) w / h, ESP_NEAR, 1000f);
-        } catch (Throwable ignored) {
-            return;
-        }
+        if ((targets == null || targets.isEmpty()) && itemEsp == null && storageEsp == null && beds == null) return;
+        EspCamera camera = EspCamera.read(source, w, h);
+        if (camera == null) return;
         if (targets != null) {
             for (int i = 0; i < targets.size(); i++) {
                 EspTarget t = targets.get(i);
-                if (t == null || !espVisible(view, t.x - eyeX, t.y - eyeY, t.z - eyeZ)) continue;
+                if (t == null || !t.finite() || !espVisible(camera.view,
+                        t.x - camera.x, t.y - camera.y, t.z - camera.z)) continue;
                 EspGeometry geometry = espGeometry(tracers, players, t);
                 int tagColor = nametagColor(tags, t, friends);
                 if (geometry == EspGeometry.NONE && tagColor == 0) continue;
-                EspModel.ScreenRect r = EspModel.projectBox(t.x, t.y, t.z, t.width, t.height, view, proj, w, h);
-                if (!r.valid) continue;
+                EspModel.ScreenRect r = camera.box(t, t.y, t.width, t.height);
+                if (r == null) continue;
                 if (geometry != EspGeometry.NONE) {
                     boolean trace = geometry == EspGeometry.BOX_AND_TRACER;
                     int color = trace ? tracers.color() : players.color();
@@ -1442,8 +1560,13 @@ final class OverlayRenderer {
                 }
             }
         }
-        List<EspMarker> markers = new ArrayList<>(itemStorageMarkers(source, modules, w, h));
-        if (beds != null) markers.addAll(bedMarkers(source, modules, w, h));
+        if (itemEsp != null || storageEsp != null) {
+            drawMarkers(itemStorageMarkers(source, itemEsp, storageEsp, camera), w, h);
+        }
+        if (beds != null) drawMarkers(bedMarkers(source, beds, camera), w, h);
+    }
+
+    private void drawMarkers(List<EspMarker> markers, int w, int h) {
         for (EspMarker m : markers) {
             int color = m.color;
             if (m.fill) rect(m.x, m.y, m.width, m.height, (color & 0x00FFFFFF) | 0x40000000);
@@ -1456,7 +1579,9 @@ final class OverlayRenderer {
             }
             if (m.tracer) line(w * 0.5f, h, m.centerX(), m.centerY(), color);
             if (!m.label.isEmpty()) {
-                text(m.label, m.centerX() - textWidth(m.label) * 0.5f, m.y - 10, color);
+                int width = textWidth(m.label);
+                float x = Math.max(0, Math.min(w - width, m.centerX() - width * 0.5f));
+                text(m.label, x, Math.max(0, m.y - 10), color);
             }
         }
     }
@@ -1571,138 +1696,320 @@ final class OverlayRenderer {
         }
         hits.clear();
         RootState state = RootState.get();
-        int pw = Math.min(500, w - 8);
-        int ph = Math.min(330, h - 8);
-        int x0 = (w - pw) / 2;
-        int y0 = (h - ph) / 2;
-        rect(0, 0, w, h, 0x40000000);
-        rect(x0, y0, pw, ph, C_BG);
-        rect(x0, y0, pw, 2, C_ACCENT);
+        rect(0, 0, w, h, 0x80000000);
+        float k = Math.min((w - 12f) / 620f, (h - 12f) / 400f);
+        if (k < 0.42f) k = 0.42f;
+        if (k > 1.38f) k = 1.38f;
+        tx = (w - 620f * k) / 2f;
+        ty = (h - 400f * k) / 2f;
+        ts = k;
+        try {
+            // Virtual design canvas: 620x400, uniformly scaled to fit the current GUI resolution.
+            roundRect(-4, -4, 628, 408, 18f, 0x33000000);
+            card(0, 0, 620, 400, 14f, GUI_BG, GUI_BORDER);
+            gradientRectH(16, 1, 588, 2f, GUI_ACCENT, GUI_ACCENT2);
 
-        // Header.
-        text("AAC", x0 + 12, y0 + 10, C_ACCENT);
-        text("ClickGUI", x0 + 12 + textWidth("AAC") + 6, y0 + 10, C_MUTED);
-        // Header buttons: language, profile, search.
-        String lang = I18n.get().language().id().toUpperCase(java.util.Locale.ROOT);
-        int langW = textWidth(lang) + 8;
-        int langX = x0 + pw - langW - 8;
-        rect(langX, y0 + 6, langW, 14, C_ROW);
-        text(lang, langX + 4, y0 + 9, C_TEXT);
-        hits.add(new Hit(HIT_LANG, null, langX, y0 + 6, langW, 14));
-        String prof = "P: " + state.activeProfile();
-        int profW = textWidth(prof) + 8;
-        int profX = langX - profW - 4;
-        rect(profX, y0 + 6, profW, 14, C_ROW);
-        text(prof, profX + 4, y0 + 9, C_TEXT);
-        hits.add(new Hit(HIT_PROFILE, null, profX, y0 + 6, profW, 14));
-        String hudLabel = "HUD";
-        int hudW = textWidth(hudLabel) + 8;
-        int hudX = profX - hudW - 4;
-        rect(hudX, y0 + 6, hudW, 14, C_ROW);
-        text(hudLabel, hudX + 4, y0 + 9, C_TEXT);
-        hits.add(new Hit(HIT_HUDEDIT, null, hudX, y0 + 6, hudW, 14));
-        int searchW = Math.max(40, hudX - (x0 + 12 + textWidth("AAC") + 6 + textWidth("ClickGUI") + 8) - 6);
-        int searchX = x0 + 12 + textWidth("AAC") + 6 + textWidth("ClickGUI") + 8;
-        rect(searchX, y0 + 6, searchW, 14, searching ? C_ROW : 0x662A3145);
-        String searchText = gui.search().isEmpty() ? (searching ? "" : "Search...") : gui.search();
-        text(searchText + (searching && (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : ""),
-                searchX + 4, y0 + 9, gui.search().isEmpty() ? C_MUTED : C_TEXT);
-        hits.add(new Hit(HIT_SEARCH, null, searchX, y0 + 6, searchW, 14));
+            // Header: brand, search, utility chips.
+            int chipY = 12;
+            int chipH = 22;
+            roundRect(14, chipY, 24, 24, 7f, GUI_ACCENT);
+            gradientRectH(14, chipY, 24, 24, GUI_ACCENT, GUI_ACCENT2);
+            text("A", 14 + (24 - textWidthF("A", 13f, true)) / 2f, chipY + 4.5f, 13f, true, 0xFFFFFFFF);
+            text("AAC", 46, chipY + 0.5f, 11.5f, true, GUI_TEXT);
+            text("ClickGUI", 46, chipY + 12f, 7.5f, false, GUI_MUTED);
 
-        // Category column.
-        int leftW = 92;
-        List<Category> cats = Category.ordered();
-        int cy = y0 + 30;
-        for (int i = 0; i < cats.size(); i++) {
-            Category c = cats.get(i);
-            boolean sel = c == gui.selectedCategory();
-            if (sel) {
-                rect(x0 + 6, cy, leftW, 18, C_ROW);
-                rect(x0 + 6, cy, 2, 18, C_ACCENT);
+            int right = 606;
+            String lang = I18n.get().language().id().toUpperCase(java.util.Locale.ROOT);
+            int langW = Math.max(28, Math.round(textWidthF(lang, 8.5f, true)) + 14);
+            int langX = right - langW;
+            chip(langX, chipY, langW, chipH, lang, GUI_TEXT);
+            addHit(HIT_LANG, null, langX, chipY, langW, chipH);
+
+            String prof = "P: " + state.activeProfile();
+            int profW = Math.max(38, Math.round(textWidthF(prof, 8.5f, false)) + 14);
+            int profX = langX - 6 - profW;
+            chip(profX, chipY, profW, chipH, fitText(prof, profW - 10, 8.5f, false), GUI_TEXT);
+            addHit(HIT_PROFILE, null, profX, chipY, profW, chipH);
+
+            String hudLabel = "HUD";
+            int hudW = Math.max(34, Math.round(textWidthF(hudLabel, 8.5f, true)) + 14);
+            int hudX = profX - 6 - hudW;
+            chip(hudX, chipY, hudW, chipH, hudLabel, GUI_TEXT);
+            addHit(HIT_HUDEDIT, null, hudX, chipY, hudW, chipH);
+
+            int brandEnd = 46 + Math.round(Math.max(textWidthF("AAC", 11.5f, true), textWidthF("ClickGUI", 7.5f, false))) + 12;
+            int searchRight = hudX - 8;
+            int searchW = Math.min(190, searchRight - brandEnd);
+            int searchX = searchRight - Math.max(64, searchW);
+            if (searchW < 64) {
+                searchW = 64;
+                searchX = searchRight - searchW;
             }
-            text(I18n.get().tr(c.labelKey()), x0 + 14, cy + 5, sel ? C_TEXT : C_MUTED);
-            hits.add(new Hit(HIT_CATEGORY, c, x0 + 6, cy, leftW, 18));
-            cy += 20;
-        }
+            card(searchX, chipY, searchW, chipH, 6f, searching ? 0xFF171A23 : GUI_INPUT,
+                    searching ? GUI_ACCENT : GUI_BORDER);
+            String searchText = gui.search().isEmpty() ? (searching ? "" : "Search...") : gui.search();
+            text(fitText(searchText + (searching && (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : ""),
+                    searchW - 16, 8.5f, false), searchX + 8, chipY + 7.2f, 8.5f, false,
+                    gui.search().isEmpty() ? GUI_MUTED : GUI_TEXT);
+            addHit(HIT_SEARCH, null, searchX, chipY, searchW, chipH);
 
-        // Module column.
-        int modX = x0 + 6 + leftW + 8;
-        int modW = 150;
-        int rowY = y0 + 30;
-        List<AacModule> mods = gui.visibleModules(state.modules().all());
-        if (mods.isEmpty()) {
-            text(I18n.get().tr("hud.no_modules"), modX + 4, rowY + 4, C_MUTED);
-        }
-        for (int i = 0; i < mods.size() && rowY + 18 < y0 + ph - 10; i++) {
-            AacModule m = mods.get(i);
-            boolean on = m.isEnabled();
-            boolean selected = m.id().equals(gui.selectedModuleId());
-            rect(modX, rowY, modW, 16, on ? 0xFF232B45 : (selected ? C_ROW : 0x661A1F2E));
-            rect(modX, rowY, 2, 16, on ? C_ON : C_OFF);
-            text(I18n.get().tr(m.nameKey()), modX + 8, rowY + 4, on ? C_TEXT : C_MUTED);
-            hits.add(new Hit(HIT_MODULE, m, modX, rowY, modW, 16));
-            rowY += 18;
-        }
+            int contentTop = 50;
+            int contentBottom = 372;
+            int contentH = contentBottom - contentTop;
 
-        // Settings column.
-        int setX = modX + modW + 10;
-        int setW = x0 + pw - setX - 10;
-        AacModule selectedModule = selectedModule(mods);
-        if (selectedModule != null) {
-            text(I18n.get().tr(selectedModule.nameKey()), setX, y0 + 30, C_TEXT);
-            text(I18n.get().tr(selectedModule.descKey()), setX, y0 + 42, C_MUTED);
-            String bind = listeningBind ? "[press key...]" : "[" + dev.aac.core.state.KeyNames.name(selectedModule.keybind()) + "]";
-            int bw = textWidth(bind);
-            rect(setX + setW - bw - 4, y0 + 26, bw + 4, 12, C_ROW);
-            text(bind, setX + setW - bw - 2, y0 + 28, C_ACCENT);
-            hits.add(new Hit(HIT_KEYBIND, selectedModule, setX + setW - bw - 4, y0 + 26, bw + 4, 12));
-            int sy = y0 + 60;
-            List<Setting> settings = gui.visibleSettings(selectedModule, 10);
-            for (int i = 0; i < settings.size() && sy + 22 < y0 + ph - 16; i++) {
-                Setting s = settings.get(i);
-                String label = I18n.get().has(s.labelKey()) ? I18n.get().tr(s.labelKey()) : s.id();
-                switch (s.kind()) {
-                    case BOOL: {
-                        text(label, setX, sy + 2, C_TEXT);
-                        int bx = setX + setW - 12;
-                        rect(bx, sy + 2, 12, 12, s.asBool() ? C_ACCENT : C_OFF);
-                        hits.add(new Hit(HIT_BOOL, s, setX, sy, setW, 16));
-                        break;
-                    }
-                    case MODE: {
-                        text(label, setX, sy + 2, C_TEXT);
-                        String mode = s.asModeName();
-                        text(mode, setX + setW - textWidth(mode), sy + 2, C_ACCENT);
-                        hits.add(new Hit(HIT_MODE, s, setX, sy, setW, 16));
-                        sy += 4;
-                        break;
-                    }
-                    case NUMBER: {
-                        String val = formatNumber(s.asNumber());
-                        text(label, setX, sy + 2, C_TEXT);
-                        text(val, setX + setW - textWidth(val), sy + 2, C_ACCENT);
-                        float frac = s.max() > s.min() ? (float) ((s.asNumber() - s.min()) / (s.max() - s.min())) : 0f;
-                        if (frac < 0f) frac = 0f;
-                        if (frac > 1f) frac = 1f;
-                        rect(setX, sy + 14, setW, 3, C_SEP);
-                        rect(setX, sy + 14, setW * frac, 3, C_ACCENT);
-                        hits.add(new Hit(HIT_SLIDER, s, setX, sy + 10, setW, 12));
-                        sy += 10;
-                        break;
-                    }
-                    default: {
-                        text(label, setX, sy + 2, C_TEXT);
-                        break;
+            // Category sidebar.
+            int sideX = 10;
+            int sideW = 104;
+            card(sideX, contentTop, sideW, contentH, 9f, GUI_SIDEBAR, GUI_BORDER);
+            List<Category> cats = Category.ordered();
+            int cy = contentTop + 8;
+            for (int i = 0; i < cats.size() && cy + 24 <= contentBottom - 4; i++) {
+                Category c = cats.get(i);
+                boolean sel = c == gui.selectedCategory();
+                if (sel) {
+                    card(sideX + 5, cy, sideW - 10, 24, 7f, 0xFF1E1B2E, 0xFF3B2F63);
+                    roundRect(sideX + 8, cy + 6, 3, 12, 1.5f, GUI_ACCENT);
+                }
+                text(fitText(I18n.get().tr(c.labelKey()), sideW - (sel ? 32 : 26), 9f, sel),
+                        sideX + (sel ? 16 : 13), cy + 7f, 9f, sel, sel ? GUI_TEXT : GUI_MUTED);
+                addHit(HIT_CATEGORY, c, sideX + 5, cy, sideW - 10, 24);
+                cy += 28;
+            }
+
+            // Module column.
+            int modX = sideX + sideW + 10;
+            int modW = 178;
+            List<AacModule> mods = gui.visibleModules(state.modules().all());
+            if (mods.isEmpty()) {
+                text(I18n.get().tr("hud.no_modules"), modX + 6, contentTop + 10f, 9f, false, GUI_MUTED);
+            }
+            int rowY = contentTop;
+            for (int i = 0; i < mods.size() && rowY + 24 <= contentBottom; i++) {
+                AacModule m = mods.get(i);
+                boolean on = m.isEnabled();
+                boolean selected = m.id().equals(gui.selectedModuleId());
+                card(modX, rowY, modW, 24, 7f, selected ? GUI_CARD_HOVER : GUI_CARD,
+                        selected ? GUI_ACCENT : GUI_BORDER);
+                if (on) roundRect(modX + 1, rowY + 7, 3, 10, 1.5f, GUI_ACCENT);
+                text(fitText(I18n.get().tr(m.nameKey()), modW - 52, 9f, selected),
+                        modX + 11, rowY + 7f, 9f, selected, on ? GUI_TEXT : GUI_MUTED);
+                int swW = 24;
+                int swH = 12;
+                int sx = modX + modW - swW - 8;
+                int sy = rowY + 6;
+                roundRect(sx, sy, swW, swH, swH / 2f, on ? GUI_ON : GUI_OFF);
+                float knobX = on ? sx + swW - swH + 2 : sx + 2;
+                roundRect(knobX, sy + 2, swH - 4, swH - 4, (swH - 4) / 2f, 0xFFFAFAFA);
+                addHit(HIT_MODULE, m, modX, rowY, modW, 24);
+                rowY += 27;
+            }
+
+            // Settings panel.
+            int panelX = modX + modW + 10;
+            int panelY = contentTop;
+            int panelW = 620 - panelX - 12;
+            int panelH = contentH;
+            card(panelX, panelY, panelW, panelH, 9f, GUI_CARD, GUI_BORDER);
+            int sx = panelX + 14;
+            int sxRight = panelX + panelW - 14;
+            int sw = sxRight - sx;
+            AacModule selectedModule = selectedModule(mods);
+            if (selectedModule != null) {
+                String title = I18n.get().tr(selectedModule.nameKey());
+                text(fitText(title, sw - 52, 11f, true), sx, panelY + 11f, 11f, true, GUI_TEXT);
+                String stateLbl = selectedModule.isEnabled() ? "ON" : "OFF";
+                int pillW = Math.round(textWidthF(stateLbl, 7.5f, true)) + 14;
+                boolean onState = selectedModule.isEnabled();
+                card(sxRight - pillW, panelY + 11, pillW, 16, 8f, onState ? 0xFF14251B : 0xFF1F2025,
+                        onState ? 0xFF22C55E : GUI_BORDER);
+                text(stateLbl, sxRight - pillW + (pillW - textWidthF(stateLbl, 7.5f, true)) / 2f,
+                        panelY + 15.5f, 7.5f, true, onState ? 0xFF4ADE80 : GUI_MUTED);
+                text(fitText(I18n.get().tr(selectedModule.descKey()), sw, 8f, false),
+                        sx, panelY + 28f, 8f, false, GUI_MUTED);
+
+                String bind = listeningBind ? "[press key...]" : "[" + dev.aac.core.state.KeyNames.name(selectedModule.keybind()) + "]";
+                int bw = Math.round(textWidthF(bind, 8f, true)) + 12;
+                int bx = sxRight - bw;
+                card(bx, panelY + 43, bw, 18, 5f, 0xFF14171F, listeningBind ? GUI_ACCENT : GUI_BORDER);
+                text(bind, bx + 6, panelY + 48f, 8f, true, GUI_ACCENT);
+                addHit(HIT_KEYBIND, selectedModule, bx, panelY + 43, bw, 18);
+                rect(sx, panelY + 68, sw, 1, GUI_BORDER);
+
+                int sy = panelY + 79;
+                int limitY = panelY + panelH - 8;
+                List<Setting> settings = gui.visibleSettings(selectedModule, 10);
+                for (int i = 0; i < settings.size(); i++) {
+                    Setting setting = settings.get(i);
+                    String label = I18n.get().has(setting.labelKey()) ? I18n.get().tr(setting.labelKey()) : setting.id();
+                    switch (setting.kind()) {
+                        case BOOL: {
+                            if (sy + 24 > limitY) break;
+                            text(fitText(label, sw - 42, 9f, false), sx, sy + 6f, 9f, false, GUI_TEXT);
+                            int tsw = 30;
+                            int tsh = 16;
+                            int switchX = sxRight - tsw;
+                            int switchY = sy + 4;
+                            roundRect(switchX, switchY, tsw, tsh, 8f, setting.asBool() ? GUI_ACCENT : GUI_OFF);
+                            float knobX = setting.asBool() ? switchX + tsw - tsh + 2 : switchX + 2;
+                            roundRect(knobX, switchY + 2, tsh - 4, tsh - 4, (tsh - 4) / 2f, 0xFFFAFAFA);
+                            addHit(HIT_BOOL, setting, sx, sy, sw, 24);
+                            sy += 28;
+                            break;
+                        }
+                        case MODE: {
+                            if (sy + 24 > limitY) break;
+                            text(fitText(label, sw - 86, 9f, false), sx, sy + 6f, 9f, false, GUI_TEXT);
+                            String mode = setting.asModeName();
+                            int modeW = Math.max(42, Math.min(sw - 20,
+                                    Math.round(textWidthF(mode, 8f, true)) + 14));
+                            int mx = sxRight - modeW;
+                            card(mx, sy + 2, modeW, 20, 6f, 0xFF171A22, GUI_BORDER);
+                            text(fitText(mode, modeW - 12, 8f, true), mx + 6, sy + 8f, 8f, true, GUI_ACCENT);
+                            addHit(HIT_MODE, setting, sx, sy, sw, 24);
+                            sy += 28;
+                            break;
+                        }
+                        case NUMBER: {
+                            if (sy + 36 > limitY) break;
+                            String val = formatNumber(setting.asNumber());
+                            text(fitText(label, sw - 52, 9f, false), sx, sy + 3f, 9f, false, GUI_TEXT);
+                            text(val, sxRight - textWidthF(val, 9f, true), sy + 3f, 9f, true, GUI_ACCENT);
+                            float frac = setting.max() > setting.min()
+                                    ? (float) ((setting.asNumber() - setting.min()) / (setting.max() - setting.min())) : 0f;
+                            if (frac < 0f) frac = 0f;
+                            if (frac > 1f) frac = 1f;
+                            int trackY = sy + 22;
+                            roundRect(sx, trackY, sw, 4, 2f, 0xFF27272A);
+                            if (frac > 0.01f) {
+                                roundRect(sx, trackY, Math.max(4, sw * frac), 4, 2f, GUI_ACCENT);
+                            }
+                            int knobX = (int) (sx + sw * frac);
+                            roundRect(knobX - 4, trackY - 3, 8, 8, 4f, 0xFFE4E4E7);
+                            addHit(HIT_SLIDER, setting, sx, sy + 16, sw, 14);
+                            sy += 42;
+                            break;
+                        }
+                        default: {
+                            if (sy + 20 > limitY) break;
+                            text(fitText(label, sw, 9f, false), sx, sy + 4f, 9f, false, GUI_TEXT);
+                            sy += 24;
+                            break;
+                        }
                     }
                 }
-                sy += 18;
+            } else {
+                text(I18n.get().tr("hud.select_module"), sx, panelY + 24f, 9f, false, GUI_MUTED);
             }
-        } else {
-            text(I18n.get().tr("hud.select_module"), setX, y0 + 34, C_MUTED);
+
+            // Footer.
+            rect(10, 374, 600, 1, GUI_BORDER);
+            String rightTag = "AAC 1.8.9";
+            int tagW = Math.round(textWidthF(rightTag, 7.5f, false));
+            text(fitText(I18n.get().tr("hud.gui_hint"), Math.max(40, 592 - tagW - 16), 7.5f, false),
+                    16, 382f, 7.5f, false, GUI_MUTED);
+            text(rightTag, 604 - tagW, 382f, 7.5f, false, 0xFF52525B);
+        } finally {
+            tx = 0f;
+            ty = 0f;
+            ts = 1f;
         }
-        // Footer.
-        rect(x0 + 6, y0 + ph - 20, pw - 12, 1, C_SEP);
-        text(I18n.get().tr("hud.gui_hint"), x0 + 12, y0 + ph - 14, C_MUTED);
+    }
+
+    private void addHit(int kind, Object payload, float x, float y, float w, float h) {
+        hits.add(new Hit(kind, payload, tx + x * ts, ty + y * ts, w * ts, h * ts));
+    }
+
+    private void chip(float x, float y, float w, float h, String label, int color) {
+        card(x, y, w, h, 6f, GUI_CARD, GUI_BORDER);
+        text(label, x + (w - textWidthF(label, 8.5f, false)) / 2f, y + 7.2f, 8.5f, false, color);
+    }
+
+    private void card(float x, float y, float w, float h, float r, int fill, int border) {
+        roundRect(x, y, w, h, r, border);
+        if (w > 2 && h > 2) roundRect(x + 1, y + 1, w - 2, h - 2, Math.max(0f, r - 1f), fill);
+    }
+
+    private void roundRect(float x, float y, float w, float h, float radius, int argb) {
+        if (w <= 0 || h <= 0) return;
+        x = tx + x * ts;
+        y = ty + y * ts;
+        w *= ts;
+        h *= ts;
+        radius *= ts;
+        float r = Math.max(0f, Math.min(radius, Math.min(w, h) / 2f));
+        setTextMode(false);
+        try {
+            setColor(argb);
+            glBegin.invoke(null, Integer.valueOf(GL_TRIANGLE_FAN));
+            glVertex2f.invoke(null, Float.valueOf(x + w / 2f), Float.valueOf(y + h / 2f));
+            if (r <= 0.01f) {
+                glVertex2f.invoke(null, Float.valueOf(x), Float.valueOf(y));
+                glVertex2f.invoke(null, Float.valueOf(x + w), Float.valueOf(y));
+                glVertex2f.invoke(null, Float.valueOf(x + w), Float.valueOf(y + h));
+                glVertex2f.invoke(null, Float.valueOf(x), Float.valueOf(y + h));
+                glVertex2f.invoke(null, Float.valueOf(x), Float.valueOf(y));
+            } else {
+                int steps = 6;
+                float[][] corners = {
+                        {x + w - r, y + r, -90f},
+                        {x + w - r, y + h - r, 0f},
+                        {x + r, y + h - r, 90f},
+                        {x + r, y + r, 180f}
+                };
+                float firstX = 0f, firstY = 0f;
+                for (int c = 0; c < 4; c++) {
+                    float cx = corners[c][0];
+                    float cy = corners[c][1];
+                    float start = corners[c][2];
+                    for (int s = 0; s <= steps; s++) {
+                        double a = Math.toRadians(start + 90.0 * s / steps);
+                        float px = (float) (cx + Math.cos(a) * r);
+                        float py = (float) (cy + Math.sin(a) * r);
+                        if (c == 0 && s == 0) {
+                            firstX = px;
+                            firstY = py;
+                        }
+                        glVertex2f.invoke(null, Float.valueOf(px), Float.valueOf(py));
+                    }
+                }
+                glVertex2f.invoke(null, Float.valueOf(firstX), Float.valueOf(firstY));
+            }
+            glEnd.invoke(null);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void gradientRectH(float x, float y, float w, float h, int left, int right) {
+        if (w <= 0 || h <= 0) return;
+        x = tx + x * ts;
+        y = ty + y * ts;
+        w *= ts;
+        h *= ts;
+        setTextMode(false);
+        try {
+            glBegin.invoke(null, Integer.valueOf(GL_QUADS));
+            setColor(left);
+            glVertex2f.invoke(null, Float.valueOf(x), Float.valueOf(y));
+            glVertex2f.invoke(null, Float.valueOf(x), Float.valueOf(y + h));
+            setColor(right);
+            glVertex2f.invoke(null, Float.valueOf(x + w), Float.valueOf(y + h));
+            glVertex2f.invoke(null, Float.valueOf(x + w), Float.valueOf(y));
+            glEnd.invoke(null);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private String fitText(String s, float maxWidth, float size, boolean bold) {
+        if (s == null) return "";
+        if (maxWidth <= 0) return "";
+        if (textWidthF(s, size, bold) <= maxWidth) return s;
+        String ellipsis = "..";
+        float limit = maxWidth - textWidthF(ellipsis, size, bold);
+        String out = s;
+        while (out.length() > 0 && textWidthF(out, size, bold) > limit) {
+            out = out.substring(0, out.length() - 1);
+        }
+        return out + ellipsis;
     }
 
     private AacModule selectedModule(List<AacModule> mods) {
@@ -1740,6 +2047,12 @@ final class OverlayRenderer {
 
     private void rect(float x, float y, float w, float h, int argb) {
         if (w <= 0 || h <= 0) return;
+        if (ts != 1f || tx != 0f || ty != 0f) {
+            x = tx + x * ts;
+            y = ty + y * ts;
+            w *= ts;
+            h *= ts;
+        }
         setTextMode(false);
         try {
             setColor(argb);
@@ -1753,13 +2066,45 @@ final class OverlayRenderer {
         }
     }
 
+    private void ensureSmooth() {
+        if (smoothTried) return;
+        smoothTried = true;
+        try {
+            if (loader != null) smoothFont = new SmoothFont(loader);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private float textWidthF(String s, float size, boolean bold) {
+        if (s == null || s.isEmpty()) return 0f;
+        ensureSmooth();
+        if (smoothFont != null && smoothFont.available()) {
+            float w = smoothFont.width(s, size * ts, bold);
+            if (w > 0f) return w / ts;
+            return 0f;
+        }
+        return textWidthLegacy(s);
+    }
+
     private void text(String s, float x, float y, int color) {
+        text(s, x, y, 9f, false, color);
+    }
+
+    private void text(String s, float x, float y, float size, boolean bold, int color) {
         if (s == null || s.isEmpty()) return;
+        float dx = tx + x * ts;
+        float dy = ty + y * ts;
+        ensureSmooth();
+        if (smoothFont != null && smoothFont.available()) {
+            smoothFont.draw(s, dx, dy + (size * ts) * 0.06f, size * ts, bold, color);
+            textMode = true;
+            return;
+        }
         if (cbMode) {
             if (cbFont == null || cbDrawString == null) return;
             setTextMode(true);
             try {
-                cbDrawString.invoke(cbFont, s, Float.valueOf(x), Float.valueOf(y), Integer.valueOf(color));
+                cbDrawString.invoke(cbFont, s, Float.valueOf(dx), Float.valueOf(dy), Integer.valueOf(color));
             } catch (Throwable ignored) {
             }
             return;
@@ -1768,16 +2113,20 @@ final class OverlayRenderer {
         setTextMode(true);
         try {
             if (mDrawShadow != null) {
-                mDrawShadow.invoke(font, s, Float.valueOf(x), Float.valueOf(y), Integer.valueOf(color));
+                mDrawShadow.invoke(font, s, Float.valueOf(dx), Float.valueOf(dy), Integer.valueOf(color));
             } else if (mDrawString != null) {
-                mDrawString.invoke(font, s, Integer.valueOf((int) x), Integer.valueOf((int) y), Integer.valueOf(color));
+                mDrawString.invoke(font, s, Integer.valueOf((int) dx), Integer.valueOf((int) dy), Integer.valueOf(color));
             }
         } catch (Throwable ignored) {
         }
     }
 
     private int textWidth(String s) {
-        if (s == null || s.isEmpty()) return 0;
+        return Math.round(textWidthF(s, 9f, false));
+    }
+
+    private float textWidthLegacy(String s) {
+        if (s == null || s.isEmpty()) return 0f;
         if (cbMode) {
             if (cbFont == null || cbStringWidth == null) return s.length() * 6;
             try {
@@ -1786,7 +2135,7 @@ final class OverlayRenderer {
                 return s.length() * 6;
             }
         }
-        if (mWidth == null) return 0;
+        if (mWidth == null) return 0f;
         try {
             return ((Integer) mWidth.invoke(font, s)).intValue();
         } catch (Throwable t) {

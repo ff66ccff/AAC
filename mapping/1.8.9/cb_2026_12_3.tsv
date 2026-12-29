@@ -30,7 +30,7 @@ EntityRenderer	class		IllllIIIIlIIIlIlIlIlllIIl			IlllIlllllIlIIlllIIllIIll		con
 thePlayer	field	IlIIIlIlIllIllIllIIllIlIl	IlllllIIlIIIlllIIIllIIIII	LIlllIIIIlllIIIllllIIlIllI;	IllllIIIIIlIllllIIIlIlIll	IlIIllIIlIlIIIlIIlllIlIlI	LIllllIllllIlIllIIIIlIlIIl;	confirmed	player field
 theWorld	field	IlIIIlIlIllIllIllIIllIlIl	IllIIIIIIllllIlIIIIIllIIl	LIlIIIIllIIllIlIllllIlllll;	IllllIIIIIlIllllIIIlIlIll	IllIIlIllllIIIIllllIIIlII	LIllIIllIIlIllllIIIIlIlIII;	confirmed	world field
 currentScreen	field	IlIIIlIlIllIllIllIIllIlIl	IllIIlIIllIIlIlIIllIlIIll	LIlIIIllIlIIIlIIIlIIIlllIl;	IllllIIIIIlIllllIIIlIlIll	IlIIIlllIlIllIlIIllIllIll	LIlIIIlIIlllIIlIIIlllIlIII;	confirmed	screen field
-fps	field	IlIIIlIlIllIllIllIIllIlIl	IlIllIIlllllIlIlIlIllIlll	I	IllllIIIIIlIllllIIIlIlIll	IllIIlllIlIlIlIlIIIlIlIII	I	confirmed	fps int field
+fps	field	IlIIIlIlIllIllIllIIllIlIl	IllIIIlIllIIIIlllIIllIIll	I	IllllIIIIIlIllllIIIlIlIll	IlllIIlIIIIIIIIIIIIIIIIIl	I	confirmed	published static FPS, copied before the per-frame counter resets
 gameSettings	field	IlIIIlIlIllIllIllIIllIlIl	IlIIIllIIIlllIllIlIIIIlIl	LIllIlIlIlIllIlllIIIlIlIll;	IllllIIIIIlIllllIIIlIlIll	IlIlIlIlIIllIllIlIlllIIll	LIlIlIIllIlIlIlIlIlIIIIIIl;	confirmed	settings field
 objectMouseOver	field	IlIIIlIlIllIllIllIIllIlIl	IlIIllIIlllIlllIllllllIlI	LIlIIIIIlllllIIIIIllIIIllI;	IllllIIIIIlIllllIIIlIlIll	IlIIIIIIIIllIIIIlIllIlIIl	LIllIllIIIIllllIllIlIIIlII;	confirmed	hit result field
 playerController	field	IlIIIlIlIllIllIllIIllIlIl	IllIIIlIlIIIlIlIllIIllllI	LIllIIIlIIlIlIIIIIlIIIIllI;	IllllIIIIIlIllllIIIlIlIll	IllllIlIlIllIIIllIIlllllI	LIlIlllIIllllIIllIlllIIIll;	confirmed	controller field
@@ -38,6 +38,8 @@ clickMouse	method	IlIIIlIlIllIllIllIIllIlIl	IlllllIIlIIIlllIIIllIIIII	()V	IllllI
 rightClickMouse	method	IlIIIlIlIllIllIllIIllIlIl	IlllIlIIIlIIllIIllIllIllI	()V	IllllIIIIIlIllllIIIlIlIll	IlIlllIIIIIIlllIllIlIIIll	()V	confirmed	right click handler (421 bytes)
 runTick	method	IlIIIlIlIllIllIllIIllIlIl	IlIIlIllIlIIIlIlIlllllIlI	()V	IllllIIIIIlIllllIIIlIlIll	IlIlIlIlIIllIllIlIlllIIll	()V	confirmed	
 runGameLoop	method	IlIIIlIlIllIllIllIIllIlIl	IlIIlIIIllIIIlIllIIllIIlI	()V	IllllIIIIIlIllllIIIlIlIll	IlllIIllIIIlIllllIlllIlIl	()V	confirmed	game loop (1292 bytes)
+fontRenderer	field	IlIIIlIlIllIllIllIIllIlIl	IlIIlIllIlIIIlIlIlllllIlI	LIlllllIllIIlIllIIlIIllIll;	IllllIIIIIlIllllIIIlIlIll	IllIIlIIlIlIIlIIlIllIlIIl	LIlIIllIllllIIlIlIIlIIIIIl;	confirmed	main ascii FontRenderer (fontRendererObj); galactic renderer excluded
+updateDisplay	method	IlIIIlIlIllIllIllIIllIlIl	IlIIIlIllIlIlIlIlIIIIIIll	()V	IllllIIIIIlIllllIIIlIlIll	IllllIllIIlIIlIIlllIIIIIl	()V	confirmed	calls Display.update; overlay hook entry (after world/GUI render)
 posX	field	IllIllIIllllIllIIlIllllIl	IlIIIlIlIIlllIllIlIIIIllI	D	IlIIIlIllIlllllIlIllIIlIl	IlIIlIIIllIIlIIlIlIlIIIll	D	confirmed	
 posY	field	IllIllIIllllIllIIlIllllIl	IlllllIIllIIllIIIIIllIIIl	D	IlIIIlIllIlllllIlIllIIlIl	IllllllIIIIIIlIIIlIllIlIl	D	confirmed	
 posZ	field	IllIllIIllllIllIIlIllllIl	IllllIlIlIIlIIlIlllIIIIIl	D	IlIIIlIllIlllllIlIllIIlIl	IlIlIIllllllIIlIlIllllIII	D	confirmed	
@@ -79,8 +81,8 @@ damage	field	IllllIIlIlIIIIIIIIIIIIIlI	IlIlllIlIlIIIIIIllIIIllll	I	IllllIIlIIIII
 item	field	IllllIIlIlIIIIIIIIIIIIIlI	IllIIlIlIlllIllIlIlllIlll	LIllIllllIIIllIIllllllIlIl;	IllllIIlIIIIIIlIlIllIllIl	IlIlIlIIIllIlllIlIlIlIIlI	LIlIIlIIIlIIIlIllllIIIIllI;	confirmed	
 tag	field	IllllIIlIlIIIIIIIIIIIIIlI	IlIlIlIIlIIllIIIlllIIlIII	LIlIIlIIllllIIlIllIllIIlll;	IllllIIlIIIIIIlIlIllIllIl	IlIllIllIlIIlIIIIIlIllIll	LIlIlIIllIllIIlIIIlIIlIlII;	confirmed	
 getDisplayName	method	IllllIIlIlIIIIIIIIIIIIIlI	IlIlIllllIIIllIlIlIIlIllI	()Ljava/lang/String;	IllllIIlIIIIIIlIlIllIllIl	IlllIlllIlllIIlIIIlIIIIIl	()Ljava/lang/String;	confirmed	96 bytes
-getMaxDamage	method	IllllIIlIlIIIIIIIIIIIIIlI	IllIIIIllIIlIIIllIIllIlll	()I	IllllIIlIIIIIIlIlIllIllIl	IllllIIIIIIlIIlIlIIllllIl	()I	confirmed	
-getMaxDamageAlt	method	IllllIIlIlIIIIIIIIIIIIIlI	IlIIllIIIIlIlIllIlIIlIlll	()I	IllllIIlIIIIIIlIlIllIllIl	IlIllIIlIIIlIIIIIIIIllllI	()I	confirmed	
+getMaxDamage	method	IllllIIlIlIIIIIIIIIIIIIlI	IllIIIIllIIlIIIllIIllIlll	()I	IllllIIlIIIIIIlIlIllIllIl	IllllIIIIIIlIIlIlIIllllIl	()I	confirmed	durability limit used by the item break check
+getMaxStackSize	method	IllllIIlIlIIIIIIIIIIIIIlI	IlIIllIIIIlIlIllIlIIlIlll	()I	IllllIIlIIIIIIlIlIllIllIl	IlIllIIlIIIlIIIIIIIIllllI	()I	confirmed	stack count limit used by inventory merging
 getItemDamage	method	IllllIIlIlIIIIIIIIIIIIIlI	IlIlIlIIlIIllIIIlllIIlIII	()I	IllllIIlIIIIIIlIlIllIllIl	IllllIlIlIIIlIIIIlIlllIII	()I	confirmed	
 isDamageable	method	IllllIIlIlIIIIIIIIIIIIIlI	IlIIIllIlIlIlllIlIlIIllII	()Z	IllllIIlIIIIIIlIlIllIllIl	IllIIlllIllllllIIIllIlIll	()Z	confirmed	59 bytes
 getStrVsBlock	method	IllllIIlIlIIIIIIIIIIIIIlI	IlIIllllIIIIIlIIIIllIIIll	(LIlIIIlIllIlIlIIlIIllllIlI;)F	IllllIIlIIIIIIlIlIllIllIl	IlIIIllllIIlIlIllIllllIII	(LIllIlIIlIIllIllIlllIIllIl;)F	confirmed	10 bytes
@@ -106,6 +108,6 @@ getIdFromItem	method	IllIllllIIIllIIllllllIlIl	IlIIIlIllIlIlIlIlIIIIIIll	(LIllIl
 getEffects	method	IllIllIIIlIlIllIIIIllIIII	IllllIIlIIIlllllIIIlIlIlI	(LIllllIIlIlIIIIIIIIIIIIIlI;)Ljava/util/List;	IllIlllIIIllIllIIIlIllIlI	IlIllIIlIIIlIIIIIIIIllllI	(LIllllIIlIIIIIIlIlIllIllIl;)Ljava/util/List;	confirmed	157 bytes
 windowId	field	IlIlIIIlllIIllIIIlIlIlIlI	IlIIIllIlIlIlllIlIlIIllII	I	IlIIIlIIIIllllIIlIIIlIllI	IlIIIIIIIlIIIlIlIIIlIIllI	I	confirmed	
 getFoodLevel	method	IlIlIIIIlIIIIIlIllIIIIIIl	IllIIlIlIlllIllIlIlllIlll	()I	IlIIllIlIIIIIIlIlIIllIIII	IllllIllIIIlIlIIllllIIllI	()I	confirmed	
-isSaturated	method	IlIlIIIIlIIIIIlIllIIIIIIl	IlIIllllIIIIIlIIIIllIIIll	()Z	IlIIllIlIIIIIIlIlIIllIIII	IlIIIllllIIlIlIllIllllIII	()Z	confirmed	
+needFood	method	IlIlIIIIlIIIIIlIllIIIIIIl	IlIIllllIIIIIlIIIIllIIIll	()Z	IlIIllIlIIIIIIlIlIIllIIII	IlIIIllllIIlIlIllIllllIII	()Z	confirmed	food level < 20
 drawString	method	IlllllIllIIlIllIIlIIllIll	IlIIIlIllIlIlIlIlIIIIIIll	(Ljava/lang/String;FFI)I	IlIIllIllllIIlIlIIlIIIIIl	IlIIIllllIIlIlIllIllllIII	(Ljava/lang/String;FFI)I	confirmed	22 bytes, no shadow
 getStringWidth	method	IlllllIllIIlIllIIlIIllIll	IlIIIlIllIlIlIlIlIIIIIIll	(Ljava/lang/String;)I	IlIIllIllllIIlIlIIlIIIIIl	IlIlllIlIllIIIIlIlllIIIII	(Ljava/lang/String;)I	confirmed	180 bytes

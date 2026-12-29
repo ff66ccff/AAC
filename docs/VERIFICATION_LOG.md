@@ -351,3 +351,18 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 
 - 失败原因与修复：旧脚本的 `-cp *` 加载了 29 个 jar，残留的 `legacy-0.1.0-SNAPSHOT-all.jar` 中的 Mixin 仍引用 `net.kyori.adventure.text.AbstractComponent`。`tools/run_lunar_1889.py` 按 `profiles/1.8/logs/ichor-boot.log` 为 JVM 与 Ichor 选取相同的 7 个 jar，单独传入 OptiFine、外部数据、UI 和原生库路径，未改安装包。
 - 实测通过：`--seconds 0` 和 AAC `-javaagent` 配合 `--seconds 40` 均显示单人及多人游戏菜单。`agent.log` 确认 premain 安装及 `net/minecraft/client/Minecraft` 补丁，`aac.log` 确认 `env=LUNAR` 与 NAMED 桥接，ticks 从 47 增至 335。测试进程均已停止，未进世界。
+
+## 2026-12-30 03:48–03:54（UTC+8）ClickGUI 可见性/字体修复与 Home 键、注入器 GUI 实机截图（离线 CB）
+
+| 项目 | 结果 |
+| --- | --- |
+| CB ClickGUI 可见性 | `tools/run_cb_1889.py --seconds 0` 启动 CB 2026.12.3 离线进程，等待 14s 后用 `dist/AacInjector/AacInjector.exe --inject <pid>` 注入；`aac.log`：`root started: env=CHEATBREAKER ...`、`cb overlay ready (font=CB FontRenderer, custom ortho)`；发送 Home 后：`clickgui opened (mode=CB)`、`clickgui drawn first time on 427x240`。截图 `E:\personal\Temp\opencode\clickgui_style5.png`（紧凑布局）与 `clickgui_settings.png`（悬浮 Aim Assist 显示设置/滑条/开关）可见且文字可读。**通过（离线 CB 脚本进程）**；官方 CB 启动器进程待用户重启后复测。 |
+| CB 主字体修复 | 发现 CB 有两个 FontRenderer（ASCII 主字体 / galactic）；`CbNames.fieldFont` + TSV `fontRenderer` 行指向主字体，`verify_cb_mapping.py` PASS 112 行；修复前截图 `clickgui_style4.png` 之前的文字为乱码，修复后 `clickgui_style5.png` 文字正常。 |
+| 注入器 GUI | 启动 `dist/AacInjector/AacInjector.exe` 截图 `E:\personal\Temp\opencode\injector_new.png`（空状态）；运行离线 CB 后截图 `injector_new_list.png`（识别 CheatBreaker 1.8.9，PID/状态/渐变按钮可见）。`--inject` 最小 Java 17 JVM 成功：`OK`、`agent.log patched net/minecraft/client/Minecraft (native JVMTI, 2 hook spec(s))`；`--list-out` 输出表头并退出 0。 |
+| 自动化检查 | `gradle :aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` 通过；`python tools/check_all.py` 全 PASS。 |
+
+## 2026-12-30 03:59（UTC+8）ClickGUI 平滑字体与自适应缩放（离线 CB）
+
+- `tools/run_cb_1889.py --seconds 0` 启动 CB 2026.12.3 离线进程，14s 后 `AacInjector.exe --inject` 注入，发送 Home。`aac.log`：`root started: env=CHEATBREAKER`、`cb overlay ready (font=CB FontRenderer, custom ortho)`、`clickgui opened (mode=CB)`、`clickgui drawn first time on 427x240`。
+- 截图 `E:\personal\Temp\opencode\clickgui_smooth.png`（876×536）：620×400 虚拟画布按 k≈0.58 缩放到 427×240 逻辑分辨率；AWT 平滑字体正常渲染（不再使用像素字体），模块列表/设置面板/滑条/开关/中文提示清晰可读；未出现 ERROR/异常日志。
+- 光源：`SmoothFont` 以反射调用 GL11 纹理接口；CB 与 vanilla 的 OpenGL 线程均可用；AWT 不可用时回退旧字体。

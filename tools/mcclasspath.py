@@ -90,11 +90,26 @@ def library_allowed(library, current_os, current_arch):
     if not rules:
         return True
 
-    allowed = True
+    # A rule list starts denied. An OS-specific allow must match this OS.
+    allowed = False
     for rule in rules:
         if rule_matches(rule, current_os, current_arch):
             allowed = rule.get("action") == "allow"
     return allowed
+
+
+def version_libraries(version, patch_ids):
+    if not patch_ids:
+        return version.get("libraries", [])
+
+    # HMCL keeps the original game libraries alongside each loader's additions.
+    patches = {patch["id"]: patch for patch in version.get("patches", [])}
+    libraries = []
+    for patch_id in patch_ids:
+        if patch_id not in patches:
+            raise ValueError("version JSON has no patch: " + patch_id)
+        libraries.extend(patches[patch_id]["libraries"])
+    return libraries
 
 
 def library_relative_path(library, use_downloads_path, arch):
@@ -135,10 +150,11 @@ def collect(args):
     included_libraries = 0
     natives = 0
 
-    with version_json.open("r", encoding="utf-8") as handle:
+    with version_json.open("r", encoding="utf-8-sig") as handle:
         version = json.load(handle)
 
-    for library in version.get("libraries", []):
+    seen = set()
+    for library in version_libraries(version, args.patch):
         if not isinstance(library, dict) or not library.get("name"):
             continue
         if not library_allowed(library, args.os_name, args.arch):
@@ -146,14 +162,18 @@ def collect(args):
 
         relative_path = library_relative_path(library, args.use_downloads_path, args.arch)
         library_path = absolute_path(os.path.join(libraries_dir, relative_path))
-        entries.append(library_path)
-        included_libraries += 1
-
-        if os.path.isfile(library_path):
-            total_bytes += os.path.getsize(library_path)
-        else:
-            warning_missing(library_path)
-            missing += 1
+        # Native platform entries can have only classifier jars installed.
+        # In 1.8.9 even the advertised plain LWJGL platform jar is an empty ZIP.
+        exists = os.path.isfile(library_path)
+        if library_path not in seen and (exists or not library.get("natives")):
+            seen.add(library_path)
+            entries.append(library_path)
+            included_libraries += 1
+            if exists:
+                total_bytes += os.path.getsize(library_path)
+            else:
+                warning_missing(library_path)
+                missing += 1
 
         native_path = native_relative_path(library, args.os_name, args.arch)
         if native_path is not None:
@@ -204,6 +224,8 @@ def build_parser():
     parser.add_argument("--libraries-dir", required=True, help="Minecraft libraries directory")
     parser.add_argument("--client-jar", help="optional client jar")
     parser.add_argument("--out", required=True, help="classpath output file")
+    parser.add_argument("--patch", action="append", default=[],
+                        help="select an HMCL patch by id, repeat in classpath order (e.g. --patch game)")
     parser.add_argument("--os", dest="os_name", choices=("windows", "linux", "macos"), default=default_os())
     parser.add_argument("--arch", choices=("x86_64", "x86"), default=default_arch())
     parser.add_argument("--extra", action="append", default=[], help="extra jar; may be repeated")

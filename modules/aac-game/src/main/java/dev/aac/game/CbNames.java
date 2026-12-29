@@ -78,7 +78,7 @@ final class CbNames {
     final String fieldTag;
     final String methodDisplayName;
     final String methodMaxDamage;
-    final String methodMaxDamageAlt;
+    final String methodMaxStackSize;
     final String methodItemDamage;
     final String methodDamageable;
     final String methodGetStrVsBlock;
@@ -104,7 +104,7 @@ final class CbNames {
     final String methodFoodLevel;
     final String methodFontDraw;
     final String methodFontWidth;
-    final String methodDisplayNameLegacy;
+    final String fieldFont;
 
     private CbNames(String[] v) {
         this.mcClass = v[0];
@@ -172,7 +172,7 @@ final class CbNames {
         this.fieldTag = v[62];
         this.methodDisplayName = v[63];
         this.methodMaxDamage = v[64];
-        this.methodMaxDamageAlt = v[65];
+        this.methodMaxStackSize = v[65];
         this.methodItemDamage = v[66];
         this.methodDamageable = v[67];
         this.methodGetStrVsBlock = v[68];
@@ -198,7 +198,7 @@ final class CbNames {
         this.methodFoodLevel = v[88];
         this.methodFontDraw = v[89];
         this.methodFontWidth = v[90];
-        this.methodDisplayNameLegacy = v[91];
+        this.fieldFont = v[91];
     }
 
     static CbNames forMinecraftClass(String className) {
@@ -226,7 +226,7 @@ final class CbNames {
             "IlllllIIlIIIlllIIIllIIIII", // fieldPlayer
             "IllIIIIIIllllIlIIIIIllIIl", // fieldWorld
             "IllIIlIIllIIlIlIIllIlIIll", // fieldScreen
-            "IlIllIIlllllIlIlIlIllIlll", // fieldFps
+            "IllIIIlIllIIIIlllIIllIIll", // fieldFps
             "IlIIIllIIIlllIllIlIIIIlIl", // fieldSettings
             "IlIIllIIlllIlllIllllllIlI", // fieldHitResult
             "IllIIIlIlIIIlIlIllIIllllI", // fieldController
@@ -276,7 +276,7 @@ final class CbNames {
             "IlIlIlIIlIIllIIIlllIIlIII", // fieldTag
             "IlIlIllllIIIllIlIlIIlIllI", // methodDisplayName
             "IllIIIIllIIlIIIllIIllIlll", // methodMaxDamage
-            "IlIIllIIIIlIlIllIlIIlIlll", // methodMaxDamageAlt
+            "IlIIllIIIIlIlIllIlIIlIlll", // methodMaxStackSize
             "IlIlIlIIlIIllIIIlllIIlIII", // methodItemDamage
             "IlIIIllIlIlIlllIlIlIIllII", // methodDamageable
             "IlIIllllIIIIIlIIIIllIIIll", // methodGetStrVsBlock
@@ -302,7 +302,7 @@ final class CbNames {
             "IllIIlIlIlllIllIlIlllIlll", // methodFoodLevel
             "IlIIIlIllIlIlIlIlIIIIIIll", // methodFontDraw
             "IlIIIlIllIlIlIlIlIIIIIIll", // methodFontWidth
-            "IlIlIllllIIIllIlIlIIlIllI", // methodDisplayNameLegacy
+            "IlIIlIllIlIIIlIlIlllllIlI", // fieldFont
     });
 
     /** CheatBreaker 1.8.9 build 2026.12.3. */
@@ -322,7 +322,7 @@ final class CbNames {
             "IlIIllIIlIlIIIlIIlllIlIlI", // fieldPlayer
             "IllIIlIllllIIIIllllIIIlII", // fieldWorld
             "IlIIIlllIlIllIlIIllIllIll", // fieldScreen
-            "IllIIlllIlIlIlIlIIIlIlIII", // fieldFps
+            "IlllIIlIIIIIIIIIIIIIIIIIl", // fieldFps
             "IlIlIlIlIIllIllIlIlllIIll", // fieldSettings
             "IlIIIIIIIIllIIIIlIllIlIIl", // fieldHitResult
             "IllllIlIlIllIIIllIIlllllI", // fieldController
@@ -372,7 +372,7 @@ final class CbNames {
             "IlIllIllIlIIlIIIIIlIllIll", // fieldTag
             "IlllIlllIlllIIlIIIlIIIIIl", // methodDisplayName
             "IllllIIIIIIlIIlIlIIllllIl", // methodMaxDamage
-            "IlIllIIlIIIlIIIIIIIIllllI", // methodMaxDamageAlt
+            "IlIllIIlIIIlIIIIIIIIllllI", // methodMaxStackSize
             "IllllIlIlIIIlIIIIlIlllIII", // methodItemDamage
             "IllIIlllIllllllIIIllIlIll", // methodDamageable
             "IlIIIllllIIlIlIllIllllIII", // methodGetStrVsBlock
@@ -398,6 +398,6 @@ final class CbNames {
             "IllllIllIIIlIlIIllllIIllI", // methodFoodLevel
             "IlIIIllllIIlIlIllIllllIII", // methodFontDraw
             "IlIlllIlIllIIIIlIlllIIIII", // methodFontWidth
-            "IlllIlllIlllIIlIIIlIIIIIl", // methodDisplayNameLegacy
+            "IllIIlIIlIlIIlIIlIllIlIIl", // fieldFont
     });
 }

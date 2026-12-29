@@ -127,7 +127,7 @@ class CbBridgeInventoryTest {
             this.name = name;
         }
 
-        public int IlIllIIlIIIlIIIIIIIIllllI() { return max; }
+        public int IllllIIIIIIlIIlIlIIllllIl() { return max; }
         public int IllllIlIlIIIlIIIIlIlllIII() { return damage; }
         public String IlllIlllIlllIIlIIIlIIIIIl() { return name; }
     }
@@ -148,7 +148,7 @@ class CbBridgeInventoryTest {
             this.name = name;
         }
 
-        public int IlIIllIIIIlIlIllIlIIlIlll() { return max; }
+        public int IllIIIIllIIlIIIllIIllIlll() { return max; }
         public int IlIlIlIIlIIllIIIlllIIlIII() { return damage; }
         public String IlIlIllllIIIllIlIlIIlIllI() { return name; }
     }

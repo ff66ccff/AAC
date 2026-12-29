@@ -86,23 +86,21 @@ Minecraft（`IlIIIlIlIllIllIllIIllIlIl`）通过四个公开实例字段分别�
 
 ## 3. 与 CbBridge 当前实现对照
 
-[CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 的 `bind()` 已按第 1 节的四个字段名查找。下表区分源码中的绑定和实际读取位置。
+[CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 的 `bind()` 通过 `CbNames` 查找四个字段。第 1 节列出的名称仅适用于 2026.11.0。下表区分源码中的绑定和实际读取位置。
 
 | 字段或逻辑 | 当前状态 | 源码中的用法 |
 | --- | --- | --- |
 | `fPlayer` | 已使用 | `player()` 读取本地玩家，供 `inWorld()`、坐标读取和 `espTargets()` 等使用。 |
 | `fWorld` | 已使用 | `inWorld()` 检查世界和玩家是否都非空，`ensureWorld()` 和 `espTargets()` 读取世界对象。 |
-| `fScreen` | 已绑定，界面状态判断待接入 | `install()` 记录字段是否找到。当前类没有通过该字段读取界面对象。 |
-| `fSettings` | 已使用 | `bindKeys()` 按字段名查找攻击、使用、前进和跳跃键，`pressed()` 读取按住状态。 |
-| `fWorldEntities` | 已按确切字段名绑定并用于遍历 | `ensureWorld()` 从当前 WorldClient 对象及其父类查找 `IlIIIIIlIIlIllIIIIllIIIll`，并确认声明类型可赋给 `List`；仅在确切字段缺失时，才回退到按首元素坐标字段猜测列表。该回退条件无法区分多个实体列表。 |
+| `fScreen` | 已使用 | `tick()` 读取界面对象，结合 `inWorld()` 判断是否允许快捷栏等动作。`screen=true` 仅表示找到字段。 |
+| `fSettings` | 已使用 | `bindKeys()` 按字段名查找攻击、使用、前进、跳跃和潜行键，`pressed()` 读取按住状态。 |
+| `fWorldEntities` | 已接入按需查找 | `ensureWorld()` 按 `CbNames.fieldEntityList` 查找 `List` 字段。名称或类型不匹配时尝试通过首个元素的坐标字段识别非空列表。 |
 
-实体列表语义仍有一处限制：
-
-- 静态与运行时记录确认主列表字段及元素类型，但这不证明它就是每 tick 都更新的列表。`espTargets()` 遍历该列表，玩家判断则沿实体类的父类链匹配 `CB_PLAYER`（`IllIIllIlIllllllllIlIlIlI`）。
+`espTargets()` 遍历列表并排除自身，以 `livingBaseClass` 继承关系估计玩家标记，可能把其他生物也计入。实体列表中的成员是否每 tick 更新、分类是否正确以及坐标是否匹配都需进世界核对。[2026.12.3 冒烟日志](CB_REMAP_2026_12_3.md)中的 `world=true` 只证明世界字段已绑定。
 
 ## 4. 相关文档与复查
 
-- [CB_KEYBINDING.md](CB_KEYBINDING.md) 记录了 GameSettings 到四个按键字段的访问路径。文末的修改建议需结合当前源码阅读，桥接已使用第 1 节的设置字段和四个按键字段。
+- [CB_KEYBINDING.md](CB_KEYBINDING.md) 记录四个动作的字节码证据和当前五个动作键的绑定与复测范围。
 - [CB_WORLD_ENTITIES.md](CB_WORLD_ENTITIES.md) 讨论了实体集合与每刻更新的区别。核对玩家列表时请以第 2 节的完整字段名 `IlIIIllllIllIIIIlIlllIlll` 为准。`javap` 显示加入方法在 58 判断玩家类型，在 71 读取该字段，在 76 调用 `add`。
 - [CB_ARMOR_POTIONS.md](CB_ARMOR_POTIONS.md#运行时实测补充已接入-cbbridge) 记录 `-Daac.cbprobe=true` 的运行时探测结果；[CB_FIELDS_MORE.md](CB_FIELDS_MORE.md#运行时探测确认cbprobe) 汇总运行时字段核对。运行时记录支持实体列表字段映射，但 tick 专用语义仍待单独验证。
 

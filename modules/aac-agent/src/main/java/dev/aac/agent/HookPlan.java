@@ -119,6 +119,8 @@ public final class HookPlan {
     public static final String CB_MC_RUN_TICK = "IlIIlIllIlIIIlIlIlllllIlI";
     /** CheatBreaker's {@code Minecraft#runGameLoop()V}: called once per rendered frame. */
     public static final String CB_MC_RUN_GAME_LOOP = "IlIIlIIIllIIIlIllIIllIIlI";
+    /** updateDisplay(): called after world/GUI rendering, immediately before Display.update(). */
+    public static final String CB_MC_UPDATE_DISPLAY = "IlIIIlIllIlIlIlIlIIIIIIll";
 
     /** CheatBreaker 1.8.9 (build 2026.12.3) obfuscated Minecraft class. */
     public static final String CB_MC_CLASS_2026_12_3 = "IllllIIIIIlIllllIIIlIlIll";
@@ -126,6 +128,8 @@ public final class HookPlan {
     public static final String CB_MC_RUN_TICK_2026_12_3 = "IlIlIlIlIIllIllIlIlllIIll";
     /** CheatBreaker 2026.12.3 {@code Minecraft#runGameLoop()V}. */
     public static final String CB_MC_RUN_GAME_LOOP_2026_12_3 = "IlllIIllIIIlIllllIlllIlIl";
+    /** updateDisplay() for 2026.12.3 (same role: Display.update() caller). */
+    public static final String CB_MC_UPDATE_DISPLAY_2026_12_3 = "IllllIllIIlIIlIIlllIIIIIl";
     /** CheatBreaker 2026.12.3 chat send entry (EntityPlayerSP base). */
     public static final String CB_CHAT_CLASS_2026_12_3 = "IllllIllllIlIllIIIIlIlIIl";
     public static final String CB_CHAT_SEND_2026_12_3 = "IllllIllIIIlIlIIllllIIllI";
@@ -244,13 +248,14 @@ public final class HookPlan {
      */
     public static List<Target> cheatbreaker1889() {
         List<Target> out = new ArrayList<>();
-        // 2026.11.0
+        // 2026.11.0. Draw the overlay at updateDisplay() entry (after the world and GUIs were
+        // rendered, just before Display.update) so runGameLoop's glClear cannot wipe it.
         out.add(new Target(CB_MC_CLASS, CB_MC_RUN_TICK, "()V", HookSpec.Point.ENTRY, Hooks.CLIENT_TICK));
-        out.add(new Target(CB_MC_CLASS, CB_MC_RUN_GAME_LOOP, "()V", HookSpec.Point.ENTRY, Hooks.CLIENT_RENDER));
+        out.add(new Target(CB_MC_CLASS, CB_MC_UPDATE_DISPLAY, "()V", HookSpec.Point.ENTRY, Hooks.CLIENT_RENDER));
         // 2026.12.3 (all names re-randomized)
         out.add(new Target(CB_MC_CLASS_2026_12_3, CB_MC_RUN_TICK_2026_12_3, "()V",
                 HookSpec.Point.ENTRY, Hooks.CLIENT_TICK));
-        out.add(new Target(CB_MC_CLASS_2026_12_3, CB_MC_RUN_GAME_LOOP_2026_12_3, "()V",
+        out.add(new Target(CB_MC_CLASS_2026_12_3, CB_MC_UPDATE_DISPLAY_2026_12_3, "()V",
                 HookSpec.Point.ENTRY, Hooks.CLIENT_RENDER));
         return out;
     }

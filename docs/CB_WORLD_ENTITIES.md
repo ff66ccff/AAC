@@ -6,7 +6,7 @@
 
 `WorldClient`（`IlIIIIllIIllIlIllllIlllll`）直接继承 `World`（`IlIlIIIIIlIllIIlllIIIIlll`）；`World` 直接继承 `java.lang.Object`。`WorldClient` 本身没有声明 `List<Entity>`，它声明了三个 Set，其中两个是 `Set<Entity>`，另一个的元素类型是 `IlIIlIlIlIllIlIlIllIlllIl`。父类有三个 `List<Entity>` 字段和一个玩家列表。
 
-若 `CbBridge.espTargets()` 需要遍历当前世界全部已登记实体，静态证据最强的候选是父类字段 `IlIIIIIlIIlIllIIIIllIIIll`（`List<IllIllIIllllIllIIlIllllIl>`，元素类型为 Entity）。加入、移除、筛选遍历和 getter 都指向该字段。但本次没有找到足以证明游戏 tick 循环对该字段每项调用 Entity tick 的证据；因此“加载实体集合”与“本帧正在 tick 的集合”不可直接画等号。tick 专用候选 `IllIlIIIIlllIlIIllllIIllI` 的实际角色也未静态确认。**需运行时验证** tick 语义及 CbBridge 适用字段。
+`CbBridge.espTargets()` 通过 `ensureWorld()` 查找实体列表。2026.11.0 名表中对应的父类字段为 `IlIIIIIlIIlIllIIIIllIIIll`（`List<IllIllIIllllIllIIlIllllIl>`，元素类型为 Entity）。加入、移除、筛选遍历和 getter 都指向该字段。但本次没有找到足以证明游戏 tick 循环对该字段每项调用 Entity tick 的证据；因此“加载实体集合”与“本帧正在 tick 的集合”不可直接画等号。tick 专用候选 `IllIlIIIIlllIlIIllllIIllI` 的实际角色也未静态确认。**待进世界实测**的项目包括列表内容、坐标、实体分类及 tick 语义。
 
 Entity 坐标在该 class 中是公开字段，不是 `getPosX/Y/Z()` 形式的 getter：X=`IlIIIlIlIIlllIllIlIIIIllI`、Y=`IlllllIIllIIllIIIIIllIIIl`、Z=`IllllIlIlIIlIIlIlllIIIIIl`，三者在 `javap -p -v` 中的 descriptor 都是 `D`。可读实体名称对应公开无参 `String f_()`：`javap -p -c` 显示它在 0–11 按条件返回自定义名，在 12–74 取得/格式化实体名。`IllIllllIIIIIlIIlIllllllI()` 虽也返回 String，但偏移 0–4 只是调用静态 helper 并直接返回，不能据返回类型将它当作 `getName()`。Minecraft 的 `IllIIIIIIllllIlIIIIIllIIl` 是 `WorldClient` 实例字段；方法链中的 `getfield` 已确认它的类型。
 
@@ -32,13 +32,13 @@ Entity 坐标在该 class 中是公开字段，不是 `getPosX/Y/Z()` 形式的 
 
 注意：`WorldClient` 构造代码把 `IlIIIIlIIlIlIlIllllIlIllI` 和 `IllllIIlIIIlllllIIIlIlIlI` 初始化为 HashSet；字段的泛型只证明声明元素类型，不代表其运行时集合在所有生命周期阶段都非空或语义相同。
 
-## tick 判定与桥接建议
+## tick 判定与桥接现状
 
 WorldClient 的无参 `IlIIIlIllIlIlIlIlIIIIIIll()` 在偏移 1 调父类同名无参方法，然后处理自己的集合；这能证明该方法属于世界更新路径，但没有在这段 WorldClient 方法里出现对 Entity 列表执行 `Entity.tick()` 的证据。父类实体主列表的注册、删除和筛选遍历证据很完整；而另一个 Entity 列表 `IllIlIIIIlllIlIIllllIIllI` 有按索引逐项处理的循环。仅凭这些片段不能断定哪个集合正是游戏循环每 tick 调用的列表。
 
-建议 `CbBridge.ensureWorld` 先从 Minecraft 字段 `IllIIIIIIllllIlIIIIIllIIl` 取得 WorldClient。对 `espTargets`，优先把 `IlIIIIIlIIlIllIIIIllIIIll` 作为全体已登记 Entity 候选；在确认前将其标记为静态候选。不要把玩家专用 `IlIIIllllIllIIIIlIlllIlll`、待卸载 `IlllIlIIlIlIlIllIlIlIIlll` 或未确认的 tick 候选 `IllIlIIIIlllIlIIllllIIllI` 混为同一语义。
+`ensureWorld()` 优先使用 `CbNames.fieldEntityList`，在字段缺失或类型不符时才按首元素的坐标字段查找非空列表。这一回退条件无法区分所有列表。`espTargets()` 按 `livingBaseClass` 的继承关系推断玩家身份，实际分类仍待验证。
 
-运行时探测建议在进入世界后、主线程上以低频率（例如每秒一次）记录：主实体列表、tick 候选列表、待卸载列表的字段名、size、前几个元素的运行时类名、是否含本地玩家，以及各列表是否随实体出现/离开而变化；玩家列表可单独记录。若需证明 tick 归属，再对候选循环/Entity tick 方法做临时探针，记录本帧被调用的实体 identity，并与候选列表成员比对。不要在每帧完整打印实体，以免刷屏和改变时序。桥接读取坐标字段 `IlIIIlIlIIlllIllIlIIIIllI` / `IlllllIIllIIllIIIIIllIIIl` / `IllllIlIlIIlIIlIlllIIIIIl`，读取名称时调用 `f_()`；不应把 `IllIllllIIIIIlIIlIllllllI()` 当成 getName。
+运行时探测建议在进入世界后、主线程上以低频率（例如每秒一次）记录：主实体列表、tick 候选列表、待卸载列表的字段名、size、前几个元素的运行时类名、是否含本地玩家，以及各列表是否随实体出现/离开而变化；玩家列表可单独记录。若需证明 tick 归属，再对候选循环/Entity tick 方法做临时探针，记录本帧被调用的实体 identity，并与候选列表成员比对。不要在每帧完整打印实体，以免刷屏和改变时序。桥接读取坐标字段 `IlIIIlIlIIlllIllIlIIIIllI` / `IlllllIIllIIllIIIIIllIIIl` / `IllllIlIlIIlIIlIlllIIIIIl`，名称方法按 `CbNames.methodEntityName` 选择，2026.11.0 为 `f_()`，2026.12.3 为 `c_()`。[离线启动记录](CB_REMAP_2026_12_3.md)只确认初始化和回调，未核对实体列表内容。
 
 ## 复查命令
 

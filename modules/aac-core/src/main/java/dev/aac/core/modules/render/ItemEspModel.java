@@ -29,19 +29,10 @@ public final class ItemEspModel {
         if (showAllItems) {
             return itemId != null;
         }
-        if (onlyValuable) {
-            String key = key(itemId);
-            if (key.isEmpty()) {
-                return false;
-            }
-            for (String valuable : VALUABLE) {
-                if (key(valuable).equals(key)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        return false;
+        if (!onlyValuable) return false;
+        String id = normalize(itemId);
+        if (id.isEmpty()) return false;
+        return VALUABLE.contains(id.indexOf(':') < 0 ? "minecraft:" + id : id);
     }
 
     /** Normalized id without the optional {@code minecraft:} namespace (e.g. {@code diamond}). */

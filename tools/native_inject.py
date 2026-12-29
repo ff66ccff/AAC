@@ -24,10 +24,14 @@ TOOLS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TOOLS_DIR.parent
 SRC_DIR = TOOLS_DIR / "native_injector"
 BUILD_DIR = SRC_DIR / "build"
+DIST_DIR = REPO_ROOT / "dist" / "AacInjector"
 DLL_SRC = SRC_DIR / "aac_inject.cpp"
 EXE_SRC = SRC_DIR / "injector.cpp"
+GUI_SRC = SRC_DIR / "aac_injector_gui.cpp"
+USAGE_SRC = SRC_DIR / "USAGE.txt"
 DLL = BUILD_DIR / "aac_inject.dll"
 EXE = BUILD_DIR / "Injector.exe"
+GUI = BUILD_DIR / "AacInjector.exe"
 LOG = BUILD_DIR / "aac_inject.log"
 DEFAULT_JAR = REPO_ROOT / "modules" / "aac-agent" / "build" / "libs" / "aac-agent.jar"
 DEFAULT_GXX = os.environ.get("AAC_GXX", r"D:\mingw64\bin\g++.exe")
@@ -53,17 +57,17 @@ def _jdk_includes():
 
 
 def needs_build():
-    if not DLL.is_file() or not EXE.is_file():
+    if not DLL.is_file() or not EXE.is_file() or not GUI.is_file():
         return True
-    dll_mtime = DLL.stat().st_mtime
-    exe_mtime = EXE.stat().st_mtime
-    return (DLL_SRC.stat().st_mtime > dll_mtime) or (EXE_SRC.stat().st_mtime > exe_mtime)
+    return (DLL_SRC.stat().st_mtime > DLL.stat().st_mtime
+            or EXE_SRC.stat().st_mtime > EXE.stat().st_mtime
+            or GUI_SRC.stat().st_mtime > GUI.stat().st_mtime)
 
 
 def build(force=False):
-    """Compiles the helper DLL and injector exe. Returns (dll, exe) or raises RuntimeError."""
+    """Compiles the helper DLL, CLI injector and GUI injector. Returns (dll, exe, gui)."""
     if not force and not needs_build():
-        return DLL, EXE
+        return DLL, EXE, GUI
     gxx = _find_gxx()
     if not gxx:
         raise RuntimeError("g++ not found (set AAC_GXX or install MinGW-w64)")
@@ -77,15 +81,40 @@ def build(force=False):
                "-I", inc_jdk, "-I", inc_win, str(DLL_SRC), "-o", str(DLL),
                "-static", "-static-libgcc", "-static-libstdc++"]
     exe_cmd = common + ["-municode", str(EXE_SRC), "-o", str(EXE)]
-    print("building:", " ".join(dll_cmd), flush=True)
-    result = subprocess.run(dll_cmd, cwd=str(REPO_ROOT), check=False)
-    if result.returncode != 0:
-        raise RuntimeError("g++ failed to build %s (exit %d)" % (DLL, result.returncode))
-    print("building:", " ".join(exe_cmd), flush=True)
-    result = subprocess.run(exe_cmd, cwd=str(REPO_ROOT), check=False)
-    if result.returncode != 0:
-        raise RuntimeError("g++ failed to build %s (exit %d)" % (EXE, result.returncode))
-    return DLL, EXE
+    gui_cmd = common + ["-municode", "-mwindows", "-finput-charset=UTF-8", "-fexec-charset=UTF-8",
+                        "-fwide-exec-charset=UTF-16LE", str(GUI_SRC), "-o", str(GUI),
+                        "-lcomctl32", "-luser32", "-lgdi32", "-lshell32", "-lgdiplus", "-lole32"]
+    for label, cmd, target in (("DLL", dll_cmd, DLL), ("CLI", exe_cmd, EXE), ("GUI", gui_cmd, GUI)):
+        if not force and target.is_file() and target.stat().st_mtime >= max(
+                DLL_SRC.stat().st_mtime, EXE_SRC.stat().st_mtime, GUI_SRC.stat().st_mtime):
+            continue
+        print("building %s: %s" % (label, " ".join(cmd)), flush=True)
+        result = subprocess.run(cmd, cwd=str(REPO_ROOT), check=False)
+        if result.returncode != 0:
+            raise RuntimeError("g++ failed to build %s (exit %d)" % (target, result.returncode))
+    return DLL, EXE, GUI
+
+
+def package(jar=None):
+    """Collects the one-click injector files into dist/AacInjector/."""
+    dll, exe, gui = build()
+    jar_path = Path(jar).expanduser().resolve() if jar else DEFAULT_JAR
+    if not jar_path.is_file():
+        raise RuntimeError("agent JAR not found: %s (run gradle :aac-agent:shadowJar first)" % jar_path)
+    if DIST_DIR.exists():
+        for stale in DIST_DIR.iterdir():
+            if stale.is_file():
+                stale.unlink()
+    DIST_DIR.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(gui, DIST_DIR / gui.name)
+    shutil.copy2(dll, DIST_DIR / dll.name)
+    shutil.copy2(jar_path, DIST_DIR / "aac-agent.jar")
+    if USAGE_SRC.is_file():
+        shutil.copy2(USAGE_SRC, DIST_DIR / "使用说明.txt")
+    print("packaged:", DIST_DIR)
+    for item in sorted(DIST_DIR.iterdir()):
+        print("  %s (%d bytes)" % (item.name, item.stat().st_size))
+    return DIST_DIR
 
 
 def pid_exists(pid):
@@ -116,7 +145,7 @@ def inject(pid, jar=None, build_first=True, timeout=30):
         return 2, ""
     if build_first:
         try:
-            dll, exe = build()
+            dll, exe, _gui = build()
         except RuntimeError as exc:
             print("error: %s" % exc, file=sys.stderr)
             return 1, ""
@@ -154,17 +183,36 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Native JVMTI injection for a running JVM (bypasses Attach API).")
     ap.add_argument("--pid", type=int, help="target JVM process id")
     ap.add_argument("--jar", default=str(DEFAULT_JAR), help="agent JAR path")
-    ap.add_argument("--build-only", action="store_true", help="build the DLL and Injector.exe, then exit")
+    ap.add_argument("--build-only", action="store_true", help="build the DLL and injector executables, then exit")
     ap.add_argument("--force-build", action="store_true", help="rebuild even when sources are unchanged")
+    ap.add_argument("--gui", action="store_true", help="open the graphical injector (AacInjector.exe)")
+    ap.add_argument("--package", action="store_true", help="build and collect dist/AacInjector/ for end users")
     args = ap.parse_args(argv)
+    if args.package:
+        try:
+            package(args.jar if args.jar != str(DEFAULT_JAR) else None)
+        except RuntimeError as exc:
+            print("error: %s" % exc, file=sys.stderr)
+            return 1
+        return 0
+    if args.gui:
+        try:
+            _dll, _exe, gui = build()
+        except RuntimeError as exc:
+            print("error: %s" % exc, file=sys.stderr)
+            return 1
+        subprocess.Popen([str(gui)], cwd=str(gui.parent))
+        print("opened:", gui)
+        return 0
     if args.build_only:
         try:
-            dll, exe = build(force=args.force_build)
+            dll, exe, gui = build(force=args.force_build)
         except RuntimeError as exc:
             print("error: %s" % exc, file=sys.stderr)
             return 1
         print("built: %s" % dll)
         print("built: %s" % exe)
+        print("built: %s" % gui)
         return 0
     if not args.pid:
         ap.error("--pid is required unless --build-only is given")
