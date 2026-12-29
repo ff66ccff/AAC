@@ -1701,6 +1701,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     }
 
     /** Oldest first, covering this tick and the previous tick, up to 4096 records total. */
+    @Override
     public List<BlockRecord> blockRecords() {
         return blocks.snapshot();
     }
@@ -1735,7 +1736,20 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         void begin(Object blockState) {
             Pending last = pending.get();
             last.tick = tick;
-            last.state = blockState == null ? null : blockState.getClass().getName();
+            last.state = blockState == null ? null : stateName(blockState);
+        }
+
+        private static String stateName(Object state) {
+            // Vanilla states share an implementation class. Their text includes the registry ID.
+            try {
+                String name = state.toString();
+                if (name != null && (name.indexOf(':') > 0 || name.toLowerCase(Locale.ROOT).contains("spawner"))) {
+                    return name;
+                }
+            } catch (RuntimeException | LinkageError ignored) {
+                // Keep the class name for clients without a usable state description.
+            }
+            return state.getClass().getName();
         }
 
         void finish(Object pos) {

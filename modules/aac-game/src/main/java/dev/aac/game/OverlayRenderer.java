@@ -3,6 +3,7 @@ package dev.aac.game;
 import dev.aac.core.AacLog;
 import dev.aac.core.RootState;
 import dev.aac.core.i18n.I18n;
+import dev.aac.core.modules.BlockEspModule;
 import dev.aac.core.modules.ClockModule;
 import dev.aac.core.modules.DuelInfoModule;
 import dev.aac.core.modules.EspTracersModule;
@@ -12,6 +13,9 @@ import dev.aac.core.modules.PanicModule;
 import dev.aac.core.modules.PlayerEspModule;
 import dev.aac.core.modules.RadarModule;
 import dev.aac.core.modules.ReachDisplayModule;
+import dev.aac.core.modules.SearchModule;
+import dev.aac.core.modules.SearchQueryModel;
+import dev.aac.core.modules.SpawnerFinderModule;
 import dev.aac.core.modules.hud.HudClockModel;
 import dev.aac.core.modules.hud.HudFormats;
 import dev.aac.core.modules.hud.KeystrokesModel;
@@ -20,6 +24,7 @@ import dev.aac.core.modules.hud.RadarModel;
 import dev.aac.core.modules.render.CameraMath;
 import dev.aac.core.modules.render.EspModel;
 import dev.aac.core.modules.render.RenderCullingModel;
+import dev.aac.core.modules.render.RenderMath;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
 import dev.aac.core.state.ModuleManager;
@@ -37,6 +42,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
 
 /**
@@ -58,6 +64,8 @@ final class OverlayRenderer {
 
     private static final int ESP_RANGE = 64;
     private static final float ESP_NEAR = 0.05f;
+    private static final int MAX_BLOCK_MARKERS = 256;
+    private static final int SEARCH_COLOR = 0xFFFFD454;
     private static final NametagScaleModel NAMETAG_SCALE = new NametagScaleModel();
     private static final int RADAR_BASE_SIZE = HudWidgetRegistry.byId(HudEditorState.RADAR).defaultWidth;
     private static final double RADAR_DEFAULT_RANGE = new RadarModule().setting("range").asNumber();
@@ -807,6 +815,7 @@ final class OverlayRenderer {
         layoutScreenH = h;
         RootState state = RootState.get();
         Predicate<String> visible = visibleWidgets(state.modules(), editor);
+        if (!editor) drawBlocks(state.modules(), w, h);
         // Watermark (hidden when its module is disabled, except in the HUD editor).
         if (visible.test(HudEditorState.WATERMARK)) {
             String title = "AAC";
@@ -1058,7 +1067,11 @@ final class OverlayRenderer {
     }
 
     static boolean espVisible(float[] view, double dx, double dy, double dz) {
-        if (!RenderCullingModel.inRange(dx, dy, dz, ESP_RANGE)) return false;
+        return espVisible(view, dx, dy, dz, ESP_RANGE);
+    }
+
+    private static boolean espVisible(float[] view, double dx, double dy, double dz, double range) {
+        if (!RenderCullingModel.inRange(dx, dy, dz, range)) return false;
         // Eye-relative offsets need only the Z row of the view rotation, without its translation.
         double viewZ = view[2] * dx + view[6] * dy + view[10] * dz;
         return RenderCullingModel.inFront(viewZ, ESP_NEAR);
@@ -1090,6 +1103,103 @@ final class OverlayRenderer {
     private static <T extends AacModule> T enabledModule(ModuleManager modules, String id, Class<T> type) {
         AacModule module = modules.get(id);
         return type.isInstance(module) && module.isEnabled() ? type.cast(module) : null;
+    }
+
+    static final class BlockMarker {
+        final float x, y;
+        final double distance;
+        final int color;
+        final boolean outline, fill, tracer;
+
+        BlockMarker(RenderMath.Projected point, double distance, int color,
+                    boolean outline, boolean fill, boolean tracer) {
+            this.x = point.screenX;
+            this.y = point.screenY;
+            this.distance = distance;
+            this.color = color;
+            this.outline = outline;
+            this.fill = fill;
+            this.tracer = tracer;
+        }
+    }
+
+    static List<BlockMarker> blockMarkers(HudSource source, ModuleManager modules, int w, int h) {
+        if (source == null || modules == null || w <= 0 || h <= 0) return Collections.emptyList();
+        BlockEspModule blocks = enabledModule(modules, "block_esp", BlockEspModule.class);
+        SearchModule search = enabledModule(modules, "search", SearchModule.class);
+        SpawnerFinderModule spawners = enabledModule(modules, "spawner_finder", SpawnerFinderModule.class);
+        if (blocks == null && search == null && spawners == null) return Collections.emptyList();
+
+        List<VanillaBridge.BlockRecord> records;
+        double eyeX, eyeY, eyeZ;
+        float[] view, proj;
+        try {
+            records = source.blockRecords();
+            if (records == null || records.isEmpty()) return Collections.emptyList();
+            eyeX = source.eyeX();
+            eyeY = source.eyeY();
+            eyeZ = source.eyeZ();
+            view = CameraMath.viewMatrix(eyeX, eyeY, eyeZ, source.cameraYaw(), source.cameraPitch());
+            proj = CameraMath.perspective(source.fovDegrees(), (float) w / h, ESP_NEAR, 1000f);
+        } catch (Throwable ignored) {
+            return Collections.emptyList();
+        }
+
+        int limit = blocks == null ? MAX_BLOCK_MARKERS : RenderCullingModel.cap(blocks.maxBlocks(), MAX_BLOCK_MARKERS);
+        double range = blocks == null ? 0 : blocks.setting("distance").asNumber();
+        if (spawners != null) range = Math.max(range, spawners.setting("distance").asNumber());
+        // SearchModule.shouldShow uses exact IDs. Parse substring and exclusion terms once per frame.
+        SearchQueryModel.Query query = null;
+        double chance = 100;
+        if (search != null) {
+            query = SearchQueryModel.parse(search.setting("list").asText());
+            range = search.setting("distance").asNumber();
+            chance = search.setting("chance").asNumber();
+        }
+        EspModel.Viewport viewport = new EspModel.Viewport(w, h);
+        List<BlockMarker> markers = new ArrayList<>();
+        // Prefer recent records. Rejected and off-screen points do not consume the draw budget.
+        for (int i = records.size() - 1; i >= 0 && markers.size() < limit; i--) {
+            VanillaBridge.BlockRecord block = records.get(i);
+            if (block == null || block.state == null) continue;
+            double x = block.x + 0.5, y = block.y + 0.5, z = block.z + 0.5;
+            double dx = x - eyeX, dy = y - eyeY, dz = z - eyeZ;
+            if (!espVisible(view, dx, dy, dz, range)) continue;
+            if (query != null && !SearchQueryModel.matches(query, block.state)) continue;
+            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            boolean highlight = spawners != null && spawners.shouldDraw(block.state, distance);
+            if (!highlight && (blocks != null ? !blocks.shouldDraw(distance) : search == null)) continue;
+            if (chance < 100 && ThreadLocalRandom.current().nextDouble(100) >= chance) continue;
+
+            RenderMath.Projected point = RenderMath.project(new RenderMath.Vec3(x, y, z), view, proj, 0, 0, w, h);
+            if (!point.visible || !viewport.contains(point.screenX, point.screenY)) continue;
+            if (highlight) {
+                markers.add(new BlockMarker(point, distance, spawners.color(),
+                        spawners.drawBox(), false, spawners.drawTracer()));
+            } else {
+                boolean box = search == null || search.drawBox();
+                markers.add(new BlockMarker(point, distance, blocks == null ? SEARCH_COLOR : blocks.color(),
+                        box && (blocks == null || blocks.drawOutline()), box && blocks != null && blocks.drawFill(),
+                        search != null && search.drawTracer()));
+            }
+        }
+        return markers;
+    }
+
+    private void drawBlocks(ModuleManager modules, int w, int h) {
+        for (BlockMarker marker : blockMarkers(source, modules, w, h)) {
+            float x = marker.x, y = marker.y;
+            int color = marker.color;
+            if (marker.tracer) line(w * 0.5f, h, x, y, color);
+            if (marker.fill) rect(x - 2, y - 2, 4, 4, color);
+            if (marker.outline) {
+                line(x - 3, y - 3, x + 3, y - 3, color);
+                line(x + 3, y - 3, x + 3, y + 3, color);
+                line(x + 3, y + 3, x - 3, y + 3, color);
+                line(x - 3, y + 3, x - 3, y - 3, color);
+            }
+            if ((color >>> 24) >= 4) text(HudFormats.formatDistance(marker.distance), x + 5, y - 4, color);
+        }
     }
 
     void drawEsp(ModuleManager modules, int w, int h) {

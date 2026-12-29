@@ -27,6 +27,11 @@ interface HudSource {
     /** Nearby entities for the ESP/tracer overlay; empty when unsupported or not in world. */
     java.util.List<EspTarget> espTargets();
 
+    /** Recent block render records, oldest first. Unsupported clients have no records. */
+    default java.util.List<VanillaBridge.BlockRecord> blockRecords() {
+        return java.util.Collections.emptyList();
+    }
+
     double eyeX();
     double eyeY();
     double eyeZ();

@@ -1,15 +1,19 @@
 package dev.aac.game;
 
+import dev.aac.core.modules.BlockEspModule;
 import dev.aac.core.modules.ClockModule;
 import dev.aac.core.modules.CoordsFpsModule;
 import dev.aac.core.modules.EspTracersModule;
 import dev.aac.core.modules.NametagsModule;
 import dev.aac.core.modules.PlayerEspModule;
 import dev.aac.core.modules.RadarModule;
+import dev.aac.core.modules.SearchModule;
+import dev.aac.core.modules.SpawnerFinderModule;
 import dev.aac.core.modules.hud.RadarModel;
 import dev.aac.core.modules.render.CameraMath;
 import dev.aac.core.state.ModuleManager;
 import dev.aac.core.ui.HudEditorState;
+import dev.aac.game.OverlayRenderer.BlockMarker;
 import dev.aac.game.OverlayRenderer.EspGeometry;
 import org.junit.jupiter.api.Test;
 
@@ -155,6 +159,152 @@ class OverlayRendererTest {
         assertEquals(8.0 / 128.0,
                 OverlayRenderer.radarBlip(radar, true, mob, 0, 0, 0, 0).normalizedDistance);
         assertFalse(radar.isEnabled());
+    }
+
+    private static final class BlockScene {
+        final ModuleManager modules = new ModuleManager();
+        final BlockEspModule blocks = new BlockEspModule();
+        final SearchModule search = new SearchModule();
+        final SpawnerFinderModule spawners = new SpawnerFinderModule();
+        final VanillaBridge bridge = new VanillaBridge();
+        final HudSource source = (HudSource) Proxy.newProxyInstance(HudSource.class.getClassLoader(),
+                new Class<?>[]{HudSource.class}, (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "blockRecords": return bridge.blockRecords();
+                        case "eyeX": return 100.5;
+                        case "eyeY": return 64.5;
+                        case "eyeZ": return 200.5;
+                        case "cameraYaw":
+                        case "cameraPitch": return 0f;
+                        case "fovDegrees": return 90f;
+                        default: throw new IllegalStateException(method.getName());
+                    }
+                });
+
+        BlockScene() {
+            modules.register(blocks);
+            modules.register(search);
+            modules.register(spawners);
+        }
+
+        void add(Object state, int dx, int dy, int dz) {
+            class Pos {
+                final int x = 100 + dx, y = 64 + dy, z = 200 + dz;
+            }
+            bridge.onRenderBlock(state);
+            bridge.onRenderBlockPos(new Pos());
+        }
+
+        List<BlockMarker> markers() {
+            return OverlayRenderer.blockMarkers(source, modules, 800, 600);
+        }
+    }
+
+    @Test
+    void blocksProjectCentersAndRejectBehindOffscreenAndBeyondRange() {
+        BlockScene scene = new BlockScene();
+        scene.blocks.setEnabled(true);
+        scene.blocks.setting("distance").setNumber(8);
+        scene.blocks.setting("color").setColor(0xFF123456);
+        scene.blocks.setting("mode").setMode("FILL");
+        scene.add("minecraft:stone", 0, 0, 8);
+        scene.add("minecraft:stone", 1, 0, 8);
+        scene.add("minecraft:stone", 0, 0, -2);
+        scene.add("minecraft:stone", 0, 0, 0);
+        scene.add("minecraft:stone", 6, 0, 2);
+        List<BlockMarker> markers = scene.markers();
+        assertEquals(1, markers.size());
+        BlockMarker marker = markers.get(0);
+        assertEquals(400f, marker.x, 0.001f);
+        assertEquals(300f, marker.y, 0.001f);
+        assertEquals(8.0, marker.distance);
+        assertEquals(0xFF123456, marker.color);
+        assertTrue(marker.fill);
+        assertFalse(marker.outline);
+        assertFalse(marker.tracer);
+        scene.blocks.setting("chance").setNumber(0);
+        assertTrue(scene.markers().isEmpty());
+    }
+
+    @Test
+    void searchUsesRegistryStateAndExclusionsWithOrWithoutBlockEsp() {
+        BlockScene scene = new BlockScene();
+        scene.search.setEnabled(true);
+        scene.add("minecraft:diamond_ore[lit=false]", 0, 0, 10);
+        scene.add("minecraft:iron_ore", 0, 0, 11);
+        scene.add("minecraft:stone", 0, 0, 12);
+        assertEquals(1, scene.markers().size());
+        assertEquals(10.0, scene.markers().get(0).distance);
+        scene.blocks.setEnabled(true);
+        scene.search.setting("list").setText("ORE, gold -DIAMOND");
+        scene.search.setting("mode").setMode("TRACER");
+        List<BlockMarker> markers = scene.markers();
+        assertEquals(1, markers.size());
+        assertEquals(11.0, markers.get(0).distance);
+        assertTrue(markers.get(0).tracer);
+        assertFalse(markers.get(0).outline);
+        assertFalse(markers.get(0).fill);
+        scene.search.setting("distance").setNumber(8);
+        assertTrue(scene.markers().isEmpty());
+        scene.search.setting("distance").setNumber(12);
+        scene.search.setting("chance").setNumber(0);
+        assertTrue(scene.markers().isEmpty());
+    }
+
+    @Test
+    void spawnersUseTheirOwnColorAndRespectActiveSearchFilter() {
+        BlockScene scene = new BlockScene();
+        scene.spawners.setEnabled(true);
+        scene.spawners.setting("color").setColor(0xFFCC2233);
+        scene.add("minecraft:stone", 0, 0, 9);
+        scene.add("minecraft:Mob_Spawner", 0, 0, 10);
+        assertEquals(1, scene.markers().size());
+        assertEquals(0xFFCC2233, scene.markers().get(0).color);
+        scene.blocks.setEnabled(true);
+        List<BlockMarker> markers = scene.markers();
+        assertEquals(2, markers.size());
+        assertEquals(0xFFCC2233, markers.get(0).color);
+        assertEquals(scene.blocks.color(), markers.get(1).color);
+        scene.search.setEnabled(true);
+        assertTrue(scene.markers().isEmpty());
+        scene.search.setting("list").setText("spawner");
+        assertEquals(0xFFCC2233, scene.markers().get(0).color);
+    }
+
+    @Test
+    void blockLimitCountsOnlyVisibleMarkersAndNeverExceeds256() {
+        BlockScene scene = new BlockScene();
+        scene.blocks.setEnabled(true);
+        for (int i = 0; i < 300; i++) scene.add("minecraft:stone", i % 20 - 10, i / 20 - 7, 32);
+        scene.add("minecraft:stone", 0, 0, -5);
+        scene.blocks.setting("limit").setNumber(3);
+        assertEquals(3, scene.markers().size());
+        scene.blocks.setting("limit").setNumber(512);
+        assertEquals(256, scene.markers().size());
+    }
+
+    @Test
+    void blockOverlaySkipsInactiveAndUnavailableSources() {
+        BlockScene scene = new BlockScene();
+        List<String> calls = new ArrayList<>();
+        HudSource unavailable = (HudSource) Proxy.newProxyInstance(HudSource.class.getClassLoader(),
+                new Class<?>[]{HudSource.class}, (proxy, method, args) -> {
+                    calls.add(method.getName());
+                    if ("blockRecords".equals(method.getName())) return scene.bridge.blockRecords();
+                    throw new IllegalStateException("no camera");
+                });
+        assertTrue(OverlayRenderer.blockMarkers(unavailable, scene.modules, 800, 600).isEmpty());
+        scene.blocks.setEnabled(true);
+        assertTrue(OverlayRenderer.blockMarkers(unavailable, scene.modules, 0, 600).isEmpty());
+        assertTrue(OverlayRenderer.blockMarkers(null, scene.modules, 800, 600).isEmpty());
+        assertTrue(calls.isEmpty());
+        assertTrue(scene.markers().isEmpty());
+        scene.add(new Object() {
+            @Override public String toString() { throw new IllegalStateException("no state ID"); }
+        }, 0, 0, 8);
+        assertEquals(1, scene.markers().size());
+        assertTrue(OverlayRenderer.blockMarkers(unavailable, scene.modules, 800, 600).isEmpty());
+        assertEquals(Arrays.asList("blockRecords", "eyeX"), calls);
     }
 
     private static EspTarget playerAt(double distance) {
