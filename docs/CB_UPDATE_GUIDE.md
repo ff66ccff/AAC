@@ -96,7 +96,37 @@ java -cp modules/aac-launcher/build/libs/aac-launcher-0.1.0-SNAPSHOT.jar dev.aac
 
 Windows 上 `~` 通常对应 `%USERPROFILE%`。若设置了 `-Daac.home`，改查该目录下的 `logs`。两种启动方式都要确认统计增长，实际进入世界并检查 HUD，单凭 launcher 的 `(ok)` 无法确认回调和绘制成功。
 
-## 5. 常见问题
+## 5. CB 更新后的快速核对
+
+完成当前补丁的映射并重新构建后，在 CB 的 JVM 参数中加入 `-Daac.cbprobe=true` 启动。沿用前面的启动脚本时，例如：
+
+```bat
+python tools/run_cb_1889.py --seconds 25 --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar --jvm-arg=-Daac.cbprobe=true
+```
+
+查本次运行的 `aac.log`（设置了 `-Daac.home` 时查对应目录的 `logs`），搜索 `cbprobe`。探测只打印字段和值的运行时类型，不会替代构建映射；下表列出当前源码实际使用的成员和应核对的结果。当前 `CbBridge.tick()` 只在首次 tick 调用一次探测，即使当时没有玩家也会标记为已探测；若日志出现 `cbprobe no player yet`，后续进入世界不会自动补打玩家、背包和药水字段。
+
+| 对象 | 当前绑定的字段或方法 | 日志/运行核对 |
+| --- | --- | --- |
+| Minecraft `IlIIIlIlIllIllIllIIllIlIl` | `player=IlllllIIlIIIlllIIIllIIIII`、`world=IllIIIIIIllllIlIIIIIllIIl`、`screen=IllIIlIIllIIlIlIIllIlIIll`、`settings=IlIIIllIIIlllIllIlIIIIlIl`、`fps=IlIllIIlllllIlIlIlIllIlll` | `cbprobe install mc=IlIIIlIlIllIllIllIIllIlIl`、`cbprobe post mc=IlIIIlIlIllIllIllIIllIlIl` 或 `cbprobe tick mc=IlIIIlIlIllIllIllIIllIlIl`；`cb bridge installed: player=true world=true screen=true ... fps=true`。进入世界后还应有 `world joined at tick ...`。 |
+| World / WorldClient `IlIIIIllIIllIlIllllIlllll` | World 父类的实体列表字段 `IlIIIIIlIIlIllIIIIllIIIll`；Minecraft 取得世界的字段为 `IllIIIIIIllllIlIIIIIllIIl` | 世界对象加载时核对 `cbprobe mcv IllIIIIIIllllIlIIIIIllIIl ... -> IlIIIIllIIllIlIllllIlllll`（字段值非空时才会输出）；实体遍历使用上述 `List<Entity>` 字段。 |
+| GameSettings `IllIlIlIlIllIlllIIIlIlIll` | Minecraft 上的 `IlIIIllIIIlllIllIlIIIIlIl`；攻击、使用、前进、跳跃分别为 `IlIIIlIlIIlllIllIlIIIIllI`、`IlIIIllIIIllIlllIlIIIIIlI`、`IlIllIIIllIIlIIllIllIIIIl`、`IlIIlllIIIllIlIIIllIIIlII` | `cb bridge installed` 中 `keys=true/true` 的两项依次是攻击键和前进键字段；使用键、跳跃键还要逐键实际按下核对。 |
+| KeyBinding `IlIlIIlllIlIIllIlIllIIlII` | 按下状态字段 `IllllIIlIIIlllllIIIlIlIlI`；键码读取方法 `IlIIIlIllIlIlIlIlIIIIIIll()` | `keys=true/true` 不表示按下状态字段本身；按住状态须在游戏中按下/释放攻击键和前进键观察输入结果。 |
+| Entity `IllIllIIllllIllIIlIllllIl` | 坐标 `IlIIIlIlIIlllIllIlIIIIllI`、`IlllllIIllIIllIIIIIllIIIl`、`IllllIlIlIIlIIlIlllIIIIIl`；视角 `IlIlIIIIlIIIIIllllIlIIIII`、`IlIIIlllIIlllIllllIIllIlI`；疾跑 `IlIIlIllIllllIlIIIIlIllIl` | `cb bridge installed` 中 `pos=true yaw=true`；这两个标志只覆盖 X 和 yaw 的句柄，进入世界后还要实际核对 Y、Z、pitch 读数。 |
+| InventoryPlayer `IllIIIlIIlIlllllIlIllIIlI` | 玩家上的背包字段 `IlIIllIlllIlIlIIIIIIllIIl`；主背包 `IlIIllIIIIlIlIllIlIIlIlll`（`ItemStack[36]`）；护甲 `IlIIIIlIIlIlIlIllllIlIllI`（`ItemStack[4]`） | `cbprobe player class=...` 后应有 `cbprobe pf IlIIllIlllIlIlIIIIIIllIIl ... -> IllIIIlIIlIlllllIlIllIIlI`，并在 `cbprobe childf ...` 中看到两个数组及长度 `36`、`4`。 |
+| ItemStack `IllllIIlIlIIIIIIIIIIIIIlI` | 显示名 `IlIlIllllIIIllIlIIlIllI()String`；最大耐久 `IlIIllIIIIlIlIllIlIIlIlll()int`；损耗值 `IlIlIlIIlIIllIIIlllIIlIII()int` | 当前 `cbprobe` 不调用这些方法，也没有对应的绑定布尔值；穿戴有耐久物品后核对 HUD 名称和剩余耐久。 |
+| PotionEffect `IlllIllIIlIlIllIIIlIIllIl` | Map 宿主字段 `IlIIIllIIIIIIIIllIIllIllI`；药水 ID `IlIIllIIIIlIlIllIlIIlIlll()`、时长 `IlIIllllIIIIIlIIIIllIIIll()`、等级 `IlIlIllllIIIllIlIlIIlIllI()` | `cbprobe map field holder=IllIIllIlIllllllllIlIlIlI type=java.util.Map value=...`；有药水效果时核对 HUD 名称、等级和剩余时间。 |
+
+同时核对初始化和运行状态：
+
+- `root started: env=CHEATBREAKER version=1.8.9 profile=default modules=99 enabled=...`
+- `cb bridge installed: ... keys=true/true ...`
+- `cb overlay ready (font=CB FontRenderer, custom ortho)`
+- 进入本地世界后有 `world joined at tick ...`，游戏输出中的 `[AAC] started=true ticks=... renders=...` 持续增长。
+
+字段、方法和继承关系会随 CB 构建重新混淆。每次更新都要对当前 patch 重新执行 `javap`，并用 `-Daac.cbprobe=true` 复核运行时对象链；不要直接沿用上一构建的名称。
+
+## 6. 常见问题
 
 | 现象 | 排查方法 |
 | --- | --- |
