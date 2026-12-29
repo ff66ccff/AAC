@@ -52,6 +52,12 @@ final class MouseSensitivityTest {
     }
 
     @Test
+    void convertsAnglesWithClampedSensitivityAndGuiScale() {
+        assertEquals(100.0, MouseSensitivity.pixelsForAngle(-0.5f, 2, 1.92), EPSILON);
+        assertEquals(-10.0, MouseSensitivity.pixelsForAngle(1.5f, -1, -6.144), EPSILON);
+    }
+
+    @Test
     void convertingAnglesToPixelsAndBackRecoversTheAngle() {
         for (float sensitivity : new float[] {-0.5f, 0.37f, 0.5f, 1.5f}) {
             for (int scale : new int[] {-1, 0, 1, 2, 3}) {
