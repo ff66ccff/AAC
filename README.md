@@ -6,7 +6,7 @@
 
 AAC 是面向 Java 版 Minecraft 的跨版本热注入层，以 ghost client 风格提供模块化客户端增强，通过 Java agent 在客户端启动时加载，或注入运行中的 JVM。
 
-[English](#english) · [路线图](docs/ROADMAP.md) · [功能矩阵](docs/FEATURE_MATRIX.md) · [架构文档](docs/ARCHITECTURE.md)
+[English](#english) · [文档索引](#文档) · [路线图](docs/ROADMAP.md) · [功能矩阵](docs/FEATURE_MATRIX.md) · [架构文档](docs/ARCHITECTURE.md)
 
 | 特性 | 说明 |
 | --- | --- |
@@ -21,7 +21,7 @@ AAC 是面向 Java 版 Minecraft 的跨版本热注入层，以 ghost client 风
 
 M0 工程骨架已完成。源码注册 **99 个内置模块**（含 `duel_info` 和新增的 `no_click_delay`），分为六类：战斗 18 个、移动 16 个、渲染 25 个、物品栏 14 个、世界 8 个、HUD 18 个。模块注册数不代表所有模块都已接入游戏行为。开发版启动时注册的模块以 [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 为准。
 
-中英文语言文件各有 **438 个 i18n 键**，涵盖全部 99 个模块的名称和说明，也包括 AimAssist 新增的两个设置键 `setting.switch_margin` 和 `setting.sticky_ticks`。
+简体中文和英文语言文件各有 **438 个 i18n 键**，两份文件的键完全一致，涵盖全部 99 个模块的名称和说明，也包括 AimAssist 的两个设置键 `setting.switch_margin` 和 `setting.sticky_ticks`。键名约定和校验方法见[本地化指南](docs/LOCALIZATION.md)。
 
 Minecraft 1.8.9 的四个客户端均已实测冷启动（`premain`）、热 attach 和 HUD / ClickGUI 绘制。各模块能否正常工作，还取决于客户端桥接提供的数据和操作。
 
@@ -39,10 +39,10 @@ Minecraft 1.8.9 的 Vanilla/OptiFine 和 Forge 已通过 OBF/SRG 聊天 hook 支
 
 ### HUD 与 ClickGUI
 
-HUD 编辑器支持 **13 个可拖动控件**。游戏中，开启对应模块后控件才会显示。编辑器会绕过模块开关，方便预览和调整布局。坐标、准星目标等内容仍需相应的游戏数据。
+HUD 编辑器支持 **13 个可拖动控件**。游戏中需要开启对应模块才能看到控件，编辑时可以直接预览并调整布局。坐标、准星目标等内容仍需相应的游戏数据。控件与模块的对应关系见 [HUD 控件与布局](docs/HUD_WIDGETS.md)。
 
 - **基础信息**包括 AAC 水印、坐标与朝向、已启用模块列表（TextGUI）和按键显示（Keystrokes）。按键控件显示 WASD、空格和鼠标左右键的状态，左右键分别统计每秒点击次数（CPS）。
-- **状态与目标**包括药水效果、盔甲耐久、准星目标信息和雷达（Radar，半径 32 格）。
+- **状态与目标**包括药水效果、盔甲耐久、准星目标信息和雷达（Radar，默认半径 32 格）。
 - **新增的 5 个控件**分别是本地时钟（Clock）、指南针（Compass）、最近命中距离（ReachDisplay）、决斗信息（DuelInfo）和好友列表（Friends，最多显示 8 人）。
 
 ReachDisplay 和 DuelInfo 需要相应的命中记录和决斗数据。即使模块已开启，缺少数据时也只会显示 `Reach --` 或 `No duel`。
@@ -143,9 +143,18 @@ Lunar 1.8.9 已验证 Genesis 冷启动。复用本机 Genesis 命令的 Java、
 
 - **新增模块：** 继承 `AacModule`，用 `Setting` 定义可保存的配置，把工厂条目和 ID 加入 `Modules`，让 `Modules.register(ModuleManager)` 注册该模块；补齐中英文资源和单测。`RootState.start()` 会在模块管理器为空时注册内置模块。
 - **新增版本或客户端：** 用 [`tools/build_mappings.py`](tools/build_mappings.py) 生成 `mapping/<ver>/` 中的映射，更新 `HookPlan` 和 agent 的计划，再实现或扩展 `GameApi` 的桥接层。客户端专用的映射、加载器和验收步骤见 [架构文档](docs/ARCHITECTURE.md)。
-- **运行测试：** `./gradlew test`（Windows：`.\gradlew.bat test`）。按各子项目 `src/test/java` 下的 `*Test.java` 文件统计，本次核对时工作目录中共有 **219 个测试类**，比提交 `0b2c185` 中的 215 个多 4 个。
+- **运行测试**可用 `./gradlew test`，Windows 下用 `.\gradlew.bat test`。
 
-在仓库根目录运行以下命令可重新统计测试类数量。
+### 检查脚本
+
+在仓库根目录运行以下命令。日常检查用第一条即可，修改 README 后可再运行第二条。
+
+| 命令 | 检查范围 |
+| --- | --- |
+| `python tools/check_all.py` | 校验预设档案和中英文语言键，运行文档检查和 Java 源码静态检查。默认跳过 Gradle，加上 `--run-gradle` 可一并运行 `:aac-core:test`。 |
+| `python tools/check_docs.py --readme` | 根据 `Modules.ids()` 和 `en_us.json` 核对 `docs/*.md` 中的模块总数和语言键数，跳过 `CHANGELOG.md` 和 `VERIFICATION_LOG.md`。`--readme` 只额外核对 README 中的模块总数，其中的语言键数和 HUD 控件数需另行核对。 |
+
+要统计各子项目的测试类文件数，可在仓库根目录运行以下命令。
 
 ```sh
 python -c "from pathlib import Path; print(len(list(Path('modules').glob('*/src/test/java/**/*Test.java'))))"
@@ -182,10 +191,6 @@ AAC/
 |-- assets/branding/
 |   +-- banner.svg
 |-- docs/
-|   |-- ARCHITECTURE.md
-|   |-- FEATURE_MATRIX.md
-|   |-- LAUNCHER.md
-|   +-- ROADMAP.md
 |-- mapping/
 |   +-- 1.8.9/
 |-- modules/
@@ -203,10 +208,69 @@ AAC/
 
 ## 文档
 
-- [架构](docs/ARCHITECTURE.md) · [桥接](docs/BRIDGE.md) · [模块](docs/MODULES.md) · [GUI](docs/GUI.md) · [配置](docs/CONFIGURATION.md)
-- [反检测](docs/ANTI_DETECTION.md) · [测试](docs/TESTING.md) · [CheatBreaker 实测](docs/CB_FINDINGS.md) · [变更记录](docs/CHANGELOG.md) · [兼容性](docs/COMPATIBILITY.md)
-- [常见问题](docs/FAQ.md) · [术语表](docs/GLOSSARY.md) · [API](docs/API.md) · [开发](docs/DEVELOPMENT.md) · [按键绑定](docs/KEYBINDS.md)
-- [性能](docs/PERFORMANCE.md) · [路线图](docs/ROADMAP.md) · [功能矩阵](docs/FEATURE_MATRIX.md)
+### 使用与配置
+
+| 文档 | 内容 |
+| --- | --- |
+| [使用示例](docs/EXAMPLES.md) | 演示如何切换模块、创建个人档案、布置 HUD 和绑定按键。 |
+| [启动器](docs/LAUNCHER.md) | 列出启动器的命令、参数和退出码。 |
+| [配置与档案](docs/CONFIGURATION.md) | 说明用户文件的位置、档案 JSON 字段和预设内容。 |
+| [场景与预设](docs/LOADOUTS.md) | 按游戏场景比较预设档案和模块组合。 |
+| [模块参考](docs/MODULES.md) | 按模块查阅功能、设置和默认值。 |
+| [按键指南](docs/KEYBINDS.md) | 介绍全局快捷键、模块按键绑定和键码。 |
+| [ClickGUI 与 HUD](docs/GUI.md) | 说明界面布局、鼠标操作和键盘输入。 |
+| [HUD 控件与布局](docs/HUD_WIDGETS.md) | 列出各控件对应的模块、显示条件和布局规则。 |
+| [升级指南](docs/UPGRADING.md) | 说明升级前如何备份用户数据，以及升级后如何检查档案兼容性。 |
+| [常见问题](docs/FAQ.md) | 解答安装、使用和兼容性方面的常见疑问。 |
+| [故障排查](docs/TROUBLESHOOTING.md) | 按症状查找启动失败、命令无效或 HUD 不显示的原因及相关日志。 |
+| [中英术语表](docs/GLOSSARY.md) | 对照查询模块、界面和运行时术语的中英文名称与含义。 |
+
+### 功能与版本
+
+| 文档 | 内容 |
+| --- | --- |
+| [兼容性矩阵](docs/COMPATIBILITY.md) | 按客户端列出 Minecraft 1.8.9 各项功能的支持情况。 |
+| [功能矩阵](docs/FEATURE_MATRIX.md) | 对照列出目标功能及其实现进度。 |
+| [模块接入状态](docs/WIRING_STATUS.md) | 按源码列出模块已接入的游戏接口和回调。 |
+| [功能缺口](docs/GAP_ANALYSIS.md) | 按优先级梳理待接入的功能和待验证的行为。 |
+| [已知问题](docs/KNOWN_ISSUES.md) | 汇总当前版本的功能限制和未解决的问题。 |
+| [路线图](docs/ROADMAP.md) | 介绍各阶段的开发目标和里程碑进度。 |
+| [变更记录](docs/CHANGELOG.md) | 按更新批次记录功能、修复和测试变化。 |
+
+### 开发与验证
+
+| 文档 | 内容 |
+| --- | --- |
+| [开发指南](docs/DEVELOPMENT.md) | 介绍开发环境、项目结构、构建和测试命令。 |
+| [架构](docs/ARCHITECTURE.md) | 说明各层职责及事件从游戏传到模块和界面的过程。 |
+| [核心 API](docs/API.md) | 提供模块注册、生命周期和游戏接口的参考说明。 |
+| [游戏桥接](docs/BRIDGE.md) | 说明各客户端如何向核心模块提供游戏数据和操作。 |
+| [运行协议](docs/PROTOCOL.md) | 说明 agent 入口、配置和运行时事件分发约定。 |
+| [聊天命令](docs/COMMAND_HOOKS.md) | 说明聊天命令的处理流程、反馈去向和客户端支持范围。 |
+| [渲染回调](docs/RENDER_HOOKS.md) | 区分已接入的渲染回调和计划中的世界渲染功能。 |
+| [本地化](docs/LOCALIZATION.md) | 介绍翻译键命名、语言切换和缺失翻译的回退规则。 |
+| [反检测设计](docs/ANTI_DETECTION.md) | 说明行为拟真模型的设计和验证范围。 |
+| [性能与测量](docs/PERFORMANCE.md) | 解释 tick 间隔和渲染回调计数的含义，并列出基准测试计划。 |
+| [测试与集成验证](docs/TESTING.md) | 列出测试覆盖范围和集成验证步骤。 |
+| [冒烟测试](docs/SMOKE_TEST.md) | 说明如何核对冷启动、热 attach 和界面绘制结果。 |
+| [客户端回归](docs/CLIENT_REGRESSION.md) | 说明如何运行 Forge 和 Lunar 的回归脚本并检查日志。 |
+| [实测记录](docs/VERIFICATION_LOG.md) | 汇总四种客户端的实测情况，附 Lunar 和 CheatBreaker 的冷启动日志摘录。 |
+| [发布前检查清单](docs/RELEASE_CHECKLIST.md) | 列出发布前需要完成的构建、自动检查和客户端验证。 |
+
+### CheatBreaker 1.8.9
+
+| 文档 | 内容 |
+| --- | --- |
+| [适配调查汇总](docs/CB_FINDINGS.md) | 汇总已确认的字段、游戏入口和主循环信息。 |
+| [接入计划](docs/CB_WIRING_PLAN.md) | 列出已完成的桥接工作、待办事项和验收顺序。 |
+| [更新指南](docs/CB_UPDATE_GUIDE.md) | 说明客户端更新后需要复核的映射和适配项。 |
+| [按键状态](docs/CB_KEYBINDING.md) | 说明攻击、使用、前进和跳跃四个动作对应的键位和状态。 |
+| [玩家状态与帧率](docs/CB_FIELDS_MORE.md) | 整理生命值、受击计时和帧率等字段的分析结果。 |
+| [世界与实体列表](docs/CB_FIELDS_WORLD.md) | 对照世界对象和实体列表字段检查当前桥接实现。 |
+| [实体集合核查](docs/CB_WORLD_ENTITIES.md) | 汇总各实体集合的静态分析结果和待实测项。 |
+| [盔甲与药水](docs/CB_ARMOR_POTIONS.md) | 说明 HUD 显示装备耐久和药水效果所需的数据。 |
+| [准星目标](docs/CB_TARGET_FIELDS.md) | 列出准星目标的候选字段和仍需在游戏中确认的内容。 |
+| [聊天发送调查](docs/CB_CHAT_HOOK.md) | 记录聊天发送流程的调查结果和本地命令的接入限制。 |
 
 ## 贡献与许可
 
@@ -243,7 +307,7 @@ The Minecraft 1.8.9 OBF/SRG chat hook supports local commands (`.help`, `.toggle
 The HUD editor supports **13 draggable widgets**. Each widget requires its module to be enabled in play. The editor bypasses these toggles for layout previews. Coordinates and crosshair target details still depend on game data.
 
 - **Basics** include the AAC watermark, coordinates and facing direction, the enabled module list (TextGUI), and Keystrokes (WASD, space, mouse buttons, and CPS for each button).
-- **Status and targets** include potion effects, armor durability, crosshair target info, and Radar (32-block radius).
+- **Status and targets** include potion effects, armor durability, crosshair target info, and Radar (default radius of 32 blocks).
 - **Five new widgets** show local time (Clock), facing direction (Compass), recent hit distance (ReachDisplay), duel information (DuelInfo), and up to eight friend names (Friends).
 
 Even when enabled, ReachDisplay shows `Reach --` until it receives a hit measurement, and DuelInfo shows `No duel` until it receives duel data.
@@ -268,7 +332,7 @@ Build with JDK 21 and `./gradlew build` (Gradle 8.10.2; use `.\gradlew.bat build
 
 Run the launcher with a full JDK: `java -cp modules/aac-launcher/build/libs/aac-launcher-0.1.0-SNAPSHOT.jar dev.aac.launcher.AacLauncher list`. Replace `list` with `attach <pid> --jar <path>` or `auto --jar <path>`; see the [launcher guide](docs/LAUNCHER.md). For a cold start, add `"-javaagent:/absolute/path/aac-agent.jar"` to the game's JVM arguments.
 
-Run the tests with `./gradlew test`. Counting `*Test.java` files under each subproject’s `src/test/java` directory gave **219 test classes** in the working tree and 215 at commit `0b2c185`.
+Run the tests with `./gradlew test`. For a quick check without Gradle, run `python tools/check_all.py`. Use `python tools/check_docs.py --readme` to include the module totals in this README.
 
 ### Architecture
 
