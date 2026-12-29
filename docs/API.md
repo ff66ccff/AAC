@@ -172,3 +172,41 @@
 - **HudWidgetRegistry**：按稳定顺序提供 HUD 组件定义、id 查找和 id 列表。`all()`、`byId(String id)`、`ids()`。
 - **HudWidgetLayout**：解析已保存或锚点默认的组件坐标，并将位置限制在屏幕范围。`resolve(String widgetId, int defaultX, int defaultY, int width, int height, int screenW, int screenH, HudEditorState stored)`、`resolveStored(HudEditorState stored, String widgetId, int width, int height, int screenW, int screenH)`。
 
+## m8/m9 新增模块与模型
+
+### `dev.aac.core.modules`
+
+- **`PlayerEspModule`**：按实体类型和距离筛选 ESP 绘制目标，并提供方框、轮廓与颜色设置。 `public boolean shouldDraw(boolean isPlayer, double distance)`、`public boolean drawBox()`、`public boolean drawOutline()`、`public int color()`、`public double distance()`。
+- **`BlockEspModule`**：按距离和概率筛选方块，并提供轮廓、填充、颜色与绘制数量上限。 `public boolean shouldDraw(double distance)`、`public int maxBlocks()`、`public boolean drawOutline()`、`public boolean drawFill()`、`public int color()`、`public void setRngForTests(Rng rng)`。
+- **`SilentAuraModule`**：在不改变玩家视角的情况下，按目标类型、距离、视场角、冷却与概率判断是否可攻击单个候选目标。 `public boolean shouldAttack(String name, double x, double y, double z, double health, boolean isPlayer, double eyeX, double eyeY, double eyeZ, float yaw, float pitch, GameApi game)`、`public void onWorldLeave(GameApi game)`、`public void setRngForTests(Rng rng)`。
+- **`CompassModule`**：为 HUD 罗盘生成朝向标题和目标标记位置，并提供条形模式与标记显示选项。 `public String header(float yaw)`、`public float[] marker(float playerYaw, float targetYaw, float width)`、`public boolean isBar()`、`public boolean showMarkers()`。
+- **`KeystrokesModule`**：为按键 HUD 提供可省略空格键的布局、颜色和 CPS 显示选项。 `public List<KeystrokesLayout.KeyBox> boxes(int originX, int originY, int keySize, int gap)`、`public int color()`、`public boolean showCps()`。
+- **`ClockModule`**：按配置的时区和显示格式生成 HUD 时钟文本，并提供显示缩放值。 `public String line(long epochMillis)`、`public double scale()`。
+- **`CoordsFpsModule`**：按设置生成坐标、朝向和 FPS 的 HUD 文本行，并提供文字颜色。 `public List<String> lines(double x, double y, double z, float yaw, int fps)`、`public int color()`。
+- **`ReachDisplayModule`**：记录最近一次攻击距离并生成可附带经过时间的 HUD 文本，调用 line() 不会自动清除超时记录。 `public void onAttack(double distance, long nanoTime)`、`public String line(long nanoTime)`、`public int color()`。
+- **`InventoryCleanerModule`**：按每类保留数量、丢弃概率和冷却筛选待丢弃的背包槽位。 `public int[] slotsToDrop(List<InventoryCleanerModel.Entry> entries)`、`public void onTick(GameApi game)`、`public void onWorldLeave(GameApi game)`、`public void setRngForTests(Rng rng)`。
+- **`WatermarkModule`**：按完整或精简模式生成水印文本，精简模式只显示客户端名称。 `public List<String> lines(int fps, int ping, long epochMillis, String timeZoneId)`。
+- **`ScoreboardModule`**：启用时按颜色处理设置解析原始记分板行，禁用时返回空模型。 `public ScoreboardModel parse(List<String> rawLines)`。
+- **`SafeWalkModule`**：玩家在地面时，沿传入的 yaw 探测前方落脚点下方是否有支撑，以判断是否应潜行。 `public boolean shouldSneak(boolean onGround, double x, double y, double z, float yaw, SafeWalkModel.SolidCheck check, GameApi game)`。
+- **`CapeModule`**：根据披风来源和鞘翅状态决定是否显示披风并提供贴图地址。 `public String textureUrl(boolean elytra)`、`public boolean isEnabled(boolean elytra)`。
+- **`SearchModule`**：按方块 ID 列表、距离和概率筛选高亮目标，并提供方框与示踪线模式。 `public boolean matches(String blockId)`、`public boolean shouldShow(String blockId, double blockDistance)`、`public boolean drawBox()`、`public boolean drawTracer()`、`public void setRngForTests(Rng source)`。
+- **`AntiDebuffModule`**：判断负面状态效果是否应隐藏，并提供配置的着色值。 `public boolean shouldHide(String effectName, boolean isPositive)`、`public int tint()`。
+- **`AntiBotModel`**：按指定模式和实体观测属性判断目标是否为机器人。 `public static boolean isBot(EntityInfo e, String mode, boolean requireArmor, boolean requirePing, boolean requireValidName)`、`public EntityInfo(String name, double x, double y, double z, int ticksExisted, boolean hasArmor, boolean hasPing, boolean validName, boolean duplicateName)`。
+
+### `dev.aac.core.modules.hud`
+
+- **`HudSnapshot`**：保存可变的 HUD 状态，并按选项输出坐标、朝向与 FPS 文本。 `public void setPosition(double x, double y, double z)`、`public String coordsLine()`、`public String directionLine()`、`public String fpsLine()`、`public List<String> toLines(boolean includeCoords, boolean includeFps)`。
+
+### `dev.aac.core.modules.render`
+
+- **`EspRender`**：根据屏幕矩形计算 ESP 边框、示踪线和血条的屏幕坐标。 `public static List<Line> boxLines(EspModel.ScreenRect r)`、`public static Line tracer(float screenW, float screenH, EspModel.ScreenRect r)`、`public static float[] healthBar(EspModel.ScreenRect r, double health, double maxHealth, float offset)`、`public Line(float x1, float y1, float x2, float y2)`。
+
+### `dev.aac.core.ui`
+
+- **`HudRenderLayout`**：为单行文本、顶部居中项、右下角项和左下角向上堆叠的列表计算 HUD 矩形。 `public static Slot textLine(int x, int y, int textWidth, int lineHeight)`、`public static Slot centeredTop(int screenW, int width, int height, int y)`、`public static Slot bottomRight(int screenW, int screenH, int width, int height, int margin)`、`public static List<Slot> listAboveBottomLeft(int x, int bottomY, int width, int height, int gap, int count)`、`public Slot(int x, int y, int width, int height)`。
+
+### `dev.aac.core.hud`
+
+- **`WatermarkModel`**：按显示选项生成包含客户端名称、FPS、延迟和时间的只读水印文本列表。 `public void setShowName(boolean value)`、`public void setShowFps(boolean value)`、`public void setShowPing(boolean value)`、`public void setShowTime(boolean value)`、`public List<String> lines(String clientName, int fps, int ping, long epochMillis, String timeZoneId)`。
+- **`KeystrokesLayout`**：计算 HUD 中键盘与鼠标按键的矩形布局，并从模型查询按下状态。 `public static List<KeyBox> boxes(int originX, int originY, int keySize, int gap)`、`public static boolean isPressed(KeystrokesModel.Key key, KeystrokesModel model)`、`public KeyBox(String label, int x, int y, int width, int height)`。
+- **`ScoreboardParser`**：保留至多 15 条非空记分板行，可去除格式码并提取末尾冒号后的数字。 `public static ScoreboardModel parse(List<String> rawLines, boolean stripColors)`、`public static String sideNumber(String line)`。
