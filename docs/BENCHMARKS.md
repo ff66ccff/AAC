@@ -33,29 +33,44 @@ python tools/bench_core.py --baseline tools/bench/baseline.json --threshold 20
 
 默认只编译基准 Java 文件，不自动运行 Gradle。脚本会检查 core 和 API 的类目录以及 core 的资源目录。缺少这些目录时，可先运行 `gradle :aac-core:classes :aac-api:classes`，或使用 `--gradle` 让脚本调用仓库 Gradle Wrapper。基准类编译到系统临时目录并在运行后清理。旧的位置参数仍然有效；`--iterations N` 是等价的具名写法。默认标准输出仍为每项一行原有格式的 JSON。
 
-`--output FILE` 将本次采样写成 JSON 对象，包含 UTC 时间戳、Python/Java/操作系统环境、模块迭代数和各项指标。`--baseline FILE` 读取该格式的先前结果，按指标名比较 `nsPerOp`，并额外输出比较 JSON 行。变化百分比按 `(当前值 - 基线值) / 基线值 × 100` 计算；正值表示变慢。超过 `--threshold`（默认 20%）时输出警告并以状态码 `1` 退出。阈值不能为负数。可以组合 `--output` 与 `--baseline`，一次运行同时保存结果并比较。
+`--output FILE` 将本次采样写成 JSON 对象，包含 UTC 时间戳、Python/Java/操作系统环境、模块迭代数和各项指标。`--baseline FILE` 读取该格式的先前结果，按指标名比较 `nsPerOp`，并额外输出比较 JSON 行。变化百分比按 `(当前值 - 基线值) / 基线值 × 100` 计算，正值表示变慢。脚本按名称匹配指标，不检查环境、操作次数或校验值。比较前请核对这些字段。
+
+仅当耗时增幅大于 `--threshold`（默认 20%，不能为负数）时，脚本才会发出回归警告并以状态码 `1` 退出。**同时使用两个参数时，请指定不同的文件路径。** 脚本先写入 `--output`，再读取 `--baseline`，使用同一路径会覆盖旧基线并让结果与自身比较。
 
 ## 当前环境实测
 
-2026-12-29 在 Windows 11、AMD Ryzen 9 8945HX、Zulu OpenJDK 21.0.11（`javac` 21.0.11）上用 `--iterations 20000 --output tools/bench/baseline.json` 实跑并保存基线。下表列出基线 JSON 中的读数；模块正式计时 20,000 次，HUD 和 ESP 各 100,000 次。当前版本有 99 个内置模块，中英文语言文件各有 441 个顶层翻译键，核对方法见[冒烟测试](SMOKE_TEST.md)。
+2026-12-29 12:30:22 UTC 运行 `python tools/bench_core.py --output tools/bench/baseline.json`，退出码为 `0`。本次使用已有的 core 和 API 编译产物，按默认次数采样。环境为 Windows 11（10.0.26100，AMD64）、AMD Ryzen 9 8945HX、Python 3.13.14、Zulu OpenJDK 21.0.11 LTS 和 `javac` 21.0.11。
 
-| 测试项 | `ops` | 基线 `nsPerOp` |
-| --- | ---: | ---: |
-| `modules.tick_all_enabled` | 20000 | 1474.435 |
-| `hud.coords_and_direction` | 100000 | 6636.982 |
-| `esp.project_box` | 100000 | 1368.277 |
+下表按指标名将[新基线](../tools/bench/baseline.json)与覆盖前保存的旧读数（同日 12:03:32 UTC）对比。两次记录的环境、操作次数和各项 `checksum` 均一致。百分比按脚本公式另行计算，本次命令未传入 `--baseline`。
 
-随后用相同参数传入 `--baseline tools/bench/baseline.json --threshold 20` 验证对比输出。复测读数相对该基线依次变化 −1.28%、+5.99%、+3.27%，均未超过 20% 阈值，命令以状态码 `0` 结束。两次单轮采样仍可能受 JIT、垃圾回收和系统负载影响；比较时应固定 JDK、CPU 和电源模式，并多次独立运行。
+| 测试项 | `ops` | 旧基线 `nsPerOp` | 新基线 `nsPerOp` | 耗时变化 | 在 ±20% 内 |
+| --- | ---: | ---: | ---: | ---: | :---: |
+| `modules.tick_all_enabled` | 20000 | 1474.435 | 865.540 | -41.30% | 否 |
+| `hud.coords_and_direction` | 100000 | 6636.982 | 5849.131 | -11.87% | 是 |
+| `esp.project_box` | 100000 | 1368.277 | 1459.685 | +6.68% | 是 |
 
-同日的 Minecraft 1.8.9 冒烟测试中，CB 在 19:28 记录了 `ticks=36 renders=156 avgTickMs=48.75`，Lunar 在 19:30 记录了 `ticks=393 avgTickMs=53.71`。这些毫秒数是客户端相邻 tick 的平均间隔。与 17:58 的对照及统计口径见[性能与测量](PERFORMANCE.md)。
+**三项中有两项在 ±20% 内。** 模块 tick 耗时下降 41.30%，超出下限。HUD 耗时下降 11.87%，ESP 耗时上升 6.68%。没有一项变慢超过 20%。两次测量均为单轮采样，需在相同条件下多次复测才能判断差异是否稳定。
+
+当前版本有 99 个内置模块，中英文语言文件各有 441 个顶层翻译键，核对方法见[冒烟测试](SMOKE_TEST.md)。同日的 Minecraft 1.8.9 冒烟测试中，CB 在 19:28 记录了 `ticks=36 renders=156 avgTickMs=48.75`，Lunar 在 19:30 记录了 `ticks=393 avgTickMs=53.71`。这些毫秒数是客户端相邻 tick 的平均间隔。与 17:58 的对照及统计口径见[性能与测量](PERFORMANCE.md)。
 
 <details>
-<summary>本次基线 JSON 中的指标</summary>
+<summary>12:30:22 UTC 基线采样的标准输出（3 行 JSON）</summary>
 
 ```text
-{"name":"modules.tick_all_enabled","ops":20000,"nsPerOp":1474.435,"msPerOp":0.0014744349999999999,"checksum":485100000}
-{"name":"hud.coords_and_direction","ops":100000,"nsPerOp":6636.982,"msPerOp":0.006636982,"checksum":3774325350819}
-{"name":"esp.project_box","ops":100000,"nsPerOp":1368.277,"msPerOp":0.001368277,"checksum":3411071609}
+{"name":"modules.tick_all_enabled","ops":20000,"nsPerOp":865.54,"msPerOp":0.0008655399999999999,"checksum":485100000}
+{"name":"hud.coords_and_direction","ops":100000,"nsPerOp":5849.131,"msPerOp":0.0058491310000000005,"checksum":3774325350819}
+{"name":"esp.project_box","ops":100000,"nsPerOp":1459.685,"msPerOp":0.0014596849999999998,"checksum":3411071609}
 ```
 
 </details>
+
+### 同日复测
+
+以下两轮均使用默认操作次数，百分比相对 **12:30:22 UTC 的新基线** 计算。表中耗时单位为 ns/op。两轮的各项校验值都与新基线一致。
+
+| 复测方式 | 模块 tick | HUD | ESP | 退出码 |
+| --- | ---: | ---: | ---: | ---: |
+| `--output`（12:32:51 UTC） | 1110.755（+28.33%） | 6744.144（+15.30%） | 1462.527（+0.19%） | 0 |
+| `--baseline tools/bench/baseline.json --threshold 20` | 1612.420（+86.29%） | 6118.817（+4.61%） | 1002.068（-31.35%） | 1 |
+
+第一轮只保存结果，未启用阈值检查。记录读数后已逐字节恢复新基线。第二轮中，模块 tick 变慢超过 20%，脚本发出回归警告。ESP 耗时下降超过 20%，超出双向范围，但未触发警告。模块 tick 在两轮复测中均超过阈值，首次采样的降幅未能稳定复现。

@@ -19,13 +19,17 @@
 
 ### 同日核心微基准
 
-在 Windows 11 专业版、AMD Ryzen 9 8945HX、Zulu OpenJDK 21.0.11 上，以默认参数运行 [`python tools/bench_core.py`](../tools/bench_core.py)。脚本在独立 JVM 中使用模拟游戏状态，启用全部 99 个模块。预热后用 `System.nanoTime()` 对每项循环计时，按操作次数求平均。
+2026-12-29 12:30:22 UTC 在 Windows 11（10.0.26100，AMD64）、AMD Ryzen 9 8945HX、Python 3.13.14 和 Zulu OpenJDK 21.0.11 LTS 上运行 `python tools/bench_core.py --output tools/bench/baseline.json`。[基准脚本](../tools/bench_core.py)在独立 JVM 中使用模拟游戏状态，启用全部 99 个模块。预热后用 `System.nanoTime()` 对每项循环计时，按操作次数求平均。下表对比同日 12:03:32 UTC 的旧基线与本次保存的[新基线](../tools/bench/baseline.json)。
 
-| 测试项 | `ops` | 本次 `nsPerOp` | 上次 `nsPerOp` |
-| --- | ---: | ---: | ---: |
-| `modules.tick_all_enabled` | 20000 | 542.805 | 559.885 |
-| `hud.coords_and_direction` | 100000 | 2720.763 | 2747.263 |
-| `esp.project_box` | 100000 | 440.973 | 454.726 |
+| 测试项 | `ops` | 旧基线 `nsPerOp` | 新基线 `nsPerOp` | 耗时变化 | 在 ±20% 内 |
+| --- | ---: | ---: | ---: | ---: | :---: |
+| `modules.tick_all_enabled` | 20000 | 1474.435 | 865.540 | -41.30% | 否 |
+| `hud.coords_and_direction` | 100000 | 6636.982 | 5849.131 | -11.87% | 是 |
+| `esp.project_box` | 100000 | 1368.277 | 1459.685 | +6.68% | 是 |
+
+新旧基线相比，仅模块 tick 超出 ±20% 范围，耗时下降 41.30%。HUD 和 ESP 均在范围内，三项均未变慢超过 20%。
+
+[同日两轮复测](BENCHMARKS.md#同日复测)中，模块 tick 耗时相对新基线分别上升 28.33% 和 86.29%。第二轮启用了阈值检查，脚本发出回归警告并以状态码 `1` 退出。首次采样的降幅未能稳定复现。
 
 这里的 `nsPerOp` 只覆盖单项核心操作，不能与客户端的 `avgTickMs` 直接比较。脚本未使用 JMH，每项只计时一轮，没有多进程采样或置信区间。JIT 编译、垃圾回收和系统负载都可能影响两轮差值。预热次数、输入和复测方法见[核心微基准](BENCHMARKS.md)。
 

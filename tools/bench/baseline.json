@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-29T12:03:32.831458+00:00",
+  "timestamp": "2026-12-29T12:30:22.345550+00:00",
   "environment": {
     "platform": "Windows-11-10.0.26100-SP0",
     "machine": "AMD64",
@@ -12,22 +12,22 @@
     {
       "name": "modules.tick_all_enabled",
       "ops": 20000,
-      "nsPerOp": 1474.435,
-      "msPerOp": 0.0014744349999999999,
+      "nsPerOp": 865.54,
+      "msPerOp": 0.0008655399999999999,
       "checksum": 485100000
     },
     {
       "name": "hud.coords_and_direction",
       "ops": 100000,
-      "nsPerOp": 6636.982,
-      "msPerOp": 0.006636982,
+      "nsPerOp": 5849.131,
+      "msPerOp": 0.0058491310000000005,
       "checksum": 3774325350819
     },
     {
       "name": "esp.project_box",
       "ops": 100000,
-      "nsPerOp": 1368.277,
-      "msPerOp": 0.001368277,
+      "nsPerOp": 1459.685,
+      "msPerOp": 0.0014596849999999998,
       "checksum": 3411071609
     }
   ]
