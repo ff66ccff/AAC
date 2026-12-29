@@ -38,6 +38,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
 
     // Crosshair target (objectMouseOver -> MovingObjectPosition.entityHit).
     private Field fEntityHit;
+    // World.playerEntities list, bound on first search for an aim assist fallback target.
+    private Field fPlayerEntities;
+    private boolean playerEntitiesBound;
 
     // Key bindings, bound on first use (gameSettings may be created after the bridge installs).
     private boolean keysBound;
@@ -170,27 +173,88 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
     }
 
     /**
-     * Target rotation for the aim assist: the crosshair entity's eye position relative to the
-     * local player's eyes, in degrees {yaw, pitch} using the Minecraft convention.
+     * Target rotation for the aim assist: the entity under the crosshair when there is one,
+     * otherwise the nearby player with the smallest angular distance to the current view.
+     * Returned in degrees {yaw, pitch} using the Minecraft convention.
      */
     double[] crosshairTarget(GameApi game) {
-        Object entity = crosshairEntity();
         Object player = player();
-        if (entity == null || player == null) return null;
-        if (entity == player) return null;
+        if (player == null) return null;
+        try {
+            double px = playerX();
+            double py = playerY() + eyeHeight(player);
+            double pz = playerZ();
+            double[] best = anglesTo(crosshairEntity(), player, px, py, pz, 0.0);
+            double bestError = best == null ? Double.MAX_VALUE : angularError(game, best[0], best[1]);
+            if (best == null || bestError > 2.0) {
+                Object candidate = nearestPlayer(player, px, py, pz, game, bestError, best);
+                if (candidate != null) {
+                    double[] angles = anglesTo(candidate, player, px, py, pz, 0.0);
+                    if (angles != null) best = angles;
+                }
+            }
+            return best;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private double angularError(GameApi game, double yaw, double pitch) {
+        double dy = yaw - game.yaw();
+        while (dy <= -180.0) dy += 360.0;
+        while (dy > 180.0) dy -= 360.0;
+        double dp = pitch - game.pitch();
+        return Math.sqrt(dy * dy + dp * dp);
+    }
+
+    /** Nearest visible player (by angular distance) within 8 blocks; null when none. */
+    private Object nearestPlayer(Object self, double px, double py, double pz, GameApi game,
+                                 double currentBestError, double[] currentBest) {
+        Object w = world();
+        if (w == null) return null;
+        if (!playerEntitiesBound) {
+            playerEntitiesBound = true;
+            String runtime = names.fieldName("net/minecraft/world/World", "playerEntities");
+            if (runtime != null) fPlayerEntities = findField(w.getClass(), runtime);
+        }
+        if (fPlayerEntities == null) return null;
+        Object raw;
+        try {
+            raw = fPlayerEntities.get(w);
+        } catch (Throwable t) {
+            return null;
+        }
+        if (!(raw instanceof Iterable)) return null;
+        Object bestEntity = null;
+        double bestError = currentBestError;
+        double maxError = 180.0;
+        if (currentBest != null) maxError = bestError;
+        for (Object e : (Iterable<?>) raw) {
+            if (e == null || e == self) continue;
+            double[] angles = anglesTo(e, self, px, py, pz, 8.0);
+            if (angles == null) continue;
+            double error = angularError(game, angles[0], angles[1]);
+            if (error <= maxError) {
+                maxError = error;
+                bestEntity = e;
+            }
+        }
+        return bestEntity;
+    }
+
+    /** Rotation {yaw, pitch} from the eye position to an entity's eyes; null when invalid/farther than maxBlocks. */
+    private double[] anglesTo(Object entity, Object self, double px, double py, double pz, double maxBlocks) {
+        if (entity == null || entity == self) return null;
         try {
             Class<?> ec = entity.getClass();
             double ex = getDouble(findField(ec, names.fieldName(ENTITY, "posX")), entity);
             double ey = getDouble(findField(ec, names.fieldName(ENTITY, "posY")), entity);
             double ez = getDouble(findField(ec, names.fieldName(ENTITY, "posZ")), entity);
-            double eEye = ey + eyeHeight(entity);
-            double px = playerX();
-            double py = playerY() + eyeHeight(player);
-            double pz = playerZ();
             double dx = ex - px;
-            double dy = eEye - py;
+            double dy = ey + eyeHeight(entity) - py;
             double dz = ez - pz;
             double horizontal = Math.sqrt(dx * dx + dz * dz);
+            if (maxBlocks > 0.0 && Math.sqrt(horizontal * horizontal + dy * dy) > maxBlocks) return null;
             if (horizontal < 1.0e-4 && Math.abs(dy) < 1.0e-4) return null;
             double yaw = Math.toDegrees(Math.atan2(dz, dx)) - 90.0;
             while (yaw <= -180.0) yaw += 360.0;

@@ -3,6 +3,8 @@ package dev.aac.game;
 import dev.aac.core.AacLog;
 import dev.aac.core.RootState;
 import dev.aac.core.i18n.I18n;
+import dev.aac.core.modules.hud.HudFormats;
+import dev.aac.core.modules.hud.KeystrokesModel;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
 import dev.aac.core.state.Setting;
@@ -100,6 +102,8 @@ final class OverlayRenderer {
     private int mouseX, mouseY;
     private Setting dragSetting;
     private float dragX, dragW;
+    private final KeystrokesModel keys = new KeystrokesModel();
+    private boolean prevLmb, prevRmb;
 
     OverlayRenderer(Object minecraft, Class<?> mcClass, ClassLoader loader, NameResolver names) {
         this.mc = minecraft;
@@ -233,6 +237,30 @@ final class OverlayRenderer {
         if (gui.isOpen() || guiOpenBefore) {
             updateMouse();
         }
+        updateKeystrokes();
+    }
+
+    /** Polls WASD/space/LMB/RMB for the keystrokes widget (only meaningful in world). */
+    private void updateKeystrokes() {
+        if (!bound) return;
+        long now = System.nanoTime();
+        keys.press(KeystrokesModel.Key.W, keyDown(17), now);
+        keys.press(KeystrokesModel.Key.A, keyDown(30), now);
+        keys.press(KeystrokesModel.Key.S, keyDown(31), now);
+        keys.press(KeystrokesModel.Key.D, keyDown(32), now);
+        keys.press(KeystrokesModel.Key.SPACE, keyDown(57), now);
+        boolean lmb = false, rmb = false;
+        try {
+            lmb = ((Boolean) mIsButtonDown.invoke(null, Integer.valueOf(0))).booleanValue();
+            rmb = ((Boolean) mIsButtonDown.invoke(null, Integer.valueOf(1))).booleanValue();
+        } catch (Throwable ignored) {
+        }
+        if (lmb && !prevLmb) keys.click(KeystrokesModel.Key.LMB, now);
+        else if (!lmb) keys.release(KeystrokesModel.Key.LMB);
+        if (rmb && !prevRmb) keys.click(KeystrokesModel.Key.RMB, now);
+        else if (!rmb) keys.release(KeystrokesModel.Key.RMB);
+        prevLmb = lmb;
+        prevRmb = rmb;
     }
 
     private void setOpen(boolean open) {
@@ -397,6 +425,18 @@ final class OverlayRenderer {
         rect(4, 4, tw + 16, 14, C_BG_DIM);
         rect(4, 4, 2, 14, C_ACCENT);
         text(title, 10, 7, C_ACCENT);
+        // Coordinates + facing direction under the watermark.
+        try {
+            dev.aac.core.game.GameApi g = state.game();
+            if (g != null && g.inWorld()) {
+                String coords = HudFormats.formatCoords(g.playerX(), g.playerY(), g.playerZ())
+                        + " " + HudFormats.direction(g.yaw());
+                int cw = textWidth(coords);
+                rect(4, 20, cw + 8, 12, C_BG_DIM);
+                text(coords, 8, 22, C_TEXT);
+            }
+        } catch (Throwable ignored) {
+        }
         // Enabled module array list (top right).
         List<AacModule> enabled = state.modules().enabled();
         float y = 4;
@@ -409,6 +449,33 @@ final class OverlayRenderer {
             text(name, w - nw - 7, y + 2, C_TEXT);
             y += 13;
         }
+        // Keystrokes widget (bottom left).
+        drawKeystrokes(h);
+    }
+
+    private void drawKeystrokes(int h) {
+        long now = System.nanoTime();
+        int bx = 4;
+        int by = h - 80;
+        int k = 16, gap = 2;
+        keyBox("W", bx + k + gap, by, k, k, keys.isDown(KeystrokesModel.Key.W));
+        keyBox("A", bx, by + k + gap, k, k, keys.isDown(KeystrokesModel.Key.A));
+        keyBox("S", bx + k + gap, by + k + gap, k, k, keys.isDown(KeystrokesModel.Key.S));
+        keyBox("D", bx + (k + gap) * 2, by + k + gap, k, k, keys.isDown(KeystrokesModel.Key.D));
+        keyBox("SPACE", bx, by + (k + gap) * 2, k * 3 + gap * 2, 12, keys.isDown(KeystrokesModel.Key.SPACE));
+        int lmbX = bx;
+        int rmbX = bx + k * 3 + gap * 2 + 4;
+        int mouseY = by + (k + gap) * 2 + 14;
+        keyBox("LMB " + (int) Math.round(keys.cps(KeystrokesModel.Key.LMB, now)), lmbX, mouseY, k * 2, 12,
+                keys.isDown(KeystrokesModel.Key.LMB));
+        keyBox("RMB " + (int) Math.round(keys.cps(KeystrokesModel.Key.RMB, now)), rmbX, mouseY, k * 2, 12,
+                keys.isDown(KeystrokesModel.Key.RMB));
+    }
+
+    private void keyBox(String label, int x, int y, int bw, int bh, boolean down) {
+        rect(x, y, bw, bh, down ? C_ACCENT : C_BG_DIM);
+        int lw = textWidth(label);
+        text(label, x + Math.max(1, (bw - lw) / 2), y + Math.max(1, (bh - 7) / 2), down ? 0xFF121620 : C_TEXT);
     }
 
     private void drawClickGui(int w, int h) {
