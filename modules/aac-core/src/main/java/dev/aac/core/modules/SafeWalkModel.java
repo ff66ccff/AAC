@@ -22,10 +22,12 @@ public final class SafeWalkModel {
         if (check == null) {
             return false;
         }
-        double radians = Math.toRadians(yaw);
+        // Remove full turns before rounding to radians so equivalent yaws sample the same block.
+        double heading = Math.IEEEremainder(yaw, 360.0);
+        double radians = Math.toRadians(heading);
         // Keep the perpendicular component exactly zero at cardinal block boundaries.
-        double dx = yaw % 180 == 0 ? 0.0 : -Math.sin(radians);
-        double dz = Math.abs(yaw % 180) == 90 ? 0.0 : Math.cos(radians);
+        double dx = heading % 180 == 0 ? 0.0 : -Math.sin(radians);
+        double dz = Math.abs(heading) == 90 ? 0.0 : Math.cos(radians);
         int blockX = (int) Math.floor(x + dx * lookAhead);
         int blockY = (int) Math.floor(y) - 1;
         int blockZ = (int) Math.floor(z + dz * lookAhead);

@@ -30,6 +30,14 @@ final class SafeWalkModelTest {
     }
 
     @Test
+    void fullTurnsPreserveTheBlockAtAnObliqueBoundary() {
+        SafeWalkModel.SolidCheck support = solidAt(0, 63, 0);
+        assertFalse(SafeWalkModel.isEdge(0.5, 64, 0, 30, 1, support));
+        assertFalse(SafeWalkModel.isEdge(0.5, 64, 0, -330, 1, support));
+        assertFalse(SafeWalkModel.isEdge(0.5, 64, 0, 390, 1, support));
+    }
+
+    @Test
     void floorsNegativeCoordinatesAfterDiagonalProjection() {
         assertFalse(SafeWalkModel.isEdge(0.25, -0.25, -2.5, 45, 2.5, solidAt(-2, -2, -1)));
     }
