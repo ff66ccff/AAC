@@ -76,3 +76,18 @@ python E:\personal\Temp\opencode\cb_fields.py C:\Users\66ccff\AppData\Roaming\Ch
 - 药水 Map：IllIIllIlIllllllllIlIlIlI.IlIIIllIIIIIIIIllIIllIllI 为 Map<Integer, IlllIllIIlIlIllIIIlIIllIl>；PotionEffect 构造器 (int potionId, int duration, int amplifier, boolean, boolean) 对应字段 #24/#21/#20，getter 分别为 IlIIllIIIIlIlIllIlIIlIlll()（id）、IlIIllllIIIIIlIIIIllIIIll()（duration）、IlIlIllllIIIllIlIlIIlIllI()（amplifier）。
 
 CbBridge.fillArmor/fillPotions 已按以上字段实现（药水名使用 1.8.9 原版 id→名称表；空 Map/空槽位安全跳过）。
+
+## 验证状态
+
+- 护甲与药水字段映射已由运行时探针确认，`CbBridge.fillArmor` 和 `fillPotions` 已按该映射实现填充模型。
+- 主菜单启动时没有玩家对象时，两种填充方法都会先清空对应模型，再安全返回；空护甲槽位或空药水 Map 也会跳过，不会因这些空值抛出异常。这是代码路径的空安全行为，不代表已验证进入世界后的 HUD 显示。
+- 尚待进入世界后，穿戴护甲并使用药水，确认 HUD 中的实际显示内容和变化。可配合 `-Daac.cbprobe=true` 复查运行时对象与字段。
+
+再次验证步骤：
+
+1. 使用 CB 1.8.9 启动 AAC，并添加 JVM 参数 `-Daac.cbprobe=true`；确认主菜单启动过程正常。
+2. 进入世界，分别穿戴已知护甲，检查 HUD 槽位、名称和耐久显示是否与装备一致。
+3. 使用一种已知药水效果，检查 HUD 名称、等级和持续时间；观察持续时间是否递减。若条件允许，再切换或清除装备与效果，确认 HUD 随状态更新。
+4. 查看本次运行的 AAC 日志中的 `cbprobe` 输出，复核玩家、背包、护甲数组及药水 Map 的运行时信息；记录 HUD 实测结果和任何差异。
+
+\r\n
