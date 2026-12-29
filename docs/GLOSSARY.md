@@ -87,3 +87,11 @@
 | 目标切换滞回 | Target-Switch Hysteresis | `TargetSwitchModel` 在 `sticky_ticks` 窗口内保留当前目标，除非新目标的距离优势超过 `switch_margin`，以减少频繁切换。 |
 | 按键绑定冲突 | Keybind Conflict | 两个或更多不同模块共享同一正按键码时形成的冲突；`KeybindConflictModel` 可查询冲突，`BindManager.wouldConflict` 可预检新绑定。 |
 | CB 盔甲 / 药水映射 | CB Armor / Potion Map | CB 探测确认背包的 `ItemStack[4]` 护甲数组按靴子、护腿、胸甲、头盔排列，药水效果存于玩家相关类的 `Map<Integer, PotionEffect>`；`CbBridge` 据此填充盔甲和药水 HUD 模型。 |
+| 组合键 | KeyChord | `KeyChordModel` 保存最多四个不重复的正键码，可判断整组按键是否按下、匹配当前按键集合并格式化名称。 |
+| 药水颜色映射 | PotionColor | `PotionColorModel` 按药水效果 ID 返回稳定的不透明 ARGB 颜色，并提供十六进制颜色和替换透明度的辅助方法。 |
+| 方块面 | BlockFace | `BlockFaceModel` 用上下南北东西六个方向表示方块面，并计算法线对应面、相对面、面中心和相邻放置位置。 |
+| 视线向量 | LookVector | `LookVectorModel` 根据偏航角和俯仰角计算单位视线向量，并提供向量运算、距离及玩家眼部位置计算。 |
+| 快捷栏选择 | Hotbar Selection | `HotbarSelectionModel` 按物品名称筛选快捷栏槽位，优先保留仍可用的当前匹配，否则选择耐久比例最高的匹配项。 |
+| 盔甲换装选择器 | Armor Swap Selector | `ArmorSwapSelectorModel` 按盔甲部位和最低耐久比例筛选候选槽位，再按防护值、耐久比例和槽位索引选择。 |
+| 玩家列表 | Tab List | `TabListModel` 清除格式颜色并规范化玩家列表文本，可提取非空行、清理页脚和统计不区分大小写的不同名称。 |
+| 聊天消息拆分 | Chat Message Split | `ChatMessageSplitModel` 将聊天文本按最大行长贪心换行，尽量保持单词完整，并拆分超长单词。 |
