@@ -15,13 +15,13 @@
 | 去重后已覆盖 | 70 | 66 个显式接线，加上 `auto_clicker`、`w_tap`、`right_clicker`、`sprint`；`aim_assist` 已在 VanillaBridge 中，故只补 4 个。 |
 | 待接线/纯配置或模型 | 29 | 99 个注册 ID 减去上述去重后的 70 个 ID。 |
 
-计算关系为：显式接线 (49+17=66)，再加 5 个自驱动并扣除与 VanillaBridge 重叠的 `aim_assist`，得到 `(66+5-1=70)`；待接线为 (99-70=29)。
+计算关系为：显式接线 (49+17=66)，再加 5 个自驱动并扣除与 VanillaBridge 重叠的 `aim_assist`，得到 `(66+5-1=70)`；待接线为 `(99-70=29)`。
 
 ## 运行时入口、聊天命令与渲染 Hook
 
 - **客户端 tick**　`GameRuntime.onClientTick()` 首次调用 `CoreBridge.install()`，之后每 tick 调用 `CoreBridge.tick()`。`CoreBridge.install()` 先注册 `aac.chat`，再选择 `CbBridge` 或 `VanillaBridge`。两种桥接都调用 `RootState.tick()`；它轮询世界加入/离开、受伤和攻击事件，再分发已启用模块的 `onTick()`。
 - **聊天命令判定**　`RootState.handleChatMessage()` 先防止重入，再去掉首尾空白；只有长度至少为 2 且以 `.` 开头的文本才交给 `CommandRegistry.dispatch(trimmed, '.')`。命令被处理时返回 `true`，原聊天发送应被取消；非点号文本、单独的 `.`、空文本或异常路径返回 `false`。
-- **聊天发送 Hook**　Agent 为 Vanilla/OptiFine OBF、Forge SRG 的 `EntityPlayerSP.sendChatMessage(String)` 注册 `chatSend)，并为 CheatBreaker 1.8.9 注册 `IlllIIIIlllIIIllllIIlIllI.IllIIIIllIIlIIIllIIllIlll(String)`。Lunar 的当前 HookPlan 没有 `chatSend` 目标。Hook 通过 `aac.chat` 调用 `RootState.handleChatMessage()`；回调失败时放行原聊天。CB 的 Hook 已存在，但 `CbBridge.chat()` 仍为空，因此 CB 上命令反馈和 `GameApi.sendChat()` 没有实际输出。
+- **聊天发送 Hook**　Agent 为 Vanilla/OptiFine OBF、Forge SRG 的 `EntityPlayerSP.sendChatMessage(String)` 注册 `chatSend`，并为 CheatBreaker 1.8.9 注册 `IlllIIIIlllIIIllllIIlIllI.IllIIIIllIIlIIIllIIllIlll(String)`。Lunar 的当前 HookPlan 没有 `chatSend` 目标。Hook 通过 `aac.chat` 调用 `RootState.handleChatMessage()`；回调失败时放行原聊天。CB 的 Hook 已存在，但 `CbBridge.chat()` 仍为空，因此 CB 上命令反馈和 `GameApi.sendChat()` 没有实际输出。
 - **命令反馈**　命令返回非空反馈时，RootState 调用 `GameApi.sendChat()`。VanillaBridge 反射调用玩家的 `sendChatMessage`；CB 走空的 `chat()` 实现。
 - **渲染转发**　`GameRuntime.onHook()` 将 `renderBlock`、`renderBlockPos`、`renderEntity` 转给 `CoreBridge`；`clientRender` 和 `guiRender` 转发 Overlay。VanillaBridge 每 tick 清空实体缓存，按对象身份缓存最多 128 个实体；方块 Hook 记录方块状态和位置，快照保留当前 tick 与上一 tick 的记录，容量上限为 4096。CB 没有覆盖 `onRenderBlock`、`onRenderBlockPos` 或 `onRenderEntity`，因此不采集这些世界渲染数据。
 
@@ -115,7 +115,7 @@ ESP 统一先做 64 格距离和相机前方剔除，再调用投影框计算；
 | `duel_info` | `duel_info` |
 | `friends` | `friends` |
 
-这 13 项与 `docs/HUD_WIDGETS.md` 记录的注册控件一致。编辑模式只绕过模块启用门控，坐标、目标数据、攻击距离、决斗信息和好友名单仍取决于数据源。当前游戏侧仍没有把攻击距离写入 `ReachDisplayModule.onAttack(double, long))，也没有调用 `DuelInfoModule.begin()/setHealth()` 更新决斗数据。
+这 13 项与 `docs/HUD_WIDGETS.md` 记录的注册控件一致。编辑模式只绕过模块启用门控，坐标、目标数据、攻击距离、决斗信息和好友名单仍取决于数据源。当前游戏侧仍没有把攻击距离写入 `ReachDisplayModule.onAttack(double, long)`，也没有调用 `DuelInfoModule.begin()/setHealth()` 更新决斗数据。
 
 ## C. 纯配置、模型或待接线模块（29）
 
@@ -182,4 +182,4 @@ ESP 统一先做 64 格距离和相机前方剔除，再调用投影框计算；
 
 ## 当前结论
 
-VanillaBridge 已从 28 个显式模块 ID 扩展到 49 个，主要新增屏幕动作、准星战斗、方块动作、物品栏动作、SafeWalk、药水过滤和网络决策路径。OverlayRenderer 的 HUD 映射仍是 13 个控件，但新增的 `panic` 按键消费使其直接接线总数为 17。按注册表的 99 个模块去重后，70 个已有游戏侧入口或自驱动动作，29 个仍是模型、配置或待接入世界/GUI/网络 Hook 的模块。
+当前 VanillaBridge 有 49 个显式模块 ID，主要新增屏幕动作、准星战斗、方块动作、物品栏动作、SafeWalk、药水过滤和网络决策路径。OverlayRenderer 的 HUD 映射仍是 13 个控件，但新增的 `panic` 按键消费使其直接接线总数为 17。按注册表的 99 个模块去重后，70 个已有游戏侧入口或自驱动动作，29 个仍是模型、配置或待接入世界/GUI/网络 Hook 的模块。
