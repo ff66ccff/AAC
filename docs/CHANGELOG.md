@@ -1,10 +1,15 @@
+## 最新一期 · 四项模型、注册测试与实测记录
+
+- 新增并测试 `TabListModel`（`modules/aac-core/src/main/java/dev/aac/core/modules/hud/TabListModel.java`）、`ChatMessageSplitModel`（`modules/aac-core/src/main/java/dev/aac/core/modules/hud/ChatMessageSplitModel.java`）、`ArmorSwapSelectorModel`（`modules/aac-core/src/main/java/dev/aac/core/modules/inventory/ArmorSwapSelectorModel.java`）和 `AimSmoothingModel`（`modules/aac-core/src/main/java/dev/aac/core/modules/AimSmoothingModel.java`），覆盖对应的清理、分段、选择与平滑边界。
+- 补充 `BuiltinCommandsTest` 与 `ModulesTest`，覆盖内置命令注册、模块注册顺序及 `Modules.ids()` 的 99 个唯一 ID。
+- 刷新文档中的 `en_us.json` 统计，Python 实测为 **438 个键**；Lunar/CB 2026-12-29 冷启动实测记录见[验证记录](VERIFICATION_LOG.md)。
+
 ## 最新一期 · 目标切换、按键冲突与 HUD 模型
 
 - Aim Assist 接入 `TargetSwitchModel`，通过 `sticky_ticks` 与 `switch_margin` 设置控制目标保持和切换阈值；补齐对应中英文设置文案。
 - `BindManager` 提供 `conflicts()` 查询当前按键冲突，并以 `wouldConflict(moduleId, keyCode)` 预检绑定且不修改现有绑定。
 - `OverlayRenderer` 使用 `HudVisibilityModel` 管理控件可见性、`HudClockModel` 生成时钟文本，并用 `RenderCullingModel` 筛除范围外或位于视野后的 ESP 目标。
-- 英文语言资源 `en_us.json` 共 **438 个键**。
-- Lunar Client 与 CheatBreaker（CB）已于 2026-12-29 重新进行冷启动实测；桥接及 overlay 初始化情况和采样限制见[验证记录](VERIFICATION_LOG.md)。
+
 # AAC 更新日志
 
 ## 最新一期 · HUD 控件、模型与回归覆盖
