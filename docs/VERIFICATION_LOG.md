@@ -56,3 +56,27 @@ CB 桥接已绑定玩家、世界和当前界面等字段。`keys=true/true` 依
 | CB 聊天命令 hook | CB 尚未接入聊天 hook，本地聊天命令未验证。 |
 | Minecraft 1.7.10+ 的其他版本 | 目前仅有 1.8.9 的实测记录，1.7.10 及其余版本均未实测。 |
 | Fabric | 尚未验证。 |
+
+## 2026-12-29 17:58 CheatBreaker 与 Lunar Client 实测记录
+
+本次仅验证了 agent 注入、游戏桥接、渲染初始化和 tick 循环。进入世界后的 3D 渲染和 CB 的准星目标信息仍待验证。
+
+### CheatBreaker 1.8.9（构建 2026.11.0）
+
+本次通过 `premain` 冷启动，使用的 `aac-agent.jar` 包含 ESP、Radar 和 HUD 的最新改动。
+
+```text
+root started: env=CHEATBREAKER version=1.8.9 profile=default modules=99 enabled=7
+cb bridge installed: player=true world=true screen=true click=true pos=true yaw=true keys=true/true health=true hurt=true fps=true
+cb overlay ready (font=CB FontRenderer, custom ortho)
+[AAC] started=true ticks=141 renders=674 overlays=0 guiInputs=0 avgTickMs=53.43
+```
+
+### Lunar Client 1.8.9（JDK 17）
+
+```text
+root started env=LUNAR modules=99
+bridge installed ... player=true world=true settings=true click=true target=true
+overlay ready (mode=NAMED, receiverMc=true, drawStringWithShadow=true, scaledResolution=true)
+[AAC] started=true ticks=65 renders=0 overlays=666 guiInputs=0 avgTickMs=56.28
+```
