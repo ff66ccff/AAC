@@ -2,96 +2,102 @@
 
 This matrix compares the planned AAC feature set with the features listed by Vape V4 and Drip Lite. In the reference product columns, ✓ means the product lists the feature; in the AAC column, ✓ means aligned or planned and does not imply implementation is complete.
 
-| Category | Feature | Vape V4 | Drip Lite | AAC |
-|---|---|:---:|:---:|:---:|
-| Combat | Aim Assist | ✓ | ✓ | ✓ |
-| Combat | Auto Clicker | ✓ | ✓ | ✓ |
-| Combat | Reach | ✓ | ✓ | ✓ |
-| Combat | Velocity | ✓ | ✓ | ✓ |
-| Combat | Hit Select | ✓ | ✓ | ✓ |
-| Combat | Sprint | ✓ | ✓ | ✓ |
-| Combat | W-Tap | ✓ | ✓ | ✓ |
-| Combat | Sprint Reset | — | ✓ | ✓ |
-| Combat | Silent Aura | ✓ | — | ✓ |
-| Combat | Triggerbot | — | ✓ | ✓ |
-| Combat | Backtrack | ✓ | ✓ | ✓ |
-| Combat | Lag Range | — | ✓ | ✓ |
-| Combat | Hitboxes | — | ✓ | ✓ |
-| Combat | Anti-Bot | — | ✓ | ✓ |
-| Combat | No Hit Delay | — | ✓ | ✓ |
-| Combat | Right Clicker | — | ✓ | ✓ |
-| Movement | Strafe | — | ✓ | ✓ |
-| Movement | Fake Lag / Blink | ✓ | ✓ | ✓ |
-| Movement | Timer | — | ✓ | ✓ |
-| Movement | No Jump Delay | — | ✓ | ✓ |
-| Movement | Bridge Assist | — | ✓ | ✓ |
-| Movement | Anti-Fireball | ✓ | — | ✓ |
-| Movement | Anti-AFK | ✓ | — | ✓ |
-| Movement | Block-In | ✓ | — | ✓ |
-| Movement | Auto-Pearl | ✓ | — | ✓ |
-| Render | Player ESP | ✓ | ✓ | ✓ |
-| Render | Block ESP | — | ✓ | ✓ |
-| Render | Outline ESP | — | ✓ | ✓ |
-| Render | Search | ✓ | — | ✓ |
-| Render | Name Tags | ✓ | ✓ | ✓ |
-| Render | Tracers | ✓ | ✓ | ✓ |
-| Render | Storage ESP | ✓ | — | ✓ |
-| Render | ESP Box | ✓ | — | ✓ |
-| Render | Anti-Debuff | ✓ | — | ✓ |
-| Render | Arrows | ✓ | — | ✓ |
-| Render | Chams | ✓ | ✓ | ✓ |
-| Render | Fullbright | ✓ | — | ✓ |
-| Render | Item ESP | ✓ | — | ✓ |
-| Render | Projectiles | ✓ | — | ✓ |
-| Render | Spawner Finder | ✓ | — | ✓ |
-| Render | Trajectories | ✓ | ✓ | ✓ |
-| Render | Bed Plates | — | ✓ | ✓ |
-| Render | Target Indicator | — | ✓ | ✓ |
-| Render | OBS-Proof Visuals | — | ✓ | ✓ |
-| Render | Radar | ✓ | — | ✓ |
-| Render | Rearview | ✓ | — | ✓ |
-| Render | Text GUI | ✓ | — | ✓ |
-| Render | Target Info | ✓ | — | ✓ |
-| World / Utility | Auto Tool | ✓ | — | ✓ |
-| World / Utility | Chest Stealer | — | ✓ | ✓ |
-| World / Utility | Fast Place | — | ✓ | ✓ |
-| World / Utility | FreeCam | ✓ | — | ✓ |
-| World / Utility | MLG | ✓ | — | ✓ |
-| World / Utility | Fast Break | — | ✓ | ✓ |
-| World / Utility | Scaffold | ✓ | — | ✓ |
-| World / Utility | Misplace | — | ✓ | ✓ |
-| World / Utility | Panic | ✓ | — | ✓ |
-| Inventory | Auto Armor | ✓ | — | ✓ |
-| Inventory | Auto Heal | ✓ | — | ✓ |
-| Inventory | Inv Cleaner | ✓ | — | ✓ |
-| Inventory | Throw Debuff | ✓ | — | ✓ |
-| Inventory | Throw Pot | ✓ | ✓ | ✓ |
-| Inventory | Inventory Manager | ✓ | — | ✓ |
-| Inventory | Armor Switch | ✓ | — | ✓ |
-| Inventory | Refill | ✓ | ✓ | ✓ |
-| Inventory | Auto Totem | — | ✓ | ✓ |
-| Inventory | Auto Item | — | ✓ | ✓ |
-| Legit / HUD | Freelook | ✓ | — | ✓ |
-| Legit / HUD | NoClickDelay | ✓ | — | ✓ |
-| Legit / HUD | KeyStrokes | ✓ | — | ✓ |
-| Legit / HUD | Clock | ✓ | — | ✓ |
-| Legit / HUD | Potion Status | ✓ | — | ✓ |
-| Legit / HUD | Armor Status | ✓ | — | ✓ |
-| Legit / HUD | Compass | ✓ | — | ✓ |
-| Legit / HUD | Time Changer | ✓ | — | ✓ |
-| Legit / HUD | Coords | ✓ | — | ✓ |
-| Legit / HUD | FPS | ✓ | — | ✓ |
-| Legit / HUD | Reach Display | ✓ | — | ✓ |
-| Legit / HUD | Inventory Blur | ✓ | — | ✓ |
-| Legit / HUD | Clear Water | ✓ | — | ✓ |
-| Legit / HUD | Block Overlay | ✓ | — | ✓ |
-| Legit / HUD | Hit Color | ✓ | — | ✓ |
-| Legit / HUD | Chat Spammer | — | ✓ | ✓ |
-| Legit / HUD | Macros | ✓ | — | ✓ |
-| Legit / HUD | Friends | ✓ | — | ✓ |
-| Legit / HUD | Profiles | ✓ | — | ✓ |
-| Legit / HUD | Name Protect | ✓ | — | ✓ |
-| Legit / HUD | Duel Info | ✓ | — | ✓ |
+## 实现状态说明
+
+本表只描述功能覆盖规划。
+“✅ 核心逻辑”表示该模块已有纯逻辑实现与单测（`dev.aac.core.modules`），可在 FakeGame 下测试，并不表示已在真实客户端完整可用。
+1.8.9 的注入与桥接状态见 `README.md` 与 `docs/ARCHITECTURE.md`。
+
+| Category | Feature | Vape V4 | Drip Lite | AAC | 实现状态 |
+|---|---|:---:|:---:|:---:|:---:|
+| Combat | Aim Assist | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/aim_assist） |
+| Combat | Auto Clicker | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/auto_clicker） |
+| Combat | Reach | ✓ | ✓ | ✓ | 规划 |
+| Combat | Velocity | ✓ | ✓ | ✓ | 规划 |
+| Combat | Hit Select | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/hit_select） |
+| Combat | Sprint | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/sprint） |
+| Combat | W-Tap | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/w_tap） |
+| Combat | Sprint Reset | — | ✓ | ✓ | 规划 |
+| Combat | Silent Aura | ✓ | — | ✓ | 规划 |
+| Combat | Triggerbot | — | ✓ | ✓ | 规划 |
+| Combat | Backtrack | ✓ | ✓ | ✓ | 规划 |
+| Combat | Lag Range | — | ✓ | ✓ | 规划 |
+| Combat | Hitboxes | — | ✓ | ✓ | 规划 |
+| Combat | Anti-Bot | — | ✓ | ✓ | 规划 |
+| Combat | No Hit Delay | — | ✓ | ✓ | 规划 |
+| Combat | Right Clicker | — | ✓ | ✓ | 规划 |
+| Movement | Strafe | — | ✓ | ✓ | ✅ 核心逻辑（modules/strafe） |
+| Movement | Fake Lag / Blink | ✓ | ✓ | ✓ | 规划 |
+| Movement | Timer | — | ✓ | ✓ | 规划 |
+| Movement | No Jump Delay | — | ✓ | ✓ | 规划 |
+| Movement | Bridge Assist | — | ✓ | ✓ | 规划 |
+| Movement | Anti-Fireball | ✓ | — | ✓ | 规划 |
+| Movement | Anti-AFK | ✓ | — | ✓ | 规划 |
+| Movement | Block-In | ✓ | — | ✓ | 规划 |
+| Movement | Auto-Pearl | ✓ | — | ✓ | 规划 |
+| Render | Player ESP | ✓ | ✓ | ✓ | 规划 |
+| Render | Block ESP | — | ✓ | ✓ | 规划 |
+| Render | Outline ESP | — | ✓ | ✓ | 规划 |
+| Render | Search | ✓ | — | ✓ | 规划 |
+| Render | Name Tags | ✓ | ✓ | ✓ | 规划 |
+| Render | Tracers | ✓ | ✓ | ✓ | 规划 |
+| Render | Storage ESP | ✓ | — | ✓ | 规划 |
+| Render | ESP Box | ✓ | — | ✓ | 规划 |
+| Render | Anti-Debuff | ✓ | — | ✓ | 规划 |
+| Render | Arrows | ✓ | — | ✓ | 规划 |
+| Render | Chams | ✓ | ✓ | ✓ | 规划 |
+| Render | Fullbright | ✓ | — | ✓ | 规划 |
+| Render | Item ESP | ✓ | — | ✓ | 规划 |
+| Render | Projectiles | ✓ | — | ✓ | 规划 |
+| Render | Spawner Finder | ✓ | — | ✓ | 规划 |
+| Render | Trajectories | ✓ | ✓ | ✓ | 规划 |
+| Render | Bed Plates | — | ✓ | ✓ | 规划 |
+| Render | Target Indicator | — | ✓ | ✓ | 规划 |
+| Render | OBS-Proof Visuals | — | ✓ | ✓ | 规划 |
+| Render | Radar | ✓ | — | ✓ | 规划 |
+| Render | Rearview | ✓ | — | ✓ | 规划 |
+| Render | Text GUI | ✓ | — | ✓ | 规划 |
+| Render | Target Info | ✓ | — | ✓ | 规划 |
+| World / Utility | Auto Tool | ✓ | — | ✓ | 规划 |
+| World / Utility | Chest Stealer | — | ✓ | ✓ | 规划 |
+| World / Utility | Fast Place | — | ✓ | ✓ | 规划 |
+| World / Utility | FreeCam | ✓ | — | ✓ | 规划 |
+| World / Utility | MLG | ✓ | — | ✓ | 规划 |
+| World / Utility | Fast Break | — | ✓ | ✓ | 规划 |
+| World / Utility | Scaffold | ✓ | — | ✓ | 规划 |
+| World / Utility | Misplace | — | ✓ | ✓ | 规划 |
+| World / Utility | Panic | ✓ | — | ✓ | 规划 |
+| Inventory | Auto Armor | ✓ | — | ✓ | 规划 |
+| Inventory | Auto Heal | ✓ | — | ✓ | 规划 |
+| Inventory | Inv Cleaner | ✓ | — | ✓ | 规划 |
+| Inventory | Throw Debuff | ✓ | — | ✓ | 规划 |
+| Inventory | Throw Pot | ✓ | ✓ | ✓ | 规划 |
+| Inventory | Inventory Manager | ✓ | — | ✓ | 规划 |
+| Inventory | Armor Switch | ✓ | — | ✓ | 规划 |
+| Inventory | Refill | ✓ | ✓ | ✓ | 规划 |
+| Inventory | Auto Totem | — | ✓ | ✓ | 规划 |
+| Inventory | Auto Item | — | ✓ | ✓ | 规划 |
+| Legit / HUD | Freelook | ✓ | — | ✓ | 规划 |
+| Legit / HUD | NoClickDelay | ✓ | — | ✓ | 规划 |
+| Legit / HUD | KeyStrokes | ✓ | — | ✓ | 规划 |
+| Legit / HUD | Clock | ✓ | — | ✓ | 规划 |
+| Legit / HUD | Potion Status | ✓ | — | ✓ | 规划 |
+| Legit / HUD | Armor Status | ✓ | — | ✓ | 规划 |
+| Legit / HUD | Compass | ✓ | — | ✓ | 规划 |
+| Legit / HUD | Time Changer | ✓ | — | ✓ | 规划 |
+| Legit / HUD | Coords | ✓ | — | ✓ | 规划 |
+| Legit / HUD | FPS | ✓ | — | ✓ | 规划 |
+| Legit / HUD | Reach Display | ✓ | — | ✓ | 规划 |
+| Legit / HUD | Inventory Blur | ✓ | — | ✓ | 规划 |
+| Legit / HUD | Clear Water | ✓ | — | ✓ | 规划 |
+| Legit / HUD | Block Overlay | ✓ | — | ✓ | 规划 |
+| Legit / HUD | Hit Color | ✓ | — | ✓ | 规划 |
+| Legit / HUD | Chat Spammer | — | ✓ | ✓ | 规划 |
+| Legit / HUD | Macros | ✓ | — | ✓ | 规划 |
+| Legit / HUD | Friends | ✓ | — | ✓ | 规划 |
+| Legit / HUD | Profiles | ✓ | — | ✓ | 规划 |
+| Legit / HUD | Name Protect | ✓ | — | ✓ | 规划 |
+| Legit / HUD | Duel Info | ✓ | — | ✓ | 规划 |
 
 **Legend:** In the Vape V4 and Drip Lite columns, ✓ means the product lists the feature and — means it does not. In the AAC column, ✓ means aligned or planned, not necessarily implemented. Feature alignment does not mean code is copied.
 
