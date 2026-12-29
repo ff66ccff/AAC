@@ -38,11 +38,11 @@ class ModulesTest {
             {"clear_water", "RENDER"}, {"block_overlay", "RENDER"}, {"hit_color", "RENDER"},
             {"inventory_blur", "RENDER"}, {"player_esp", "RENDER"}, {"block_esp", "RENDER"},
             {"cape", "RENDER"}, {"search", "RENDER"}, {"anti_debuff", "RENDER"},
-            {"freecam", "RENDER"}, {"projectiles", "RENDER"},
+            {"freecam", "RENDER"}, {"projectiles", "RENDER"}, {"spawner_finder", "RENDER"},
             {"auto_armor", "INVENTORY"}, {"auto_tool", "INVENTORY"}, {"throw_pot", "INVENTORY"},
             {"auto_heal", "INVENTORY"}, {"auto_totem", "INVENTORY"}, {"auto_eat", "INVENTORY"},
             {"chest_stealer", "INVENTORY"}, {"refill", "INVENTORY"}, {"auto_gap", "INVENTORY"},
-            {"inventory_cleaner", "INVENTORY"},
+            {"inventory_cleaner", "INVENTORY"}, {"armor_switch", "INVENTORY"},
             {"chat_spammer", "WORLD"}, {"fast_place", "WORLD"}, {"fastbreak", "WORLD"},
             {"time_changer", "WORLD"}, {"weather_changer", "WORLD"}, {"auto_respawn", "WORLD"},
             {"auto_reconnect", "WORLD"}, {"panic", "WORLD"},
@@ -110,6 +110,8 @@ class ModulesTest {
         assertTrue(m.get("mlg") instanceof MLGModule);
         assertTrue(m.get("freecam") instanceof FreeCamModule);
         assertTrue(m.get("projectiles") instanceof ProjectilesModule);
+        assertTrue(m.get("spawner_finder") instanceof SpawnerFinderModule);
+        assertTrue(m.get("armor_switch") instanceof ArmorSwitchModule);
         assertTrue(m.get("panic") instanceof PanicModule);
         assertTrue(m.get("pitch_lock") instanceof PitchLockModule);
         assertTrue(m.get("chams") instanceof ChamsModule);

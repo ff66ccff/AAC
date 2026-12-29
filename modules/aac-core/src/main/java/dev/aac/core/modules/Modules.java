@@ -79,6 +79,7 @@ public final class Modules {
         list.add(new AntiDebuffModule());
         list.add(new FreeCamModule());
         list.add(new ProjectilesModule());
+        list.add(new SpawnerFinderModule());
         // Inventory
         list.add(new AutoArmorModule());
         list.add(new AutoToolModule());
@@ -90,6 +91,7 @@ public final class Modules {
         list.add(new RefillModule());
         list.add(new AutoGapModule());
         list.add(new InventoryCleanerModule());
+        list.add(new ArmorSwitchModule());
         // World
         list.add(new ChatSpammerModule());
         list.add(new FastPlaceModule());
@@ -141,8 +143,9 @@ public final class Modules {
                 "chams", "xray", "storage_esp", "item_esp", "bed_plates", "trajectories", "freelook",
                 "nametags", "clear_water", "block_overlay", "hit_color", "inventory_blur",
                 "player_esp", "block_esp", "cape", "search", "anti_debuff", "freecam", "projectiles",
+                "spawner_finder",
                 "auto_armor", "auto_tool", "throw_pot", "auto_heal", "auto_totem", "auto_eat",
-                "chest_stealer", "refill", "auto_gap", "inventory_cleaner",
+                "chest_stealer", "refill", "auto_gap", "inventory_cleaner", "armor_switch",
                 "chat_spammer", "fast_place", "fastbreak", "time_changer", "weather_changer",
                 "auto_respawn", "auto_reconnect", "panic",
                 "target_indicator", "potion_status", "armor_status", "text_gui", "radar",
