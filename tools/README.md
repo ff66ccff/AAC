@@ -203,7 +203,7 @@ powershell -ExecutionPolicy Bypass -File tools/regression/lunar-1.8.9.ps1 -SkipB
 
 ### `check_all.py`
 
-依次运行 profile 校验、i18n 校验和轻量 Java 源码静态检查。静态检查会报告 `modules/aac-core/src/main/java` 中含非 ASCII 字符的文件与行号（最多 20 条，作为警告），并在 `Modules.ids()` 出现重复 ID 时失败。默认跳过 Gradle 测试。
+依次运行 profile 校验、i18n 校验和轻量 Java 源码静态检查。静态检查会报告 `modules/aac-core/src/main/java` 中含非 ASCII 字符的文件与行号（最多 20 条，作为警告），检查 `Modules.ids()` 无重复 ID，并按 `ModulesTest.SPEC` 核对 `createAll()` 模块构造顺序、模块 ID、`ids()` 顺序和各模块源码中的类别。默认跳过 Gradle 测试。
 
 用法：
 

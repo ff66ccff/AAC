@@ -15,8 +15,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 JAVA_ROOT = ROOT / "modules/aac-core/src/main/java"
 MODULES_FILE = JAVA_ROOT / "dev/aac/core/modules/Modules.java"
+MODULES_TEST_FILE = ROOT / "modules/aac-core/src/test/java/dev/aac/core/modules/ModulesTest.java"
 IDS_METHOD_RE = re.compile(r"\bids\s*\(\s*\)\s*\{(.*?)\}", re.DOTALL)
+CREATE_ALL_RE = re.compile(r"\bcreateAll\s*\(\s*\)\s*\{(.*?)\n\s*\}", re.DOTALL)
+SPEC_RE = re.compile(r"\{\s*\"([^\"]+)\"\s*,\s*\"([^\"]+)\"\s*\}")
 JAVA_STRING_RE = re.compile(r'"([^"\\]*(?:\\.[^"\\]*)*)"')
+NEW_MODULE_RE = re.compile(r"\bnew\s+([A-Za-z_$][\w$]*)\s*\(\s*\)")
+CATEGORY_RE = re.compile(r"\breturn\s+Category\.([A-Z_]+)\s*;")
+MODULE_ID_RE = re.compile(r"\breturn\s+\"([^\"]+)\"\s*;")
 
 
 def run_script(label: str, script: str) -> bool:
@@ -50,11 +56,20 @@ def check_java_source() -> tuple[bool, int]:
                     non_ascii.append((relative, line_number))
 
         modules_source = MODULES_FILE.read_text(encoding="utf-8")
-        method = IDS_METHOD_RE.search(modules_source)
-        if method is None:
+        test_source = MODULES_TEST_FILE.read_text(encoding="utf-8")
+        ids_method = IDS_METHOD_RE.search(modules_source)
+        create_method = CREATE_ALL_RE.search(modules_source)
+        spec_start = test_source.find("SPEC = {")
+        spec_end = test_source.find("\n    };", spec_start)
+        if ids_method is None:
             failures.append(f"无法在 {MODULES_FILE.relative_to(ROOT)} 中找到 ids() 方法体")
-        else:
-            ids = JAVA_STRING_RE.findall(method.group(1))
+        if create_method is None:
+            failures.append(f"无法在 {MODULES_FILE.relative_to(ROOT)} 中找到 createAll() 方法体")
+        if spec_start < 0 or spec_end < 0:
+            failures.append(f"无法在 {MODULES_TEST_FILE.relative_to(ROOT)} 中找到 SPEC 数组")
+
+        if ids_method is not None:
+            ids = JAVA_STRING_RE.findall(ids_method.group(1))
             seen: set[str] = set()
             duplicates: list[str] = []
             for module_id in ids:
@@ -63,6 +78,51 @@ def check_java_source() -> tuple[bool, int]:
                 seen.add(module_id)
             if duplicates:
                 failures.append("Modules.ids() 存在重复 ID: " + ", ".join(duplicates))
+
+        if create_method is not None and ids_method is not None and spec_start >= 0 and spec_end >= 0:
+            module_classes = NEW_MODULE_RE.findall(create_method.group(1))
+            ids = JAVA_STRING_RE.findall(ids_method.group(1))
+            spec = SPEC_RE.findall(test_source[spec_start:spec_end])
+            if len(module_classes) != len(ids):
+                failures.append(
+                    f"createAll() 模块数量 ({len(module_classes)}) 与 ids() 数量 ({len(ids)}) 不相等"
+                )
+            if len(module_classes) != len(spec):
+                failures.append(
+                    f"createAll() 模块数量 ({len(module_classes)}) 与 ModulesTest SPEC 数量 ({len(spec)}) 不相等"
+                )
+            if len(ids) != len(spec):
+                failures.append(
+                    f"ids() 数量 ({len(ids)}) 与 ModulesTest SPEC 数量 ({len(spec)}) 不相等"
+                )
+
+            for index, (module_class, (expected_id, expected_category)) in enumerate(
+                zip(module_classes, spec)
+            ):
+                if index < len(ids) and ids[index] != expected_id:
+                    failures.append(
+                        f"顺序 {index}: ids() 为 {ids[index]!r}，SPEC 为 {expected_id!r}"
+                    )
+                module_path = JAVA_ROOT / "dev/aac/core/modules" / f"{module_class}.java"
+                try:
+                    module_source = module_path.read_text(encoding="utf-8")
+                except (OSError, UnicodeError) as exc:
+                    failures.append(f"无法读取 {module_path.relative_to(ROOT)}: {exc}")
+                    continue
+                module_id = MODULE_ID_RE.search(module_source)
+                category = CATEGORY_RE.search(module_source)
+                if module_id is None:
+                    failures.append(f"{module_class}.id() 中未找到字符串返回值")
+                elif module_id.group(1) != expected_id:
+                    failures.append(
+                        f"顺序 {index}: {module_class}.id() 为 {module_id.group(1)!r}，SPEC 为 {expected_id!r}"
+                    )
+                if category is None:
+                    failures.append(f"{module_class}.category() 中未找到 return Category.X")
+                elif category.group(1) != expected_category:
+                    failures.append(
+                        f"顺序 {index}: {module_class} 类别为 {category.group(1)}，SPEC 为 {expected_category}"
+                    )
     except (OSError, UnicodeError) as exc:
         failures.append(f"源码读取失败: {exc}")
 
@@ -82,6 +142,7 @@ def check_java_source() -> tuple[bool, int]:
         print("Java 源码静态检查: FAIL")
         return False, len(non_ascii)
     print("Modules.ids() 重复检查: PASS")
+    print("Modules.createAll()/ids()/SPEC 顺序与类别检查: PASS")
     print("Java 源码静态检查: PASS" + ("（非 ASCII 仅警告）" if non_ascii else ""))
     return True, len(non_ascii)
 
