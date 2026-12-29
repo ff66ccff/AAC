@@ -15,13 +15,15 @@ Entity 坐标在该 class 中是公开字段，不是 `getPosX/Y/Z()` 形式的 
 | 声明类 | 字段 | 声明类型/泛型 | 静态证据与判断 |
 |---|---|---|---|
 | World | `IlIIIIIlIIlIllIIIIllIIIll` | `List<Entity>` | `IlIIllllIIIIIlIIIIllIIIll(Entity)` 在 97 取字段、101 `List.add`；移除方法 `IlIlIllllIIIllIlIlIIlIllI(Entity)` 在 64 取字段、68 `List.remove`。`IlIlIllIIllIIlIllIIlIllII()` 在 1 取字段并返回。`IlIIllllIIIIIlIIIIllIIIll(Class, Predicate)` 在 5 取字段、8 调 `iterator`，遍历实体并构造筛选结果。是全部已登记实体列表的最强候选。**未由这些证据证明是 tick 专用列表。** |
-| World | `IlIIIllllIllIIIIlIlll` | `List<Player>` | `IlIIllllIIIIIlIIIIllIIIll(Entity)` 中 57 判断 `instanceof Player`，仅分支成立时在 70 取字段、76 `add`；实体移除方法在 44 取字段、48 `remove`。玩家子集，不适合作为全部 ESP 目标源。 |
+| World | `IlIIIllllIllIIIIlIlllIlll` | `List<Player>` | `IlIIllllIIIIIlIIIIllIIIll(Entity)` 中 57 判断 `instanceof Player`，仅分支成立时在 70 取字段、76 `add`；实体移除方法在 44 取字段、48 `remove`。玩家子集，不适合作为全部 ESP 目标源。 |
 | World | `IllIlIIIIlllIlIIllllIIllI` | `List<Entity>` | `IlIIllIIIIlIlIllIlIIlIlll(Entity)` 在 1 取字段、4 `add`；`IlIIIIIIlllIlIIIllIlllIIl()` 在 40 取字段、43 `size`、52 取字段、56 `get` 并将元素转为 Entity，之后在 176、183 按索引移除。它是被逐项处理的实体列表候选，但当前证据没有证明这段循环调用了 Entity tick，语义需运行时验证。 |
 | World | `IlllIlIIlIlIlIllIlIlIIlll` | `List<Entity>` | `IllIIlIlIlllIllIlIlllIlll(Collection)` 在 1 取字段、5 `addAll`。`IllIIIIllIIlIIIllIIllIlll()` 在 1 用它对主列表 `removeAll`，随后按索引遍历并移除实体，最后 `clear`（偏移 214、218、231–252、341、344）。这是待卸载/移除队列，不应作为 ESP 列表。 |
 | World | `IlIlIllIlllIIlIIIlllIllll` | `List<IlllIlllIlllIllllIIllIIII>` | `IlIIIlIllIlIlIlIlIIIIIIll(Entity)` 在 2–34 按索引遍历并调用列表元素的 Entity 参数方法；不是 `List<Entity>`，更像实体监听器集合，不作为 ESP 候选。 |
+| World | `IlIIlIIIllIIIlIllIIllIIlI` | `List<IllllIIIIllIIlIIIlIIIlIII>` | 不是 Entity 泛型。 |
 | World | `IlIIlIlIIllIIlllIIllIlIII` | `List<IllllIIIIllIIlIIIlIIIlIII>` | 不是 Entity 泛型。 |
 | World | `IlIIlllIIIllIlIIIllIIIlII` | `List<IllllIIIIllIIlIIIlIIIlIII>` | 不是 Entity 泛型。 |
 | World | `IlllllIIlIIIlllIIIllIIIII` | `List<IllllIIIIllIIlIIIlIIIlIII>` | 不是 Entity 泛型。 |
+| World | `IlllIIlIIlIIlIllIllllllII` | `Set<IlIIlIlIlIllIlIlIllIlllIl>` | 不是 Entity 泛型。 |
 | WorldClient | `IlIIIIlIIlIlIlIllllIlIllI` | `Set<Entity>` | `IlIIIlIllIlIlIlIlIIIIIIll(Entity)` 在 7 取字段、11 `Set.add`；Entity 移除路径在 6、9 `contains`，18、23 `remove`。是实体集合，但没有证据表明它包含全部已加载实体。 |
 | WorldClient | `IllllIIlIIIlllllIIIlIlIlI` | `Set<Entity>` | 同一加入方法在检查结果为 false 的分支于 22 取字段、26 `add`。`IllIIlIlIlllIllIlIlllIlll()` 在 71–97 遍历该集合，101–111 移除元素，并在 113–130 检查主实体列表后重新登记。符合待处理集合行为，不是首选实体快照。 |
 | WorldClient | `IllIIlIlIlllIllIlIlllIlll` | `Set<IlIIlIlIlIllIlIlIllIlllIl>` | 泛型不是 Entity。WorldClient 的 `IlIIIlIllIlIlIlIlIIIIIIll()` 在 4–43 对该集合执行 `retainAll/size/clear`，无实体 tick 证明。 |
@@ -32,7 +34,7 @@ Entity 坐标在该 class 中是公开字段，不是 `getPosX/Y/Z()` 形式的 
 
 WorldClient 的无参 `IlIIIlIllIlIlIlIlIIIIIIll()` 在偏移 1 调父类同名无参方法，然后处理自己的集合；这能证明该方法属于世界更新路径，但没有在这段 WorldClient 方法里出现对 Entity 列表执行 `Entity.tick()` 的证据。父类实体主列表的注册、删除和筛选遍历证据很完整；而另一个 Entity 列表 `IllIlIIIIlllIlIIllllIIllI` 有按索引逐项处理的循环。仅凭这些片段不能断定哪个集合正是游戏循环每 tick 调用的列表。
 
-建议 `CbBridge.ensureWorld` 先从 Minecraft 字段 `IllIIIIIIllllIlIIIIIllIIl` 取得 WorldClient。对 `espTargets`，优先把 `IlIIIIIlIIlIllIIIIllIIIll` 作为全体已登记 Entity 候选；在确认前将其标记为静态候选。不要把玩家专用 `IlIIIllllIllIIIIlIlll`、待卸载 `IlllIlIIlIlIlIllIlIlIIlll` 或未确认的 tick 候选 `IllIlIIIIlllIlIIllllIIllI` 混为同一语义。
+建议 `CbBridge.ensureWorld` 先从 Minecraft 字段 `IllIIIIIIllllIlIIIIIllIIl` 取得 WorldClient。对 `espTargets`，优先把 `IlIIIIIlIIlIllIIIIllIIIll` 作为全体已登记 Entity 候选；在确认前将其标记为静态候选。不要把玩家专用 `IlIIIllllIllIIIIlIlllIlll`、待卸载 `IlllIlIIlIlIlIllIlIlIIlll` 或未确认的 tick 候选 `IllIlIIIIlllIlIIllllIIllI` 混为同一语义。
 
 运行时探测建议在进入世界后、主线程上以低频率（例如每秒一次）记录：主实体列表、tick 候选列表、待卸载列表的字段名、size、前几个元素的运行时类名、是否含本地玩家，以及各列表是否随实体出现/离开而变化；玩家列表可单独记录。若需证明 tick 归属，再对候选循环/Entity tick 方法做临时探针，记录本帧被调用的实体 identity，并与候选列表成员比对。不要在每帧完整打印实体，以免刷屏和改变时序。桥接读取坐标字段 `IlIIIlIlIIlllIllIlIIIIllI` / `IlllllIIllIIllIIIIIllIIIl` / `IllllIlIlIIlIIlIlllIIIIIl`，读取名称时调用 `f_()`；不应把 `IllIllllIIIIIlIIlIllllllI()` 当成 getName。
 
