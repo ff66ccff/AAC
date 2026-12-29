@@ -1,6 +1,14 @@
 # AAC 更新日志
 
-## 最新一期 · CB HUD、模块与本地化
+## 最新一期 · HUD 控件、模型与回归覆盖
+
+- HUD 注册表现有 **13 个可拖动控件**；本期接入 Clock、Compass、ReachDisplay、DuelInfo、Friends 五项，并按对应模块开关控制显示，编辑器保留预览和布局拖动。布局、默认位置、显示内容与模块门控已同步记录在 [HUD 控件与布局](HUD_WIDGETS.md)。
+- 本期新增命令建议、时钟格式和 HUD 可见性模型；相关模型测试还覆盖渲染剔除、方块 ESP 收集、准星扩散、计分板解析、按键冲突、目标切换、背包排序和箱子拾取等逻辑，检查匹配规则、边界、排序与解析行为。
+- `TESTING.md` 记录 **208 个测试类**（`aac-core` 198、`aac-game` 9、`aac-agent` 1），近期清单新增 7 个 `aac-core` 和 3 个 `aac-game` 测试文件，并列明渲染 hook、世界收集及 HUD 时钟覆盖。
+- Forge 与 Lunar 回归脚本要求日志包含 Minecraft hook patch、带模块数的 `root started`、bridge 与 overlay 就绪，以及游戏输出中的 AAC 启动和 tick 统计；聊天 hook 目标只作诊断警告，不阻断回归通过。
+- 同步 HUD 控件与布局、测试清单和回归验证说明；内置模块仍为 **99 个唯一 ID**，以 `Modules.ids()` 为准。
+
+## 上一期 · CB HUD、模块与本地化
 
 - CheatBreaker 盔甲与药水 HUD 已接入：按运行时探测确认的护甲数组、ItemStack 方法及药水效果 Map 填充 HUD 模型。
 - CB 字段诊断可用 `-Daac.cbprobe=true` 开启，安装、启动后和首次 tick 会输出探测信息。
