@@ -15,11 +15,13 @@ from unittest.mock import patch
 
 with patch.object(sys, "dont_write_bytecode", True):
     if __package__:
-        from . import cb_remap, check_i18n, check_links
+        from . import cb_remap, check_i18n, check_links, native_inject, verify_cb_mapping
     else:
         import cb_remap
         import check_i18n
         import check_links
+        import native_inject
+        import verify_cb_mapping
 
 
 TOOLS = Path(__file__).resolve().parent
@@ -320,6 +322,26 @@ class ToolCliTests(unittest.TestCase):
         count = report["counts"]["property keys"]
         output = self.run_tool("scan_detection.py", "--strict", expected_exit=1 if count else 0)
         self.assertIn(f"property keys ({count}):", output)
+
+    def test_verify_cb_mapping_table(self):
+        output = self.run_tool("verify_cb_mapping.py")
+        self.assertIn("PASS", output)
+
+    def test_native_inject_module_paths(self):
+        self.assertTrue(native_inject.DLL_SRC.is_file())
+        self.assertTrue(native_inject.EXE_SRC.is_file())
+        self.assertFalse(native_inject.pid_exists(0))
+        self.assertIn("aac", str(native_inject.DEFAULT_JAR).lower())
+
+    def test_cb_mapping_table_rows_are_well_formed(self):
+        rows = verify_cb_mapping.read_tsv(str(ROOT / "mapping/1.8.9/cb_2026_12_3.tsv"))
+        self.assertGreater(len(rows), 50)
+        by_role = {r["role"]: r for r in rows}
+        self.assertEqual(by_role["Minecraft"]["new_name"], "IllllIIIIIlIllllIIIlIlIll")
+        self.assertEqual(by_role["runTick"]["old_name"], "IlIIlIllIlIIIlIlIlllllIlI")
+        for row in rows:
+            self.assertTrue(row["old_name"])
+            self.assertTrue(row["new_name"])
 
     def test_scan_detection_strict_distinguishes_property_keys(self):
         with tempfile.TemporaryDirectory() as temp:

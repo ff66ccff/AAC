@@ -329,3 +329,13 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 
 注意：premain 阶段环境检测因 CB 类尚未加载会先打印 `VANILLA`，进入客户端后由 `CbBridge.install` 切换为 `CHEATBREAKER`；不以该行单独判环境。离线冒烟的单人世界在过去 35 秒内已使 `player=true world=true`。
 
+## 2026-12-30 02:06–02:08（UTC+8）原生热注入（JVMTI，绕过 DisableAttachMechanism）
+
+| 项目 | 结果 |
+| --- | --- |
+| 工具 | `tools/native_inject.py` + `tools/native_injector/`（`aac_inject.dll` + `Injector.exe`，MinGW g++ 静态链接；`tools/attach_agent.py` 支持 `--native` 并在 `AttachNotSupportedException` 时自动回退） |
+| 测试 1：最小 JVM（`-XX:+DisableAttachMechanism`，Java 17.0.19） | `attach_agent.py --pid <pid>` 先报 Attach 被拒绝并自动回退 native：`nativeAttach -> true (loaded classes=702)`、`target owners=20 loaded=1`、`hook enter net/minecraft/client/Minecraft len=439`、`RetransformClasses(1) -> 0`；`agent.log`：`agent start (native-inject)`、`native warmup done: 1822 bytes`、`patched net/minecraft/client/Minecraft (native JVMTI, 2 hook spec(s))`；注入后调用 `runTick` 触发 `aac.log` `root started: env=FORGE` 与 `bridge installed`（补丁字节码确实执行）。**通过** |
+| 测试 2：真实 CheatBreaker 2026.12.3（Java 25，离线脚本启动并进入世界后注入，无 `-javaagent`） | `aac_inject.log`：`nativeAttach -> true (loaded classes=9724)`、`target loaded: IllllIIIIIlIllllIIIlIlIll`、`target loaded: IllllIllllIlIllIIIIlIlIIl`、`RetransformClasses(2) -> 0`、`done`；`agent.log`：`detected environment: CHEATBREAKER (java 25)`、`patched IllllIIIIIlIllllIIIlIlIll (native JVMTI, 2 hook spec(s))`、`patched IllllIllllIlIllIIIIlIlIIl (native JVMTI, 1 hook spec(s))`；`aac.log`：`root started: env=CHEATBREAKER ... modules=99 enabled=7`、`cb bridge installed: player=true world=true screen=true click=true pos=true yaw=true keys=true/true health=true hurt=true fps=true`、`cb overlay ready (font=CB FontRenderer, custom ortho)`；stdout：`[AAC] started=true ticks=97 renders=445 ... avgTickMs=51.51 mc=IllllIIIIIlIllllIIIlIlIll`。**通过（离线脚本 JVM）** |
+| 已知失败/待验证 | `run_lunar_1889.py` 离线 multiver 当前启动即因 Lunar 缓存 Mixin 目标缺失崩溃（`@Mixin target net.kyori.adventure.text.AbstractComponent was not found`，与 AAC 无关），未用于本轮原生注入验证；**Lunar Home 官方启动器**与 **CB 官方启动器** 实机路径待 Phase 5 手测。注入伴随 JVM 警告 `Sharing is only supported for boot loader classes because bootstrap classpath has been appended`（见反检测审计）。 |
+| 文档 | 新增 `docs/NATIVE_INJECTION.md`（架构、坑、用法、验证记录）。 |
+

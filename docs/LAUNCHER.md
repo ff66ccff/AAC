@@ -46,3 +46,7 @@ launcher 上级目录的 `agent/aac-agent-*.jar`，以及 launcher 同目录的 
 在启动命令中加入 `-javaagent:...`，由 `premain` 在 JVM 启动阶段加载；它适合
 需要从最早类加载阶段开始工作的场景，但必须重新启动游戏。launcher 使用的入口
 是 agent 的 `agentmain`，参数原样传给 agent。
+
+## 原生注入与官方启动器
+
+Lunar Home 启动器传入 `-XX:+DisableAttachMechanism` 且不可改启动参数时，先由启动器进入游戏，再用 `python tools\native_inject.py --pid <游戏 JVM PID>`（或 `attach_agent.py --pid <PID>` 自动回退）完成注入；不要把 Electron 启动器进程 PID 当成游戏 JVM。实现与验证见 [NATIVE_INJECTION.md](NATIVE_INJECTION.md)。

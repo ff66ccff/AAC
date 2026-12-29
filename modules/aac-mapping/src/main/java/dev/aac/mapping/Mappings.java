@@ -68,16 +68,7 @@ public final class Mappings {
      * the agent jar is appended to the bootstrap loader, where {@code getClassLoader()} is null.
      */
     private static InputStream open(String path) {
-        InputStream in = Mappings.class.getResourceAsStream("/" + path);
-        if (in != null) return in;
-        ClassLoader cl = Mappings.class.getClassLoader();
-        if (cl != null) {
-            in = cl.getResourceAsStream(path);
-            if (in != null) return in;
-        }
-        cl = Thread.currentThread().getContextClassLoader();
-        if (cl != null) return cl.getResourceAsStream(path);
-        return null;
+        return dev.aac.api.Resources.open(Mappings.class, path);
     }
 
     static MappingTable parse(InputStream in, boolean classOnly) throws IOException {

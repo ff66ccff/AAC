@@ -66,6 +66,9 @@ def main():
     ap.add_argument('--game-dir', default=r'D:\Minecraft\.minecraft')
     ap.add_argument('--jvm-arg', action='append', default=[])
     ap.add_argument('--seconds', type=int, default=30, help='0 = stay until the game exits')
+    ap.add_argument('--native', action='store_true', help='with --seconds 0: native-inject the agent after --native-wait seconds')
+    ap.add_argument('--native-wait', type=int, default=20, help='seconds to wait before native injection')
+    ap.add_argument('--native-jar', default=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'modules', 'aac-agent', 'build', 'libs', 'aac-agent.jar'))
     ap.add_argument('--log', default=os.path.join(os.environ.get('TEMP', '.'), 'cb_run.out'))
     args = ap.parse_args()
 
@@ -100,6 +103,14 @@ def main():
                                 cwd=args.game_dir, env=clean_env())
         if args.seconds <= 0:
             print('pid=%d' % proc.pid)
+            return 0
+            if args.native:
+                import time
+                time.sleep(args.native_wait)
+                sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+                import native_inject
+                code, _ = native_inject.inject(proc.pid, args.native_jar)
+                return code
             return 0
         try:
             proc.wait(timeout=args.seconds)

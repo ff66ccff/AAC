@@ -86,7 +86,7 @@ public final class I18n {
 
     private static Map<String, String> load(Language language) {
         String path = "/assets/aac/lang/" + language.id() + ".json";
-        try (InputStream stream = I18n.class.getResourceAsStream(path)) {
+        try (InputStream stream = dev.aac.api.Resources.open(I18n.class, path)) {
             if (stream == null) throw new IllegalStateException("Missing language resource: " + path);
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             byte[] buffer = new byte[4096];

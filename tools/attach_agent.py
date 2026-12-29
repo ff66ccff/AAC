@@ -69,8 +69,9 @@ def resolve_executable(value, label):
 
 
 def compile_needed():
-    class_file = BUILD_DIR / "Attach.class"
-    return not class_file.is_file() or SOURCE.stat().st_mtime_ns > class_file.stat().st_mtime_ns
+    # Always recompile when javac is available: a stale Attach.class built by a newer JDK
+    # fails on the older java launcher with UnsupportedClassVersionError.
+    return True
 
 
 def compile_helper(javac, java):
@@ -98,6 +99,10 @@ def main(argv=None):
     parser.add_argument("--java", default=str(DEFAULT_JAVA), help="Java executable used to run Attach")
     parser.add_argument("--javac", default=None, help="javac executable; defaults beside --java")
     parser.add_argument("--args", default=None, help="optional agent arguments")
+    parser.add_argument("--native", action="store_true",
+                        help="skip the Attach API and use the native JVMTI injector directly")
+    parser.add_argument("--no-native", action="store_true",
+                        help="do not fall back to the native JVMTI injector when the Attach API is disabled")
     args = parser.parse_args(argv)
 
     if not pid_exists(args.pid):
@@ -117,6 +122,12 @@ def main(argv=None):
     if not javac:
         return 2
 
+    if args.native:
+        sys.path.insert(0, str(TOOLS_DIR))
+        import native_inject
+        code, _ = native_inject.inject(args.pid, agent_jar)
+        return code
+
     if not SOURCE.is_file():
         print("error: Attach.java does not exist: %s" % SOURCE, file=sys.stderr)
         return 2
@@ -134,11 +145,26 @@ def main(argv=None):
         command.append(args.args)
     print("running:", " ".join(command), flush=True)
     try:
-        result = subprocess.run(command, cwd=str(REPO_ROOT), check=False)
+        result = subprocess.run(command, cwd=str(REPO_ROOT), check=False,
+                                capture_output=True, text=True,
+                                encoding="mbcs" if os.name == "nt" else "utf-8", errors="replace")
     except OSError as exc:
         print("error: failed to start java: %s" % exc, file=sys.stderr)
         return 1
+    if result.stdout:
+        print(result.stdout.rstrip(), flush=True)
+    if result.stderr:
+        print(result.stderr.rstrip(), file=sys.stderr)
     print("attach helper exit code: %d" % result.returncode, flush=True)
+    text = (result.stdout or "") + (result.stderr or "")
+    attach_disabled = ("AttachNotSupportedException" in text
+                       or "does not support the attach mechanism" in text)
+    if result.returncode != 0 and attach_disabled and not args.no_native:
+        print("Attach API rejected by target JVM; falling back to native JVMTI injection", flush=True)
+        sys.path.insert(0, str(TOOLS_DIR))
+        import native_inject
+        code, _ = native_inject.inject(args.pid, agent_jar)
+        return code
     return result.returncode
 
 

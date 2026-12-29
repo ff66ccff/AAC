@@ -66,3 +66,7 @@ python tools/check_all.py
 ## 9. 日志位置
 
 默认日志目录是 `~/.aac/logs/`：`aac.log` 记录 root、bridge、overlay 和运行时信息，`agent.log` 记录 agent 安装与类转换信息。Windows 上 `~` 通常对应 `%USERPROFILE%`。如果启动参数设置了非空的 `-Daac.home=...`，两个文件改在该目录的 `logs/` 子目录。优先检查本次运行追加的日志行，并结合游戏 stdout 中约每 5 秒输出一次的 `[AAC] started=... ticks=...` 判断 tick 是否持续增长。
+
+## 已运行 JVM 且启用了 DisableAttachMechanism
+
+Attach API 会被拒绝（`AttachNotSupportedException: The VM does not support the attach mechanism`）。使用原生注入：`python tools\attach_agent.py --pid <PID> --jar modules\aac-agent\build\libs\aac-agent.jar`（自动回退）或 `python tools\native_inject.py --pid <PID>`；详见 [NATIVE_INJECTION.md](NATIVE_INJECTION.md)。诊断日志在 `tools/native_injector/build/aac_inject.log`；首次运行会用 MinGW g++ 构建 DLL/EXE（需要 `AAC_GXX`/`AAC_JDK_INCLUDE` 可找到）。

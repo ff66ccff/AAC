@@ -46,3 +46,9 @@
 - AimAssist 的转向平滑已读取 `smooth_speed` 和 `max_step`，AutoClicker 的点击间隔抖动已读取 `jitter` 和 `jitter_mode`，见[源码审计](ANTI_DETECTION_AUDIT.md#aac-当前调用链的核对结果)。
 - [核心微基准](BENCHMARKS.md)已有基线和两轮复测记录。模块 tick 耗时分别比新基线高 28.33% 和 86.29%，启用阈值检查的第二轮返回 1；游戏内帧时间未由该基准测量。
 - 五个参考仓库已有[静态审计和许可记录](REFERENCES.md#参考项目清单)。
+
+## 原生热注入现状（2026-12-30）
+
+- `tools/native_inject.py` / `tools/native_injector/` 已实现 JNI+JVMTI 原生注入（`AacAgent.nativeAttach/nativeWarmup/nativeTransform`），在 `-XX:+DisableAttachMechanism` 最小 JVM 与真实 CB 2026.12.3（Java 25，离线脚本进程）验证通过；`attach_agent.py` 在 Attach 被拒绝时自动回退。
+- 尚待验证：Lunar Home 官方启动器（Java 17 + Genesis 自定义加载器）与 CB 官方启动器进程实机；离线 `run_lunar_1889.py` 当前因 Lunar 缓存 Mixin 目标缺失无法启动（非 AAC 问题）。
+- 可观察痕迹：追加 bootstrap 会触发 JVM 的 `Sharing is only supported for boot loader classes...` 警告，DLL 常驻目标进程。详见 [NATIVE_INJECTION.md](NATIVE_INJECTION.md)。

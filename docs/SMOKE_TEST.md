@@ -208,3 +208,7 @@ CB 通过 `premain` 冷启动。采样时已收到 674 次 `clientRender` 回调
 Lunar 采样时尚未收到 `clientRender` 回调（`renders=0`）。`overlays=666` 表示已收到 666 次 `guiRender` 回调，无法据此确定 HUD 实际绘制了多少帧。
 
 两端各摘录了一条统计记录。确认计数持续增长时，需比较同一次运行中的多条记录。
+
+## 原生热注入（DisableAttachMechanism）
+
+见 [NATIVE_INJECTION.md](NATIVE_INJECTION.md)。对已运行游戏：`python tools\native_inject.py --pid <PID>`，或 `python tools\run_cb_1889.py --seconds 0 --native --native-wait 20`（离线脚本）。检查 `tools/native_injector/build/aac_inject.log`、`agent.log` 的 `native-inject`/`patched ... (native JVMTI)` 与 `aac.log` 的 `root started`。

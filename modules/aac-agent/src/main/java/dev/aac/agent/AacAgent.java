@@ -122,6 +122,11 @@ public final class AacAgent {
         return transformer;
     }
 
+    /** Called by the native injector before {@link #nativeAttach}: records the agent JAR path. */
+    public static void nativeSetJar(String path) {
+        dev.aac.api.Resources.setFallbackJar(path);
+    }
+
     /**
      * Native JVMTI entry point used when the Attach API is disabled. The native helper loads
      * this jar on the bootstrap search path, calls this method, and then routes
@@ -159,6 +164,56 @@ public final class AacAgent {
         Map<String, List<HookSpec>> specs = nativeSpecs;
         if (specs == null || specs.isEmpty()) return new String[0];
         return specs.keySet().toArray(new String[0]);
+    }
+
+    /**
+     * Loads every class the bytecode patcher needs before ClassFileLoadHook fires. Calling
+     * Java code from inside a JVMTI retransform hook must not trigger class loading, otherwise
+     * the VM raises ClassCircularityError; the native helper invokes this once after
+     * {@link #nativeAttach(String[])} and before enabling/triggering retransformation.
+     */
+    public static synchronized void nativeWarmup() {
+        try {
+            AgentLog.info("native warmup");
+            org.objectweb.asm.ClassWriter cw = new org.objectweb.asm.ClassWriter(0);
+            cw.visit(org.objectweb.asm.Opcodes.V1_8, org.objectweb.asm.Opcodes.ACC_PUBLIC,
+                    "aac/Warmup", null, "java/lang/Object", null);
+            addWarmupMethod(cw, "tick", "()V");
+            addWarmupMethod(cw, "render", "()V");
+            addWarmupMethod(cw, "chat", "(Ljava/lang/String;)V");
+            addWarmupMethod(cw, "packet", "(Ljava/lang/Object;)V");
+            addWarmupMethod(cw, "receive", "(Ljava/lang/Object;)V");
+            addWarmupMethod(cw, "block", "(Ljava/lang/Object;)Z");
+            addWarmupMethod(cw, "entity", "(Ljava/lang/Object;)V");
+            cw.visitEnd();
+            byte[] bytes = cw.toByteArray();
+            List<HookSpec> specs = new ArrayList<HookSpec>();
+            specs.add(HookSpec.env("aac/Warmup", "tick", "()V", Hooks.CLIENT_TICK, 0));
+            specs.add(HookSpec.ret("aac/Warmup", "render", "()V", Hooks.CLIENT_RENDER, 0));
+            specs.add(HookSpec.chatSend("aac/Warmup", "chat"));
+            specs.add(HookSpec.packetCancel("aac/Warmup", "packet", "(Ljava/lang/Object;)V"));
+            specs.add(HookSpec.chatReceive("aac/Warmup", "receive", "(Ljava/lang/Object;)V"));
+            specs.add(HookSpec.renderBlockCancel("aac/Warmup", "block", "(Ljava/lang/Object;)Z"));
+            specs.add(HookSpec.env("aac/Warmup", "entity", "(Ljava/lang/Object;)V", Hooks.RENDER_ENTITY, 0));
+            byte[] out = BytecodePatcher.patch(bytes, specs);
+            AgentLog.info("native warmup done: " + (out == null ? "no-change" : out.length + " bytes"));
+        } catch (Throwable t) {
+            AgentLog.error("native warmup failed", t);
+        }
+    }
+
+    private static void addWarmupMethod(org.objectweb.asm.ClassWriter cw, String name, String desc) {
+        org.objectweb.asm.MethodVisitor mv = cw.visitMethod(
+                org.objectweb.asm.Opcodes.ACC_PUBLIC, name, desc, null, null);
+        mv.visitCode();
+        if (desc.endsWith(")Z")) {
+            mv.visitInsn(org.objectweb.asm.Opcodes.ICONST_1);
+            mv.visitInsn(org.objectweb.asm.Opcodes.IRETURN);
+        } else {
+            mv.visitInsn(org.objectweb.asm.Opcodes.RETURN);
+        }
+        mv.visitMaxs(1, 3);
+        mv.visitEnd();
     }
 
     /** Applies the existing AAC patcher to bytes supplied by JVMTI ClassFileLoadHook. */
