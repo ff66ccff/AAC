@@ -17,6 +17,7 @@ agent 提供两种 JVM Instrumentation 入口：
 | `aac.home` | AAC 数据目录覆盖值。未设置或为空白时使用 `${user.home}/.aac`；设置后使用该目录。日志位于其 `logs/` 子目录，配置和 profile 也以此目录为根。 |
 | `aac.extendClassPath` | 仅影响 `premain` 的 agent JAR classpath 扩展。默认值为 `true`；值严格等于字符串 `false` 时关闭。Lunar host 会跳过此步骤。 |
 | `aac.debug` | 由 `Boolean.getBoolean` 读取并设置 GameRuntime 的 debug/logging 标志；因此通常设置为 `-Daac.debug=true`。 |
+| `aac.nolog` | 设为 `true`（不区分大小写）时关闭 agent 与 core 文件日志；例如 `-Daac.nolog=true`。周期统计的 stdout 输出不受此属性影响。 |
 | `aac.runtime` | AAC 内部运行时分发槽，不是用户启动参数。`AacAgent.install` 注册 transformer 后，由 `GameBootstrap.attachToAgent()` 发布实现 `BiConsumer<String,Object>` 的 `GameRuntime`，再尝试重转换已加载类；注入字节码从此属性取得分发对象。 |
 | `aac.chat` | 独立的内部聊天回调，类型为 `Function<String, Boolean>`。首次 client tick 触发 `CoreBridge.install` 时，若属性尚未设置才注册默认回调；回调把消息交给 `RootState.handleChatMessage`。返回 `true` 时取消发送。 |
 
@@ -50,12 +51,14 @@ agent 提供两种 JVM Instrumentation 入口：
 | `net/minecraft/client/gui/GuiIngame#renderGameOverlay` | `(F)V` | `ENTRY` | `guiRender` | 0 · `GuiIngame` |
 | `net/minecraft/client/gui/GuiScreen#drawScreen` | `(IIF)V` | `ENTRY` | `guiRender` | 0 · `GuiScreen` |
 | `net/minecraft/client/renderer/BlockRendererDispatcher#renderBlock` | `(Lnet/minecraft/block/state/IBlockState;Lnet/minecraft/util/BlockPos;Lnet/minecraft/world/IBlockAccess;Lnet/minecraft/client/renderer/WorldRenderer;)Z` | `ENTRY` | `renderBlock` | 1 · 方块状态 `IBlockState` |
+| `net/minecraft/client/renderer/BlockRendererDispatcher#renderBlock` | `(Lnet/minecraft/block/state/IBlockState;Lnet/minecraft/util/BlockPos;Lnet/minecraft/world/IBlockAccess;Lnet/minecraft/client/renderer/WorldRenderer;)Z` | `ENTRY` | `renderBlockPos` | 2 · 方块位置 `BlockPos` |
 | `net/minecraft/client/renderer/entity/RenderManager#doRenderEntity` | `(Lnet/minecraft/entity/Entity;DDDFFZ)Z` | `ENTRY` | `renderEntity` | 1 · 待渲染的 `Entity` |
 | `bew#e`（OBF）/ `net/minecraft/client/entity/EntityPlayerSP#func_71165_d`（SRG） | `(Ljava/lang/String;)V` | `ENTRY` | `chatSend` | 1 · 原始消息 `String` |
+| `IlllIIIIlllIIIllllIIlIllI#IllIIIIllIIlIIIllIIllIlll`（CheatBreaker） | `(Ljava/lang/String;)V` | `ENTRY` | `chatSend` | 1 · 原始消息 `String` |
 | `IlIIIlIlIllIllIllIIllIlIl#IlIIlIllIlIIIlIlIlllllIlI`（CB tick） | `()V` | `ENTRY` | `clientTick` | 0 · `Minecraft` |
 | `IlIIIlIlIllIllIllIIllIlIl#IlIIlIIIllIIIlIllIIllIIlI`（CB runGameLoop） | `()V` | `ENTRY` | `clientRender` | 0 · `Minecraft` |
 
-HUD、GUI 绘制和世界渲染均注册 OBF、SRG、NAMED 三套目标。`HookPlan.worldRender1889` 在 NAMED 下使用表中的签名，在 SRG 下将两个世界渲染方法名分别换成 `func_175018_a` 和 `func_147939_a`。OBF 下连同参数类型一起映射，完整签名分别为 `bgd#a(Lalz;Lcj;Ladq;Lbfd;)Z` 和 `biu#a(Lpk;DDDFFZ)Z`。
+HUD、GUI 绘制和世界渲染均注册 OBF、SRG、NAMED 三套目标。`HookPlan.worldRender1889` 的 `renderBlock` 与 `renderBlockPos` 共用 `BlockRendererDispatcher#renderBlock`：分别从槽 1 传 `IBlockState`、从槽 2 传 `BlockPos`；`renderEntity` 从槽 1 传 `RenderManager#doRenderEntity` 的 `Entity`。SRG 下两个方法名分别为 `func_175018_a` 和 `func_147939_a`；OBF 完整签名分别为 `bgd#a(Lalz;Lcj;Ladq;Lbfd;)Z` 和 `biu#a(Lpk;DDDFFZ)Z`。CheatBreaker 聊天目标的依据和调用路径见[聊天 hook 调查](CB_CHAT_HOOK.md)。
 
 ## 内联分发字节码约定
 
@@ -63,19 +66,19 @@ HUD、GUI 绘制和世界渲染均注册 OBF、SRG、NAMED 三套目标。`HookP
 
 ### 普通通知（`aac.runtime`）
 
-`BytecodePatcher.emit` 将逻辑名称和表中指定的对象传给 `BiConsumer`，等价于以下调用。
+`BytecodePatcher.emit` 通过常量属性键 `aac.runtime` 取出分发对象，将逻辑名称和表中指定的对象传给 `BiConsumer`，等价于以下调用。当前源码直接使用明文键，没有字符拆分或运行时拼接机制。
 
 ```java
 ((BiConsumer) System.getProperties().get("aac.runtime")).accept(hookName, arg);
 ```
 
-此路径要求 `aac.runtime` 已注册且类型正确。两个世界渲染入口分别调用 `accept("renderBlock", blockState)` 和 `accept("renderEntity", entity)`。这两个通知都没有返回值，原方法继续执行并自行返回布尔值。
+此路径要求 `aac.runtime` 已注册且类型正确。世界渲染分发为 `accept("renderBlock", blockState)`、`accept("renderBlockPos", blockPos)` 和 `accept("renderEntity", entity)`；前两个通知由同一个 `renderBlock` 方法的两个入口插入点产生。通知没有返回值，原方法继续执行并自行返回布尔值。
 
 ### 聊天拦截（`aac.chat`）
 
-[`AacAgent.buildSpecs()`](../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java) 只为 `EntityPlayerSP#sendChatMessage(String)V` 注册 OBF（`bew#e`）和 SRG（`net/minecraft/client/entity/EntityPlayerSP#func_71165_d`）两个目标。首次客户端 tick 时，[`CoreBridge.install`](../modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java) 在安装适配器前检查 `aac.chat`。若该属性为空，就注册一个 `Function<String, Boolean>`，将消息交给 [`RootState.handleChatMessage`](../modules/aac-core/src/main/java/dev/aac/core/RootState.java)；已有属性会保留。
+[`AacAgent.buildSpecs()`](../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java) 为 vanilla/Forge 的 `EntityPlayerSP#sendChatMessage(String)V` 注册 OBF（`bew#e`）和 SRG（`net/minecraft/client/entity/EntityPlayerSP#func_71165_d`）目标，也为 CheatBreaker 注册 `IlllIIIIlllIIIllllIIlIllI#IllIIIIllIIlIIIllIIllIlll(Ljava/lang/String;)V`（owner、method、descriptor 与槽位见上表）。CB 目标由[聊天 hook 调查](CB_CHAT_HOOK.md)中的字节码调用链定位。首次客户端 tick 时，[`CoreBridge.install`](../modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java) 在安装适配器前检查明文属性键 `aac.chat`。若该属性为空，就注册一个 `Function<String, Boolean>`，将消息交给 [`RootState.handleChatMessage`](../modules/aac-core/src/main/java/dev/aac/core/RootState.java)；已有属性会保留。
 
-`BytecodePatcher.emitChat` 在原方法入口生成条件返回。它从槽 1 读取原始字符串，取得 `aac.chat` 并调用 `Function.apply(message)`；仅当结果为 `Boolean.TRUE` 时执行 `RETURN`，取消本次发送。属性缺失、返回 `false` 或 `null`，以及读取属性或调用回调时抛出 `Throwable`，都会继续执行原方法。属性值若不是 `Function`，强制类型转换抛出的异常也由注入代码捕获，原方法照常继续。
+`BytecodePatcher.emitChat` 在原方法入口生成条件返回。它从槽 1 读取原始字符串，使用明文键 `aac.chat` 取得 `Function` 并调用 `apply(message)`；仅当结果为 `Boolean.TRUE` 时执行 `RETURN`，取消本次发送。属性缺失、返回 `false` 或 `null`，以及读取属性或调用回调时抛出 `Throwable`，都会继续执行原方法。属性值若不是 `Function`，强制类型转换抛出的异常也由注入代码捕获，原方法照常继续。
 
 ### 本地命令
 
@@ -95,7 +98,7 @@ HUD、GUI 绘制和世界渲染均注册 OBF、SRG、NAMED 三套目标。`HookP
 
 ## GameRuntime → CoreBridge → RootState 事件流
 
-[`GameRuntime`](../modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java) 通过 `GameBootstrap.attachToAgent()` 注册到 `aac.runtime`。`GameRuntime.accept(name, arg)` 把普通通知交给 `onHook`，当前处理以下六个普通通知 hook：
+[`GameRuntime`](../modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java) 通过 `GameBootstrap.attachToAgent()` 注册到 `aac.runtime`。`GameRuntime.accept(name, arg)` 把普通通知交给 `onHook`，当前处理以下七个普通通知 hook：
 
 | hookName | 作用 |
 | --- | --- |
@@ -104,9 +107,10 @@ HUD、GUI 绘制和世界渲染均注册 OBF、SRG、NAMED 三套目标。`HookP
 | `guiRender` | 增加 `overlays` 计数并调用 `CoreBridge.overlay(arg)`。 |
 | `guiInput` | 增加 `guiInputs` 计数。 |
 | `renderBlock` | `CoreBridge.renderBlock` 将方块状态传给 `Adapter.onRenderBlock`。 |
+| `renderBlockPos` | `CoreBridge.renderBlockPos` 将同一 `renderBlock` 调用的 `BlockPos` 参数传给 `Adapter.onRenderBlockPos`。 |
 | `renderEntity` | `CoreBridge.renderEntity` 将实体传给 `Adapter.onRenderEntity`。 |
 
-`chatSend` 是第七个逻辑 hook 名，但它走独立的 `aac.chat` 函数协议，不进入 `GameRuntime.onHook`；回调返回 `true` 才取消原发送。
+`chatSend` 是独立的第八个逻辑 hook 名，走 `aac.chat` 函数协议，不进入 `GameRuntime.onHook`；回调返回 `true` 才取消原发送。
 
 世界渲染回调直接传递原对象。参数为 `null` 或没有可用的 `Adapter` 时，`CoreBridge` 跳过回调。`VanillaBridge` 统计方块渲染调用次数，并按对象身份去重收集实体。
 
