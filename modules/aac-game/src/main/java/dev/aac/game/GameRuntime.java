@@ -2,11 +2,17 @@ package dev.aac.game;
 
 /**
  * Game-side runtime. One instance exists per JVM process and is registered in
- * {@code System.getProperties()} under {@code "aac.runtime"} so that every class loader
+ * {@code System.getProperties()} under a reconstructed key so that every class loader
  * defining hook call sites shares it. It depends on no agent class.
  */
 public final class GameRuntime implements java.util.function.BiConsumer<String, Object> {
-    public static final String RUNTIME_KEY = "aac.runtime";
+    public static final String RUNTIME_KEY = keyFromCodes(new int[]{97, 97, 99, 46, 114, 117, 110, 116, 105, 109, 101});
+
+    private static String keyFromCodes(int[] codes) {
+        char[] chars = new char[codes.length];
+        for (int i = 0; i < codes.length; i++) chars[i] = (char) codes[i];
+        return new String(chars);
+    }
 
     private static final GameRuntime FALLBACK = new GameRuntime();
 

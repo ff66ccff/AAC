@@ -1,49 +1,119 @@
 # 游戏内验证计划
 
-本文是 Minecraft 1.8.9 的手测清单。清单描述待执行的验证方法，不代表这些项目已在游戏内通过。模块注册、设置可见、hook 命中或日志出现都不能单独证明游戏效果。结果统一记录为“通过 / 失败 / 未验证 / 未完成”，并附客户端构建、场景和本轮日志时间点。
+适用于 Minecraft 1.8.9 的 Vanilla、Forge（历史实测为 Forge + OptiFine）、Lunar Client（Genesis）和 CheatBreaker（CB，已知构建 2026.11.0）。[实测记录](VERIFICATION_LOG.md)已有四端注入历史；2026-12-29 的 CB、Lunar 热 attach 记录覆盖注入、桥接、覆盖层初始化和回调计数，未核验该轮进世界后的 HUD、ClickGUI 或 3D 画面。除明确引用的历史结果外，下面各项的“期望”均待本轮手测。
 
-## 适用范围与通用准备
+## 通用准备
 
-目标客户端为 Vanilla、Forge、Lunar Client 和 CheatBreaker（CB）。使用可重置的单人世界或获准环境；先确认进入世界、玩家和 HUD 已就绪，AAC tick 持续增长。自动点击、攻击和聊天只在单人或明确获准的环境操作。每轮只对照本轮新追加的日志：默认位于 `~/.aac/logs/aac.log`、`~/.aac/logs/agent.log`；设置非空 `-Daac.home=...` 时改查该目录的 `logs`。启动输出可辅助确认 ticks（CB 另看 renders），不作为单个模块效果的证明。
+- 用可重置的单人世界或获准的私有测试服。多人目标、聊天和收包用例只在私有环境做。记录客户端构建、Java 版本、AAC JAR、配置档和注入方式，每轮只改待测设置。
+- 先进世界确认玩家、HUD 和 ClickGUI 可用；比较同一进程的多条 `[AAC]` 输出，确认 `ticks` 持续增长。CB 可同时看 `renders`，Lunar 可看 `overlays`；计数表示收到回调，首帧以画面为准。
+- 默认查 `~/.aac/logs/agent.log`（注入和类改写）和 `~/.aac/logs/aac.log`（核心、桥接、HUD、命令）；非空 `-Daac.home=...` 则查该目录下的 `logs`。记录开始时间和时区，仅读取本轮新增日志。除禁日志用例外，保留文件日志。
+- 结果用“通过 / 失败 / 未验证 / 未实现 / 不适用”。前置齐全且结果与期望不符才记失败；缺少场景、数据或可区分的证据记未验证；已有模块但缺端到端实现的部分记未实现；用例明确不覆盖的客户端记不适用。模块出现在列表里、单测通过或类出现 `patched`，均不能替代游戏内证据。
 
-## P0 手测
+## 渲染与 Overlay
 
-每项均需记录前置、操作、观察结果和失败排查；不要把源码路径或计划中的期望填写成实测通过。
+### Xray：白名单、cancel 和地形恢复
+
+- **前置：** Vanilla、Forge 或 Lunar；关闭其他渲染模块。做一面含石头和裸露钻石矿的测试墙，另放一块被完全包住的矿石；记录方块坐标、ID、初始画面和碰撞。CB 未接入 `aac.blockCancel`。
+- **操作：** 先在关闭状态截图。打开 `xray`，设 `show_all=false`，手动重载区块（如客户端支持可用 F3+A，否则重进测试世界），回原位对照石头和裸露矿石。再设 `show_all=true` 后重建，随后将其改回 `false` 并关闭 Xray、重建区块，复核画面、同坐标方块及碰撞。包围矿石另记。
+- **期望：** `show_all=false` 时白名单外的测试石头不再写入渲染几何，白名单内的裸露矿石仍显示；`show_all=true` 时取消过滤，关闭并重建后恢复原有地形外观。取消的是 `renderBlock`，并不修改世界方块状态：ID、坐标、原有碰撞应始终不变。完全包住的矿石仍可能因原版邻面剔除而缺面。
+- **失败排查：** 核对 [Xray 接线](RENDER_HOOKS.md)、`agent.log` 中方块类改写和本轮 bridge 初始化。开关或设置改变**不会自动重建区块**；先排除旧网格，再核对方块 ID、`show_all` 和捕获的状态。只有通知 hook 命中，不能认定 cancel 生效。
+
+### Chams：颜色、实体返回和退出恢复
+
+- **前置：** Vanilla、Forge 或 Lunar；安排一个可直视的测试玩家和一个非玩家实体，关闭其他染色模块。对照 [VanillaBridge](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 的实现；[渲染 Hook 记录](RENDER_HOOKS.md)中的设计段也保留了较早的接入状态。
+- **操作：** 在 `players_only=true` 下先跑 `FLAT`，将 `visible_color` 从一种高对比色换成另一种，再分别对照 `TEXTURED`、`WIREFRAME`；检查非玩家、手部和 HUD。关闭模块观察下一帧；再启用后退出到菜单，关闭模块并重进世界，对比原始纹理和颜色。
+- **期望：** 符合筛选条件的实体在单次绘制中应用可见色及模式。正常 `renderEntityReturn` 恢复颜色、纹理开关和正反面多边形模式；后续实体、HUD、菜单以及关闭模块后重进的画面无残留。`hidden_color` 双通道、穿墙着色未实现，且异常退出不触发正常返回回调；tick / Overlay 处有兜底清理，不能据此宣称异常路径已实测。
+- **失败排查：** 对照 `renderEntity` 与 `renderEntityReturn` 的目标和 GL 日志，确认玩家类型可识别、`visible_color` 的 alpha 非零；部分实体渲染器可能覆盖颜色。若出现染色或线框污染，记下首次受影响的实体、HUD 或退出步骤，查 `Chams disabled for this bridge`。
+
+### Block ESP / Search / Spawner Finder：屏幕 2D 投影
+
+共同前置：在 Vanilla、Forge 或 Lunar 的测试区准备已知矿石、非匹配方块和刷怪笼，目标近且在相机前方。关 Xray 和另外两个方块标记模块，`chance=100`，必要时重载附近区块。数据来自 `renderBlock` / `renderBlockPos` 的近期记录（覆盖当前及前一 tick，最多 4096 条），并非遍历全部已加载区块；CB 没有这个方块数据源。
 
 | 项目 | 前置 | 操作 | 期望 | 失败排查 |
 | --- | --- | --- | --- | --- |
-| Block ESP / Search / Spawner Finder 的 2D 投影 | 1.8.9 已入世界；准备附近已加载且可确认的方块（建议单人测试区放置/定位矿石与刷怪笼），让目标在相机前方并处于各模块距离内。记录 `block_esp`、`search`、`spawner_finder` 的初始设置；Search 的 `list` 需匹配目标 ID。 | 三个模块分别单独启用，观察屏幕 Overlay；对照目标移动视角、靠近/远离，再关闭模块确认标记消失。逐项记下模式、距离、chance、目标 ID 和视角。 | OverlayRenderer 有方块候选扫描、距离/模块筛选与 2D 投影路径；满足条件且投影点在屏幕内时应按模式显示轮廓/填充/连线。Search 只标记 list 匹配项，Spawner Finder 只标记 spawner；关闭后不应绘制。此项验证屏幕空间标记，不代表世界 3D 方块绘制。尚未完成实机验证。 | 先确认目标确实已加载、ID 与 Search list 一致、距离/chance/模式允许绘制；核对 `aac.log` 中 `overlay ready`、`hud drawn first time`。若 HUD 正常但没有标记，分别记录“方块数据未采到”或“已采到但投影/屏幕裁剪无显示”，检查相机前方、视口和屏幕位置；不能仅凭开关状态判通过。 |
-| Xray 白名单方块取消渲染 | 1.8.9 Vanilla、Forge 或 Lunar；准备一处可重置的矿洞/测试墙，能比较暴露与被完整包围的目标方块。CB 不在支持范围。 | Vanilla/Forge/Lunar 分别记录模块关闭时画面；打开 `xray`，保持默认 `show_all=false`，观察默认可见白名单方块与普通不透明方块；关闭模块或改回设置后观察地形恢复。若验证包围方块，再记录邻面剔除情况。 | 目标行为是取消白名单外方块的 `renderBlock` 原方法，使其不写入几何；白名单内方块仍可见，关闭后恢复正常渲染。CoreBridge 为非 CB 安装 `aac.blockCancel` 判定器，CB 跳过此回调。源码调用链不等于实测结果；此项尚未确认各客户端运行表现。 | 核对本端 `agent.log` 的 block hook `patched`/重转换和 `aac.log` 的 bridge 初始化；变更后可重进世界/触发区块重建。若无可观察过滤或回调证据，记录“未验证”，不要把 agent 入口 hook 当作取消生效。CB 直接记“未接线/不适用”；包围矿石仍缺面时另记邻面剔除因素。 |
-| FPS / 渲染性能基线 | 固定客户端、分辨率、渲染距离、画质、世界位置、朝向和时间；关闭其他会改变画面的模块。准备可复现的静止观察点和至少一段固定时长（建议每轮 60 秒）。 | 记录模块关闭时 FPS 的起止值/区间及卡顿情况；同位置启用单个待测渲染模块后重复多轮；再关闭复测。记录每轮时长、平均/中位 FPS（若工具可得）、最低值和日志时间点。 | 只形成同条件的性能对比数据；不预设启用后提升或下降，也不以单次瞬时 FPS 判断。观察差异需重复出现才作为本轮结果，性能结论不替代画面功能验证。尚无本清单实测数据。 | 检查场景和画质是否一致、后台负载是否变化、FPS 是否受上限/垂直同步限制；确认 ticks 持续增长并记录异常日志。环境波动太大或无法重复时标“未验证”，附原始数值，不归因于模块。 |
-| Panic 键一键关闭全部模块 | HUD/Overlay 正常运行；已启用数个易观察模块并确认 `panic` 自身启用且绑定键已设置；先记录启用列表。 | 在游戏正常画面按一次 Panic 绑定键；检查 ClickGUI/`.modules`（适用客户端）或各模块可见效果，再尝试一个原绑定模块，最后重新手动启用少量模块确认可恢复。 | OverlayRenderer 的 HUD 键轮询命中已启用的 Panic 绑定时调用 `disableAllModules()`，应一次关闭全部模块（包括 Panic），而不是仅切换 Panic 自身。操作后模块开关应全关。此项待实机验证。 | Panic 只在 OverlayRenderer 键轮询时触发：确认 HUD render hook 正常、游戏未被其他界面/输入状态阻断、绑定键可识别且无冲突。核对切换前后开关；若只有 HUD 未显示但键轮询未运行，先检查 overlay 初始化日志，不要据此判定 panic 逻辑失败。 |
-| `-Daac.nolog` 禁止 AAC 日志 | 使用独立测试启动配置；记下日志目录并备份/移走旧文件或记录文件长度，避免把旧内容误认成本轮新写入。确认启动参数能传给目标 JVM。 | 启动时添加 `-Daac.nolog=true`，完成一次入世界冒烟；分别检查 `~/.aac/logs/aac.log` 与 `~/.aac/logs/agent.log`（或 `aac.home` 指定目录）是否新建/增长。随后移除该参数再启动一次作对照。 | 参数为字符串 `true`（忽略大小写）时，AAC logger 与 AgentLog 各自抑制写文件；两份日志都不应产生本轮新增内容。此项待验证，不把控制台/游戏启动输出混同为这两份文件。 | 两套 logger 独立读取 `System.getProperty("aac.nolog")`；确认参数传入的是游戏 JVM、值为 `true`，并检查 `aac.home` 是否改变目标路径。检查前记录文件基线；若任一日志增长，分别记下文件和时间，避免只凭一份文件得出结论。 |
-| AimAssist `smooth_speed` / `max_step` 平滑 | VanillaBridge 可提供准星目标；在安全单人场景准备稳定、近距离、可见的静止目标，避免攻击操作。确认 `aim_assist` 可调设置，先记录基线；其范围为 `smooth_speed` 0.05–1.0（默认 0.5）、`max_step` 0.5–180°（默认 10°）。 | 设 `humanize=NONE`，对目标造成小角度偏差后启用 AimAssist，录制每 tick/短时间内视角变化；分别把 `smooth_speed` 调低/调高、把 `max_step` 调小/调大重复。另设 `humanize=HUMAN` 做对照并记录 RotationPath 表现。关闭模块复测。 | NONE 路径进入 `moveLinear`，并通过平滑 setter 使用 `smooth_speed` 与 `max_step` 控制每步响应/上限；HUMAN 路径按 `RotationPath` 采样，但采样目标也经平滑 setter。应是逐步转向而非一帧跳转，参数变化应可观察到步进差异；若目标不可用则无转向。源码预期，尚未实测。 | 确认目标提供器实际返回目标、在角度 `range` 内且反应延迟已过；CB 没有相同准星目标接线，不能据 CB 无转向判此项失败。检查是否选中 HUMANIZE=NONE、参数确有保存；若画面难分辨，记录“接线观察到、参数效果未验证”，不要用单次主观印象判通过。 |
-| AutoClicker `jitter` / `jitter_mode` | 仅单人/获准环境，空旷安全位置；确认模块 `only_while_holding=true`（默认），并准备能观察点击次数的场景/计数方式。设置 `jitter` 默认 10%，范围 0–50%；`jitter_mode` 为 UNIFORM（默认）或 GAUSSIAN。 | 持续按住物理鼠标左键进行固定时长多轮计数；分别设 jitter=0、较高值，并切换 UNIFORM/GAUSSIAN，各轮只改一个变量。每轮停止后核对模块关闭时点击是否停止。 | 默认仅在按住攻击键时运行；VanillaBridge 的 `GameApi.attackKeyDown()` 读取 `keyBindAttack.pressed`；默认绑定下用物理鼠标左键持续按住来触发，不假设源码直接调用 `isMouseButtonDown(0)`。`jitter` 调整间隔扰动幅度，`jitter_mode` 选择均匀或截断高斯扰动。用固定时长多轮点击计数的离散/方差比较，不承诺某个 CPS 或仅凭肉眼区分分布。源码预期，尚未实测。 | 一定持续按住物理左键，不依赖改绑后的攻击键假设；确认 `only_while_holding`、模块开关、游戏在世界中且当前没有 GUI。记录设置和每轮计数；若点击不可观察，或各轮差异不足以识别参数路径，标“未验证”，不声称 jitter 生效。 |
-| CheatBreaker 聊天命令与目标信息（best-effort） | CB 1.8.9；先确认 `agent.log` 本轮是否出现 `HookPlan.cheatbreakerChat1889` 对应目标类 patched。单人/获准环境。目标信息测试另需可稳定准星指向的实体。 | 先输入 `.help`，再发送普通聊天文本，观察本地命令反馈、普通聊天放行情况；记录是否有重复发送或发往服务器。单独把准星移到实体上，观察 `target_info` / 目标名称与生命值显示，再移开比较。 | CB 专用聊天 hook 已加入 Agent 计划，但 `CbBridge.chat` 为空，AAC 聊天反馈可能不可见；因此 `.help` 是否消费、普通聊天是否正常只能 best-effort 观察，不预设通过。CB 目标方法会读当前准星实体并尝试取名称/血量，但字段仍需游戏内核验；无目标时/字段读失败时可能为空或 -1。不得用 bridge 初始化代替结果。 | 无 patched 记录先标 hook 未确认；有 patched 但 `.help` 没反馈或行为含糊时记“未验证”，不要断言命令不可用或已成功。目标信息无内容时核实准星实体和 CB 当前构建字段；对字段绑定不确定或无法稳定复现的情况保留“best-effort/未验证”。 |
-| 热 attach：`tools/attach_agent.py` | 目标客户端 JVM 已启动；准备与客户端匹配的 AAC agent JAR、目标 PID，以及该 JVM 对应的 Java/JDK（脚本需 `java` 和 `javac`，默认 Java 路径为 `D:\jdk17\bin\java.exe`）。记录启动前日志基线。 | 从仓库根目录运行：`python tools/attach_agent.py --pid <PID> --jar modules/aac-agent/build/libs/aac-agent.jar --java <匹配的JDK目录>/bin/java.exe`。脚本会按需编译 Attach helper 并执行 attach；之后进世界，检查 HUD/tick 和 `agent.log` patched/重转换记录。 | 工具执行成功且日志显示 hot-inject/目标 patched 后，再按对应模块项观察行为；attach 返回成功本身不证明游戏 hook 或功能已通过。记录实际 PID、JDK、JAR 和本轮日志。具体流程见 [Attach Agent 工具](../tools/attach_agent.py)。 | 非零退出时先核对进程 PID 存在、JAR 路径正确、目标 Java/JDK 与 `javac` 可用及版本匹配，再看 helper 输出和 `agent.log`。缺少 JDK、JAR/PID 错误或没有目标 patched 时标“未验证/失败（attach）”，不能跳过后续 hook 证据。 |
+| Block ESP（`block_esp`） | 测试方块近且能触发重新编译，记下 `distance` 和 `limit`。 | 分别试 `OUTLINE`、`FILL`、`BOTH`，转向、移近/移远；关闭后重载作对照。 | 屏幕标记跟随投影位置；按模式画轮廓、填充或两者，关闭后不画；无世界 3D 框。 | 先确认 HUD 和方块记录存在，再查距离、限额及屏幕裁剪；区块稳定后标记消失可能是近期记录已过期。 |
+| Search（`search`） | `list` 先仅设 `minecraft:diamond_ore`，同时放一个非匹配矿石。 | 逐个试 `BOX`、`TRACER`、`BOTH`；换成另一目标 ID 再重载，最后关闭。 | 只标记匹配查询的候选；框、连线与模式对应，关闭后不画。 | 检查 `list`、实际捕获到的方块 ID、`distance`、`chance` 和视口；Overlay 的查询由 `SearchQueryModel` 解析。 |
+| Spawner Finder（`spawner_finder`） | 刷怪笼与普通方块处在同一视野内。 | 在范围内试 `BOX`、`TRACER`、`BOTH`，移出距离、转到屏幕后方，最后关闭。 | 只标记刷怪笼，按模式画框或连线；离开范围或视口、关闭后不画。 | 核对是否收到刷怪笼的渲染记录及其 ID；若只看到原版刷怪笼却没有记录，先查采集路径，再查投影。 |
 
-## 其他已接线项目的基本检查
+### AntiBot：ESP 候选过滤
 
-以下项目仍需逐客户端记录开关前后现象；没有可用游戏数据时记“未验证”，不要用模块列表或 hook 日志替代画面证据。
+- **前置：** 使用 VanillaBridge 的私有 1.8.9 环境，准备两个可区分的测试玩家或测试替身，确认两者在关闭 `anti_bot` 时都出现在 Player ESP 或 Nametags 中。可用 `CUSTOM`、`only_ground=false` 和 `ticks` 阈值，安排一个新进世界的玩家与一个已停留足够久的对照玩家；保持两者位置、视野和距离可比。
+- **操作：** 开启 `anti_bot` 后让新玩家加入，记录阈值前后的两个标记；关闭模块重新做一轮。若开启 Radar，另记共享数据源的点位变化。
+- **期望：** 符合当前判定条件的玩家从 `espTargets()` 候选中滤掉，对照玩家保留；新玩家到达阈值或关闭过滤后应能显示。Radar、Tracers、Nametags 等共用该列表；此用例不验证攻击目标过滤或实体是否仍存在。CB 未接入。
+- **失败排查：** 先看关闭过滤时两者是否都能投影，再核对模式、实体在客户端存在的 tick 和其他判定字段；没有可稳定复现的过滤样本就记未验证。
+
+### NameProtect 与 Friends：别名和好友高亮
+
+当前游戏路径不自动给 `NameProtectModule.setRealName(...)` 提供真实名，也不调用 `FriendsModule.addFriend(...)` 填充名单。没有预置这些数据的 QA 测试环境时，只能测空数据回退，其余记未验证；开启模块或修改 `alias` 不会自动造出数据。控件映射见 [HUD 控件与布局](HUD_WIDGETS.md)。
 
 | 项目 | 前置 | 操作 | 期望 | 失败排查 |
 | --- | --- | --- | --- | --- |
-| 13 个 HUD 控件及编辑器预览 | 已进世界；按控件准备坐标、药水、护甲、实体等数据。映射见 [HUD 控件与布局](HUD_WIDGETS.md)。 | 对应模块逐个开/关观察正常 HUD；关闭模块时进入 HUD 编辑器对照预览，再退出编辑器。 | 正常 HUD 按模块门控；编辑器为 13 个已知控件放行预览。无目标/数据时内容可能为空或占位；ESP 另按上面的 2D 投影项检查。 | 查 `overlay ready`、`hud drawn first time` 和 `cb overlay ready`（CB）；CB `overlays=0` 不是单独失败证据。分别排除数据缺失、模块关闭和渲染入口未运行。 |
-| `tracers` / `player_esp` / `nametags` | 目标实体在 64 格内且位于相机前方；VanillaBridge 有附近玩家数据。 | 每次启用一个模块观察 2D 框、线或名称，再关闭比较。 | 走 Overlay 投影路径，不等同于世界 3D 模型效果；CB 实体列表内容需单独核实。 | 检查目标过滤、投影范围和数据源；无候选目标时记“未验证”。 |
-| Vanilla/Forge 聊天命令 | OBF（Vanilla/OptiFine）或 SRG（Forge）1.8.9；单人/获准环境。 | 输入 `.help`、`.modules`、`.toggle sprint` 两次、`.lang zh_cn`，再发普通聊天。 | 已安装的 OBF/SRG 入口应拦截本地点号命令并放行普通聊天；检查 `aac.log` 命令反馈。反馈可能经游戏聊天接口发送。 | `agent.log` 先确认 OBF/SRG 聊天目标 patched；无 patched 时先标 hook 未确认。详见 [聊天命令 Hook](COMMAND_HOOKS.md)。 |
+| NameProtect（`name_protect`） | QA 环境已预置待替换真实名，`alias` 非空；打开有该名字的 Nametags、Target Info 或 Friends 控件，另留一个不匹配名字。 | 比较关闭、开启及换别名时的同一行，最后关闭恢复对照。 | 经过 AAC Overlay 文本处理的匹配名字替换为别名，不匹配名字不变；关闭或缺真实名时原样显示。原版聊天和 Tab 不在已接线范围。 | 查真实名是否注入、当前文本是否匹配、别名是否只含空白、控件是否有真实数据；不以原版名字变化作判据。 |
+| Friends（`friends`） | QA 名单预置一个好友、另有一名非好友；启用 Nametags 与 Radar，将 `color` 调为易区分的颜色，先关闭 NameProtect。 | 比较 `highlight` 开/关，再关闭 Friends；同时核对好友列表。 | Friends 开且 `highlight=true` 时，只对命中的玩家名称标签和雷达点使用好友色；关闭高亮或模块则回到默认色。好友列表最多显示 8 名；不要求 ESP 框或连线变色。 | 核对名单、实际目标名、雷达距离和标签淡出；名单为空时游戏内不画列表，编辑器的占位不是名单。 |
 
-## 已知范围与统一记录
+## Blink / FakeLag：出站取消与重发
 
-- Xray 白名单过滤入口见 [渲染 Hook 记录](RENDER_HOOKS.md)：CB 不安装 `aac.blockCancel`；其他客户端也要用本计划的运行时画面对照确认。
-- CB 目标信息和聊天命令都只做 best-effort；命令回调有目标不代表 `CbBridge.chat` 已能显示反馈。参见 [CB 聊天 Hook 调查](CB_CHAT_HOOK.md) 与 [CB 桥接记录](CB_FINDINGS.md)，并以本轮实际构建日志为准。
-- Lunar 当前未注册 NAMED 聊天目标；不要把 Vanilla/Forge 的命令预期套用到 Lunar。1.7.10 及其他版本不在本计划验证范围。
-- 日志入口、tick 增长、HUD 初始化和 patched 行是诊断证据，不等于每个功能通过。没有满足前置、没有数据源或无法区分现象时，明确填“未验证”。
+以[网络包 Hook](NETWORK_HOOKS.md)为准：已接线并有 fixture / 模拟连接测试，**未见实际入世界的联机收包、时序或重连验证**。CB 未接通用包 hook。Vanilla、Forge、Lunar 须分别确认单参数 `NetworkManager.sendPacket(Packet)` 入口和客户端 tick 线程；Lunar 的 NAMED 只是候选映射。带监听器的重载不在测试范围，入站 hook 仅通知聊天。
 
-每个模块/项目、每个客户端各记一行；附版本/构建、前置、设置、操作时长、开关前后现象、结果、日志路径/时间点和失败排查结论。
+| 项目 | 前置 | 操作 | 期望 | 失败排查 |
+| --- | --- | --- | --- | --- |
+| Blink（`blink`） | 私有测试服，客户端和服务端可记录同一批出站包的类型、序号/时间；先关 FakeLag，设 `mode=STATIC`，记录 `window` 和 `max_packets`。 | 先不开模块采样，再开启后重复短距离移动，分别观察超过时间窗、超过包数上限，以及未到期时关闭 Blink 的三组收包。 | 成功入队后原发送被取消；超过 `max_packets` 的队首项或等待严格超过时间窗的项释放；关闭后下一 tick 解除 Blink 等待，接管包按队列顺序重发一次。 | 确认发送走单参数入口且发生在客户端 tick 所在线程；核对连接、实际队列和服务端到达记录。旁观画面卡顿只能作辅助。 |
+| FakeLag（`fake_lag`） | 同一测试服和记录方式，先关 Blink；用 `mode=STATIC`、固定 `delay`、`chance=100`、`only_while_combat=false` 建立可比条件。 | 对照关闭与开启后的发送、收包时间；再试 `chance=0`，并单独试只在战斗时的非战斗/战斗对照；查未到期时关模块。 | 命中时原发送取消，每包只采样一次延迟，满足延迟条件在 tick 中按队列顺序重发；未命中则放行。关闭后下一 tick 解除 FakeLag 等待。 | 核对战斗判定输入（受伤，或瞄准目标并按攻击键）、`delay`、`chance`、线程和连接；无可比时钟或无服务端证据，标未验证。 |
+| 双开、队列上限和重连 | 单模块接管已能观察；准备同一私有测试服的断线重连对照。 | 两模块同时开，比较只关闭一个与都关闭；有可控条件再核对队列满；在仍有待发包时断线，重连后用新动作对照。 | 同一个包只入队一次，须满足两项等待条件，由队首开始按 FIFO 重发；512 包的共用队列满时新包放行，可先于队列到达。断线或世界/连接变化时丢弃旧队列，不向新连接重发。 | 看是否是直放包超前、队首未到期、连接变化或反射故障；重发抛错时该包不重试。没有确实达到 512 包的证据，不判容量用例通过。 |
 
-| 客户端 | 项目 | 结果 | 备注 |
-| --- | --- | --- | --- |
-| Vanilla / Forge / Lunar / CB |  | 未验证 | 场景、前置、设置、观察及日志时间点 |
-|  |  |  |  |
+`packetSend` 通知先于取消判定，重发也会再次命中通知；两次通知不代表发出两次。对照取消/放行判定、客户端重发请求和服务端实际收包三个时间点。反射绑定不可用、连接已关或其他线程发送时默认放行。无法观测到原发送被取消且之后仅重发一次时，注明缺哪段证据。
 
-**报告行数：49 行。**
+## 输入、开关与日志
+
+| 项目 | 前置 | 操作 | 期望 | 失败排查 |
+| --- | --- | --- | --- | --- |
+| Panic 一键全关 | 启用 `panic` 和几个可见模块，记录开关、设置和绑定；选无冲突的非右 Shift、非 Esc 键，关闭 ClickGUI。 | 先以 `HOLD` 测一次按下即全关；复位后用 `TOGGLE` 单做一次。按下、短暂保持、释放分别观察，再开 ClickGUI 核对全部状态并手动恢复测试配置。 | `disableAllModules()` 关闭全部模块（含 Panic），保留绑定和设置，并保存当前配置档；松键不恢复。两种模式各自留结果。 | 查 HUD 键轮询、窗口焦点及绑定冲突。`TOGGLE` 路径目前向判定传入 `!wasDown`，可能首次按下仅切换 Panic 自身；如复现，记录按下/持续/释放三阶段和前后开关，不能以 `HOLD` 通过代替。 |
+| AimAssist 平滑 | VanillaBridge；安全单人场景准备近处静止实体，确保小角度偏差下准星仍命中它；不攻击，记录 `speed`、`range`、`reaction` 和 `vertical`。 | 设 `humanize=NONE`，可将 `reaction` 设为 0。固定同一偏差与 `speed`，在较宽松的 `max_step` 下比较低/高 `smooth_speed`；再固定较高 `smooth_speed`，比较能约束转向的低 `max_step` 与高值。记录每 tick 的 yaw/pitch；补测 `HUMAN` 和关闭对照。 | `smooth_speed`（0.05–1.0，默认 0.5）改变平滑响应；`max_step`（0.5–180°，默认 10°）限制平滑步进的单轴变化。`NONE` 另受 `speed` 的每 tick 步进限制，`HUMAN` 的路径采样也经过平滑；无目标不应转向。 | 查准星目标、角度范围、反应延迟和玩家手动输入；若步长本来低于两个上限，缩小低值重测。留意末端小角度归位；CB 未接同一 AimAssist 目标提供路径。 |
+| AutoClicker 间隔抖动 | 安全单人场景，默认攻击键绑定，`only_while_holding=true`，无 GUI；准备记录游戏点击调用或点击次数的手段。 | 固定 `cps`，设 `humanize=LINEAR`，每轮持续按住物理左键同样时长。比较 `jitter=0` 与较高值，再在同一非零值比较 `UNIFORM`、`GAUSSIAN`；重复多轮，记录点击间隔或计数、松键及关闭后的行为。 | 默认只在按住攻击键时运行；`jitter`（0–50%，默认 10%）改变间隔扰动幅度，模式切换均匀或截断高斯扰动。松开或关闭后不继续产生模块点击；不要求精确 CPS。 | 核对攻击键状态（VanillaBridge 读取 `keyBindAttack.pressed`）、tick 和实际点击路径。tick 量化或只看总数可能无法区分分布；证据不足时分别标记幅度或分布未验证。 |
+| `-Daac.nolog` | 记下两个日志文件是否存在及原始长度，确保参数能传给游戏 JVM；如用独立 `aac.home`，确保对照轮路径相同。 | 带 `-Daac.nolog=true` 启动并进世界做冒烟；检查两个文件是否新建或增长。移除该参数重启，重复同样动作。 | 两套 logger 都接受忽略大小写的 `true`；开启时 `agent.log` 和 `aac.log` 都无本轮新增，移除参数后可正常写入。控制台 `[AAC]` 输出不属于这个断言。 | 核对目标 JVM 参数、日志实际位置及其他游戏 JVM 是否在同目录写日志；任一文件增长都要单独记录，不以只看一份日志判通过。 |
+
+## CheatBreaker：盔甲、药水、准星目标、聊天输入
+
+用 CB 1.8.9（优先已核对字段的 2026.11.0）进入世界。盔甲和药水已有运行时字段探针记录，目标有静态映射和纯 Java 绑定测试，聊天有类改写记录；这四项仍需以下端到端手测。`-Daac.cbprobe=true` 可在单独的诊断轮启用，保持文件日志开启。
+
+| 项目 | 前置 | 操作 | 期望 | 失败排查 |
+| --- | --- | --- | --- | --- |
+| 盔甲 HUD（`armor_status` → `armor`） | 带几件名称、耐久已知的可损耗盔甲，留一个空槽。 | 空装进入，再逐件穿戴；替换为同类不同损耗的盔甲，脱下全部后关闭模块。 | 只列非空槽，名称和剩余耐久随装备更新，剩余值等于最大耐久减损耗；脱下或关闭后无旧条目。 | 先退出编辑器并确认控件门控和位置，再对照背包中的装备；用 [CB 盔甲与药水](CB_ARMOR_POTIONS.md) 的探针核实盔甲数组与耐久绑定。 |
+| 药水 HUD（`potion_status` → `potions`） | 准备已知等级和时长的短效药水，先无效果。 | 使用一种药水并对照原版效果界面；观察计时，等待自然过期，再施加一次并主动清除。 | 显示效果名、等级和递减时间；同时有效的不同效果可分别显示，过期或清除后对应条目消失。 | 比较原版效果仍有效时的 HUD，查看药水 Map、ID、amplifier 和 duration；空 Map 不应被判绑定失败。 |
+| 准星目标 HUD（`target_indicator` → `target_info`） | 准备两个名称或血量可区分的实体，关闭会替换名称的模块。 | 依次瞄准空气、方块、实体 A、实体 B；改变存活目标血量，随后移开并退出世界。 | 只有有效实体命中才显示目标框；名称和可读血量随目标切换、数值变化而更新，移开后清除。距离是 bridge 诊断项，非 HUD 通过条件。 | 参考 [CB 准星目标字段](CB_TARGET_FIELDS.md)，查当前构建和两级绑定；未知血量回退为 `-1`，无目标时不应沿用旧数据。仅有 `cbprobe` 候选不代表绑定或命中已确认。 |
+| 游戏聊天栏输入 | 在私有测试服或有可观察聊天行为的本地测试环境；记录服务端/观察端，确认本轮 CB `chatSend` 目标 `patched`（已加载类可看重转换）。 | 实际打开游戏聊天栏发送 `.help`，再输入一条普通测试文本；可用 `.toggle sprint` 两次对照 ClickGUI 开关，恢复原状态。 | 命令处理成功则原点号消息被本地消费，普通文本按原版放行一次；看 `aac.log` 的 `command ...`、可观察设置及接收端。`CbBridge.chat()` 为空，不能要求客户端显示 AAC 反馈；聊天输入历史也不能证明消息已发送。 | 参考 [CB 聊天 Hook 调查](CB_CHAT_HOOK.md)。查插桩目标、命令日志、可见状态、服务端是否收到点号消息或重复普通文本；没反馈也没其它证据时记未验证。 |
+
+## 热 attach：`tools/attach_agent.py`
+
+- **前置：** 不带 `-javaagent` 启动目标 1.8.9 客户端，等待主菜单或已载入的测试世界。核对游戏 JVM PID（可用启动脚本输出或任务管理器），使用同一用户下可访问的目标进程，准备已构建的 AAC agent JAR 和有 Attach API 的完整 JDK。记录目标 Java 版本、helper JDK 和日志基线。
+- **操作：** 从仓库根目录执行以下命令，把示例 PID、JDK 和 JAR 换成实际值。`--java` 默认 `D:\jdk17\bin\java.exe`，`--javac` 默认取同目录，必要时显式传入；[脚本](../tools/attach_agent.py)按需编译 helper，再调用 `loadAgent`。脚本正常结束后进入（或回到）世界，继续做 HUD、ClickGUI 和待测模块的画面对照。
+
+```powershell
+python tools\attach_agent.py --pid 12345 --jar .\modules\aac-agent\build\libs\aac-agent.jar --java "D:\jdk17\bin\java.exe"
+```
+
+- **期望：** helper 退出码为 0，`agent.log` 出现 `agent start (hot-inject)` 和 `AAC agent installed (hot-inject)`；已加载且可修改的目标类看 `patched` / `retransformed ... class(es)`，后续加载的类看 `patched`。再查 bridge、连续 `ticks` 和实际 HUD / ClickGUI 首帧。注入、桥接和功能分开记结果，参考 [冒烟测试](SMOKE_TEST.md)及[实测记录](VERIFICATION_LOG.md)。
+- **失败排查：** 先核对 PID 是否仍在、是否选错 launcher 进程、JAR 路径、`java` / `javac`、进程权限和目标 JVM 的动态 attach / agent 加载支持。若 helper 已编译但报字节码版本不匹配，核对 helper 编译 JDK 与执行 JDK；二者不必与目标 JVM 主版本相同（CB 历史记录用 JDK 17 helper 附加 Java 25 JVM）。若退出码为 0 但目标类或 HUD 未确认，记录相应阶段，不能把注入成功写成模块通过。
+
+## 基本回归与未实现范围
+
+| 项目 | 前置 | 操作 | 期望 | 失败排查 |
+| --- | --- | --- | --- | --- |
+| 13 个 HUD 控件 | 按 [控件映射](HUD_WIDGETS.md)准备可用数据。 | 逐个切换对应模块，再打开并退出 HUD 编辑器。 | 游戏内按模块和数据绘制；编辑器放行 13 个已知控件预览，无数据的控件可为空或显示占位。 | 查 `overlay ready` / `cb overlay ready` 及 `hud drawn first time`，区分模块门控、数据源和绘制入口。 |
+| Tracers / Player ESP / Nametags | 目标玩家在 64 格内、相机前方；先关 AntiBot。 | 逐个切换模块，转向及移动后对照框、线、标签。 | 屏幕 2D 标记跟随目标，不代表有世界 3D 框；CB 目标列表内容单独记录。 | 先查世界玩家数据，再查距离、投影裁剪和标签淡出。 |
+| Vanilla / Forge 本地聊天命令 | OBF / SRG 目标、获准聊天环境。 | 输入 `.help`、`.modules`、`.toggle sprint` 两次，再发普通聊天；可用 `.lang zh_cn` 验证语言切换并还原。 | 可识别点号命令本地消费，普通文本放行；检查开关和命令日志。 | 查本轮聊天类改写及[聊天命令 Hook](COMMAND_HOOKS.md)。Lunar 无 NAMED 聊天目标，不套用此结果。 |
+| FPS 基线 | 固定客户端、画质、分辨率、视距、站位、朝向、FPS 上限和场景。 | 模块关闭、单开、再关闭各测多轮，同样时长（例如每轮 60 秒）。 | 记录 FPS 区间及可取得的中位数、最低值或卡顿，只有可复现的差异才写入结果。 | 排除后台负载、区块重建、垂直同步和场景变化；性能数据不代表功能通过。 |
+
+- **未实现游戏内绘制：** Storage ESP、Item ESP、Bed Plates（BedPlates）、Trajectories、Hitboxes 的世界 3D 绘制尚未接通；Block ESP / Search / Spawner Finder 目前只走屏幕 2D。注册、设置、纯逻辑模型或世界渲染回调存在，不等于已经有绘制结果。见 [渲染 Hook 记录](RENDER_HOOKS.md)。
+- **局部未实现：** Xray 自动重建区块、Chams 遮挡色双通道、NameProtect 原版聊天/Tab 接线与真实名自动填充、Friends 名单自动填充。Reach Display 的实际命中距离和 Duel Info 的对决数据也尚无游戏侧供数。CB 未接通用网络及上述世界渲染 hook；不从其他客户端的结果外推。
+- 1.7.10、Fabric 和其它未列客户端或版本不纳入本轮计划。
+
+## 验证记录模板
+
+同一用例按客户端、构建、模式或子场景分行。实际现象填开关前、开启时、关闭或退出后的可比记录。没有游戏内证据时保留“未验证”或“未实现”，不要用历史注入成绩填功能结果。
+
+| 日期时间（含时区）/ 执行人 | 客户端 / 构建 / Java / JAR / 注入方式 | 项目 / 子场景 | 前置 / 设置 | 操作 / 时长 | 期望 | 实际现象（前 / 中 / 后） | 证据（截图、收包或日志路径及时间点） | 结果 | 失败排查 / 限制 / 复测 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+|  |  |  |  |  |  |  |  | 未验证 |  |
+
+**报告行数：119 行（含空行与本行）。**

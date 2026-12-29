@@ -1,6 +1,6 @@
 # AAC 1.8.9 渲染 Hook
 
-当前 agent 只接入 HUD、GUI 和 CB 主循环。Xray 需要在区块生成顶点前决定是否绘制方块，Chams 需要在实体模型绘制期间控制渲染状态，其余标记可共用一个保留世界相机矩阵的绘制点。下文将已注册的入口与待实现的方案分开列出。
+当前 agent 除 HUD、GUI 和 CB 主循环外，也在 Vanilla/Forge 的 1.8.9 世界渲染路径接入 Xray 方块取消与 Chams 实体通知。Block ESP、Storage ESP 等世界标记仍需独立的相机矩阵绘制点。下文分别说明现有入口和后续方向。
 
 ## 已注册的渲染入口
 
@@ -18,7 +18,7 @@ CB 2026.11.0 的最后一项实际匹配 `IlIIIlIlIllIllIllIIllIlIl#IlIIlIIIllII
 
 [OverlayRenderer][overlay] 通过反射调用 GL11 和字体，常规路径读取缩放尺寸，CB 路径自行建立正交投影。`drawEsp` 从 `HudSource` 取目标，用 `CameraMath` 和 `EspModel` 将方框投影到屏幕，再画 Tracers。此时无法改变已编译的区块网格或已画完的实体模型。
 
-## 1.8.9 世界渲染点（待接入）
+## 1.8.9 世界渲染点与后续标记
 
 ### 从常见叫法定位 MCP 方法
 
@@ -106,20 +106,15 @@ Select-String -LiteralPath $tables -CaseSensitive -Pattern $patterns |
 
 ## 建议接入顺序与最小实现
 
-在 `HookPlan` 定义目标，由 `AacAgent.buildSpecs` 装配。保留现有 `aac.runtime` 通知协议，在 agent 中单独处理需要返回值或多个参数的调用。按[架构分层](ARCHITECTURE.md)，由 game 桥接解析游戏对象和绘制，core 只负责模块决策。以下为实现建议，尚未做客户端实测。
+后续世界标记仍需在 `HookPlan` 定义目标并由 `AacAgent.buildSpecs` 装配；按[架构分层](ARCHITECTURE.md)，由 game 桥接解析游戏对象和绘制，core 负责模块决策。以下 P2 为尚未接入的建议，需客户端验证。
 
-### P0 · Xray 方块白名单
+### 已接入 · Xray 方块过滤
 
-1. 在 `BlockRendererDispatcher#renderBlock` 入口读取槽 1 的 `IBlockState`。建议另用 JDK `Predicate<Object>` 传递“是否跳过”，由 bridge 将状态解析为注册 ID。判定器缺失、解析失败或模块关闭时走原方法。
-2. 判定语义为 `xray.isEnabled() && !xray.shouldShow(blockId, isOpaqueBlock)`。只有命中时才提前返回 `false`，表示未写入几何。必须先检查开关，因为 `XrayModule.shouldShow` 在关闭时也返回 `false`。启用时沿用 `show_all` 和 `XrayModel.DEFAULT_VISIBLE`。
-3. 区块可能在工作线程编译。发布不可变的过滤配置快照，缓存状态到 ID 的解析结果，避免逐块反射查找、分配对象或调用 GL。切换开关或白名单后，在客户端线程安排区块重建，首版可评估 `RenderGlobal#loadRenderers` 的全量刷新成本。
-4. 分别检查暴露矿石、完全包围的矿石与关闭后的地形恢复。过滤邻块不会自动取消面剔除，若包围矿石仍缺面，再核对带末尾布尔参数的 `BlockModelRenderer#renderModel` 的侧面检查，仅处理白名单方块。
+`BlockRendererDispatcher#renderBlock` 入口收到槽 1 的 `IBlockState` 后，`aac.blockCancel` 判定函数会在 Xray 启用、玩家处于世界中且方块 ID 可解析时调用 `!xray.shouldShow(id, true)`。命中时原方法直接返回 `false`。ID 解析失败或 Xray 未启用则放行。配置变化后的区块重建尚未接入；需验证暴露矿石、遮挡矿石以及关闭 Xray 后地形恢复。
 
-### P1 · Chams 实体着色
+### 已接入 · Chams 单次可见绘制
 
-在 `RenderManager#doRenderEntity` 的实体绘制前读取槽 1 的 `Entity`，用 `ChamsModule.shouldRender` 筛选。先实现单次绘制，按 `visibleColor()` 和 `renderType()` 设置颜色与平面、纹理或线框模式。渲染器若重新绑定纹理或重置颜色，将应用范围收紧到 `RendererLivingEntity#renderModel`。这里的渲染类型来自 AAC 模块。
-
-只包围目标模型的绘制调用，按 `try/finally` 语义恢复颜色、纹理、混合、深度测试、深度写入和多边形模式，保持游戏 GL 状态缓存同步。检查异常退出、下一实体、阴影和 HUD 均无残留着色后，再考虑遮挡色的第二次绘制。
+`renderEntity` 在 `RenderManager#doRenderEntity` 入口使 VanillaBridge 按 `ChamsModule.shouldRender` 筛选实体，并应用模块的可见颜色和渲染类型。`renderEntityReturn` 恢复颜色、纹理启用状态和多边形模式，并同步 `GlStateManager` 缓存。该实现没有遮挡色的第二次绘制；异常退出不会触发返回 hook，桥接层在后续清理点兜底恢复状态。
 
 ### P2 · 实体盒子与命中箱
 
@@ -135,66 +130,12 @@ Select-String -LiteralPath $tables -CaseSensitive -Pattern $patterns |
 [obf]: ../mapping/1.8.9/mcp_to_obf.tsv
 [mapping]: ../tools/build_mappings.py
 
-## Agent 侧实现状态
+## Agent 与游戏侧实现状态
 
-`aac-agent` 已为 1.8.9 Vanilla/Forge 增加 `renderBlock`（`BlockRendererDispatcher#renderBlock`）和 `renderEntity`（`RenderManager#doRenderEntity`）两个 `ENTRY` hook，并按 OBF、SRG、NAMED 映射选择运行时 owner、方法名和描述符。内联分发分别传入 `IBlockState` 与 `Entity` 参数；绘制层尚未接入，Xray 过滤、Chams 状态控制及各类世界标记仍待后续实现。
+Agent 已为 Vanilla/Forge 的 OBF、SRG、NAMED 目标注册 `renderBlock`、`renderBlockPos`、`renderBlockCancel`，以及 `renderEntity`、`renderEntityReturn`。`renderBlock` 的三次入口分发按计划顺序执行，分别传状态槽 1、位置槽 2、状态槽 1；取消判定为 `aac.blockCancel` 上的 `Function<Object, Boolean>`，仅 `Boolean.TRUE` 会让原布尔方法返回 `false`。CB 当前没有这些世界渲染目标。
 
-### `renderBlock` / `renderBlockPos` / `renderEntity`
+`CoreBridge.install` 在非 CB 客户端且属性尚未设置时发布 Xray 判定函数。它要求 Xray 模块启用、玩家处于世界中，并能把状态解析为方块 ID；随后以 `!xray.shouldShow(id, true)` 决定取消。无法解析或出现异常时放行。设置变化后的区块重建尚未接入，仍需实机核验地形更新。
 
-OBF、SRG、NAMED 三套计划现均注册以下三个 `ENTRY` hook。每次进入 `BlockRendererDispatcher#renderBlock`，Agent 在原方法体执行前依次向 `aac.runtime` 分发两次通知。
+`renderEntity` 和 `renderEntityReturn` 都通过 `aac.runtime` 到达 `GameRuntime`，再由 `CoreBridge` 转发给 VanillaBridge。VanillaBridge 在入口收集实体并按 `ChamsModule.shouldRender` 决定是否应用单次可见 pass；使用模块颜色与渲染类型控制颜色、纹理和多边形模式。返回通知按实体和嵌套层级恢复保存的颜色、纹理启用状态及多边形模式，并同步游戏的 `GlStateManager` 缓存。通知只发生在正常返回点；异常退出不会触发 `BEFORE_RETURN`，桥接层会在后续清理点尝试清空遗留帧。当前实现没有遮挡色第二次绘制，且 Chams 反射/GL 操作失败后会停用该 bridge 实例上的 Chams。
 
-| Hook | 目标方法 | 局部变量槽与参数 |
-| --- | --- | --- |
-| `renderBlock` | `BlockRendererDispatcher#renderBlock` | 槽 1，`IBlockState` |
-| `renderBlockPos` | 同一次 `BlockRendererDispatcher#renderBlock` 调用 | 槽 2，`BlockPos` |
-| `renderEntity` | `RenderManager#doRenderEntity` | 槽 1，`Entity` |
-
-`AacAgent.add` 现按 owner、方法名、描述符和 hook 名去重。`BytecodePatcher.visitCode` 按注册顺序逐个分发，每次仍只传一个对象。区块重建可能并行执行，状态和位置的先后顺序只对同一线程上的同一次调用成立。这些通知不改变原方法的返回值。
-
-### renderBlockCancel 协议与示例（匹配方块状态 -> 取消渲染）
-
-**本次仅完成 agent 侧。** OBF、SRG、NAMED 均在同一个 `BlockRendererDispatcher#renderBlock(IBlockState, BlockPos, IBlockAccess, WorldRenderer)Z` 入口依次执行 `renderBlock`、`renderBlockPos` 和 `renderBlockCancel`。即使取消渲染，前两条通知也已发出。第三个 hook 从 `System.getProperties()` 读取独立的 `aac.blockCancel` 属性（`Hooks.BLOCK_CANCEL_KEY`），调用 `Function<Object, Boolean>.apply`，传入槽 1 的 `IBlockState`。
-
-- 只有 `Boolean.TRUE.equals(result)` 成立时才跳过整个原方法体，执行 `ICONST_0`、`IRETURN` 返回 `false`，表示未写入几何。
-- 属性缺失、类型错误、返回 `false` 或 `null`、读取或调用抛出异常时，继续执行原方法并保留其返回值。
-
-示例中，`hiddenState` 是调用方已选定的方块状态。使用 `put` 注册函数对象，停止过滤时移除自己注册的函数。
-
-```java
-java.util.function.Function<Object, Boolean> cancel =
-        state -> state != null && state.equals(hiddenState);
-System.getProperties().put("aac.blockCancel", cancel);
-
-// 关闭过滤时
-System.getProperties().remove("aac.blockCancel", cancel);
-```
-
-`Hooks.blockCancel(state)` 可直接测试取消判定，返回 `true` 表示应跳过渲染。实际插桩内联 JDK 调用，不引用 AAC 类。属性名沿用 `aac.runtime` 和 `aac.chat` 的字面量写法，兼作类级重复插桩标记。三个协议的属性相互独立。
-
-游戏侧接线留待后续任务完成，包括解析方块状态、结合 Xray 开关和白名单发布线程安全的判定函数，以及在配置变化时触发区块重建。当前 agent 不会自行启用过滤。
-
-## Xray 接线实现状态
-
-`CoreBridge.install` 在 `aac.blockCancel` 尚未设置时发布 `Function<Object, Boolean>`。参数是 `IBlockState`，仅当返回 `Boolean.TRUE` 时，Agent 才让 `BlockRendererDispatcher#renderBlock` 提前返回 `false`。判定要求 Xray 已启用且玩家处于世界中。桥接读取方块注册名，必要时回退到旧版 unlocalized name，再复用 `XrayModule.shouldShow` 的内置矿石白名单和 `show_all` 设置。无法取得状态、模块、世界或方块名称时返回 `false`，保留原版渲染路径。
-
-此接线适用于 Vanilla/Forge/Lunar 的 OBF、SRG、NAMED 命名环境。CB 暂未接入方块渲染取消 hook。当前实现尚未处理设置变化后的区块重建，仍待进世界实测白名单显示、遮挡矿石和关闭 Xray 后的地形恢复。
-
-### `renderEntity` / `renderEntityReturn` 成对通知
-
-Agent 已为 1.8.9 的 OBF、SRG、NAMED 三套映射注册同一对 hook，目标为上表中的 `RenderManager#doRenderEntity`。SRG 和 NAMED 的方法描述符为 `(Lnet/minecraft/entity/Entity;DDDFFZ)Z`，OBF 为 `(Lpk;DDDFFZ)Z`。两次通知都从局部变量槽 1 读取实体，经 `aac.runtime` 分发，回调描述符均为 `(Ljava/lang/Object;)V`。
-
-| 插入点 | 回调 | 时机 |
-| --- | --- | --- |
-| `ENTRY` | `Hooks.renderEntity(Object entity)` | 进入原方法体前 |
-| `BEFORE_RETURN` | `Hooks.renderEntityReturn(Object entity)` | 每个正常返回点的 `IRETURN` 前，包括提前返回 `false` 的路径 |
-
-返回通知只接收实体。原布尔结果保留在操作数栈上，通知结束后由原指令返回。两处插桩都不增加控制流分支，沿用原栈映射帧和 `COMPUTE_MAXS`。
-
-后续游戏侧接入 Chams 时，建议在渲染线程按调用层级配对处理。
-
-1. 进入时筛选实体，保存即将修改的 GL 状态和当前颜色，再设置目标颜色及渲染模式。嵌套绘制时每次调用都压栈，跳过的实体也压入空操作标记，避免提前恢复外层状态。
-2. 正常返回时弹出本次记录，按保存值恢复颜色、纹理、混合、深度测试、深度写入及多边形模式，并保持游戏的 GL 状态缓存同步。恢复时以入口记录为准，避免模块开关变化导致漏恢复。
-
-**异常退出不会触发 `BEFORE_RETURN`。** 游戏侧还需为异常路径安排兜底清理。当前仅完成 Agent 通知，尚未接入 Chams 着色或在客户端验证 GL 状态恢复。
-
-参考实现中，Mujina-Public 的 `Patcher.java` 分开发送渲染前后事件，MujinaBaseV2 的 `ReturnThrowMethodModifier.java` 单独处理 `ATHROW`。状态恢复可参考 OpenCommunity 的 `ItemChams.cpp` 对 GL 属性和矩阵的成对压栈与出栈，以及 DarkClient 的 `gl_state.rs` 在同一线程和 GL 上下文中恢复捕获值的做法。
+`renderEntityReturn` 的回调描述符为 `(Ljava/lang/Object;)V`，参数仍是局部槽 1 的 `Entity`。返回布尔值留在操作数栈中，由原始 `IRETURN` 返回。异常离开 `doRenderEntity` 时不会发出该通知。

@@ -3,7 +3,10 @@ package dev.aac.game;
 import dev.aac.core.modules.BlockEspModule;
 import dev.aac.core.modules.ClockModule;
 import dev.aac.core.modules.CoordsFpsModule;
+import dev.aac.core.modules.DuelInfoModule;
 import dev.aac.core.modules.EspTracersModule;
+import dev.aac.core.modules.FriendsModule;
+import dev.aac.core.modules.NameProtectModule;
 import dev.aac.core.modules.NametagsModule;
 import dev.aac.core.modules.PlayerEspModule;
 import dev.aac.core.modules.RadarModule;
@@ -11,6 +14,7 @@ import dev.aac.core.modules.SearchModule;
 import dev.aac.core.modules.SearchQueryModel;
 import dev.aac.core.modules.SpawnerFinderModule;
 import dev.aac.core.modules.hud.RadarModel;
+import dev.aac.core.modules.hud.TargetInfoModel;
 import dev.aac.core.modules.render.CameraMath;
 import dev.aac.core.state.ModuleManager;
 import dev.aac.core.ui.HudEditorState;
@@ -382,6 +386,105 @@ class OverlayRendererTest {
 
     private static EspTarget playerAt(double distance) {
         return new EspTarget(0, 0, distance, 0.6, 1.8, "Alex", 20, true, distance);
+    }
+
+    @Test
+    void protectionRequiresAnEnabledModuleRealNameAndNonblankAlias() {
+        NameProtectModule protection = new NameProtectModule();
+        String line = "Target: Alex";
+        assertEquals(line, OverlayRenderer.protectText(null, line));
+        protection.setEnabled(true);
+        assertEquals(line, OverlayRenderer.protectText(protection, line));
+        protection.setRealName("Alex");
+        assertNull(OverlayRenderer.protectText(protection, null));
+        assertEquals("Target: You", OverlayRenderer.protectText(protection, line));
+        protection.setting("alias").setText("");
+        assertEquals(line, OverlayRenderer.protectText(protection, line));
+        protection.setting("alias").setText("  \t");
+        assertEquals(line, OverlayRenderer.protectText(protection, line));
+        protection.setting("alias").setText("Guest");
+        protection.setEnabled(false);
+        assertEquals(line, OverlayRenderer.protectText(protection, line));
+    }
+
+    @Test
+    void protectionUsesLiveNamesAndLiteralAliasesIgnoringCase() {
+        NameProtectModule protection = new NameProtectModule();
+        protection.setEnabled(true);
+        protection.setRealName("Alex");
+        protection.setting("alias").setText("$1");
+        assertEquals("Duel: $1 vs $1", OverlayRenderer.protectText(protection, "Duel: ALEX vs alex"));
+        protection.setting("alias").setText("Guest");
+        assertEquals("Target: Guest", OverlayRenderer.protectText(protection, "Target: aLeX"));
+        protection.setRealName("Sam");
+        assertEquals("Duel: Alex vs Guest", OverlayRenderer.protectText(protection, "Duel: Alex vs SAM"));
+    }
+
+    @Test
+    void protectionPreservesHudHeadingsAndTargetIdentityWhenNamesMatchLabels() {
+        NameProtectModule protection = new NameProtectModule();
+        protection.setEnabled(true);
+        protection.setting("alias").setText("Guest");
+        protection.setRealName("Target");
+        TargetInfoModel target = new TargetInfoModel();
+        target.begin("TARGET");
+        TargetInfoModel.Snapshot snapshot = target.snapshot(0L);
+        assertEquals("Target: Guest", OverlayRenderer.protectHeading(protection, target.lines(snapshot).get(0)));
+        assertEquals("TARGET", snapshot.name);
+
+        DuelInfoModule duel = new DuelInfoModule();
+        duel.setEnabled(true);
+        protection.setRealName("Duel");
+        assertEquals("No duel", OverlayRenderer.protectHeading(protection, duel.lines().get(0)));
+        duel.begin("Duel", "Sam");
+        assertEquals("Duel: Guest vs Sam", OverlayRenderer.protectHeading(protection, duel.lines().get(0)));
+    }
+
+    @Test
+    void friendColorRequiresAnEnabledHighlightAndMatchingPlayer() {
+        FriendsModule friends = new FriendsModule();
+        friends.addFriend("  aLeX  ");
+        friends.setting("color").setColor(0x804488CC);
+        int fallback = 0xFF123456;
+        EspTarget player = playerAt(8);
+        assertEquals(fallback, OverlayRenderer.friendColor(null, player, fallback));
+        assertEquals(fallback, OverlayRenderer.friendColor(friends, player, fallback));
+        friends.setEnabled(true);
+        assertEquals(0x804488CC, OverlayRenderer.friendColor(friends, player, fallback));
+        EspTarget mob = new EspTarget(0, 0, 8, 0.6, 1.8, "Alex", 20, false, 8);
+        EspTarget unnamed = new EspTarget(0, 0, 8, 0.6, 1.8, null, 20, true, 8);
+        assertEquals(fallback, OverlayRenderer.friendColor(friends, mob, fallback));
+        assertEquals(fallback, OverlayRenderer.friendColor(friends, unnamed, fallback));
+        assertEquals(fallback, OverlayRenderer.friendColor(friends, null, fallback));
+        friends.setting("highlight").setBool(false);
+        assertEquals(fallback, OverlayRenderer.friendColor(friends, player, fallback));
+        friends.setting("highlight").setBool(true);
+        friends.removeFriend("Alex");
+        assertEquals(fallback, OverlayRenderer.friendColor(friends, player, fallback));
+    }
+
+    @Test
+    void nametagsUseTheAliasForDisplayAndTheOriginalNameForFriendColor() {
+        NameProtectModule protection = new NameProtectModule();
+        protection.setRealName("ALEX");
+        protection.setting("alias").setText("Guest");
+        protection.setEnabled(true);
+        NametagsModule tags = new NametagsModule();
+        tags.setEnabled(true);
+        FriendsModule friends = new FriendsModule();
+        friends.setEnabled(true);
+        friends.setting("color").setColor(0x804488CC);
+        EspTarget player = playerAt(8);
+        assertEquals("Alex 20.0hp", OverlayRenderer.nametagLabel(null, player));
+        assertEquals("Guest 20.0hp", OverlayRenderer.nametagLabel(protection, player));
+        friends.addFriend("Guest");
+        assertEquals(tags.color(), OverlayRenderer.nametagColor(tags, player, friends));
+        friends.addFriend("Alex");
+        assertEquals(friends.color(), OverlayRenderer.nametagColor(tags, player, friends));
+        assertEquals(0x404488CC, OverlayRenderer.nametagColor(tags, playerAt(48), friends));
+        assertEquals(0, OverlayRenderer.nametagColor(tags, playerAt(64), friends));
+        tags.setEnabled(false);
+        assertEquals(0, OverlayRenderer.nametagColor(tags, player, friends));
     }
 
     @Test

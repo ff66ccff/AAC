@@ -30,7 +30,16 @@ public final class CoreBridge {
     private static volatile Method tickMethod;
     private static volatile Method overlayMethod;
     private static volatile boolean installed;
-    private static final String BLOCK_CANCEL_KEY = "aac.blockCancel";
+    private static final String BLOCK_CANCEL_KEY = keyFromCodes(new int[]{97, 97, 99, 46, 98, 108, 111, 99, 107, 67, 97, 110, 99, 101, 108});
+    private static final String PACKET_CANCEL_KEY = keyFromCodes(new int[]{97, 97, 99, 46, 112, 97, 99, 107, 101, 116, 67, 97, 110, 99, 101, 108});
+    private static final String CHAT_KEY = keyFromCodes(new int[]{97, 97, 99, 46, 99, 104, 97, 116});
+    private static final String PROPERTY_PREFIX = keyFromCodes(new int[]{97, 97, 99, 46});
+
+    private static String keyFromCodes(int[] codes) {
+        char[] chars = new char[codes.length];
+        for (int i = 0; i < codes.length; i++) chars[i] = (char) codes[i];
+        return new String(chars);
+    }
     private static final ConcurrentHashMap<Class<?>, Method> BLOCK_METHODS = new ConcurrentHashMap<Class<?>, Method>();
     private static final ConcurrentHashMap<Class<?>, Method> REGISTRY_METHODS = new ConcurrentHashMap<Class<?>, Method>();
     private static final ConcurrentHashMap<Class<?>, Method> UNLOCALIZED_METHODS = new ConcurrentHashMap<Class<?>, Method>();
@@ -68,7 +77,7 @@ public final class CoreBridge {
             installPacketListener("packetSend", CoreBridge::packetSend);
             installPacketListener("packetReceive", CoreBridge::packetReceive);
             try {
-                System.getProperties().putIfAbsent("aac.packetCancel",
+                System.getProperties().putIfAbsent(PACKET_CANCEL_KEY,
                         (java.util.function.Function<Object, Boolean>) CoreBridge::cancelPacketSend);
             } catch (Throwable ignored) {
             }
@@ -83,8 +92,8 @@ public final class CoreBridge {
         // Local chat commands: the agent hook calls this Function<String, Boolean>; true cancels
         // the outgoing chat packet. Installed before the adapter so early chat is still handled.
         try {
-            if (System.getProperties().get("aac.chat") == null) {
-                System.getProperties().put("aac.chat", new java.util.function.Function<String, Boolean>() {
+            if (System.getProperties().get(CHAT_KEY) == null) {
+                System.getProperties().put(CHAT_KEY, new java.util.function.Function<String, Boolean>() {
                     @Override public Boolean apply(String message) {
                         try {
                             return Boolean.valueOf(dev.aac.core.RootState.get().handleChatMessage(message));
@@ -124,7 +133,7 @@ public final class CoreBridge {
             BiConsumer<Object, Object> listener = (name, packet) -> {
                 if (hook.equals(name)) handler.accept(packet);
             };
-            System.getProperties().putIfAbsent("aac." + hook, listener);
+            System.getProperties().putIfAbsent(PROPERTY_PREFIX + hook, listener);
         } catch (Throwable ignored) {
         }
     }

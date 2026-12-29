@@ -17,7 +17,7 @@ public final class HookSpec {
     public final String hookDescriptor;
     public final int[] objectArgs;   // local variable slots to pass as Object
     public final boolean returnsBoolean; // hook produces a boolean decision (ENTRY only)
-    /** Uses the isolated aac.chat Function<String, Boolean> entry protocol. */
+    /** Uses the isolated chat Function<String, Boolean> entry protocol. */
     public final boolean chatSend;
     /** Property holding the entry decision Function, or null for a BiConsumer notification. */
     public final String cancelFunctionKey;

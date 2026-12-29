@@ -122,4 +122,12 @@ python tools/check_all.py
 
 - `verify_profiles.py` 检查 `config/profiles/*.json` 中的模块和设置 ID。它不会扫描 `~/.aac/profiles/` 或 `hud.json`。
 - `check_i18n.py` 对比中英文语言键，并检查模块名称、说明和设置键是否齐全。
-- `check_all.py` 依次运行前两项和 Java 源码静态检查，默认跳过 Gradle 测试。
+- `check_all.py` 汇总档案、i18n、文档、Markdown 相对链接和 Java 源码静态检查，默认跳过 Gradle 测试。当前预设分别启用 legit 19、balanced 29、rage 34、skywars 21、bedwars 25 个模块；这些计数仅表示档案开关，不代表游戏功能已验收。
+
+## 7. 理解当前渲染与网络功能边界
+
+`xray` 已接入 Vanilla、Forge 和 Lunar 的方块绘制取消判定，默认 `show_all=false` 并使用内置白名单；设置变化后的区块重建、包围矿石显示和关闭后的地形恢复尚未进世界验证。`chams` 已接入实体绘制前着色和正常返回时的颜色、纹理及多边形状态恢复；异常退出的兜底清理和后续画面状态仍待实测。`block_esp`、`search`、`spawner_finder` 当前提供方块筛选与 2D 屏幕投影，标记跟随效果待测，不能当作 3D 世界轮廓或填充已完成。按[游戏内验证计划](IN_WORLD_TEST_PLAN.md)逐项记录结果。
+
+`blink` 与 `fakelag` 在 VanillaBridge 中共用最多 512 个出站包的 FIFO 暂存队列：Blink 按包数/等待时间释放，FakeLag 按战斗判定和延迟释放；同时命中只入队一次。队列满时新包放行，连接或世界变化会清空队列，CB 尚无通用网络包 hook。自动化测试覆盖模拟连接，真实客户端线程、联机顺序和重连仍需验证，详见[网络 Hook 记录](NETWORK_HOOKS.md)。
+
+CB 2026.11.0 与 Lunar 1.8.9 的热 attach 均有实测记录，tick 持续增长；这证明注入和对应回调运行，不证明进入世界后的 HUD、ClickGUI、渲染模块或目标数据正确。具体采样与限制见[验证记录](VERIFICATION_LOG.md)。Panic 的 `disableAllModules()`、AimAssist 的 `smooth_speed` / `max_step`、AutoClicker 的 `jitter` / `jitter_mode`，以及 `-Daac.nolog=true` 对两类文件日志的抑制，目前属于源码核对，游戏内行为仍待验证。参考仓库、用途和许可对照见[参考项目记录](REFERENCES.md)。

@@ -33,8 +33,15 @@ AAC 的运行 home 默认是 `~/.aac`；在 Windows 上通常对应 `%USERPROFIL
       "aim_assist": {
         "range": 20,
         "humanize": "HUMAN",
+        "smooth_speed": 0.5,
+        "max_step": 10,
         "switch_margin": 1.5,
         "sticky_ticks": 8
+      },
+      "auto_clicker": {
+        "cps": 12,
+        "jitter": 10,
+        "jitter_mode": "UNIFORM"
       }
     }
   }
@@ -67,14 +74,37 @@ AAC 的运行 home 默认是 `~/.aac`；在 Windows 上通常对应 `%USERPROFIL
 
 ### AimAssist 设置
 
-AimAssist 新增了两个用于目标切换滞回的 NUMBER 设置：
+AimAssist 的旋转平滑和目标选择设置如下。`smooth_speed` 与 `max_step` 是线性平滑路径使用的新增设置；`smoothness` 只在 `humanize` 为 `HUMAN` 时显示。
 
 | 设置 | 默认值 | 范围 / 步长 | 作用 |
 | --- | ---: | --- | --- |
+| `speed` | `120` | `30`–`600` / `5` | 旋转速度。 |
+| `smooth_speed` | `0.5` | `0.05`–`1` / `0.05` | 线性平滑每次朝目标移动的比例。 |
+| `max_step` | `10.0` | `0.5`–`180` / `0.5` | 单次旋转允许的最大角度步长。 |
+| `smoothness` | `0.65` | `0`–`1` / `0.05` | HUMAN 路径的平滑程度；`humanize` 为 `NONE` 时不显示。 |
+| `range` | `25` | `5`–`180` / `1` | 允许处理的视角误差范围。 |
+| `vertical` | `true` | 布尔值 | 是否同时调整俯仰角。 |
+| `humanize` | `HUMAN` | `HUMAN`、`NONE` | 选择人性化路径或线性路径。 |
+| `reaction` | `0.14` | `0`–`0.5` / `0.01` | 获得目标后的反应延迟，单位为秒。 |
 | `switch_margin` | `1.0` | `0`–`10` / `0.5` | 当前目标与最佳候选的距离差不超过该值时，优先保留当前目标。值越大，越不容易因为小幅距离变化切换目标。 |
 | `sticky_ticks` | `8` | `0`–`100` / `1` | 目标切换后的保持窗口，单位是 tick。窗口内满足 `switch_margin` 条件时保留当前目标；设为 `0` 可关闭保持窗口。 |
 
-这两个设置在保存时遵循普通 NUMBER 规则。当前仓库的五个预设都没有显式写入它们，因此加载这些预设时使用上述默认值。
+这些设置在保存时遵循普通 NUMBER 规则。当前仓库的五个预设都没有显式写入 `smooth_speed`、`max_step`、`switch_margin` 或 `sticky_ticks`，因此加载这些预设时使用上述默认值。
+
+### AutoClicker 设置
+
+AutoClicker 的相关设置如下。`jitter` 按设置的 JSON 原值保存，运行时会按百分比换算；例如 `10` 表示基准点击间隔的 ±10% 抖动范围。
+
+| 设置 | 默认值 | 范围 / 选项 | 作用 |
+| --- | ---: | --- | --- |
+| `cps` | `12` | `1`–`30` / `0.5` | 目标每秒点击次数。 |
+| `jitter` | `10` | `0`–`50` / `1` | 点击间隔的抖动幅度，按百分比原值填写。 |
+| `jitter_mode` | `UNIFORM` | `UNIFORM`、`GAUSSIAN` | 选择均匀分布或截断高斯分布的抖动。 |
+| `only_while_holding` | `true` | 布尔值 | 是否只在按住攻击键时点击。 |
+| `humanize` | `HUMAN` | `HUMAN`、`LINEAR` | 选择人性化或线性点击间隔。 |
+| `burst` | `true` | 布尔值 | HUMAN 模式下是否使用短时点击间隔组。 |
+
+`burst` 只在 `humanize` 为 `HUMAN` 时显示。五个预设都没有显式写入 `jitter_mode`，加载时使用默认值 `UNIFORM`；各档案的 `jitter` 原值见下表。
 
 ## 预设档案概要
 
@@ -93,10 +123,13 @@ AimAssist 新增了两个用于目标切换滞回的 NUMBER 设置：
 | `aim_assist.range` | 10 | 20 | 60 | 12 | 12 |
 | `aim_assist.speed` | 110 | 170 | 280 | 130 | 130 |
 | `aim_assist.smoothness` | 0.8 | 0.65 | 0.45 | 0.7 | 0.7 |
+| `aim_assist.smooth_speed` | 未写入 | 未写入 | 未写入 | 未写入 | 未写入 |
+| `aim_assist.max_step` | 未写入 | 未写入 | 未写入 | 未写入 | 未写入 |
 | `aim_assist.switch_margin` | 未写入 | 未写入 | 未写入 | 未写入 | 未写入 |
 | `aim_assist.sticky_ticks` | 未写入 | 未写入 | 未写入 | 未写入 | 未写入 |
 | `auto_clicker.cps` | 10 | 12 | 16 | 11 | 11 |
 | `auto_clicker.jitter` | 0.15 | 0.18 | 0.22 | 0.16 | 0.16 |
+| `auto_clicker.jitter_mode` | 未写入 | 未写入 | 未写入 | 未写入 | 未写入 |
 | `w_tap.chance` | 0.5 | 0.5 | 1.0 | 0.8 | 0.8 |
 | `w_tap.delay` | 2 | 2 | 2 | 2 | 2 |
 | `velocity.horizontal` | 85 | 80 | 60 | 80 | 75 |
@@ -144,6 +177,8 @@ Copy-Item .\config\profiles\balanced.json "$HOME\.aac\profiles\balanced.json"
 
 ## 校验配置与本地化
 
+当前 `Modules.ids()` 有 **99 个模块 ID**，`en_us.json` 有 **441 个顶层本地化键**；文档校验会将这两个数字与仓库实际内容比较。
+
 在仓库根目录运行以下工具：
 
 ```powershell
@@ -158,3 +193,4 @@ python tools/check_all.py
 - `check_docs.py` 将文档中声明的模块总数和本地化键数与 `Modules.ids()`、`en_us.json` 的实际数量核对。
 - `check_all.py` 汇总运行预设、本地化、文档校验和 Java 源码静态检查。它默认跳过 Gradle 测试；需要同时运行 `:aac-core:test` 时使用 `python tools/check_all.py --run-gradle`。
 
+报告行数：196

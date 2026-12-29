@@ -44,6 +44,8 @@
 
 2026-12-29 13:14 UTC 再运行 `python tools/bench_core.py --baseline tools/bench/baseline.json`，退出码为 `0`。三项 `nsPerOp` / `msPerOp` 及相对基线变化如下：模块 tick `646.395` / `0.000646395`（-25.32%），HUD `3279.579` / `0.003279579`（-43.93%），ESP `522.966` / `0.000522966`（-64.17%）。均未超过 +20% 回归阈值。本轮 checksum 与基线相同；结果仍是单 JVM 单轮采样，和此前复测的波动一起说明单次结果不稳定，复测方法见[核心微基准记录](BENCHMARKS.md#同日复测)。
 
+随后运行 `python tools/bench_core.py --gradle --baseline tools/bench/baseline.json`，Gradle 类任务成功，基准退出码为 `0`。模块 tick、HUD、ESP 分别为 `532.130` / `0.000532130`、`2757.874` / `0.002757874`、`308.220` / `0.000308220` ns/op / ms/op；相对基线变化为 -38.52%、-52.85%、-78.88%，没有触发 +20% 阈值。Gradle 报告部分任务 `UP-TO-DATE`，因此此处表述为通过 Gradle 类任务后的复跑；三项仍是单 JVM 单轮读数。详见[基准记录](BENCHMARKS.md#gradle-编译后的最新源码复跑)。
+
 这里的 `nsPerOp` 只覆盖单项核心操作，不能与客户端的 `avgTickMs` 直接比较。脚本未使用 JMH，每项只计时一轮，没有多进程采样或置信区间。JIT 编译、垃圾回收和系统负载都可能影响两轮差值。预热次数、输入和复测方法见[核心微基准](BENCHMARKS.md)。
 
 ## 1. 注入路径的开销

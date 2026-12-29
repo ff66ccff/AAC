@@ -25,15 +25,16 @@ agent 通过两个 JVM Instrumentation 入口安装。
 
 ## Hook 回调属性协议
 
-以下五个键在 `System.getProperties()` 中保存回调对象。`-D` 设置的字符串不能充当回调。注入代码在目标方法的调用线程上同步读取属性并调用回调。
+以下六个键在 `System.getProperties()` 中保存回调对象。`-D` 设置的字符串不能充当回调。注入代码在目标方法的调用线程上同步读取属性并调用回调。
 
 | 属性 | 对象类型 | 调用 | 对原方法的影响与异常处理 |
 | --- | --- | --- | --- |
 | `aac.runtime` | `BiConsumer<String, Object>` | `accept(hookName, arg)` | 普通通知，无取消结果。必须提供有效回调，内联代码不捕获属性读取、类型转换或调用异常。 |
 | `aac.packetSend` | `BiConsumer<String, Object>` | `accept("packetSend", packet)` | 仅通知出站请求。属性缺失、类型不符或读取、调用抛出 `Throwable` 时放行。 |
+| `aac.packetCancel` | `Function<Object, Boolean>` | `apply(packet)` | `true` 时在 `sendPacket` 入口直接 `RETURN`，不执行原方法体；缺失、类型不符、非 `true` 结果或读取/调用抛出 `Throwable` 时放行。 |
 | `aac.packetReceive` | `BiConsumer<String, Object>` | `accept("packetReceive", chatPacket)` | 仅通知入站聊天处理。属性缺失、类型不符或读取、调用抛出 `Throwable` 时放行。 |
-| `aac.chat` | `Function<String, Boolean>` | `apply(message)` | 返回 `true` 时取消发送，直接执行 `RETURN`。属性缺失、类型错误、其他结果或异常均放行。 |
-| `aac.blockCancel` | `Function<Object, Boolean>` | `apply(blockState)` | 返回 `true` 时跳过方块渲染，执行 `ICONST_0`、`IRETURN` 使原方法返回 `false`。属性缺失、类型错误、其他结果或异常均放行。 |
+| `aac.chat` | `Function<String, Boolean>` | `apply(message)` | 返回 `Boolean.TRUE` 时取消发送，直接执行 `RETURN`。属性缺失、类型错误、其他结果或异常均放行。 |
+| `aac.blockCancel` | `Function<Object, Boolean>` | `apply(blockState)` | 返回 `Boolean.TRUE` 时跳过方块渲染，执行 `ICONST_0`、`IRETURN` 使原方法返回 `false`。属性缺失、类型错误、其他结果或异常均放行。 |
 
 首次收到 `clientTick` 时，`GameRuntime` 调用 [`CoreBridge.install`](../modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java)。桥接层在安装适配器前检查两个判定属性，保留已有值。
 - 若 `aac.chat` 缺失，就注册调用 `RootState.handleChatMessage` 的函数。
@@ -49,12 +50,12 @@ agent 通过两个 JVM Instrumentation 入口安装。
 | `point` | `ENTRY` 在方法入口执行，`BEFORE_RETURN` 在每条正常返回指令前执行，不覆盖 `ATHROW`。 |
 | `hookName`、`hookDescriptor` | 逻辑名称和回调描述符。通知为 `(Ljava/lang/Object;)V`，`chatSend` 为 `(Ljava/lang/String;)Z`，`renderBlockCancel` 为 `(Ljava/lang/Object;)Z`。 |
 | `objectArgs` | JVM 局部变量槽数组。补丁器只用 `ALOAD` 读取 `objectArgs[0]`。通知未指定槽时传 `null`。 |
-| `notificationKey`、`cancelFunctionKey` | 通知使用前者，入口判定使用后者，另一字段为 `null`。通知属性由 `Hooks.notificationKey(hookName)` 选择。 |
-| `returnsBoolean`、`chatSend` | 两个判定规则的 `returnsBoolean` 均为 `true`。只有聊天规则的 `chatSend` 为 `true`，补丁器据此选择取消时的返回指令。 |
+| `notificationKey`、`cancelFunctionKey` | `HookSpec` 构造时，通知键由 `Hooks.notificationKey(hookName)` 选择；入口判定则使用对应的 `cancelFunctionKey`，另一字段为 `null`。当前映射为普通通知 `aac.runtime`、`packetSend`/`packetReceive` 各自的 `aac.packetSend`/`aac.packetReceive`，判定为 `aac.chat`、`aac.blockCancel`、`aac.packetCancel`。 |
+| `returnsBoolean`、`chatSend` | `chatSend`、`packetCancel`、`renderBlockCancel` 判定规则的 `returnsBoolean` 均为 `true`；只有聊天规则的 `chatSend` 为 `true`。补丁器按目标方法返回类型选择取消指令：`V` 用 `RETURN`，布尔方法用 `ICONST_0`、`IRETURN`。 |
 
 ### 1.8.9 注入目标
 
-当前计划共有 12 个逻辑 hook 名。`guiRender` 对应两个方法。下表用游戏中的类名和方法名标识目标，槽 0 是实例方法的 `this`，槽 1、2 按 JVM 局部变量编号。每次回调只读取一个对象。
+当前计划共有 13 个逻辑 hook 名。`guiRender` 对应两个方法。下表用游戏中的类名和方法名标识目标，槽 0 是实例方法的 `this`，槽 1、2 按 JVM 局部变量编号。每次回调只读取一个对象。
 
 | hook 名 | 目标方法 | 插入点 | 槽位与对象 | 属性 |
 | --- | --- | --- | --- | --- |
@@ -69,6 +70,7 @@ agent 通过两个 JVM Instrumentation 入口安装。
 | `renderEntity` | `RenderManager#doRenderEntity` | `ENTRY` | 1 · `Entity` | `aac.runtime` |
 | `renderEntityReturn` | `RenderManager#doRenderEntity` | `BEFORE_RETURN` | 1 · `Entity` | `aac.runtime` |
 | `packetSend` | `NetworkManager#sendPacket` | `ENTRY` | 1 · `Packet` | `aac.packetSend` |
+| `packetCancel` | `NetworkManager#sendPacket` | `ENTRY` | 1 · `Packet` | `aac.packetCancel` |
 | `packetReceive` | `NetHandlerPlayClient#handleChat` | `ENTRY` | 1 · `S02PacketChat` | `aac.packetReceive` |
 | `chatSend` | `EntityPlayerSP#sendChatMessage` 或 CB 玩家聊天方法 | `ENTRY` | 1 · 原始消息 `String` | `aac.chat` |
 
@@ -104,10 +106,10 @@ agent 通过两个 JVM Instrumentation 入口安装。
 
 [`BytecodePatcher`](../modules/aac-agent/src/main/java/dev/aac/agent/BytecodePatcher.java) 将分发代码直接写入目标方法，只引用 JDK 类型。游戏类无需解析 AAC 类，也不会直接调用 [`Hooks`](../modules/aac-agent/src/main/java/dev/aac/agent/Hooks.java)。补丁器使用 ASM 的 `COMPUTE_MAXS`，保留原有栈映射帧，为新增分支和异常处理器显式写帧，不新增字段或方法。
 
-`loadProperty` 用明文键调用 `System.getProperties().get(key)`。回调协议表中的五个键也用作类级插桩标记。只要 `isPatched` 在类字节中找到任一键的 ASCII 字节序列，`patch` 就跳过整个类。
+`loadProperty` 用明文键调用 `System.getProperties().get(key)`。回调协议表中的六个键也用作类级插桩标记。`isPatched` 在类字节中找到任一键的 ASCII 字节序列（或内部构造器签名标记）时，`patch` 就跳过整个类。
 
 - **普通通知**走 `emit`，直接将属性值转换为 `BiConsumer` 并调用 `accept(hookName, arg)`。这里没有 `Hooks.dispatch` 中的 `instanceof` 检查和异常保护。
-- **网络通知**走 `emitOptionalNotification`，用 `instanceof BiConsumer` 检查各自的监听器。两个键互相独立，不回退到 `aac.runtime`，也不经过 `aac.chat`。出站只覆盖单参数 `sendPacket(Packet)`，入站只覆盖 `handleChat(S02PacketChat)`。这两个通知都不能取消或替换包。`network1889(CB)` 返回空列表，详见[网络 Hook](NETWORK_HOOKS.md)。
+- **网络通知**走 `emitOptionalNotification`，用 `instanceof BiConsumer` 检查各自的监听器。两个键互相独立，不回退到 `aac.runtime`，也不经过 `aac.chat`。出站只覆盖单参数 `sendPacket(Packet)`，入站只覆盖 `handleChat(S02PacketChat)`。这两个通知都不能取消或替换包。`network1889(CB)` 返回空列表；Vanilla/Forge/NAMED 的 `sendPacket(Packet)` 同时注册 `packetSend` 通知和 `packetCancel` 判定。详见[网络 Hook](NETWORK_HOOKS.md)。
 - **入口判定**走 `emitDecision`，仅当 `Boolean.TRUE.equals(function.apply(arg))` 成立时提前返回。属性缺失、类型错误、结果为 `false` 或 `null`、读取或调用抛出 `Throwable` 时，原方法继续执行。网络通知和入口判定的异常处理只包围注入代码，原方法自身的异常照常传播。
 
 ### 世界渲染的调用顺序
@@ -134,7 +136,7 @@ agent 通过两个 JVM Instrumentation 入口安装。
 
 ## GameRuntime → CoreBridge → RootState 事件流
 
-[`GameRuntime`](../modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java) 通过 `GameBootstrap.attachToAgent()` 注册到 `aac.runtime`。`GameRuntime.accept(name, arg)` 将八种普通通知交给 `onHook`，其中七种有对应的处理分支。
+[`GameRuntime`](../modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java) 通过 `GameBootstrap.attachToAgent()` 注册到 `aac.runtime`。`GameRuntime.accept(name, arg)` 将八种普通通知交给 `onHook`，八种均有对应的处理分支。
 
 | hookName | 作用 |
 | --- | --- |
@@ -145,7 +147,7 @@ agent 通过两个 JVM Instrumentation 入口安装。
 | `renderBlock` | `CoreBridge.renderBlock` 将方块状态传给 `Adapter.onRenderBlock`。 |
 | `renderBlockPos` | `CoreBridge.renderBlockPos` 将同一 `renderBlock` 调用的 `BlockPos` 参数传给 `Adapter.onRenderBlockPos`。 |
 | `renderEntity` | `CoreBridge.renderEntity` 将实体传给 `Adapter.onRenderEntity`。 |
-| `renderEntityReturn` | agent 通过 `aac.runtime` 发出通知，当前 `onHook` 没有对应分支，不会转发给 `CoreBridge`。 |
+| `renderEntityReturn` | `CoreBridge.renderEntityReturn` 将实体传给适配器的 `onRenderEntityReturn`；VanillaBridge 用它结束对应 Chams 状态帧。 |
 
 三个世界渲染入口通知直接传递原对象。参数为 `null` 或没有可用的 `Adapter` 时，`CoreBridge` 跳过回调。[`VanillaBridge`](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 统计方块渲染调用次数，通过 `blocks.begin(blockState)` 和 `blocks.finish(blockPos)` 记录状态与位置，并按对象身份去重收集实体。
 

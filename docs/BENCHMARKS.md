@@ -74,3 +74,36 @@ python tools/bench_core.py --baseline tools/bench/baseline.json --threshold 20
 | `--baseline tools/bench/baseline.json --threshold 20` | 1612.420（+86.29%） | 6118.817（+4.61%） | 1002.068（-31.35%） | 1 |
 
 第一轮只保存结果，未启用阈值检查。记录读数后已逐字节恢复新基线。第二轮中，模块 tick 变慢超过 20%，脚本发出回归警告。ESP 耗时下降超过 20%，超出双向范围，但未触发警告。模块 tick 在两轮复测中均超过阈值，首次采样的降幅未能稳定复现。
+
+### 13:14 UTC 基线对比复测
+
+2026-12-29 运行 `python tools/bench_core.py --baseline tools/bench/baseline.json`，退出码为 `0`，使用默认操作次数和 20% 回归阈值。基线文件未被覆盖。此命令不输出本次环境记录，因而不能从该输出确认环境字段；三项 `checksum` 与基线一致。单次微基准读数仍可能受 JIT 和系统负载影响。
+
+| 测试项 | `ops` | 基线 `nsPerOp` | 实测 `nsPerOp` | 实测 `msPerOp` | 耗时变化 | 超过 +20% 阈值 |
+| --- | ---: | ---: | ---: | ---: | ---: | :---: |
+| `modules.tick_all_enabled` | 20000 | 865.540 | 646.395 | 0.000646395 | -25.32% | 否 |
+| `hud.coords_and_direction` | 100000 | 5849.131 | 3279.579 | 0.003279579 | -43.93% | 否 |
+| `esp.project_box` | 100000 | 1459.685 | 522.966 | 0.000522966 | -64.17% | 否 |
+
+本轮三项均较基线更快，脚本未触发回归警告。变化百分比由脚本按 `(当前值 - 基线值) / 基线值 × 100` 计算。由于它们是单 JVM 单轮结果，不能据此判断性能提升稳定或解释此前复测波动。
+
+```text
+{"name":"modules.tick_all_enabled","ops":20000,"nsPerOp":646.395,"msPerOp":0.000646395,"checksum":485100000}
+{"name":"hud.coords_and_direction","ops":100000,"nsPerOp":3279.579,"msPerOp":0.0032795790000000003,"checksum":3774325350819}
+{"name":"esp.project_box","ops":100000,"nsPerOp":522.966,"msPerOp":0.000522966,"checksum":3411071609}
+{"comparison":{"name":"modules.tick_all_enabled","baselineNsPerOp":865.54,"currentNsPerOp":646.395,"changePercent":-25.318876077362106,"regressed":false}}
+{"comparison":{"name":"hud.coords_and_direction","baselineNsPerOp":5849.131,"currentNsPerOp":3279.579,"changePercent":-43.93049155507032,"regressed":false}}
+{"comparison":{"name":"esp.project_box","baselineNsPerOp":1459.685,"currentNsPerOp":522.966,"changePercent":-64.17268109215344,"regressed":false}}
+```
+
+### Gradle 编译后的最新源码复跑
+
+2026-12-29 运行 `python tools/bench_core.py --gradle --baseline tools/bench/baseline.json`，先调用 `:aac-core:classes :aac-api:classes`，随后完成基准；退出码为 `0`。Gradle 输出为 `BUILD SUCCESSFUL in 3s`（4 actionable tasks，1 executed，3 up-to-date）。脚本仍只按指标名比较，结果如下：
+
+| 测试项 | `ops` | 基线 `nsPerOp` | 实测 `nsPerOp` | 实测 `msPerOp` | 耗时变化 | 超过 +20% 阈值 |
+| --- | ---: | ---: | ---: | ---: | ---: | :---: |
+| `modules.tick_all_enabled` | 20000 | 865.540 | 532.130 | 0.000532130 | -38.52% | 否 |
+| `hud.coords_and_direction` | 100000 | 5849.131 | 2757.874 | 0.002757874 | -52.85% | 否 |
+| `esp.project_box` | 100000 | 1459.685 | 308.220 | 0.000308220 | -78.88% | 否 |
+
+三项 `checksum` 分别为 `485100000`、`3774325350819` 和 `3411071609`，与基线相同。此命令确保 Gradle 类任务已执行或确认 up-to-date；它不单独证明源码文件均重新编译（日志显示部分任务为 `UP-TO-DATE`）。本结果仍是单 JVM 单轮采样，不能据此认定这些下降稳定可复现。

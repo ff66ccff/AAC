@@ -98,7 +98,7 @@
 
 未在 `KeyNames` 中列出的键盘键码显示为 `KEY_<code>`。键码 `1003` 及以上显示为 `MOUSE_<code-1000>`，例如 `1003` 显示为 `MOUSE_3`。当前 ClickGUI 绑定监听和模块快捷键轮询只使用键盘输入；鼠标名称只用于名称转换与识别。
 
-## 3. 本地聊天命令：按键之外的入口
+## 3. 本地聊天命令与聊天 Hook
 
 聊天命令与模块按键无关，可以直接在 Minecraft 聊天栏输入，作为切换模块、查看状态和切换配置的替代入口。命令必须以半角点号 `.` 开头；输入普通聊天、`/help` 或不带点号的文本不会调用这些本地命令。
 
@@ -110,7 +110,9 @@
 | `.profile [name]` | `.p [name]` | 无参数时列出配置；指定名称时切换到已有配置。 |
 | `.lang [id]` | `.language [id]` | 无参数时显示当前语言；指定语言 ID 时切换语言。 |
 
-例如，`.toggle sprint` 会切换 `sprint`，成功时反馈 `toggled sprint on` 或 `toggled sprint off`。这些命令不需要为模块设置键位，也不受 ClickGUI 打开时暂停模块按键轮询的影响。
+例如，`.toggle sprint` 会切换 `sprint`，成功时反馈 `toggled sprint on` 或 `toggled sprint off`。这些命令不需要为模块设置键位，也不受 ClickGUI 打开时暂停模块按键轮询的影响。命令解析会忽略命令名大小写，参数保留原始大小写；未知的点号命令也会被本地命令入口消费并反馈 `Unknown command: <name>`。
+
+聊天 Hook 在发送入口读取消息，只有本地命令被处理时才阻止原聊天发送。原版/OptiFine 的 OBF 入口和 Forge 的 SRG 入口已经接入；CheatBreaker（CB）的聊天 Hook 也已加入 `HookPlan.cheatbreakerChat1889()` 并完成入口插桩，当前仍待实际 CB 客户端端到端验证，详情见 [CB 聊天 Hook 调查](CB_CHAT_HOOK.md)。普通聊天、`/help`、空消息和单独的 `.` 会放行。
 
 ## 4. 预设档案中的绑定
 
@@ -162,4 +164,4 @@
 | `DUEL_INFO` | `duel_info` | 对战信息。 |
 | `FRIENDS` | `friends` | 好友列表。 |
 
-报告行数：165
+报告行数：167

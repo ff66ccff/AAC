@@ -35,6 +35,7 @@ class InlineDispatchIsolationTest {
         // Every UTF8 constant-pool entry is present in the class-file byte sequence.
         assertFalse(new String(patched, StandardCharsets.ISO_8859_1).contains("dev/aac"));
         ReferenceScan scan = scanReferences(patched);
+        assertTrue(scan.stringConstants.stream().noneMatch(value -> value.startsWith("aac.")), scan.stringConstants.toString());
         assertTrue(scan.classNames.stream().noneMatch(n -> n.startsWith("dev/aac")), scan.classNames.toString());
         assertTrue(scan.memberOwners.stream().noneMatch(n -> n.startsWith("dev/aac")), scan.memberOwners.toString());
         assertTrue(scan.descriptors.stream().noneMatch(n -> n.contains("dev/aac")), scan.descriptors.toString());
@@ -108,6 +109,7 @@ class InlineDispatchIsolationTest {
                         scan.addClass(owner); scan.memberOwners.add(owner); scan.addDescriptor(desc); scan.methodCalls.add(owner + "." + methodName + desc);
                     }
                     @Override public void visitLdcInsn(Object value) {
+                        if (value instanceof String) scan.stringConstants.add((String) value);
                         if (value instanceof Type) scan.addDescriptor(((Type) value).getDescriptor());
                     }
                 };
@@ -150,6 +152,7 @@ class InlineDispatchIsolationTest {
         final List<String> memberOwners = new ArrayList<String>();
         final List<String> descriptors = new ArrayList<String>();
         final List<String> methodCalls = new ArrayList<String>();
+        final List<String> stringConstants = new ArrayList<String>();
         final java.util.Map<String, Integer> fieldReads = new java.util.HashMap<String, Integer>();
         final java.util.Map<String, Integer> fieldWrites = new java.util.HashMap<String, Integer>();
 

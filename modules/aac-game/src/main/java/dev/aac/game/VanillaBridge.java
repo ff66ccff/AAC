@@ -5,6 +5,7 @@ import dev.aac.api.Namespace;
 import dev.aac.core.AacLog;
 import dev.aac.core.RootState;
 import dev.aac.core.game.GameApi;
+import dev.aac.core.human.StrafeMath;
 import dev.aac.core.modules.AntiBotModule;
 import dev.aac.core.modules.AntiDebuffModule;
 import dev.aac.core.modules.AntiFireballModule;
@@ -23,10 +24,13 @@ import dev.aac.core.modules.FakeLagModule;
 import dev.aac.core.modules.FastBreakModule;
 import dev.aac.core.modules.FastPlaceModule;
 import dev.aac.core.modules.InventoryCleanerModule;
+import dev.aac.core.modules.MLGModule;
+import dev.aac.core.modules.NoClickDelayModule;
 import dev.aac.core.modules.RefillModule;
 import dev.aac.core.modules.SafeWalkModule;
 import dev.aac.core.modules.ScaffoldModule;
 import dev.aac.core.modules.SilentAuraModule;
+import dev.aac.core.modules.StrafeModule;
 import dev.aac.core.modules.ThrowDebuffModule;
 import dev.aac.core.modules.inventory.InventoryCleanerModel;
 import dev.aac.core.modules.render.ChamsModel;
@@ -93,7 +97,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private ClassLoader loader;
     private NameResolver names;
 
-    private Field fPlayer, fWorld, fCurrentScreen, fGameSettings, fFpsCounter;
+    private Field fPlayer, fWorld, fCurrentScreen, fInGameHasFocus, fGameSettings, fFpsCounter;
     private Field fLeftClickCounter, fRightClickDelayTimer, fObjectMouseOver;
     private Method mClickMouse, mRightClickMouse;
 
@@ -106,7 +110,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     // Key bindings, bound on first use (gameSettings may be created after the bridge installs).
     private boolean keysBound;
     private Field fKeyPressed;
-    private Object kbAttack, kbUse, kbForward, kbJump, kbBack, kbSneak;
+    private Object kbAttack, kbUse, kbForward, kbJump, kbBack, kbSneak, kbLeft, kbRight;
 
     // Player members, bound when the player object is first seen.
     private Class<?> playerClass;
@@ -366,6 +370,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         fPlayer = mcField("thePlayer");
         fWorld = mcField("theWorld");
         fCurrentScreen = mcField("currentScreen");
+        fInGameHasFocus = mcField("inGameHasFocus");
         fGameSettings = mcField("gameSettings");
         fFpsCounter = mcField("fpsCounter");
         fLeftClickCounter = mcField("leftClickCounter");
@@ -632,12 +637,16 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         applyBacktrack();
         applyPitchLock();
         applyNoSlow();
+        applyStrafe();
+        boolean usedBucket = applyMLG();
         applyNoFall();
         applyAntiVoid();
-        applyAutoWeapon();
-        applyAutoTool(false);
-        applyAutoBlock();
-        applyConsumables();
+        if (!usedBucket) {
+            applyAutoWeapon();
+            applyAutoTool(false);
+            applyAutoBlock();
+            applyConsumables();
+        }
         applyInventoryActions();
         applyBlockActions();
         applyChatSpammer();
@@ -781,7 +790,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private final PacketObservations packets = new PacketObservations();
     private static final int MAX_DELAYED_PACKETS = 512;
     private final ArrayDeque<DelayedPacket> delayed = new ArrayDeque<>(MAX_DELAYED_PACKETS);
-    private final LongSupplier packetClock;
+    private final LongSupplier nanoClock;
     private volatile Thread clientThread;
     private PacketAccess network;
     private Object packetWorld, packetManager;
@@ -796,8 +805,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         this(System::nanoTime);
     }
 
-    VanillaBridge(LongSupplier packetClock) {
-        this.packetClock = packetClock;
+    VanillaBridge(LongSupplier nanoClock) {
+        this.nanoClock = nanoClock;
     }
 
     @Override
@@ -885,7 +894,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 if (lag.shouldLag(combat, this)) millis = lag.lagMillis();
             }
             if (blink == null && millis == 0) return false;
-            long now = packetClock.getAsLong();
+            long now = nanoClock.getAsLong();
             DelayedPacket entry = new DelayedPacket(packet, now, millis, blink != null);
             if (blink != null) {
                 blink.onPacket(now);
@@ -935,7 +944,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         }
         try {
             if (!checkPacketConnection() || delayed.isEmpty()) return;
-            long now = packetClock.getAsLong();
+            long now = nanoClock.getAsLong();
             releasePacketHolds(now);
             while (!delayed.isEmpty()) {
                 DelayedPacket head = delayed.peekFirst();
@@ -1078,6 +1087,68 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 setSprinting(true);
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    // Opening the overlay releases focus without installing a Minecraft screen.
+    private boolean gameplayFocused() throws IllegalAccessException {
+        return gameplayActive() && (fInGameHasFocus == null || fInGameHasFocus.getBoolean(minecraft));
+    }
+
+    private void applyStrafe() {
+        StrafeModule strafe = enabled(RootState.get().modules().get("strafe"), StrafeModule.class);
+        if (strafe == null) return;
+        try {
+            if (!gameplayFocused()) return;
+            Object self = player();
+            ensurePlayer(self);
+            ensureKeys();
+            if (!available(fOnGround != null && fYaw != null && fMotionX != null && fMotionZ != null
+                    && fMotionX.getType() == double.class && fMotionZ.getType() == double.class
+                    && fKeyPressed != null && kbForward != null && kbBack != null && kbLeft != null
+                    && kbRight != null && kbSneak != null, "strafe motion/keys")
+                    || fOnGround.getBoolean(self) || fKeyPressed.getBoolean(kbSneak)) return;
+            int forward = Boolean.compare(fKeyPressed.getBoolean(kbForward), fKeyPressed.getBoolean(kbBack));
+            int side = Boolean.compare(fKeyPressed.getBoolean(kbLeft), fKeyPressed.getBoolean(kbRight));
+            if (forward == 0 && side == 0) return;
+            double[] input = strafe.adjustMotion(forward, side);
+            if (input[0] == forward && input[1] == side) return;
+            InventoryActions inv = inventoryActions();
+            if (!available(inv.airSpeed != null, "strafe jumpMovementFactor") || !inv.canMoveInAir(self)) return;
+            float speed = inv.airSpeed.getFloat(self), yaw = fYaw.getFloat(self);
+            if (!(speed > 0) || !Float.isFinite(speed) || !Float.isFinite(yaw)) return;
+            // runTick precedes vanilla input sampling. Add only the adjustment to its normalized
+            // air acceleration, leaving existing momentum, gravity and friction to vanilla.
+            double[] motion = StrafeMath.accelerate(fMotionX.getDouble(self), fMotionZ.getDouble(self),
+                    input[0] - forward, input[1] - side, yaw, 1.0, speed / Math.hypot(forward, side));
+            if (!Double.isFinite(motion[0]) || !Double.isFinite(motion[1])) return;
+            fMotionX.setDouble(self, motion[0]);
+            fMotionZ.setDouble(self, motion[1]);
+        } catch (Throwable failure) {
+            warnInventoryOnce("strafe", failure);
+        }
+    }
+
+    // Sample the fall before NoFall can reset it. Give an emergency use priority over other hotbar actions.
+    private boolean applyMLG() {
+        MLGModule mlg = enabled(RootState.get().modules().get("mlg"), MLGModule.class);
+        if (mlg == null || lastRightClickTick == tickCount()) return false;
+        try {
+            if (!gameplayFocused()) return false;
+            Object self = player();
+            ensurePlayer(self);
+            if (!available(fOnGround != null && fFallDistance != null && fMotionY != null,
+                    "mlg fall state") || fOnGround.getBoolean(self)) return false;
+            double fall = fFallDistance.getDouble(self), vy = fMotionY.getDouble(self);
+            if (!Double.isFinite(fall) || fall < mlg.setting("min_fall").asNumber()
+                    || !Double.isFinite(vy) || vy >= 0) return false;
+            ensureKeys();
+            if (!available(kbUse != null && kbAttack != null && fKeyPressed != null, "mlg mouse keys")
+                    || fKeyPressed.getBoolean(kbUse) || fKeyPressed.getBoolean(kbAttack)) return false;
+            return inventoryActions().useWaterBucket(mlg, self, fall);
+        } catch (Throwable failure) {
+            warnInventoryOnce("mlg", failure);
+            return false;
         }
     }
 
@@ -1692,6 +1763,18 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         final Method usingItem = mappedMethod(PLAYER, "isUsingItem", "()Z");
         final Method alive = mappedMethod(ENTITY, "isEntityAlive", "()Z");
         final Method spectator = mappedMethod(PLAYER, "isSpectator", "()Z");
+        final Field airSpeed = mappedField(LIVING, "jumpMovementFactor");
+        final Field capabilities = mappedField(PLAYER, "capabilities");
+        final Field flying = mappedField("net/minecraft/entity/player/PlayerCapabilities", "isFlying");
+        final Method riding = mappedMethod(ENTITY, "isRiding", "()Z");
+        final Method inWater = mappedMethod(ENTITY, "isInWater", "()Z");
+        final Method inLava = mappedMethod(ENTITY, "isInLava", "()Z");
+        final Method onLadder = mappedMethod(LIVING, "isOnLadder", "()Z");
+        final Field waterBucket = mappedField("net/minecraft/init/Items", "water_bucket");
+        final Field provider = mappedField(WORLD, "provider");
+        final Method vaporizes = mappedMethod("net/minecraft/world/WorldProvider", "doesWaterVaporize", "()Z");
+        final Method bucketTrace = mappedMethod(ITEM, "getMovingObjectPositionFromPlayer",
+                "(Lnet/minecraft/world/World;Lnet/minecraft/entity/player/EntityPlayer;Z)Lnet/minecraft/util/MovingObjectPosition;");
         final Method teammate = mappedMethod(LIVING, "isOnSameTeam", "(Lnet/minecraft/entity/EntityLivingBase;)Z");
         final Method visible = mappedMethod(LIVING, "canEntityBeSeen", "(Lnet/minecraft/entity/Entity;)Z");
         final Method distance = mappedMethod(ENTITY, "getDistanceToEntity", "(Lnet/minecraft/entity/Entity;)F");
@@ -1704,6 +1787,57 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         final Method splash = mappedMethod("net/minecraft/item/ItemPotion", "isSplash", "(I)Z");
         final Method potionEffects = mappedMethod("net/minecraft/item/ItemPotion", "getEffects",
                 "(Lnet/minecraft/item/ItemStack;)Ljava/util/List;");
+
+        private boolean canMoveInAir(Object self) throws ReflectiveOperationException {
+            return available(alive != null && spectator != null && capabilities != null && flying != null
+                    && riding != null && usingItem != null && inWater != null && inLava != null
+                    && onLadder != null, "air movement state")
+                    && (Boolean) alive.invoke(self) && !(Boolean) spectator.invoke(self)
+                    && !flying.getBoolean(capabilities.get(self)) && !(Boolean) riding.invoke(self)
+                    && !(Boolean) usingItem.invoke(self) && !(Boolean) inWater.invoke(self)
+                    && !(Boolean) inLava.invoke(self) && !(Boolean) onLadder.invoke(self);
+        }
+
+        private boolean useWaterBucket(MLGModule module, Object self, double fall) throws ReflectiveOperationException {
+            Object hit = blockHit();
+            if (hit == null || !available(hitPos != null && sideHit != null && offset != null && loaded != null
+                    && air != null && fPosX != null && fPosY != null && fPosZ != null && waterBucket != null
+                    && provider != null && vaporizes != null && bucketTrace != null && mRightClickMouse != null,
+                    "mlg landing/bucket bindings") || !canMoveInAir(self)) return false;
+            Object face = sideHit.get(hit);
+            if (!(face instanceof Enum) || !"UP".equals(((Enum<?>) face).name())) return false;
+            Object base = hitPos.invoke(hit);
+            if (base == null) return false;
+            Object pos = offset.invoke(base, face);
+            if (pos == null) return false;
+            BlockRecord dest = POSITION_READERS.get(pos.getClass()).read(pos, "");
+            Object w = world();
+            if (dest == null || dest.x != Math.floor(fPosX.getDouble(self)) || dest.z != Math.floor(fPosZ.getDouble(self))
+                    || !(dest.y < fPosY.getDouble(self)) || (Boolean) vaporizes.invoke(provider.get(w))
+                    || !(Boolean) loaded.invoke(w, base) || !(Boolean) loaded.invoke(w, pos)
+                    || (Boolean) air.invoke(w, base) || !(Boolean) air.invoke(w, pos)) return false;
+
+            Object[] stacks = hotbar();
+            if (stacks == null || !available(count != null && fStackItem != null, "mlg hotbar stack")) return false;
+            Object bucket = waterBucket.get(null);
+            if (bucket == null) return false;
+            for (int slot = 0; slot < 9; slot++) {
+                Object stack = stacks[slot];
+                if (stack == null || count.getInt(stack) <= 0 || fStackItem.get(stack) != bucket) continue;
+                // Filled buckets ray-trace again on use. The view may have changed since objectMouseOver.
+                Object trace = bucketTrace.invoke(bucket, w, self, false);
+                if (trace == null || hitType.get(trace) != hitType.get(hit) || sideHit.get(trace) != face
+                        || !base.equals(hitPos.invoke(trace)) || fObjectMouseOver.get(minecraft) != hit
+                        || !module.shouldMLG(false, fall, true, VanillaBridge.this)) return false;
+                int previous = selectedSlot();
+                try {
+                    return useSlot(slot) && lastRightClickTick == tickCount();
+                } finally {
+                    if (player() == self && selectedSlot() == slot) setSelectedSlot(previous);
+                }
+            }
+            return false;
+        }
 
         private String itemId(Object stack) throws ReflectiveOperationException {
             if (stack == null) return "";
@@ -2738,6 +2872,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             kbForward = gsField(gs, "keyBindForward");
             kbJump = gsField(gs, "keyBindJump");
             kbBack = gsField(gs, "keyBindBack");
+            kbLeft = gsField(gs, "keyBindLeft");
+            kbRight = gsField(gs, "keyBindRight");
             kbSneak = gsField(gs, "keyBindSneak");
             Object any = kbAttack != null ? kbAttack : (kbForward != null ? kbForward : kbUse);
             if (any != null) {
@@ -2927,12 +3063,20 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 FastBreakModule mine = enabled(RootState.get().modules().get("fastbreak"), FastBreakModule.class);
                 boolean mining = target == null && mine != null && blockClick(false);
                 if (mining && !mine.canMine(this)) return;
+                NoClickDelayModule delay = enabled(RootState.get().modules().get("no_click_delay"),
+                        NoClickDelayModule.class);
+                long now = 0L;
+                if (delay != null) {
+                    if (!gameplayFocused()) return;
+                    now = nanoClock.getAsLong();
+                    if (!delay.canClick(now)) return;
+                }
                 if (target == null) applyAutoTool(true);
-                // clickMouse only fires when the vanilla hit cooldown (leftClickCounter) is 0; the
-                // auto clicker's own humanized rate limiter decides when a click happens.
+                // Clear vanilla's counter only after all click gates have passed.
                 if (fLeftClickCounter != null) fLeftClickCounter.setInt(minecraft, 0);
                 mClickMouse.invoke(minecraft);
                 lastLeftClickTick = tickCount();
+                if (delay != null) delay.onClick(now);
                 if (mining) mine.onMine(this);
                 RootState.get().modules().dispatchAttack(this);
                 applySprintReset();

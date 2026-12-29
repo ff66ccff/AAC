@@ -921,6 +921,16 @@ final class OverlayRenderer {
         return protection.protect(text);
     }
 
+    static String protectHeading(NameProtectModule protection, String heading) {
+        if (protection == null || heading == null) return heading;
+        // TargetInfo and DuelInfo put the names after the heading's first ": ".
+        int separator = heading.indexOf(": ");
+        if (separator < 0) return heading;
+        String names = heading.substring(separator + 2);
+        String display = protectText(protection, names);
+        return names.equals(display) ? heading : heading.substring(0, separator + 2) + display;
+    }
+
     private void drawExtraHudWidgets(RootState state, boolean editor, Predicate<String> visible,
             NameProtectModule protection, FriendsModule friends) {
         if (visible.test(HudEditorState.CLOCK)) {
@@ -946,7 +956,7 @@ final class OverlayRenderer {
         if (visible.test(HudEditorState.DUEL_INFO)) {
             DuelInfoModule duel = widgetModule(state, HudEditorState.DUEL_INFO, DuelInfoModule.class);
             List<String> lines = duel == null ? Collections.emptyList() : duel.lines();
-            if (!lines.isEmpty()) lines.set(0, protectText(protection, lines.get(0)));
+            if (!lines.isEmpty()) lines.set(0, protectHeading(protection, lines.get(0)));
             if (editor && lines.isEmpty()) lines = Collections.singletonList("No duel");
             drawHudLines(editor, HudEditorState.DUEL_INFO, lines, 140, 52, 120);
         }
@@ -1299,7 +1309,7 @@ final class OverlayRenderer {
         dev.aac.core.modules.hud.TargetInfoModel.Snapshot snap = targetInfo.snapshot(System.nanoTime());
         List<String> lines = targetInfo.lines(snap);
         if (lines.isEmpty()) return;
-        if (snap.name != null) lines.set(0, protectText(protection, lines.get(0)));
+        if (snap.name != null) lines.set(0, protectHeading(protection, lines.get(0)));
         int maxW = 0;
         for (int i = 0; i < lines.size(); i++) maxW = Math.max(maxW, textWidth(lines.get(i)));
         int boxW = maxW + 14;

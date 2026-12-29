@@ -1,52 +1,90 @@
 # AAC 架构
 
-AAC 把客户端差异留在注入、映射和游戏桥接层。核心模块只操作 `GameApi`，不直接引用 Minecraft 类，也不负责识别游戏的类加载器或命名空间。
+AAC 把 Minecraft 1.8.9 的类名、方法签名和字段差异留在 agent、映射表和游戏桥接层。核心模块通过 [GameApi][game-api] 读取或操作游戏。渲染器另从 [HudSource][hud-source] 读取护甲、药水、准星目标、实体快照和近期方块记录。
 
 ## 分层与数据流
 
-```text
-agent（HookPlan / BytecodePatcher）
-  → Hooks / GameRuntime（事件分发）
-  → CoreBridge（选择并缓存 adapter）
-  → VanillaBridge / CbBridge（反射适配）
-  → GameApi（core 游戏操作）/ HudSource（HUD 与实体快照）
-  → OverlayRenderer（HUD、ClickGUI、2D ESP 绘制）
-```
+| 层 | 职责 |
+| --- | --- |
+| `aac-launcher` | 在独立进程中选择目标 JVM，通过 Attach API 加载 agent JAR。 |
+| `aac-agent` | [HookPlan][hook-plan] 列出目标，[AacAgent][agent] 按类汇总规则，[GameTransformer][transformer] 和 [BytecodePatcher][patcher] 改写匹配的方法。 |
+| `aac-game` | [GameRuntime][runtime] 接收普通通知。[CoreBridge][core-bridge] 安装回调，选择并缓存 [VanillaBridge][vanilla-bridge] 或 [CbBridge][cb-bridge]。两者都实现 `CoreBridge.Adapter`、`GameApi` 和 `HudSource`。 |
+| `aac-core` | [RootState][root] 持有游戏接口、模块、命令和档案，`ModuleManager` 分发事件。游戏侧的 [OverlayRenderer][overlay] 读取核心状态并绘制 HUD 和 ClickGUI。 |
+| `aac-mapping` | 读取并缓存 TSV，将 MCP 键解析成运行时符号，供 hook 计划和游戏桥接层使用。 |
+| `aac-api` | 定义 `Environment`、`McVersion`、`Namespace` 和 `Platform` 等共享契约。 |
 
-agent 的 hook 事件由 `GameRuntime` 接收，再经 `CoreBridge` 转给所选 bridge；bridge 向 `RootState` 提供 `GameApi` 并驱动 tick。overlay 回调也经 `CoreBridge` 到 bridge，再交给 `OverlayRenderer`。`HudSource` 是 renderer 可选的数据接口，不是 `GameApi` 的父接口；`VanillaBridge` 和 `CbBridge` 均实现两者。
+目标方法在调用线程上同步读取 `System.getProperties()` 中的回调对象。补丁只引用 JDK 类型，游戏类无需加载 [Hooks][hooks]。`Hooks` 提供同加载器调用和测试入口。
+
+```text
+普通通知   → aac.runtime → GameRuntime.accept → onHook
+网络通知   → aac.packetSend / aac.packetReceive → CoreBridge → Adapter
+聊天判定   → aac.chat → RootState.handleChatMessage
+方块判定   → aac.blockCancel → CoreBridge.shouldCancelBlockRender
+出站判定   → aac.packetCancel → CoreBridge.cancelPacketSend → Adapter
+```
 
 ### Agent hook 列表
 
-当前 1.8.9 计划包含以下逻辑 hook 名：
+`AacAgent.buildSpecs()` 装配的候选目标共涉及 **13 个逻辑 hook**。下表用 MCP 名称标识通用目标，列出实际传给 game 的对象和默认处理路径。除 `renderEntityReturn` 外，插入点均为 `ENTRY`。槽 0 是 `this`，每次调用只取一个对象。
 
-| hookName | 处理路径 |
+| hook | 目标方法 | 局部变量槽与参数 | 属性 | game 侧处理 |
+| --- | --- | --- | --- | --- |
+| `clientTick` | `Minecraft.runTick()`，含 CB | 0 · Minecraft | `aac.runtime` | 保存客户端，首次调用 `CoreBridge.install`，每次更新 `ticks` 和计时并调用 `CoreBridge.tick`。 |
+| `clientRender` | CB `Minecraft.runGameLoop()` | 0 · Minecraft | `aac.runtime` | `renders` 加一，`CoreBridge.overlay → CbBridge.renderOverlay`。 |
+| `guiRender` | `GuiIngame.renderGameOverlay(float)` 或 `GuiScreen.drawScreen(int,int,float)` | 0 · GuiIngame 或 GuiScreen | `aac.runtime` | `overlays` 加一，`CoreBridge.overlay → VanillaBridge.renderOverlay`。两个入口可在同一帧触发。 |
+| `guiInput` | `GuiScreen.handleInput()` 的候选方法 | 0 · GuiScreen | `aac.runtime` | 只增加 `guiInputs`。ClickGUI 的键鼠输入由 `OverlayRenderer.pollInput()` 读取。 |
+| `chatSend` | OBF/SRG `EntityPlayerSP.sendChatMessage(String)` 或 CB 聊天方法 | 1 · String | `aac.chat` | `RootState.handleChatMessage` 返回 `true` 时跳过原发送方法。 |
+| `renderBlock` | `BlockRendererDispatcher.renderBlock` | 1 · IBlockState | `aac.runtime` | `CoreBridge.renderBlock → onRenderBlock`，计数并调用 `blocks.begin`。 |
+| `renderBlockPos` | 同一次 `renderBlock` 调用 | 2 · BlockPos | `aac.runtime` | `CoreBridge.renderBlockPos → onRenderBlockPos`，调用 `blocks.finish` 配对坐标。 |
+| `renderBlockCancel` | 同一次 `renderBlock` 调用 | 1 · IBlockState | `aac.blockCancel` | `CoreBridge.shouldCancelBlockRender` 返回 `true` 时使原方法返回 `false`。 |
+| `renderEntity` | `RenderManager.doRenderEntity` | 1 · Entity | `aac.runtime` | `CoreBridge.renderEntity → onRenderEntity`，收集实体并按 Chams 设置处理绘制状态。 |
+| `renderEntityReturn` | `doRenderEntity` 每个正常返回点前（`BEFORE_RETURN`） | 1 · Entity | `aac.runtime` | `CoreBridge.renderEntityReturn → onRenderEntityReturn`，恢复 Chams 状态，保留原布尔返回值。 |
+| `packetSend` | `NetworkManager.sendPacket(Packet)` | 1 · Packet | `aac.packetSend` | `CoreBridge.packetSend → onPacketSend`，先记录发送请求。 |
+| `packetCancel` | 同一次单参数 `sendPacket` 调用 | 1 · Packet | `aac.packetCancel` | `CoreBridge.cancelPacketSend → Adapter.cancelPacketSend`，返回 `true` 时跳过原方法体。 |
+| `packetReceive` | `NetHandlerPlayClient.handleChat(S02PacketChat)` | 1 · S02PacketChat | `aac.packetReceive` | `CoreBridge.packetReceive → onPacketReceive`，只统计入站聊天处理。 |
+
+`runTick`、两个 GUI 绘制方法、世界渲染和网络方法都有 OBF、SRG、NAMED 候选。`guiInput` 由 `lunar1889()` 从 SRG 表同时取类名和方法名，实际组合为 `axu#func_146269_k()V`。CB 专用计划只有 tick、主循环和聊天。候选能否命中取决于运行时类名、方法名和完整描述符。
+
+#### 聊天入口与本地命令
+
+`addChat` 用 [HookSpec.chatSend][hook-spec] 固定读取槽 1。三个签名共用同一个判定函数，计划中没有单独的 NAMED 聊天目标。
+
+| 命名空间 | `chatSend` 运行时签名 |
 | --- | --- |
-| `clientTick` | `GameRuntime.onClientTick` 保存客户端对象；首次调用 `CoreBridge.install`，每次调用 `CoreBridge.tick`。 |
-| `clientRender` | `GameRuntime` 增加渲染计数并调用 `CoreBridge.overlay`，CB 的 `runGameLoop` 使用此入口。 |
-| `guiRender` | `GameRuntime.onGuiRender` 增加覆盖层计数并调用 `CoreBridge.overlay`。 |
-| `guiInput` | `GameRuntime` 增加 GUI 输入计数。 |
-| `renderBlock` | `GameRuntime` 经 `CoreBridge.renderBlock` 调用 `Adapter.onRenderBlock`；`VanillaBridge` 统计方块渲染调用次数。 |
-| `renderEntity` | `GameRuntime` 经 `CoreBridge.renderEntity` 调用 `Adapter.onRenderEntity`；`VanillaBridge` 按对象身份缓存渲染到的实体。 |
-| `chatSend` | `BytecodePatcher` 在 `EntityPlayerSP.sendChatMessage(String)` 入口调用 `aac.chat`；回调返回 `true` 时直接返回，取消原消息发送。该路径不经 `aac.runtime`。 |
+| OBF | `bew#e(Ljava/lang/String;)V` |
+| SRG | `net/minecraft/client/entity/EntityPlayerSP#func_71165_d(Ljava/lang/String;)V` |
+| [CB 2026.11.0](CB_CHAT_HOOK.md) | `IlllIIIIlllIIIllllIIlIllI#IllIIIIllIIlIIIllIIllIlll(Ljava/lang/String;)V` |
 
-`renderBlock` 和 `renderEntity` 是普通通知，参数分别为方块状态和实体；`chatSend` 是返回布尔值的聊天拦截入口。
+`RootState.handleChatMessage` 对消息执行 `trim()`。只有以 `.` 开头且长度至少为 2 的文本才交给 `CommandRegistry.dispatch(trimmed, '.')`。分发正常结束就拦截原文，包括未知命令。空消息、单独的 `.`、普通聊天、重入和处理异常均放行。
 
-| 层 | 职责 |
-| --- | --- |
-| `aac-launcher` | 在独立进程中列出 JVM、选择 PID、定位 agent JAR，通过 JDK Attach API 调用 `VirtualMachine.loadAgent`。 |
-| `aac-agent` | 处理 `premain` 和 `agentmain`。`HookPlan` 提供匹配规则，`GameTransformer` 与 `BytecodePatcher` 改写目标方法（方法入口内联 JDK-only 分发代码，不新增方法/字段），`Hooks` 仅供测试与同加载器调用。 |
-| `aac-game` | `GameRuntime` 接收 hook 事件；`CoreBridge` 查找适配器，`VanillaBridge` 与 `CbBridge` 通过反射实现 1.8.9 游戏桥接。tick 和 HUD/ClickGUI 渲染事件均转发到相应 bridge。 |
-| `aac-core` | `RootState` 持有游戏接口、模块状态、档案和 i18n；`ModuleManager` 分派模块事件；`human` 提供独立的行为数学模型。游戏侧 `OverlayRenderer` 读取核心状态并绘制 HUD/ClickGUI。 |
-| `aac-mapping` | 读取并缓存 TSV，将 MCP 键解析成运行时符号；成员查询可沿类继承关系进行。 |
-| `aac-api` | 定义 `Environment`、`McVersion`、`Namespace` 和 `Platform` 等共享契约。`GameApi` 接口在 core。 |
+有反馈且游戏接口可用时，核心调用 `GameApi.sendChat(feedback)`。`VanillaBridge` 反射调用玩家的聊天发送方法，`chatHandling` 防止再次分发命令。CB 沿用 `GameApi.sendChat` 的默认实现，最终调用空的 `CbBridge.chat`。
 
-事件从 agent 流入 game，再流入 core；模块执行时经 `GameApi` 反向读取或操作游戏。mapping 同时为 hook 计划和桥接提供符号。launcher 不参与目标 JVM 内的 tick 或渲染。
+### aac.* 属性协议
+
+以下 **6 个键**保存 Java 对象。通知调用 `accept(hookName, arg)`，判定调用 `apply(arg)`。`-D` 提供的字符串不能替代这些对象。
+
+| 属性 | 回调类型 | 默认发布者与时机 |
+| --- | --- | --- |
+| `aac.runtime` | `BiConsumer<String, Object>` | `GameBootstrap.attachToAgent()` 在重转换前发布 `GameRuntime`，接收表中的 8 种普通通知。 |
+| `aac.chat` | `Function<String, Boolean>` | 首次 tick 时，`CoreBridge.install` 为所有客户端安装本地命令判定。 |
+| `aac.blockCancel` | `Function<Object, Boolean>` | 非 CB 首次 tick 时安装 Xray 判定。 |
+| `aac.packetSend` | `BiConsumer<String, Object>` | 非 CB 首次 tick 时安装出站监听器，只接受 `packetSend`。 |
+| `aac.packetReceive` | `BiConsumer<String, Object>` | 非 CB 首次 tick 时安装入站监听器，只接受 `packetReceive`。 |
+| `aac.packetCancel` | `Function<Object, Boolean>` | 非 CB 首次 tick 时安装出站判定，调用当前适配器。 |
+
+`CoreBridge.install` 在安装适配器前检查属性。聊天和方块判定只在键缺失时写入，三个网络键用 `putIfAbsent` 保留已有值。`Hooks.attach` 和 `detach` 只操作 `aac.runtime`。直接调用判定的测试入口分别为 `Hooks.chatSend`、`Hooks.blockCancel` 和 `Hooks.packetCancel`。
+
+- **普通通知**直接把 `aac.runtime` 转成 `BiConsumer` 并调用。内联代码不检查空值，也不捕获调用异常。
+- **网络通知**各自检查监听器类型。属性缺失、类型不符或读取和调用抛出异常时继续后续步骤。`GameRuntime.onHook` 也能转发两个网络事件名，但插桩不会回退到 `aac.runtime`。
+- **取消判定**仅在 `Boolean.TRUE.equals(result)` 时提前返回。聊天和出站发送执行 `RETURN`，方块渲染执行 `ICONST_0`、`IRETURN`。属性缺失、类型不符、回调异常或其他结果均放行。异常处理只覆盖注入代码，原方法自身的异常照常传播。
+
+[运行协议](PROTOCOL.md) 还列出了启动配置。`aac.home` 指定数据目录，空白或未设置时使用 `${user.home}/.aac`。`aac.nolog=true` 关闭 agent 和 core 的文件日志，周期统计仍写标准输出。`aac.debug` 设置 `GameRuntime` 的 logging 标志，`Hooks.setLogging` 单独控制内存事件记录。`aac.extendClassPath` 只影响冷启动，`aac.cbprobe` 控制 CB 字段探测。
 
 ## 模块、桥接与渲染
 
 ### 内置模块与 core 目录
 
-`Modules.createAll()` 当前创建并注册 **99 个**内置模块，`ids()` 列出相同数量的稳定 ID。按分类清单统计如下：
+[Modules.createAll()][modules] 创建 **99 个内置模块**，`Modules.ids()` 按相同顺序列出 99 个唯一 ID。`Modules.register(manager)` 将实例逐个注册到模块管理器。下表按 `createAll()` 中的分组统计。
 
 | 分类 | 数量 |
 | --- | ---: |
@@ -58,51 +96,103 @@ agent 的 hook 事件由 `GameRuntime` 接收，再经 `CoreBridge` 转给所选
 | HUD | 18 |
 | **合计** | **99** |
 
-英文与简体中文语言资源各有 **441 个顶层键**，键数与当前资源一致。
+[英文](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json)与[简体中文](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)语言资源各有 **441 个顶层键**，两份文件的键名集合相同。
 
-核心源码以 `modules/aac-core/src/main/java/dev/aac/core/` 为根。`modules/` 顶层放各功能模块及注册表 `Modules`，其 `hud/`、`render/`、`inventory/` 子目录分别放 HUD 状态模型、渲染/投影模型和背包算法模型；`ui/` 放 ClickGUI 与 HUD 布局状态，`human/` 放点击时序、旋转路径等独立行为数学，`util/` 放通用格式与颜色工具。根下另有 `game/`、`state/`、`i18n/`、`command/` 等契约和状态支撑包。这里的子目录是模型/算法分层，不代表每个文件都是可注册模块。
-
-模型层除 HUD、渲染、背包和 UI 模型外，还包含以下纯逻辑类别：`ReachDistanceModel` 计算点距、眼位到目标距离和有效攻击距离；`CooldownTrackerModel` 按客户端 tick 跟踪每个键名的冷却；`TimerCalculationModel` 按速度调整持续时间并保留余数；`AngleMathModel` 处理角度归一化、最短差值、插值、pitch 限幅和方向换算；`FovModel` 解析基础视场角、疾跑/速度修正并换算水平视场角；`BlockReachModel` 处理方块交互距离、眼位和相邻面坐标；`RayTraceModel` 沿方块网格执行射线检测；`EntityFilterModel` 按最大距离和玩家类型筛选实体，并可按距离排序。它们由模块或渲染器调用，属于模型/算法层，不等同于 `Modules.createAll()` 注册的模块。
+核心源码位于 `modules/aac-core/src/main/java/dev/aac/core/`。`modules/` 顶层包含模块和注册表，子目录按功能组织模型与算法。`ui/` 管理 ClickGUI 和 HUD 布局，`human/` 提供点击时序和旋转路径等计算，`util/` 提供格式与颜色工具。
 
 ### VanillaBridge
 
-`VanillaBridge` 同时实现 `CoreBridge.Adapter`、`GameApi` 和 `HudSource`，通过 `NameResolver` 绑定 MCP 字段/方法，再由缓存的反射成员服务 OBF、SRG、NAMED 客户端。安装时绑定 `Minecraft` 的 `thePlayer`、`theWorld`、`currentScreen`、`gameSettings`、`fpsCounter`、`leftClickCounter`、`rightClickDelayTimer`、`objectMouseOver`，以及 `clickMouse()`、`rightClickMouse()`；同时解析准星命中实体。玩家对象首次出现或类型变化时绑定位置/旋转/速度、`hurtTime`、health（先 `getHealth()`、再 `health` 字段）、疾跑与地面状态。按键对象延迟绑定；按键状态读 `KeyBinding.pressed`。HUD 数据来自玩家盔甲栏、活动药水、准星目标和 `world.playerEntities`。
+`VanillaBridge` 通过 `NameResolver` 解析 OBF、SRG、NAMED 成员并缓存反射结果。安装时绑定玩家、世界、当前界面、游戏设置、帧率、点击计时器、准星命中结果和左右点击方法。玩家首次出现或类型变化时，`ensurePlayer` 绑定位置、朝向、速度、受伤时间、生命值、疾跑与地面状态。生命值优先从 `getHealth()` 读取，失败时读取 `health` 字段。按键对象延迟绑定，按键状态读取 `KeyBinding.pressed`。
 
-每个 tick 的桥接执行顺序为：先保存/应用/恢复 Fullbright 的 gamma，再执行 `RootState.tick()`（事件边沿检测和启用模块 `onTick`），随后处理 TriggerBot、受伤沿触发的 Velocity、世界时间/天气/timer 修改、BridgeAssist、AntiAFK、NoJumpDelay、JumpReset、Backtrack、消耗品、ChatSpammer。这里列的是 bridge 在 core tick 之外直接驱动的附加处理；条件均受相应模块状态和游戏数据约束。桥接 `leftClick()` 还依次执行 HitSelect、NoHitDelay、Reach 门控，清空左击计时器后调用游戏点击方法并分发攻击事件；`rightClick()` 清空右击延迟计时器后调用游戏方法。
+`VanillaBridge.tick` 先记录客户端线程，调用 `finishChams()`，推进方块记录的 tick 并清空实体缓存。应用 Fullbright 后执行 `RootState.tick()`。随后处理界面操作、TriggerBot 和准星战斗逻辑，再调用 `flushPackets()`。速度、世界时间和天气、移动、物品栏、方块操作及聊天等处理排在刷新队列之后。
+
+### 世界渲染数据流
+
+[渲染 hook 文档](RENDER_HOOKS.md) 列出了方法映射。同一次方块渲染按 `renderBlock → renderBlockPos → renderBlockCancel` 的顺序执行，先记录状态和位置，再决定是否绘制。实体绘制有独立的入口和返回通知。
+
+#### Xray 方块过滤
+
+1. `renderBlockCancel` 通过 `aac.blockCancel` 调用 `CoreBridge.shouldCancelBlockRender(state)`。方块状态非空、[XrayModule][xray] 已启用且 `game.inWorld()` 为真时才继续。
+2. 桥接反射调用 `state.getBlock()`，优先取带命名空间的 `getRegistryName()`。取不到时尝试 `getUnlocalizedName()`，去掉 `tile.` 前缀并转换旧矿石名，例如 `oreDiamond` 对应 `minecraft:diamond_ore`。反射方法按运行时类缓存。
+3. 对解析出的 ID 调用 `xray.shouldShow(id, true)`。开启 `show_all` 时全部保留，否则按 `XrayModel.DEFAULT_VISIBLE` 的七种矿石过滤。只有判定为不显示时，补丁才跳过方法体并返回 `false`。解析失败或发生异常时放行。
+
+这条路径只影响进入 `renderBlock` 的调用。当前没有在 Xray 开关或设置变化时主动重建区块的逻辑。
+
+#### Block ESP 方块标记
+
+1. `renderBlock → VanillaBridge.onRenderBlock` 增加计数。`BlockRecords.begin` 用 `ThreadLocal` 暂存当前 tick 和状态文本。优先使用带命名空间或含 `spawner` 的状态描述，否则使用类名。
+2. `renderBlockPos → onRenderBlockPos → BlockRecords.finish` 在同一线程取出暂存值，立即读取坐标，生成 `BlockRecord(x, y, z, state)`。跨 tick、缺少状态或无法读取坐标时丢弃。队列只保留当前和上一 tick 的记录，最多 **4096** 条，满时淘汰最旧记录。即使 Xray 随后取消绘制，本次记录仍可进入快照。
+3. 常规 HUD 的 `drawHudInternal` 在绘制控件前调用 `drawBlocks`。`blockMarkers` 从 `HudSource.blockRecords()` 读取快照，按从新到旧的顺序检查方块中心。`block_esp`、`search`、`spawner_finder` 都关闭时直接返回。启用 Search 时使用它的距离、查询条件和概率。刷怪笼命中时采用专用颜色和样式，其他方块在 Block ESP 启用时还要通过 [BlockEspModule.shouldDraw][block-esp]。
+4. `CameraMath` 提供视图和投影矩阵，`RenderCullingModel` 检查距离与相机方向，`RenderMath.project` 将中心投影到屏幕。只保留视口内的可见点，每次最多 **256** 个，启用 Block ESP 时还受 `limit` 限制。`drawBlocks` 按设置画二维轮廓、填充、连线和距离文字。HUD 编辑器的预览分支跳过 `drawBlocks`，CB 沿用空的 `blockRecords()` 默认实现。
+
+#### Chams 实体绘制与恢复
+
+`renderEntity` 先把实体按对象身份去重，每个 tick 最多缓存 **128** 个。`VanillaBridge.onRenderEntity` 再根据 [ChamsModule][chams] 的开关、`players_only` 和运行时玩家类型决定是否着色。HUD 的实体 ESP 另从 `espTargets()` 取数。
+
+- `ChamsPass.enter` 按线程维护最多 16 层的栈。命中的实体保存当前颜色、二维纹理开关和正反面多边形模式。嵌套调用即使未命中也保留占位，超出深度的调用单独计数。
+- 绘制使用 `visibleColor()` 和 `FLAT`、`TEXTURED` 或 `WIREFRAME` 模式。只有 `TEXTURED` 启用纹理，`WIREFRAME` 使用线框。当前只处理一次可见绘制，深度测试、深度写入和混合由游戏控制，没有使用 `hiddenColor()` 再画一遍。
+- `renderEntityReturn` 在每条 `IRETURN` 前触发，包括提前返回 `false` 的路径。`ChamsPass.exit` 按实体身份找到对应栈帧并恢复状态，能解析 `GlStateManager` 时也同步颜色和纹理缓存。
+- 异常退出不触发 `BEFORE_RETURN`。同线程后续的 `tick` 或 `renderOverlay` 会调用 `finishChams()` 尝试清理残留状态。Chams 自身处理失败时，桥接实例停用后续着色并记录一次警告。
+
+### Network、Blink 与 FakeLag 数据流
+
+[网络 hook 文档](NETWORK_HOOKS.md) 给出了三套运行时签名。`VanillaBridge.PacketObservations` 按方向和包的运行时类名统计方法进入次数。出站包括随后被取消的请求和重发。入站只覆盖聊天处理，同一聊天包可能多次进入 `handleChat`。这些计数不能用来推算实际写出的包数或唯一收包数。
+
+1. **先通知，再判定。** 单参数 `sendPacket(Packet)` 依次触发 `packetSend`、`packetCancel`。通知失败仍执行判定。带监听器的重载和 `dispatchPacket` 没有注册。入站没有取消判定，`network1889(CB)` 返回空计划。
+2. **检查线程与连接。** `VanillaBridge.cancelPacketSend` 只在执行客户端 tick 的线程上接管包。重发中、两个模块都关闭、玩家或世界缺失、包类型不匹配、队列已满时放行。`PacketAccess` 通过 `getNetHandler().getNetworkManager()` 取得当前连接并检查 `isChannelOpen()`。无法绑定方法或确认连接时放行。回调只携带包对象，无法区分同线程上不同的发送方实例。
+3. **计算等待条件。** [FakeLag][fake-lag] 调用 `shouldLag(combat, this)` 检查战斗条件和概率。战斗条件为 `playerHurtTime() > 0`，或准星有目标且满足“按住攻击键、本 tick 已左击”中的任一项。命中后只取一次 `lagMillis()`，换算为纳秒。若 [Blink][blink] 未启用且延迟为零，直接放行。Blink 启用时调用 `onPacket(now)` 记录时间戳。
+4. **入队后取消。** `delayed` 最多保存 **512** 个 `DelayedPacket`。每项包含原包引用、入队时间、FakeLag 延迟和 Blink 等待标志。两个模块同时命中也只入队一次。成功加入队尾后返回 `true`，跳过原发送。直接放行的包可能先于队列中的包发出。
+5. **按 tick 释放。** `flushPackets → releasePacketHolds` 调用 `blink.due(now)`，先移除超过 `max_packets` 的时间戳，再移除等待时间严格大于当前窗口的项。桥接按 `pending()` 的剩余数量，从前往后解除对应的 Blink 等待。关闭某个模块后，下一次刷新解除它的等待条件。只有队首的 Blink 等待已解除且 FakeLag 延迟已到，才能按 FIFO 顺序重发。
+6. **重发与清理。** 先移除队首，再反射调用同一连接的 `sendPacket`。`flushing` 让重入判定放行，`finally` 复位。重发抛错时该包不再重试。发现世界或连接变化、断线，或刷新时无法确认连接，就清空旧队列。网络故障每个桥接实例只警告一次。
 
 ### CbBridge 字段来源与数据流
 
-`CbBridge` 针对 CheatBreaker 1.8.9 构建 `2026.11.0` 使用硬编码混淆名；构建变化时要重新核对。下表把字节码/patch 文档确认的字段与源码当前绑定方式并列记录。来源分别为 [CB_KEYBINDING.md](CB_KEYBINDING.md)、[CB_FIELDS_WORLD.md](CB_FIELDS_WORLD.md) 和 [CB_FIELDS_MORE.md](CB_FIELDS_MORE.md)。
+[CbBridge][cb-bridge] 按 CheatBreaker 1.8.9 构建 `2026.11.0` 的混淆名绑定成员。按键、世界和玩家字段的核对记录见 [CB_KEYBINDING.md](CB_KEYBINDING.md)、[CB_FIELDS_WORLD.md](CB_FIELDS_WORLD.md) 和 [CB_FIELDS_MORE.md](CB_FIELDS_MORE.md)。
 
-| 语义 | CB 实际字段/方法名 | 当前源码行为与核对状态 |
+| 数据 | CB 字段或方法 | 读取方式 |
 | --- | --- | --- |
-| player | Minecraft.`IlllllIIlIIIlllIIIllIIIII` | `bind()` 反射绑定；源码已用来判断 `inWorld()` 和读取玩家状态。 |
-| world | Minecraft.`IllIIIIIIllllIlIIIIIllIIl` | `bind()` 反射绑定；[CB_FIELDS_WORLD.md](CB_FIELDS_WORLD.md) 通过赋值及后续调用确认其为世界字段。 |
-| screen | Minecraft.`IllIIlIIllIIlIlIIllIlIIll` | `bind()` 反射绑定为当前界面字段；该字段在 [CB_FIELDS_WORLD.md](CB_FIELDS_WORLD.md) 的赋值证据中对应 `GuiScreen`。 |
-| GameSettings | Minecraft.`IlIIIllIIIlllIllIlIIIIlIl` | `bind()` 反射绑定；[CB_KEYBINDING.md](CB_KEYBINDING.md) 确认此字段及其声明类型。 |
-| keys | GS.attack `IlIIIlIlIIlllIllIlIIIIllI`；use `IlIIIllIIIllIlllIlIIIIIlI`；forward `IlIllIIIllIIlIIllIllIIIIl`；jump `IlIIlllIIIllIlIIIllIIIlII`；KB.pressed `IllllIIlIIIlllllIIIlIlIlI` | `bindKeys()` 按字段名绑定四个按键对象，`pressed()` 读布尔状态。与 [CB_KEYBINDING.md](CB_KEYBINDING.md) 字段表一致；当前仍保留按键码扫描作为移动键回退路径。 |
-| health | 玩家基类 `IllIIllIlIllllllllIlIlIlI`：getter `IlIlIlIllIlIlllIllIIIlIlI()`；DataWatcher 字段 `IllIlllIIIIIlIIlIIIIlIlIl`，槽位 6 | `bind()` 绑定 getter 与 watcher 字段；`playerHealth()` 调 getter，失败时返回 `20f`。对应字节码证据见 [CB_FIELDS_MORE.md](CB_FIELDS_MORE.md)。 |
-| hurt | 同一玩家基类字段 `IllllIIIlIIIlIllIIIIIllIl` | `bind()` 绑定，`playerHurtTime()` 读取，失败时返回 `0`；[CB_FIELDS_MORE.md](CB_FIELDS_MORE.md) 以递减路径确认其为 hurtTime。 |
-| fps | Minecraft.`IlIllIIlllllIlIlIlIllIlll` | `bind()` 绑定，`fps()` 读取；[CB_FIELDS_MORE.md](CB_FIELDS_MORE.md) 以逐帧累加、约每秒发布并清零的字节码确认。 |
-| inventory | 玩家字段 `IlIIllIlllIlIlIIIIIIllIIl` | `fillArmor()` 读取玩家的 `InventoryPlayer` 对象。 |
-| armorInventory | `InventoryPlayer.IlIIIIlIIlIlIlIllllIlIllI` | `fillArmor()` 读取长度为 4 的 `ItemStack[]`，数组顺序为靴子、护腿、胸甲、头盔。 |
-| ItemStack | `IlIlIllllIIIllIlIIlIllI()`、`IlIIllIIIIlIlIllIlIIlIlll()`、`IlIlIlIIlIIllIIIlllIIlIII()` | `fillArmor()` 分别读取显示名、最大耐久和损耗值，并按 `max - damage` 填入剩余耐久。 |
-| activePotionsMap | 玩家基类字段 `IlIIIllIIIIIIIIllIIllIllI` | `fillPotions()` 遍历 `Map` 的 values，将每个 `PotionEffect` 填入药水模型。 |
-| PotionEffect | `IlIIllIIIIlIlIllIlIIlIlll()`、`IlIIllllIIIIIlIIIIllIIIll()`、`IlIlIllllIIIllIlIlIIlIllI()` | `fillPotions()` 读取药水 ID、持续 tick 和 amplifier；药水名由本地 1.8.9 药水表解析。 |
+| player | `Minecraft.IlllllIIlIIIlllIIIllIIIII` | `player()` 读取当前玩家。 |
+| world | `Minecraft.IllIIIIIIllllIlIIIIIllIIl` | `inWorld()` 要求世界和玩家均非空。 |
+| screen | `Minecraft.IllIIlIIllIIlIlIIllIlIIll` | `tick()` 在世界内且没有打开界面时将 `active` 设为真。 |
+| GameSettings | `Minecraft.IlIIIllIIIlllIllIlIIIIlIl` | `bindKeys()` 从设置对象取得各个按键字段。 |
+| keys | 攻击 `IlIIIlIlIIlllIllIlIIIIllI`、使用 `IlIIIllIIIllIlllIlIIIIIlI`、前进 `IlIllIIIllIIlIIllIllIIIIl`、跳跃 `IlIIlllIIIllIlIIIllIIIlII`、潜行 `IlllIllIIIIllIlllllIIlIII` | `pressed()` 读取 `KeyBinding` 的 `IllllIIlIIIlllllIIIlIlIlI` 字段。找不到跳跃键字段时，`bindMovementKeys()` 按键码补查前进和跳跃键。 |
+| health | 玩家基类 `IllIIllIlIllllllllIlIlIlI` 的 `IlIlIlIllIlIlllIllIIIlIlI()` | `playerHealth()` 无玩家时返回 `0f`，有玩家时调用 getter，读取失败时返回 `20f`。 |
+| hurt | 玩家基类字段 `IllllIIIlIIIlIllIIIIIllIl` | `playerHurtTime()` 读取整数，失败时返回 0。 |
+| fps | `Minecraft.IlIllIIlllllIlIlIlIllIlll` | `fps()` 读取整数，失败时返回 0。 |
+| InventoryPlayer | 玩家字段 `IlIIllIlllIlIlIIIIIIllIIl` | `bindActions → bindInventory` 缓存背包字段。`fillArmor()` 按当前玩家类型查找同名字段。 |
+| mainInventory / currentItem | `IlIIllIIIIlIlIllIlIIlIlll` / `IllIIlIlIlllIllIlIlllIlll` | 主背包数组有 36 格。`applyHotbar()` 从当前槽起循环检查前 9 格，`setSelectedSlot()` 只接受 0 至 8。 |
+| armorInventory | `InventoryPlayer.IlIIIIlIIlIlIlIllllIlIllI` | `fillArmor()` 按数组下标 0 至 3 映射到靴子、护腿、胸甲、头盔。 |
+| ItemStack | `IlIlIllllIIIllIlIIlIllI()`、`IlIIllIIIIlIlIllIlIIlIlll()`、`IlIlIlIIlIIllIIIlllIIlIII()` | `fillArmor()` 依次用这三个返回值作为显示名、最大耐久和损耗。 |
+| activePotionsMap | 玩家基类字段 `IlIIIllIIIIIIIIllIIllIllI` | `fillPotions()` 遍历 `Map.values()` 中的非空效果。 |
+| PotionEffect | `IlIIllIIIIlIlIllIlIIlIlll()`、`IlIIllllIIIIIlIIIIllIIIll()`、`IlIlIllllIIIllIlIlIIlIllI()` | 依次读取药水 ID、剩余 tick 和效果放大值（amplifier）。 |
 
-CB 的 `fillArmor()` 和 `fillPotions()` 每次先清空模型，再通过上述 `InventoryPlayer`、`ItemStack`、`activePotionsMap` 和 `PotionEffect` 成员读取当前数据；空玩家、空背包、空槽位或空 Map 会安全跳过。`hasTarget()` 当前固定返回 `false`，所以 CB 目标信息没有目标数据。`espTargets()` 优先读取世界字段 `IlIIIIIlIIlIllIIIIllIIIll`，失败时扫描带实体位置字段的非空 `List`；CB 眼位和 FOV 使用固定眼高 `1.62` 与视场角 `70°`，`chat()` 为空。Vanilla 路径则将 bridge 自身作为 `HudSource` 传给 renderer。
+#### InventoryPlayer 与药水数据
+
+`CbBridge` 将自身作为 `HudSource` 传给渲染器。进世界后，`OverlayRenderer.updateHudModels()` 调用 `fillArmor()` 和 `fillPotions()`。两者先清空各自的模型，缺少玩家、字段或容器时提前返回。字段核对见 [CB 护甲和药水](CB_ARMOR_POTIONS.md)。
+
+- **护甲**按槽读取并跳过空物品，名称缺失时用空串。最大耐久大于零时，剩余耐久取 `max(0, max - damage)`，否则剩余和最大耐久都取 1。结果按槽写入 `ArmorStatusModel.Piece`。这里的 `max` 来自 `IlIIllIIIIlIlIllIlIIlIlll()`。工具选择路径的 `bindInventory()` 优先将 `IllIIIIllIIlIIIllIIllIlll()` 绑定为 `mMaxDamage`，两处取值方法有差异。
+- **生效中的药水**只保留剩余 tick 大于零的效果。`potionName(id)` 查本地名称表，未知 ID 显示为 `Potion <id>`。放大值下限为 0，`ambient` 固定为 `false`。`PotionStatusModel` 按名称保存效果。渲染器还按每 50 毫秒一 tick 推进模型，每次最多推进 20 tick。
+- **快捷栏药水**来自主背包的物品栈。`applyHotbar()` 按物品 ID 识别药水，`singleEffect()` 只接受恰好一种效果的物品，ID 为 6 时归入治疗药水。喷溅标志取自物品损耗字段的 `0x4000` 位。
+
+#### 准星目标与实体快照
+
+`hasTarget()` 检查 `currentTarget()`。`findTargetBinding` 优先绑定 `Minecraft.IlIIllIIlllIlllIllllllIlI` 及其中的 `IllIIlIlIlllIllIlIlllIlll`。精确匹配失败时按字段类型寻找候选，优先选择含枚举字段的结果类型，仅在候选唯一时绑定。缓存的是字段，每次读取当前命中对象，排除玩家自身。缺少玩家、世界或有效命中时返回无目标。详见 [CB 目标字段](CB_TARGET_FIELDS.md)。
+
+`espTargets()` 优先读取世界的 `IlIIIIIlIIlIllIIIIllIIIll` 列表，找不到时扫描首个元素带位置字段的非空列表。快照使用固定宽高 `0.6 × 1.8` 和生命值 `20.0`，相机眼高偏移为 `1.62`，视场角为 `70°`。该列表与准星目标分别读取，字段来源见 [CB 世界实体](CB_WORLD_ENTITIES.md)。
 
 #### CB 探测策略
 
-只有系统属性 `-Daac.cbprobe=true` 开启时，`CbBridge` 才调用 `probeFields`。`install()` 在 `bind()` 后和 `RootState.start()` 后分别调用 `probeFields("install")` 与 `probeFields("post")`，这些调用会打印 Minecraft 声明字段；玩家对象存在时也会打印玩家字段和可探测的子对象信息。玩家字段的详细输出要求属性已开启且 `player()` 非空；安装阶段没有玩家时会记录 `cbprobe no player yet`，随后 `tick()` 在首个检测到玩家的 tick 中仅补做一次 `probeFields("tick")`。
+启用 `-Daac.cbprobe=true` 后，`CbBridge.install` 在 `bind()` 后和 `RootState.start()` 后分别调用 `probeFields("install")`、`probeFields("post")`。探测记录 Minecraft 字段，以及可读取的玩家字段和子对象信息。玩家为空时记录 `cbprobe no player yet`。启用探测且首次在 tick 中读到玩家时，还会执行一次 `probeFields("tick")`。
 
 ### OverlayRenderer
 
-`OverlayRenderer` 由 bridge 的渲染回调驱动，使用游戏字体（CB 使用其自带字体）和 GL11 正交投影绘制。`render()`/`drawFrame()` 处理绘制入口与帧状态；`drawHudInternal()` 组织常规 HUD，`drawClickGui()` 绘制 ClickGUI，`drawHudEditor()` 复用 HUD 绘制并显示可拖动边框。HUD 编辑器支持拖动和右键重置布局，布局保存在 `${user.home}/.aac/hud.json`（若设置 `aac.home`，则使用该目录下的 `hud.json`）。
+`VanillaBridge.renderOverlay` 跳过空对象和 Minecraft 实例，向 `OverlayRenderer.render` 传入 GUI 对象。常规路径读取 `ScaledResolution` 和游戏字体。CB 的 `clientRender` 直接传入 Minecraft 实例，渲染器绑定 CB 字体，按窗口宽高的一半设置 `GL11.glOrtho` 正交投影。
+
+`render()` 轮询输入，在游戏和世界均可用时更新 HUD 模型。ClickGUI 打开，或已在世界内且 `currentScreen()` 返回空值时，才进入 `drawFrame()`。后者按条件绘制常规 HUD、ClickGUI 或 HUD 编辑器。编辑器支持拖动和右键重置布局，布局保存在 `AacPaths.home()` 下的 `hud.json`。
 
 #### HUD 控件与门控
 
-玩家进入世界后，`render()` 先调用 `updateHudModels()` 从 `HudSource` 更新护甲、药水和目标信息，再判断是否调用 `drawFrame()`。`drawHudInternal()` 通过 `visibleWidgets()` 调用 `HudVisibilityModel.visible()`，按下表检查 13 个注册控件。正常模式要求对应模块已启用。编辑器允许预览和拖动已知控件，实际内容仍取决于游戏状态和数据源。两种模式都隐藏未知 ID。
+`drawHudInternal()` 通过 `visibleWidgets()` 调用 `HudVisibilityModel.visible()`，按下表检查 13 个注册控件。正常模式要求对应模块已启用。编辑器允许预览和拖动已知控件，实际内容仍取决于游戏状态和数据源。两种模式都隐藏未知 ID。
 
 | 控件 ID | 门控模块 ID |
 | --- | --- |
@@ -132,7 +222,7 @@ CB 的 `fillArmor()` 和 `fillPotions()` 每次先清空模型，再通过上述
 
 - `tracers` 按距离和 `players_only` 筛选目标，画框并从屏幕底部中央连线到框中心。`shouldDraw()` 的视线参数固定为 `true`，因此 `through_walls` 不影响这条路径。
 - `player_esp` 在 `tracers` 未选中该目标时按自身的距离和 `players_only` 设置筛选。默认只为玩家画框。`drawBox()` 在 `BOX` 和 `BOTH` 模式下返回 `true`，此时才画框。该路径未绘制轮廓，也未读取 `player_esp` 的 `tracers` 和 `scale` 设置。
-- `nametags` 可独立显示标签。目标名称非空且距离大于 0 时，标签在投影框上方居中显示名称，生命值大于 0 时追加血量。`drawEsp()` 直接拼接文字，未调用 `NametagsModule.lines()`。
+- `nametags` 可独立显示标签。目标名称非空且距离大于 0 时，标签在投影框上方居中显示名称，生命值大于 0 时追加血量。`nametagLabel()` 通过 `protectText` 处理名称。好友高亮开启时，`friendColor()` 可为好友玩家选用好友颜色。
 
 `NametagScaleModel.scale()` 默认在 4 至 32 格间将缩放比例从 1.5 线性降至 0.5。当前渲染器只调用该模型的 `alpha()`，标签字号不随距离变化。`nametagColor()` 将 32 至 64 格间的线性淡出系数与模块颜色的 alpha 相乘，结果低于 4 时跳过标签。
 
@@ -144,123 +234,115 @@ CB 的 `fillArmor()` 和 `fillPotions()` 每次先清空模型，再通过上述
 
 ### 目标选择与按键冲突模型
 
-`AimAssistModule` 在接入 `CandidateProvider` 时将候选 ID 和距离交给 `TargetSwitchModel`。模型默认保留期为 8 tick、切换距离优势为 1 格；当前目标仍在候选中且距离不比最近候选远出超过该优势时，在保留期内继续选当前目标。无效候选会跳过；候选列表为空或没有有效项时返回当前 ID。`AimAssistModule` 通过 `switch_margin`、`sticky_ticks` 设置更新模型参数，目标提供器替换、禁用、启用清理和离开世界时重置相关状态。
+`AimAssistModule` 在接入 `CandidateProvider` 时将候选 ID 和距离交给 `TargetSwitchModel`。模型默认保留期为 8 tick、切换距离优势为 1 格。当前目标仍在候选中且距离不比最近候选远出超过该优势时，在保留期内继续选当前目标。无效候选会跳过。候选列表为空或没有有效项时返回当前 ID。`AimAssistModule` 通过 `switch_margin`、`sticky_ticks` 设置更新模型参数，目标提供器替换、禁用、启用清理和离开世界时重置相关状态。
 
-`BindManager` 汇总模块键位并调用 `KeybindConflictModel`。键码小于等于 0 不参与冲突；同一正键码分配给至少两个不同模块时形成冲突。冲突结果按键码排序，冲突中的模块 ID 按字典序排列；`wouldConflict` 可在不改键位时检查候选分配。按键按下分发按模块注册顺序切换所有匹配模块，重复 key-down 在收到 key-up 前只处理一次。
-
-相关独立模型包括：`HudVisibilityModel`（13 个 HUD 控件到模块 ID 的映射与可见性）、`TargetSwitchModel`（AimAssist 目标滞回）、`KeybindConflictModel`（键位冲突分组与查询）、`NametagScaleModel`（距离缩放和透明度；当前 ESP 只调用 `alpha()`）、`RenderCullingModel`（距离与相机前方剔除）、`EspModel`/`CameraMath`（实体框投影与相机矩阵），以及 HUD 数据/布局模型 `ArmorStatusModel`、`PotionStatusModel`、`TargetInfoModel`、`HudClockModel`、`HudEditorState`、`HudWidgetRegistry` 和 `HudWidgetLayout`。
-
-`renderBlock`/`renderEntity` 的 agent → `GameRuntime` → `CoreBridge` → bridge 分发链已接入；`VanillaBridge` 只统计方块调用并缓存实体，当前没有在这些回调中执行世界效果绘制。聊天命令链路为 OBF/SRG 下的 `EntityPlayerSP.sendChatMessage(String)` → `chatSend` → `aac.chat` 的 `Function<String, Boolean>` → `RootState.handleChatMessage` → `CommandRegistry.dispatch(trimmed, '.')` → `GameApi.sendChat(feedback)`。`handleChatMessage` 只对去除首尾空白后以 `.` 开头且长度至少为 2 的消息进行分发；普通聊天、空消息和单独的 `.` 放行，正常处理完成时拦截原消息，异常时返回 `false` 并继续原方法。
+`BindManager` 汇总模块键位并调用 `KeybindConflictModel`。键码小于等于 0 不参与冲突。同一正键码分配给至少两个不同模块时形成冲突。冲突结果按键码排序，冲突中的模块 ID 按字典序排列。`wouldConflict` 可在不改键位时检查候选分配。按键按下分发按模块注册顺序切换所有匹配模块，重复 key-down 在收到 key-up 前只处理一次。
 
 ## 热注入时序
 
-1. **Launcher → `agentmain`。** launcher 调用 `VirtualMachine.attach(pid)` 和 `loadAgent`；目标 JVM 进入 `AacAgent.agentmain`，由 `install` 执行安装。
-2. **Bootstrap → 探测 → 计划。** `appendToBootstrap` 把自包含 agent JAR 加入 bootstrap 搜索路径。`HookPlan.detectEnvironment` 根据已加载类给出环境诊断；`AacAgent.buildSpecs` 当前并列装配已知 1.8.9 候选，不按早期诊断筛选。
-3. **注册 → 重转换。** `addTransformer(transformer, true)` 启用重转换，`retransformLoaded` 只将已加载且可修改的计划目标交给 `retransformClasses`；未加载目标在加载时经过同一 transformer。随后 `GameBootstrap.attachToAgent` 发布 runtime，`agentmain` 再尝试补充自定义加载器的搜索路径。
-4. **补丁方法 → 内联 JDK-only 分发。** 热注入仍以目标方法入口直接内联 `((BiConsumer) System.getProperties().get("aac.runtime")).accept("<hook>", this)` 为准：`INVOKESTATIC System.getProperties`、`LDC "aac.runtime"`、`INVOKEVIRTUAL Properties.get`、`CHECKCAST java/util/function/BiConsumer`、`LDC "<hook>"`、`ALOAD 0`、`INVOKEINTERFACE accept`。补丁只匹配对应的类、方法名和描述符，不向目标类引入任何 AAC 类型引用，也不新增方法/字段/分支/异常表，因此既能用于 ClassFileTransformer，也能用于热 attach 的 `retransformClasses`（HotSpot 拒绝在重定义时增加方法）。
-5. **内联分发 → `GameRuntime`。** `GameRuntime` 实现 `BiConsumer<String,Object>`，`"aac.runtime"` 槽位在 `retransformLoaded` 之前由 `GameBootstrap.attachToAgent()` 写入，因此补丁代码执行时该属性必然存在；`Hooks.attach` 也会把非 `BiConsumer` 对象包装成 `BiConsumer`。`Hooks` 自身的 `dispatch` 与日志缓存仍用于测试与同加载器调用。
-6. **`GameRuntime` → `CoreBridge` → `VanillaBridge` → `RootState.tick` → `ModuleManager.tick`。** 首个 tick 安装桥接器并向 core 提供 `GameApi`。随后每次 tick 经桥接进入模块管理器；只有在游戏内且已进入世界时，管理器才调用已启用的模块。
+1. **进入目标 JVM。** launcher 通过 `VirtualMachine.attach(pid)` 和 `loadAgent` 触发 [AacAgent.agentmain][agent]，后者调用 `install(inst, args, "hot-inject")`。`install` 同步执行，开始时设置 `installed`，重复调用会直接返回。当前实现没有解析 `args`，安装异常时也没有重置标记。
+2. **识别宿主并构建计划。** 检查 `lunar.dataDir` 和 Genesis 类资源，启动 agent 日志，尝试把 agent JAR 加入 bootstrap 搜索路径。`HookPlan.detectEnvironment` 根据已加载类给出诊断，Lunar 宿主优先。`buildSpecs` 并列装配各套 1.8.9 候选，按 owner 分组。`add` 在组内按方法名、描述符和 hook 名去重。
+3. **注册转换器，发布 runtime。** `GameTransformer.setSpecs` 后调用 `inst.addTransformer(t, true)`。接着 [GameBootstrap.attachToAgent][bootstrap] 发布 `aac.runtime` 并启动守护线程 `StatsThread`，每 5 秒向标准输出写一次统计。其他回调由首次 tick 负责安装。
+4. **重转换已加载的目标。** `retransformLoaded` 选出计划内已加载且可修改的类，跳过数组、基本类型和接口，批量调用 `retransformClasses`。尚未加载的目标由同一转换器在类加载时处理。没有已加载目标时记录等待日志。
+5. **补充加载器搜索路径。** `install` 返回后，非 Lunar 宿主的 `agentmain` 调用 `exposeToGameLoaders`，对符合条件的自定义 `URLClassLoader` 尝试调用公开的 `addURL`。此步骤不负责发布回调。
 
-冷启动从 `premain` 进入同一安装流程；目标类通常尚未加载，因而主要走首次加载时改写。ASM 使用 `COMPUTE_MAXS`，保留原有栈映射帧，不改变控制流。
+### 首次 tick 与核心启动
 
-## 类加载器：陷阱与对策
+首次 `clientTick` 到来时，`GameRuntime` 保存 Minecraft 实例，设置 `started`，调用 `CoreBridge.install`。这一步由游戏线程触发，可能与 `agentmain` 余下的工作交错。`CoreBridge` 先安装判定和监听器，再用自身的类加载器加载适配器。客户端类名等于 `IlIIIlIlIllIllIllIIllIlIl` 时选择 `CbBridge`，其余走 `VanillaBridge`。
 
-- **同名类可能是不同类型。** 类的身份还取决于定义它的加载器。补丁后的游戏类不再引用任何 AAC 类型，只通过 JDK 的 `BiConsumer` 接口与 `"aac.runtime"` 槽位通信，因此不受宿主加载器委派策略影响；跨加载器入口传 `Object`，`CoreBridge` 用自身所在的加载器（bootstrap/system，agent JAR 所在处）加载 `VanillaBridge`，避免宿主加载器隐藏或缓存旧版 AAC 类。
-- **改 `java.class.path` 不会重建已有加载器。** 冷启动时 `premain` 对非 Lunar 宿主默认把 agent JAR 追加到该属性，可用 `-Daac.extendClassPath=false` 关闭。Lunar 宿主（检测到 `lunar.dataDir` 系统属性或 Genesis 类资源）跳过该步骤。
-- **Lunar 的 GenesisClassLoader 会烘焙缓存它加载到的类。** 之前把 agent JAR 放进 `java.class.path`（或热注入时 `addURL` 到 Genesis 加载器）后，Genesis 会把 `dev.aac.*`（包括旧版 `Hooks` / `RootState`）连同游戏类一起写进 `cache/<hash>/bake.zip` 并跨次复用，导致 `NoSuchMethodError` 或运行旧代码。现在 Lunar 宿主（`lunar.dataDir` 系统属性或 Genesis 类资源）不再扩展 `java.class.path`、也不对 Genesis 加载器 `addURL`；被改写类不引用任何 AAC 类，`CoreBridge` 通过自身（bootstrap/system）加载器加载桥接。Lunar 1.8.9 的 `premain` 与热 attach 均已实测：`env=LUNAR`、桥接与 HUD 绘制就绪、`ticks` 与 `overlays` 增长，`retransformed 3 class(es)`。
-- **CheatBreaker 的启动链是 `Start → Main`。** `Start` 是引导入口；不能用它或启动命令里的 `Main` 代替实际持有 tick 的游戏类。CB 2026.11.0 构建中真正的 `Minecraft` 类是 `IlIIIlIlIllIllIllIIllIlIl`（系统类加载器），`runTick` 为 `IlIIlIllIlIIIlIlIlllllIlI()V`，`runGameLoop` 为 `IlIIlIIIllIIIlIllIIllIIlI()V`；完整核对过程与字段表见 [CB_FINDINGS.md][cb-findings]。CB 的探测、tick/render hook、`premain` 与热 attach 均已实测。`CoreBridge` 将 `clientRender` 转发给 `CbBridge.renderOverlay`；`CbBridge` 实现 `CoreBridge.Adapter`、`GameApi` 和 `HudSource`，并创建 CB 模式的 `OverlayRenderer`，将自身作为数据源传入。该模式反射取得 CheatBreaker 自带的 `IlllllIllIIlIllIIlIIllIll` FontRenderer 的 `drawString(String,float,float,int)` 与 `getStringWidth(String)`，通过 `GL11.glOrtho` 临时建立 GUI 正交投影绘制 HUD/ClickGUI。CB 的盔甲和药水数据已由 `InventoryPlayer`、`ItemStack`、`activePotionsMap` 与 `PotionEffect` 读取；准星目标仍无目标数据，实体快照的列表选择详见上文。
+桥接器绑定游戏成员，创建 `OverlayRenderer`，为 `RootState` 设置环境和 `GameApi` 并调用 `start()`。模块表为空时，`start()` 先执行 `Modules.register(modules)`，再加载当前档案。包括首次 tick 在内，每次 `CoreBridge.tick` 都通过适配器驱动 `RootState.tick()`。核心依次处理进出世界、受伤和攻击事件，再调用 `ModuleManager.tick`。模块的 `onTick` 要求游戏和世界均可用且模块已启用。
+
+### 类加载器与补丁边界
+
+- 冷启动从 `premain` 进入同一 `install` 流程。非 Lunar 宿主默认尝试把 agent JAR 追加到 `java.class.path`，仅当 `aac.extendClassPath` 严格等于字符串 `false` 时关闭。Lunar 宿主跳过冷启动的属性扩展和热 attach 的 `addURL`，避免 Genesis 缓存 AAC 类。
+- `BytecodePatcher.isPatched` 按类检查重复插桩，命中标记后跳过整类。ASM 使用 `COMPUTE_MAXS`，保留原有栈映射帧，为网络通知和入口判定新增的分支及异常处理器显式写帧。补丁不新增字段或方法。
+- [CB 入口核对记录][cb-findings] 对应构建 `2026.11.0`。`HookPlan.cheatbreaker1889()` 在上述 CB 客户端类上匹配 `IlIIlIllIlIIIlIlIlllllIlI()V` 和 `IlIIlIIIllIIIlIllIIllIIlI()V`，分别触发 `clientTick` 和 `clientRender`。
+
+## 参考项目与实现边界
+
+[参考仓库审计](REFERENCES.md) 记录了以下设计对照。AAC 的运行时实现见本仓库的 Java 源码，参考项目的原生加载器和工具链不参与运行。
+
+| 参考仓库 | AAC 中对应的实现 |
+| --- | --- |
+| RiptermsGhost、Mujina-Public、MujinaBaseV2 | `HookPlan` 和 `HookSpec` 描述目标及插入点，`buildSpecs` 在运行时按类汇总。实体返回通知覆盖多个正常出口，不覆盖 `ATHROW`。 |
+| DarkClient | 网络按方向分发，监听器异常时继续执行。AAC 只挂单参数发送和入站聊天，出站取消另用独立函数。 |
+| OpenCommunity、DarkClient | `ChamsPass` 按线程和嵌套层级保存、恢复 GL 状态，异常退出后的清理依赖同线程后续回调。 |
 
 ## 命名空间与映射
 
-AAC 使用 MCP 类名、成员名和描述符作为查找键，面向 SRG、OBF 和 CB 三套运行时命名。当前 `MappingTable` 的查询方向是 **MCP → 运行时**。
+AAC 使用 MCP 类名、成员名和描述符作为查找键。`MappingTable` 的查询方向是 **MCP → 运行时**。NAMED 直接使用具名成员，CB 的专用 hook 和桥接字段使用构建对应的混淆名。
 
 | 运行时命名 | 表与注意点 |
 | --- | --- |
-| SRG（Forge 1.8.9） | `mapping/1.8.9/mcp_to_srg.tsv` 提供 `func_*` / `field_*` 成员。其 `C` 行仍记录打包时的混淆类名；`HookPlan` 对 Forge 明确使用运行时的 `net/minecraft/client/Minecraft`。 |
+| SRG（Forge 1.8.9） | `mapping/1.8.9/mcp_to_srg.tsv` 提供 `func_*` / `field_*` 成员。其 `C` 行仍记录打包时的混淆类名。`HookPlan` 对 Forge 明确使用运行时的 `net/minecraft/client/Minecraft`。 |
 | OBF（Vanilla / OptiFine） | `mapping/1.8.9/mcp_to_obf.tsv` 提供打包时的类、方法与字段名，例如 1.8.9 的 `ave#s()V`。 |
-| CB（CheatBreaker） | `mapping/1.8.9/cb_names.tsv` 当前只提供类映射，由 `Mappings.forCheatBreaker` 显式加载；`cb_classes.tsv` 和 `cb_tick_candidates.tsv` 是离线诊断表，运行时不会自动将其作为成员映射使用。 |
-| Lunar 的具名 tick | `HookPlan.lunar1889` 另列 `net/minecraft/client/Minecraft#runTick()V`。命中 tick 不代表桥接能解析所有 Lunar 成员。 |
+| CB（CheatBreaker） | `mapping/1.8.9/cb_names.tsv` 当前只提供类映射，由 `Mappings.forCheatBreaker` 显式加载。`cb_classes.tsv` 和 `cb_tick_candidates.tsv` 是离线诊断表，运行时不会自动将其作为成员映射使用。 |
+| NAMED（Lunar 具名候选） | `HookPlan.lunar1889` 列出 `net/minecraft/client/Minecraft#runTick()V`。GUI 绘制、世界渲染和网络计划分别添加 NAMED 候选。 |
 
-TSV 使用 UTF-8 和 Tab 分隔，`#` 开头为注释。类名使用斜杠分隔的 JVM internal name。`M` 行的描述符使用 MCP 一侧的类型；如果目标运行时的签名不同，构造 `HookSpec` 时要另行换算。
+TSV 使用 UTF-8 和 Tab 分隔，`#` 开头为注释。类名使用斜杠分隔的 JVM internal name。`M` 行的描述符使用 MCP 一侧的类型。如果目标运行时的签名不同，构造 `HookSpec` 时要另行换算。
 
 | 行型 | 列（从左到右） |
 | --- | --- |
 | `C` | `C → MCP 类 → 运行时类` |
 | `T` | `T → MCP 类 → MCP 父类（可空）→ MCP 接口列表（逗号分隔，可空）` |
 | `M` | `M → MCP owner → MCP 方法名 → MCP 方法描述符 → 运行时方法名` |
-| `F` | `F → MCP owner → MCP 字段名 → 字段描述符或 * → 运行时字段名`；当前解析器按 owner 和字段名查找。 |
+| `F` | `F → MCP owner → MCP 字段名 → 字段描述符或 * → 运行时字段名`。当前解析器按 owner 和字段名查找。 |
 
-[`tools/build_mappings.py`][mapping-tool] 从 `methods.csv`、`fields.csv`、`joined.srg` 生成 SRG/OBF 表；传入 `--jar` 时从本地客户端 JAR 补 `T` 行。CB 用 [`tools/cb_map.py`][cb-map] 和 [`tools/cb_build_table.py`][cb-table] 生成类名表和结构诊断表。[`modules/aac-mapping/build.gradle.kts`][mapping-build] 将映射资源打包到 `aac/mapping/<ver>/`。
+[`tools/build_mappings.py`][mapping-tool] 从 `methods.csv`、`fields.csv`、`joined.srg` 生成 SRG/OBF 表。传入 `--jar` 时从本地客户端 JAR 补 `T` 行。CB 用 [`tools/cb_map.py`][cb-map] 和 [`tools/cb_build_table.py`][cb-table] 生成类名表和结构诊断表。[`modules/aac-mapping/build.gradle.kts`][mapping-build] 将映射资源打包到 `aac/mapping/<ver>/`。
 
 ## 接入新版本（9 步）
 
-1. **确定版本边界。** 在 [`McVersion.java`][mc-version] 核对版本 ID 的解析和排序；现有规则不适用时再修改。用实际启动命令确认目标 JVM 与 loader。
+1. **确定版本边界。** 在 [`McVersion.java`][mc-version] 核对版本 ID 的解析和排序。现有规则不适用时再修改。用实际启动命令确认目标 JVM 与 loader。
 2. **生成表。** 用 [`tools/build_mappings.py`][mapping-tool] 的 `--mcp`、`--srg`、可选的 `--jar` 和 `--out "mapping/<ver>"` 生成 TSV。若上游映射不再使用 CSV/SRG，在此工具中补充格式转换。
-3. **登记并校验资源。** 在 [`Mappings.java`][mappings] 更新 `bundledVersions()`；在 [`MappingsTest.java`][mapping-test] 覆盖目标符号、重载描述符和继承查找。
-4. **定义 hook 目标。** 在 [`HookPlan.java`][hook-plan] 增加该版本的 owner、方法名、运行时描述符和插入点；先确定一个可靠的客户端 tick。
+3. **登记并校验资源。** 在 [`Mappings.java`][mappings] 更新 `bundledVersions()`。在 [`MappingsTest.java`][mapping-test] 覆盖目标符号、重载描述符和继承查找。
+4. **定义 hook 目标。** 在 [`HookPlan.java`][hook-plan] 增加该版本的 owner、方法名、运行时描述符和插入点。先确定一个可靠的客户端 tick。
 5. **装配版本计划。** 在 [`AacAgent.java`][agent] 的 `buildSpecs` 接入新计划。若多个版本使用相同类名，明确版本与命名空间的选择条件，避免误用 1.8.9 候选。
-6. **实现游戏接口。** 在 `modules/aac-game/src/main/java/dev/aac/game/` 新增版本桥接类，或扩展 [`VanillaBridge.java`][vanilla-bridge]，实现 [`GameApi.java`][game-api] 和 `CoreBridge.Adapter`；用游戏加载器解析成员和参数类。
-7. **选择并初始化桥接器。** 在 [`CoreBridge.java`][core-bridge] 扩展当前固定的适配器查找；所选 bridge 先设置 `RootState` 的版本、环境与 `GameApi`，再调用 `start()`。
-8. **补自动测试。** 在 [`AgentCoreTest.java`][agent-test] 增加字节码匹配与不匹配用例，在 [`HookPipelineTest.java`][pipeline-test] 验证转发；必要时在同目录添加桥接测试。
+6. **实现游戏接口。** 在 `modules/aac-game/src/main/java/dev/aac/game/` 新增版本桥接类，或扩展 [`VanillaBridge.java`][vanilla-bridge]，实现 [`GameApi.java`][game-api] 和 `CoreBridge.Adapter`。用游戏加载器解析成员和参数类。
+7. **选择并初始化桥接器。** 在 [`CoreBridge.java`][core-bridge] 扩展当前固定的适配器查找。所选 bridge 先设置 `RootState` 的环境与 `GameApi`，再调用 `start()`。
+8. **补自动测试。** 在 [`AgentCoreTest.java`][agent-test] 增加字节码匹配与不匹配用例，在 [`HookPipelineTest.java`][pipeline-test] 验证转发。必要时在同目录添加桥接测试。
 9. **跑真实客户端验收。** 在 `tools/run_<client>_<ver>.py` 记录启动入口（参考 [`tools/run_forge_1889.py`][forge-tool]）。验证补丁、连续 tick、进出本地世界和退出后，再更新 [`README.md`][readme] 的实测矩阵。
 
 ## 接入新客户端（7 步）
 
-1. **记录真实入口与进程特征。** 在 [`Environment.java`][environment] 补环境标识；若 attach 候选识别需要调整，在 [`ProcessClassifier.java`][classifier] 补规则和单测。区分启动器 JVM 与游戏 JVM。
-2. **识别命名空间并准备表。** 在 [`Namespace.java`][namespace]、[`Mappings.java`][mappings] 接入必要的新命名，更新 `mapping/<ver>/`。用 [`tools/build_mappings.py`][mapping-tool] 生成基础表；CB 等分支需维护专用生成器与构建对应关系。
+1. **记录真实入口与进程特征。** 在 [`Environment.java`][environment] 补环境标识。若 attach 候选识别需要调整，在 [`ProcessClassifier.java`][classifier] 补规则和单测。区分启动器 JVM 与游戏 JVM。
+2. **识别命名空间并准备表。** 在 [`Namespace.java`][namespace]、[`Mappings.java`][mappings] 接入必要的新命名，更新 `mapping/<ver>/`。用 [`tools/build_mappings.py`][mapping-tool] 生成基础表。CB 等分支需维护专用生成器与构建对应关系。
 3. **更新探测与 hook 计划。** 在 [`HookPlan.java`][hook-plan] 增加可验证的环境特征、实际 owner 和方法描述符。冷启动时不要依赖目标游戏类已加载。
-4. **接入 agent 并检查加载器可见性。** 在 [`AacAgent.java`][agent] 的 `buildSpecs` 登记计划，按需调整冷启动 classpath 扩展或热注入 `exposeToGameLoaders`。分别确认补丁类能解析 `Hooks`，已加载类允许重转换。
-5. **适配游戏对象。** 在 `modules/aac-game/src/main/java/dev/aac/game/` 新增该客户端的 [`GameApi.java`][game-api] 实现，或改 [`VanillaBridge.java`][vanilla-bridge]；在 [`CoreBridge.java`][core-bridge] 选择适配器。用客户端实际类验证成员绑定。
-6. **覆盖兼容性回归。** 在 [`AgentCoreTest.java`][agent-test] 测 hook 匹配和重复补丁判断，在 [`HookPipelineTest.java`][pipeline-test] 测 runtime 转发和桥接；同时确认已有客户端不会误命中新规则。
+4. **接入 agent 并检查加载器可见性。** 在 [`AacAgent.java`][agent] 的 `buildSpecs` 登记计划，按需调整冷启动 classpath 扩展或热注入 `exposeToGameLoaders`。核对内联回调使用的 JDK 类型与属性，确认已加载目标可重转换。
+5. **适配游戏对象。** 在 `modules/aac-game/src/main/java/dev/aac/game/` 新增该客户端的 [`GameApi.java`][game-api] 实现，或改 [`VanillaBridge.java`][vanilla-bridge]。在 [`CoreBridge.java`][core-bridge] 选择适配器。用客户端实际类验证成员绑定。
+6. **覆盖兼容性回归。** 在 [`AgentCoreTest.java`][agent-test] 测 hook 匹配和重复补丁判断，在 [`HookPipelineTest.java`][pipeline-test] 测 runtime 转发和桥接。同时确认已有客户端不会误命中新规则。
 7. **按启动方式验收。** 在 `tools/run_<client>_<ver>.py` 或本页记录启动命令和日志判定条件，分别记录 `premain`、热 attach 的测试结果，再更新 [`README.md`][readme]。
 
 ## 新增模块
 
-下面的示例在模块启用并进入世界后发出一次提示。将它放入 `modules/aac-core/src/main/java/dev/aac/core/modules/WorldNoticeModule.java`：
-
-```java
-package dev.aac.core.modules;
-
-import dev.aac.core.game.GameApi;
-import dev.aac.core.i18n.I18n;
-import dev.aac.core.state.AacModule;
-import dev.aac.core.state.Category;
-import dev.aac.core.state.Setting;
-
-public final class WorldNoticeModule extends AacModule {
-    private final Setting announce = add(Setting.bool("announce", true));
-    private boolean announced;
-
-    @Override public String id() { return "world_notice"; }
-    @Override public Category category() { return Category.HUD; }
-
-    @Override
-    protected void onEnable() { announced = false; }
-
-    @Override
-    public void onTick(GameApi game) {
-        if (!announce.asBool() || announced) return;
-        announced = true;
-        game.notify(I18n.get().tr("module.world_notice.message"));
-    }
-}
-```
-
-在 [`Modules.java`][modules] 的 `createAll()` 中加入工厂条目，并在 `ids()` 中登记同一个稳定 ID；`Modules.register(manager)` 会批量注册。在 [语言资源目录][lang] 的两个 JSON 中补模块名、描述、设置和消息。用 [`FakeGame.java`][fake] 或测试替身验证开关行为。该示例每次启用后最多提示一次，不依赖尚未接通的世界加入事件。默认桥接启动目前不会调用内置注册表；接通时应先注册模块，再加载档案。
+[Modules.java][modules] 同时维护 `createAll()` 中的构造列表和 `ids()` 中的稳定 ID。模块名、描述、设置和消息来自[语言资源目录][lang]中的两个 JSON 文件。`RootState.start()` 负责注册内置模块和读取档案，桥接器负责连接依赖游戏对象的功能。例如 `VanillaBridge.wireModules()` 在核心启动后为 `aim_assist` 设置 `TargetProvider`。
 
 ## 测试策略
 
-- **单测：** `./gradlew test` 运行各模块的 JUnit 测试，覆盖映射查询、i18n、模块状态与档案、humanization 数学、launcher 参数和进程识别，以及 agent/game 的 hook 组件。单测不启动真实 Minecraft。
-- **`FakeGame`：** 在 core 测试中作为 `GameApi` 替身，直接驱动模块 tick，检查行为与设置边界，不依赖游戏进程、实际按键或窗口。
-- **真实集成：** 用 [`tools/run_forge_1889.py`][forge-tool] 启动本地 Forge + OptiFine 1.8.9 实例，按 [README 的示例][readme] 分别做冷启动和进主界面后的热 attach。查看 `<user.home>/.aac/logs/agent.log`（若配置 `-Daac.home=…`，则看 `<aac.home>/logs/agent.log`）。同一次运行应记录对应的 `agent start (premain)` 或 `agent start (hot-inject)`，随后有 `patched net/minecraft/client/Minecraft`；热 attach 还应有 `retransformed … class(es)`。同时在游戏 stdout 中确认 `[AAC] started=true ticks=…` 持续增长，并检查进出本地世界与退出。launcher 的成功提示或 `patched` 记录只能证明加载或改写，不能单独证明 hook 持续运行。记录客户端构建号与启动方式，保留对应的日志片段。
+- [AgentCoreTest][agent-test] 和 [HookPipelineTest][pipeline-test] 覆盖字节码改写和事件转发。core 测试可用 [FakeGame][fake] 代替游戏接口。
+- `logs/agent.log` 记录安装模式、目标类改写和重转换。`patched` 表示该类有匹配的改写，日志中的 `hook spec(s)` 是该类候选规则数。`retransformed` 统计提交并完成重转换的类数。
+- `logs/aac.log` 记录核心、桥接器和覆盖层初始化。`[AAC]` 统计行中的 `ticks`、`renders`、`overlays` 分别对应 `clientTick`、`clientRender` 和 `guiRender`。这些计数只说明回调次数。`hud drawn first time` 和 `clickgui drawn first time` 分别记录首次进入相应绘制路径。历史采样见[验证日志](VERIFICATION_LOG.md)。
 
 ## 已知限制
 
-- 1.8.9 之外没有真实集成实测；API 枚举里有某个客户端名称，并不表示已接入。
-- CheatBreaker 的混淆类名随构建变化。更新时先核对本地补丁（见 [CB_FINDINGS.md][cb-findings]），再更新 `HookPlan` 中的 CB 常量与 `mapping/1.8.9/cb_names.tsv`。CB 使用独立的 `CbBridge`，并非由 `VanillaBridge` 处理；当前 `fillArmor()` 和 `fillPotions()` 已读取护甲、药水数据，`hasTarget()` 仍返回无目标，`chat()` 仍为空。
-- Lunar 更新可能重新随机化类名（包括自定义 loader），也可能改变运行时成员。每次更新都应重测 `premain` 和桥接绑定。
-- `VanillaBridge` 已通过 `NameResolver` 覆盖 1.8.9 的 OBF（Vanilla/OptiFine）、SRG（Forge）与 NAMED（Lunar）命名，能解析玩家、世界、GameSettings 按键与点击方法；Vanilla、Forge + OptiFine、Lunar 和 CB 均有 HUD/ClickGUI 渲染路径。攻击/受伤仍缺少字节码级 hook（目前靠每 tick 的状态边沿推断），`renderBlock`/`renderEntity` 当前只做数据采集，未执行世界效果绘制。hook 已命中、模块拥有单测，都不代表所有模块在完整游戏场景中均可用。
+- `buildSpecs()` 组装的是 1.8.9 计划。CB 的混淆名绑定到特定构建，Lunar 的具名候选依赖加载器提交的实际类和方法签名。
+- CB 没有专用的世界渲染或网络计划。CB 聊天入口可分发本地命令，当前桥接器没有实现聊天反馈输出。
+- 当前计划没有单独的攻击和受伤 hook。`EventDetector` 在 tick 中检测攻击键按下沿和 `hurtTime` 增长。`VanillaBridge.leftClick()` 调用游戏点击方法后也会分发攻击事件。
 
+[hooks]: ../modules/aac-agent/src/main/java/dev/aac/agent/Hooks.java
+[hook-spec]: ../modules/aac-agent/src/main/java/dev/aac/agent/HookSpec.java
+[patcher]: ../modules/aac-agent/src/main/java/dev/aac/agent/BytecodePatcher.java
+[transformer]: ../modules/aac-agent/src/main/java/dev/aac/agent/GameTransformer.java
+[bootstrap]: ../modules/aac-game/src/main/java/dev/aac/game/GameBootstrap.java
+[runtime]: ../modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java
+[cb-bridge]: ../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java
+[overlay]: ../modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java
+[hud-source]: ../modules/aac-game/src/main/java/dev/aac/game/HudSource.java
+[root]: ../modules/aac-core/src/main/java/dev/aac/core/RootState.java
+[xray]: ../modules/aac-core/src/main/java/dev/aac/core/modules/XrayModule.java
+[chams]: ../modules/aac-core/src/main/java/dev/aac/core/modules/ChamsModule.java
+[block-esp]: ../modules/aac-core/src/main/java/dev/aac/core/modules/BlockEspModule.java
+[blink]: ../modules/aac-core/src/main/java/dev/aac/core/modules/BlinkModule.java
+[fake-lag]: ../modules/aac-core/src/main/java/dev/aac/core/modules/FakeLagModule.java
 [readme]: ../README.md
 [agent]: ../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java
 [hook-plan]: ../modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java

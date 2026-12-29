@@ -12,30 +12,31 @@
 
 ### 运行单元测试
 
-在仓库根目录运行以下命令。三个模块的单元测试都可以在本地运行，无需启动游戏。
+在仓库根目录运行以下命令。四个模块的单元测试都可以在本地运行，无需启动游戏。
 
 ```powershell
 .\gradlew.bat :aac-core:test :aac-game:test :aac-agent:test
 ```
 
-Linux 和 macOS 使用 `./gradlew :aac-core:test :aac-game:test :aac-agent:test`。
+Linux 和 macOS 使用 `./gradlew :aac-core:test :aac-game:test :aac-agent:test :aac-api:test`。
 
 下表按测试源码统计，递归查找各目录下的 `*Test.java` 文件，每个文件计一个测试类。`FakeGame.java` 等辅助文件不计入。按包查找测试时可参考 [TESTING.md](TESTING.md#测试类清单)。
 
 | 测试目录 | 测试类数量 |
 | --- | ---: |
-| `modules/aac-core/src/test/java` | 241 |
-| `modules/aac-game/src/test/java` | 9 |
-| `modules/aac-agent/src/test/java` | 1 |
-| **合计** | **251** |
+| `modules/aac-core/src/test/java` | 243 |
+| `modules/aac-game/src/test/java` | 15 |
+| `modules/aac-agent/src/test/java` | 3 |
+| `modules/aac-api/src/test/java` | 4 |
+| **合计** | **265** |
 
 新增或删除测试类后，可在仓库根目录用 Python 重新统计。
 
 ```powershell
-python -c "from pathlib import Path; counts = {m: len(list(Path('modules', m, 'src/test/java').rglob('*Test.java'))) for m in ('aac-core', 'aac-game', 'aac-agent')}; print(counts, 'total', sum(counts.values()))"
+python -c "from pathlib import Path; counts = {m: len(list(Path('modules', m, 'src/test/java').rglob('*Test.java'))) for m in ('aac-core', 'aac-game', 'aac-agent', 'aac-api')}; print(counts, 'total', sum(counts.values()))"
 ```
 
-只复查某几个模型时，可以用 `--tests` 指定测试类。例如，修改方块放置逻辑后，可以一起检查方块朝向、触及范围和候选位置。
+只复查某几个模型时，可以用 `--tests` 指定测试类。例如，修改方块放置逻辑后，可以一起检查方块朝向、触及范围和候选位置。当前也覆盖了 agent 日志关闭与 inline dispatch 隔离、CB 世界字段绑定、packet cancel 队列和 world render collection，可分别运行 `AgentLogTest` / `InlineDispatchIsolationTest`、`CbBridgeWorldBindingTest`、`PacketCancelQueueTest` / `WorldRenderCollectionTest`。
 
 ```powershell
 .\gradlew.bat :aac-core:test --tests '*BlockFaceModelTest' --tests '*BlockReachModelTest' --tests '*BlockPlacementSolverModelTest'
@@ -50,7 +51,7 @@ python -c "from pathlib import Path; counts = {m: len(list(Path('modules', m, 's
 
 ### 提交前校验
 
-在仓库根目录运行以下命令，依次执行表中的五项检查。前四项也可以用表中的命令单独复查。
+在仓库根目录运行以下命令。脚本先检查 Python 语法，再依次执行表中的六项检查；前四个 Python 检查也可以单独复查。
 
 ```powershell
 python tools/check_all.py
@@ -63,10 +64,11 @@ python tools/check_all.py
 | 3 | `python tools/check_links.py` | 检查根目录 `README.md` 和 `docs/*.md` 中的相对链接（含图片）指向的文件或目录是否存在，跳过外部链接和锚点。 |
 | 4 | `python tools/check_docs.py` | 对照 `Modules.ids()` 和 `en_us.json`，核对 `docs/*.md` 中的模块总数和语言键总数。 |
 | 5 | Java 源码静态检查 | 检查模块 ID 是否重复，按 `ModulesTest.SPEC` 核对 `createAll()`、`ids()` 的顺序和模块分类。core 源码中的非 ASCII 行只触发警告。 |
+| 6 | Agent JAR 校验 | JAR 已存在时检查 manifest 和关键类；未构建时显示 `SKIP`。 |
 
 `Modules.ids()` 列出 99 个互不重复的模块 ID。`en_us.json` 和 `zh_cn.json` 的键集合相同，各有 441 个顶层键。`check_docs.py` 默认跳过 `CHANGELOG.md` 和 `VERIFICATION_LOG.md`。要同时核对根目录 `README.md` 中的模块总数，可运行 `python tools/check_docs.py --readme`。测试类数量需用[运行单元测试](#运行单元测试)中的 Python 命令另行统计。
 
-`check_all.py` 默认跳过 Gradle，等同于 `python tools/check_all.py --skip-gradle`。要加跑 `:aac-core:test`，使用 `python tools/check_all.py --run-gradle`。脚本优先使用环境变量 `GRADLE` 指定的可执行文件，未设置时在 `PATH` 中查找 `gradle`。两个选项互斥。要同时测试 game 和 agent，请运行上面的三模块测试命令。
+`check_all.py` 先检查 tools Python 语法，再依次运行 `verify_profiles.py`、`check_i18n.py`、`check_links.py`、`check_docs.py`、Java 源码静态检查和 agent JAR 校验；JAR 不存在时显示 `SKIP`。默认跳过 Gradle，等同于 `python tools/check_all.py --skip-gradle`。要额外运行 `:aac-core:test`，使用 `python tools/check_all.py --run-gradle`。脚本优先使用环境变量 `GRADLE` 指定的可执行文件，未设置时在 `PATH` 中查找 `gradle`。两个选项互斥。该选项只运行 core 测试；要测试全部四个模块，请运行上面的 Gradle Wrapper 命令。
 
 ### 持续集成（CI）
 
@@ -287,11 +289,12 @@ if (module instanceof SomeModule && module.isEnabled()) {
 ## 调试技巧
 
 - 默认核心日志为 `<user.home>/.aac/logs/aac.log`，agent 日志由启动方式和实现配置决定；启动目标 JVM 时可用 `-Daac.home=<目录>` 改变 AAC home 根目录，随后检查 `<目录>/logs/`。
+- 临时关闭 AAC 和 agent 文件日志时，可在目标 JVM 参数中加入 `-Daac.nolog=true`；这会跳过日志写入和日志目录创建。排查问题时不要同时启用它，否则 `aac.log` 与 `agent.log` 都不会留下证据。
 - 查 agent 输出中的 `agent start (premain)` 或 `agent start (hot-inject)`、`patched ...`；热 attach 还应查 `retransformed ... class(es)`。
 - 游戏 stdout 的 `[AAC] ...` 行包含 `GameRuntime.summary()` 统计。观察 `started` 与 `ticks` 是否持续增长；`overlays` 和 `renders` 是收到 hook 的次数，不代表渲染成功。
 - 查 `aac.log` 的 `bridge installed ...`、`cb bridge installed ...` 和 `overlay ready ...`，确认桥接与渲染绑定；实际发生首绘后再检查 HUD 或 ClickGUI 的首绘日志。
 - 若 hook 已命中但模块不工作，沿 `GameRuntime` → `CoreBridge` → bridge → `RootState` / `ModuleManager` 检查事件和数据，再核对 `NameResolver` 模式、运行时成员映射及 `GameApi` 默认返回值。单元测试与真实客户端证据的区别见 [TESTING.md](TESTING.md)。
-- 调试聊天命令时，在已接入的 1.8.9 客户端聊天栏输入 `.help`、`.modules`、`.toggle sprint`、`.profile` 或 `.lang en_us`，观察点号命令是否被拦截且没有作为普通消息发出。普通聊天（例如 `/help`）照常发送，未知点号命令也会被拦截并返回错误。开发时可运行 `:aac-core:test :aac-game:test :aac-agent:test`，重点检查 `BuiltinCommandsTest`、`ChatCommandHookTest` 和 `AgentCoreTest` 的聊天入口用例。注意 VanillaBridge 的 `sendChat` 可能调用游戏的 `sendChatMessage`，反馈不保证只在本地显示；CB 的 `CbBridge.chat()` 当前为空，需把命令识别/拦截和反馈显示分开排查。入口及限制见 [COMMAND_HOOKS.md](COMMAND_HOOKS.md)。
+- 调试聊天命令时，在已接入的 1.8.9 客户端聊天栏输入 `.help`、`.modules`、`.toggle sprint`、`.profile` 或 `.lang en_us`，观察点号命令是否被拦截且没有作为普通消息发出。普通聊天（例如 `/help`）照常发送，未知点号命令也会被拦截并返回错误。开发时可运行 `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test`，重点检查 `BuiltinCommandsTest`、`ChatCommandHookTest` 和 `AgentCoreTest` 的聊天入口用例。注意 VanillaBridge 的 `sendChat` 可能调用游戏的 `sendChatMessage`，反馈不保证只在本地显示；CB 的 `CbBridge.chat()` 当前为空，需把命令识别/拦截和反馈显示分开排查。入口及限制见 [COMMAND_HOOKS.md](COMMAND_HOOKS.md)。
 
 ### 进入世界后用 cbprobe 排查 CB 字段
 
@@ -324,18 +327,23 @@ python tools/run_cb_1889.py --seconds 40 --jvm-arg=-javaagent:E:\AAC\modules\aac
 
 | 路径 | 用途 |
 | --- | --- |
-| `tools/check_all.py` | 依次检查档案、翻译、相对链接、文档统计和 Java 源码，参数见[提交前校验](#提交前校验)。 |
+| `tools/check_all.py` | 检查 Python 语法、档案、翻译、相对链接、文档统计、Java 源码和已构建的 agent JAR，参数见[提交前校验](#提交前校验)。 |
 | `tools/verify_profiles.py` | 校验 `config/profiles/*.json` 中的模块 ID、设置 ID 和结构。 |
 | `tools/check_i18n.py` | 检查中英文资源覆盖、模块文案和设置翻译键。 |
 | `tools/check_links.py` | 检查根目录 `README.md` 和 `docs/*.md` 中的相对链接，列出目标缺失的链接及其行号。 |
-| `tools/check_docs.py` | 核对文档中的模块总数和语言键总数。 |
+| `tools/check_docs.py` | 核对文档中的 99 个模块 ID 和 441 个英文语言顶层键。 |
+| `tools/verify_agent_jar.py` | 检查 agent JAR 的 manifest、关键类及测试源码是否误打包。 |
+| `tools/attach_agent.py` | 使用 JDK Attach API 将 agent 加载到已运行的 Java 客户端；适合复现热注入问题。 |
+| `tools/scan_detection.py` | 扫描 agent JAR 的类路径、字符串常量和 manifest；`--source` 可附加扫描 agent/game 源码，`--strict` 对明文属性键返回失败。 |
+| `tools/bench_core.py` | 测量全模块 tick、HUD 格式化和 ESP 投影的微基准，可输出 JSON 并与 baseline 比较；方法和限制见 [BENCHMARKS.md](BENCHMARKS.md)。 |
 | `tools/run_vanilla_1889.py`、`run_forge_1889.py`、`run_lunar_1889.py`、`run_cb_1889.py` | 用本机已有文件启动相应的 1.8.9 客户端，支持 JVM 参数及日志输出，供集成验证使用。 |
 | `tools/regression/forge-1.8.9.ps1`、`lunar-1.8.9.ps1` | 构建并启动客户端回归流程，检查 agent、桥接、overlay 和 tick 日志；环境已准备时可用 `-SkipBuild`。 |
 | `docs/SMOKE_TEST.md` | 记录 Vanilla、Forge、Lunar、CheatBreaker 的冷启动/热 attach 命令、日志证据和通过标准。 |
 | `tools/build_mappings.py`、`cb_map.py`、`cb_build_table.py` | 从本地映射/补丁材料生成运行时映射或结构诊断表。 |
 | `tools/mcclasspath.py` | 从本地版本 JSON 与 libraries 生成 classpath。 |
+| `tools/README.md` | 收录 `tools/` 脚本参数、前置条件、运行方式和回归流程的完整说明。 |
 
-Lunar/CB 冒烟按 [SMOKE_TEST.md](SMOKE_TEST.md) 执行，Forge/Lunar 回归脚本和参数见 [tools/README.md](../tools/README.md)。
+Lunar/CB 冒烟按 [SMOKE_TEST.md](SMOKE_TEST.md) 执行，Forge/Lunar 回归脚本和参数见 [tools/README.md](../tools/README.md)。完整脚本清单与参数说明也见 [tools/README.md](../tools/README.md)。参考仓库来源、许可和逐项对照记录见 [REFERENCES.md](REFERENCES.md) 及其中的 `refs/` 分析文档。
 
 ## 代码规范
 

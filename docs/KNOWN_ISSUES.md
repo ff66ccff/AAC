@@ -1,57 +1,46 @@
 # 已知问题
 
-经 Python 核对，`Modules.ids()` 列出 99 个唯一模块 ID，`en_us.json` 和 `zh_cn.json` 各有 441 个顶层键，键名一致。
+`Modules.ids()` 列出 99 个唯一模块 ID；`en_us.json` 和 `zh_cn.json` 各有 441 个顶层键，键名集合一致。接线以当前源码为准，客户端实测以验证记录为准。
 
-## 热 attach 已通过，进世界后的画面仍待验证
+## 注入已有通过记录，游戏内验证仍待完成
 
-Vanilla 与 Forge + OptiFine 的冷启动和热 attach 沿用 [README 历史记录](../README.md#当前状态)。2026-12-29（UTC+8）的两次热 attach 均通过，日志确认核心、桥接及 overlay 已初始化。
+2026-12-29（UTC+8），以下两次热 attach 均通过，日志确认核心、桥接和 overlay 已初始化：
 
-- [CB 2026.11.0](VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189) 在 20:15–20:16（PID 73844）记录了 `retransformed 2 class(es)`，`ticks` 从 92 增至 289，`renders` 从 435 增至 1335。
-- [Lunar](VERIFICATION_LOG.md#热-attach-实测lunar-client-189) 在 20:31–20:32（PID 20080）记录了 `retransformed 8 class(es)`，`ticks` 从 97 增至 297，`overlays` 从 1147 增至 3607，`renders=0`。
+- [CheatBreaker（CB）1.8.9，构建 2026.11.0](VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189)：20:15–20:16 重转换 2 个类，`ticks` 从 92 增至 289，`renders` 从 435 增至 1335。
+- [Lunar Client 1.8.9](VERIFICATION_LOG.md#热-attach-实测lunar-client-189)：20:31–20:32 重转换 8 个类，`ticks` 从 97 增至 297，`overlays` 从 1147 增至 3607，`renders` 为 0。
 
-两次采样只确认了对应回调在运行。HUD、ClickGUI 首帧和 3D 画面仍需按[游戏内验证计划](IN_WORLD_TEST_PLAN.md)逐项核对。
+回调计数不能确认画面。进世界后的 HUD、ClickGUI 首帧和 3D 渲染仍待按[游戏内验证计划](IN_WORLD_TEST_PLAN.md)核对。Vanilla 和 Forge + OptiFine 的冷启动与热 attach 已有[历史通过记录](VERIFICATION_LOG.md#四客户端注入实测历史)，当前代码仍需用新构建回归这两条路径。
 
-## Xray 和 Chams 仍需进世界实测
+## 渲染接线与剩余缺口
 
-- **[Xray](RENDER_HOOKS.md#xray-接线实现状态)** 的 agent 侧已加入 `renderBlockCancel`，游戏侧由 `CoreBridge` 通过 `aac.blockCancel` 接入方块白名单判断。切换开关或修改设置后尚未自动重建区块。需在 Vanilla、Forge 和 Lunar 中分别检查白名单过滤、被包围矿石的显示，以及关闭后地形能否恢复。
-- **Chams** 已在 [VanillaBridge](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 接入 `renderEntity` 着色和 `renderEntityReturn` 清理。正常返回时按嵌套层级恢复颜色、纹理开关和多边形模式。异常退出不会触发返回通知，`finishChams` 只能在同线程后续 tick 或覆盖层回调中尝试清理。仍需检查后续实体和 HUD 是否残留着色。
+- **[Xray](RENDER_HOOKS.md)**：Vanilla、Forge 和 Lunar 已有 `renderBlockCancel` 接线。使用 `VanillaBridge` 的非 CB 路径由 `CoreBridge` 注册 `aac.blockCancel`，按方块白名单决定是否跳过原渲染。切换开关或修改设置后尚不会自动重建区块；白名单过滤、被包围矿石的显示和关闭后的地形恢复均待进世界核对。
+- **Chams**：[VanillaBridge](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 在 `renderEntity` 入口应用单次可见着色，在 `renderEntityReturn` 正常返回时恢复颜色、纹理开关和多边形模式。异常退出不触发返回通知，后续同线程的 tick 或覆盖层回调只能尝试兜底清理。仍需实测后续实体和 HUD 是否受影响。
+- **方块标记**：Block ESP、Search 和 Spawner Finder 已在 `OverlayRenderer` 中筛选方块并投影为 2D 屏幕标记，位置和跟随效果待实测，尚无对应的 3D 世界绘制。
+- **3D 渲染**：Storage ESP、Item ESP、Bed Plates、Trajectories 和 Hitboxes 的世界空间绘制尚未实现。
+- **AntiBot**：启用后，`VanillaBridge.espTargets()` 会排除判定为机器人的玩家；过滤结果待实测。CB 的实体列表未接入该过滤。
 
-## 3D 世界渲染尚未完整替代 2D 标记
+## 网络包队列已接线，联机行为待验证
 
-`OverlayRenderer` 已实现 Block ESP（方块 ESP）、Search 和 Spawner Finder 的方块筛选与 2D 屏幕投影，标记位置和跟随效果仍待实测。要用 3D 世界渲染完整替代这些屏幕标记，还需在世界坐标中绘制轮廓和填充。Storage ESP、Item ESP、Bed Plates、Trajectories 和 Hitboxes 的 3D 绘制也尚未完成。
+[网络 Hook](NETWORK_HOOKS.md) 在单参数 `sendPacket(Packet)` 入口先通知 `packetSend`，再执行 `packetCancel`。`packetReceive` 仅覆盖入站聊天 `handleChat`，同一聊天包跨线程处理时可能触发两次通知。
 
-启用 AntiBot 后，`VanillaBridge.espTargets()` 会从 ESP 玩家列表中排除判定为机器人的目标。误判和漏判仍需进世界核对。CB 的实体列表未接入这项过滤。
+`VanillaBridge` 只在客户端线程、连接有效且成功入队时取消原发送。Blink 和 FakeLag 共用最多 512 个包的队列；同时命中只入队一次，队首的等待条件全部解除后才按顺序重发。满队列会放行新包，可能先于队内的包发出。断线、切换世界或更换连接会清空旧队列，重发失败的包不重试。真实客户端的调用线程、发包顺序、重连行为和 Lunar 的 NAMED 目标是否命中仍待联机验证。
 
-## Blink 和 FakeLag 已接入出站队列，联机行为待验证
+## CheatBreaker 1.8.9 的游戏内验证与接线缺口
 
-[网络包 hook](NETWORK_HOOKS.md) 在单参数 `sendPacket(Packet)` 入口先通知 `packetSend`，再执行 `packetCancel`。`packetReceive` 仅覆盖入站聊天 `handleChat`，同一聊天包跨线程处理时可能触发两次通知。
+- **准星目标**：2026.11.0 的 [hitResult 字段](CB_TARGET_FIELDS.md#实现状态)已有静态映射，`CbBridge` 已接入字段绑定和读取。仍需进世界确认瞄准空气、方块和实体时的实际命中结果，以及目标名称、生命值和距离能否正确更新或清空。[实体列表](CB_WORLD_ENTITIES.md)及坐标也待核对。
+- **聊天**：[聊天发送 Hook](CB_CHAT_HOOK.md) 已有目标类插桩记录。仍需从聊天栏端到端确认 `.help` 等本地命令是否被处理并拦截、普通消息是否正常发送。`CbBridge.chat()` 仍为空，命令反馈不会经该方法显示。
+- **盔甲和药水**：[`CbBridge` 已接入 HUD 数据读取](CB_ARMOR_POTIONS.md#运行时实测补充已接入-cbbridge)，填入装备及剩余耐久、药水效果及剩余时间；进世界后的 HUD 显示和更新待实测。
+- **网络与世界渲染**：CB 的通用网络计划为空，方块和实体世界渲染 Hook 未接入，也未安装 Xray 的方块取消回调。
 
-- `VanillaBridge` 只在客户端线程、连接有效且成功入队时取消原发送。Blink 与 FakeLag 共用一个最多容纳 512 个包的队列，同时命中时只排一次。队首满足两项释放条件后才按顺序重发。
-- 队列已满时新包直接放行，可能比队内的包先发出。断线、切换世界或更换连接会清空旧队列。重发失败的包不会重试。
-- 模拟连接测试无法确认真实客户端的调用线程、发包顺序或重连行为。Lunar 的 NAMED 候选是否命中也待联机核对。
+## 其他版本、属性键和构建问题
 
-## CheatBreaker（CB）1.8.9 仍需验证目标和聊天命令，补齐网络与渲染 hook
+- 现有客户端实测限于 1.8.9 的 Vanilla、Forge + OptiFine、Lunar 和 CB 2026.11.0。CB 1.7.10、其他 Minecraft 版本、Fabric、Badlion、Feather 以及其他 Lunar、Forge 或 CB 构建仍需单独核对映射和验证。
+- [Hooks](../modules/aac-agent/src/main/java/dev/aac/agent/Hooks.java) 的内部回调属性键已改为运行时构造。[AgentLog](../modules/aac-agent/src/main/java/dev/aac/agent/AgentLog.java) 仍以明文读取 `aac.nolog` 和 `aac.home` 等配置键。[审计记录](ANTI_DETECTION_AUDIT.md#7-agent-jar-扫描结果2026-12-29)中的严格扫描结果只对应当时受检的 JAR，不能作为当前源码的扫描结果。
+- 并发 Gradle 构建偶发文件锁。遇到锁冲突时，等正在运行的构建结束后串行重试，并保留锁文件路径和失败任务名，见[排障说明](TROUBLESHOOTING.md#8-并发-gradle-构建遇到文件锁)。
 
-- `CbBridge` 已实现[准星目标字段](CB_TARGET_FIELDS.md)的绑定和读取。进世界后，需将准星依次对准空气、方块和不同实体，核对目标名称、生命值和距离是否正确更新或清空，并对照附近实体检查[实体列表](CB_WORLD_ENTITIES.md)及坐标。
-- [CB 聊天 hook](CB_CHAT_HOOK.md) 已接入，实测日志确认了目标类插桩。`CbBridge.chat()` 仍为空，无法通过该方法显示命令反馈。仍需在聊天栏验证 `.help` 等本地命令是否被拦截、普通消息能否正常发送。
-- CB 已有聊天发送入口和 HUD 回调，尚未接入通用网络包 hook 和方块、实体的世界渲染 hook。CB 也未安装 Xray 的方块取消回调。
+## 已实现或已有记录的辅助项
 
-## 其他版本和客户端尚未完成适配
-
-现有实测限于 Minecraft 1.8.9 的 Vanilla、Forge + OptiFine、Lunar Client 和 CB 指定构建。CB 1.7.10、其他 Minecraft 版本、Fabric、Badlion、Feather 及其他 Lunar 和 Forge 构建仍需逐一核对映射、适配 hook 并实测。
-
-## 并发 Gradle 构建偶发文件锁
-
-多个构建同时访问共享输出目录或缓存时，偶尔会因文件锁而阻塞或失败。可等待当前构建结束，再按[开发指南](DEVELOPMENT.md)串行重试失败任务。若再次发生，保留报错中的锁文件路径和任务名，便于定位冲突。
-
-## 属性键仍为明文，微基准复测有波动
-
-- [反检测审计](ANTI_DETECTION_AUDIT.md#7-agent-jar-扫描结果2026-12-29)记录的 JAR 扫描发现 8 个不同的明文属性键，共 20 处命中。默认模式返回 0，`--strict` 返回 1。当前[源码](../modules/aac-agent/src/main/java/dev/aac/agent/Hooks.java)仍含明文属性键，混淆尚未完成。该次计数只适用于受检 JAR，无法据此判断反作弊检测效果。
-- [核心微基准](BENCHMARKS.md)的模块 tick 耗时在两次复测中均比基线高出 20% 以上，启用阈值检查时脚本返回 1。单轮测量波动较大，游戏内帧时间仍需另测。
-- 五个参考仓库的静态审计和许可记录见[参考项目](REFERENCES.md)与[专题文档](refs/)，客户端表现仍以实测为准。
-
-## 仅经源码核对的功能
-
-- [Panic 按键处理](WIRING_STATUS.md)已调用 `disableAllModules()` 关闭全部模块。
-- AimAssist 的转向平滑逻辑已读取 `smooth_speed` 和 `max_step`。AutoClicker 的点击间隔抖动逻辑已读取 `jitter` 和 `jitter_mode`。
-- `AacLog` 和 `AgentLog` 均检查 `aac.nolog` 文件日志开关。标准输出和内存事件记录另行控制，详见[日志范围核对](refs/ANTI_DETECTION_TECHNIQUES.md)。
+- `-Daac.nolog=true` 已接入 `AgentLog` 和 `AacLog`，只控制文件日志；Panic 按键判定触发后已调用 `disableAllModules()`，实际按键行为仍待验证。
+- AimAssist 的转向平滑已读取 `smooth_speed` 和 `max_step`，AutoClicker 的点击间隔抖动已读取 `jitter` 和 `jitter_mode`，见[源码审计](ANTI_DETECTION_AUDIT.md#aac-当前调用链的核对结果)。
+- [核心微基准](BENCHMARKS.md)已有基线和两轮复测记录。模块 tick 耗时分别比新基线高 28.33% 和 86.29%，启用阈值检查的第二轮返回 1；游戏内帧时间未由该基准测量。
+- 五个参考仓库已有[静态审计和许可记录](REFERENCES.md#参考项目清单)。

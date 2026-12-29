@@ -206,7 +206,7 @@ class AgentCoreTest {
         assertNotNull(patched);
         assertNull(BytecodePatcher.patch(patched, Collections.singletonList(spec)));
         String constants = new String(patched, java.nio.charset.StandardCharsets.ISO_8859_1);
-        assertTrue(constants.contains(key));
+        assertFalse(constants.contains(key));
         assertFalse(constants.contains("dev/aac"));
         assertFalse(constants.contains("aac.runtime"));
 
@@ -261,7 +261,7 @@ class AgentCoreTest {
         HookSpec notify = HookSpec.env("test/Fake", "render", desc, Hooks.PACKET_SEND, 1);
         byte[] patched = BytecodePatcher.patch(minimalRunTickClass(), Arrays.asList(notify, cancel));
         String constants = new String(patched, java.nio.charset.StandardCharsets.ISO_8859_1);
-        assertTrue(constants.contains("aac.packetCancel"));
+        assertFalse(constants.contains("aac.packetCancel"));
         assertFalse(constants.contains("dev/aac"));
         assertFalse(constants.contains("aac.runtime"));
         Class<?> fixture = defineFake(patched);
@@ -610,7 +610,7 @@ class AgentCoreTest {
         assertFalse(constants.contains("dev/aac"));
         assertFalse(constants.contains("aac.runtime"));
         assertFalse(constants.contains("aac.chat"));
-        assertTrue(constants.contains("aac.blockCancel"));
+        assertFalse(constants.contains("aac.blockCancel"));
     }
 
     @Test

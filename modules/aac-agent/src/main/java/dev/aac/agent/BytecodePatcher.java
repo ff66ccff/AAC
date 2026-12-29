@@ -20,7 +20,7 @@ import java.util.List;
  * is inlined using a BiConsumer for notifications or a Function for decisions, using
  * only JDK types visible to every class loader. This keeps hooks working when
  * the host uses a self-first class loader that hides or caches foreign classes (Lunar's
- * Genesis loader bakes classes). Ordinary notifications require {@code aac.runtime}.
+ * Genesis loader bakes classes). Ordinary notifications require the shared runtime property.
  * Packet notifications use independent, optional listeners.</p>
  */
 public final class BytecodePatcher {
@@ -38,7 +38,8 @@ public final class BytecodePatcher {
 
     public static boolean isPatched(byte[] bytes) {
         if (bytes == null || bytes.length == 0) return false;
-        return containsAscii(bytes, RUNTIME_KEY) || containsAscii(bytes, CHAT_KEY)
+        return containsAscii(bytes, "(C)Ljava/lang/StringBuilder;")
+                || containsAscii(bytes, RUNTIME_KEY) || containsAscii(bytes, CHAT_KEY)
                 || containsAscii(bytes, BLOCK_CANCEL_KEY) || containsAscii(bytes, PACKET_SEND_KEY)
                 || containsAscii(bytes, PACKET_CANCEL_KEY) || containsAscii(bytes, PACKET_RECEIVE_KEY);
     }
@@ -109,7 +110,7 @@ public final class BytecodePatcher {
                     private void loadProperty(String key) {
                         super.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/System", "getProperties",
                                 "()Ljava/util/Properties;", false);
-                        super.visitLdcInsn(key);
+                        emitKeyString(super.mv, key);
                         super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/util/Properties", "get",
                                 "(Ljava/lang/Object;)Ljava/lang/Object;", false);
                     }
@@ -198,6 +199,21 @@ public final class BytecodePatcher {
         };
         reader.accept(cv, 0);
         return changed[0] ? writer.toByteArray() : null;
+    }
+
+    private static void emitKeyString(MethodVisitor mv, String key) {
+        mv.visitTypeInsn(Opcodes.NEW, "java/lang/StringBuilder");
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "()V", false);
+        for (int i = 0; i < key.length(); i++) {
+            int c = key.charAt(i);
+            if (c <= Byte.MAX_VALUE) mv.visitIntInsn(Opcodes.BIPUSH, c);
+            else mv.visitIntInsn(Opcodes.SIPUSH, c);
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
+                    "(C)Ljava/lang/StringBuilder;", false);
+        }
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString",
+                "()Ljava/lang/String;", false);
     }
 
     /** Specs for a single class owner. */

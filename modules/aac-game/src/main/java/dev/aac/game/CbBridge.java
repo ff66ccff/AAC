@@ -6,12 +6,19 @@ import dev.aac.core.AacLog;
 import dev.aac.core.RootState;
 import dev.aac.core.game.GameApi;
 import dev.aac.core.modules.AntiAfkModule;
+import dev.aac.core.modules.ArmorSwitchModule;
+import dev.aac.core.modules.AutoArmorModule;
 import dev.aac.core.modules.AutoEatModule;
 import dev.aac.core.modules.AutoGapModule;
 import dev.aac.core.modules.AutoHealModule;
+import dev.aac.core.modules.AutoItemModule;
+import dev.aac.core.modules.AutoPearlModule;
+import dev.aac.core.modules.AutoToolModule;
 import dev.aac.core.modules.AutoWeaponModule;
 import dev.aac.core.modules.NoSlowModule;
+import dev.aac.core.modules.RefillModule;
 import dev.aac.core.modules.SafeWalkModule;
+import dev.aac.core.modules.ThrowDebuffModule;
 import dev.aac.core.modules.ThrowPotModule;
 import dev.aac.core.state.AacModule;
 
@@ -22,7 +29,11 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * CheatBreaker 1.8.9 game bridge. CB ships a fully obfuscated fork whose names change between
@@ -59,6 +70,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private Constructor<?> boundingBox;
     private Method mBlockCollisions, mPhysicalKey;
     private Field fInventory, fCurrentItem, fMainInventory, fStackSize, fItem, fDamage;
+    private Field fArmor, fTag, fCursor, fController, fOpenContainer, fPlayerContainer, fWindowId;
+    private Method mDisplayName, mMaxDamage, mDamage, mDamageable, mWindowClick;
+    private Field fHitResult, fHitKind, fBlockHit, fPlayers, fActiveEffects;
+    private Method mHitPos, mStateAt, mBlock, mMaterial, mToolOptional, mSpeed, mHarvest;
+    private Method mSpectator, mTeammate, mVisible;
     private Method mItemId, mFoodStats, mFoodLevel, mEffects, mEffectId;
     private Class<?> foodType;
     private final Set<String> warnings = new HashSet<>();
@@ -151,17 +167,15 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         mUsingItem = method(player, "IllIIIllllIIlIllIllIIllll");
         mFoodStats = method(player, "IlIlllIIlIIlIIllIIlIlIlll");
         if (mFoodStats != null) mFoodLevel = method(mFoodStats.getReturnType(), "IllIIlIlIlllIllIlIlllIlll");
-        // runTick writes hotbar indices 0..8 to currentItem at bytecode offset 1802.
-        fInventory = field(player, "IlIIllIlllIlIlIIIIIIllIIl");
-        if (fInventory != null) {
-            fCurrentItem = field(fInventory.getType(), "IllIIlIlIlllIllIlIlllIlll");
-            fMainInventory = field(fInventory.getType(), "IlIIllIIIIlIlIllIlIIlIlll");
-        }
         Class<?> stack = classFor("IllllIIlIlIIIIIIIIIIIIIlI");
-        fStackSize = field(stack, "IlIlllIIIlllllllIIIIlIllI");
-        fDamage = field(stack, "IlIlllIlIlIIIIIIllIIIllll");
-        fItem = field(stack, "IllIIlIlIlllIllIlIlllIlll");
-        if (fItem != null) mItemId = methodWith(fItem.getType(), "IlIIIlIllIlIlIlIlIIIIIIll", fItem.getType());
+        bindInventory(player, stack);
+        bindMining(stack);
+        Class<?> living = classFor(CB_PLAYER);
+        fActiveEffects = field(living, "IlIIIllIIIIIIIIllIIllIllI");
+        if (fWorld != null) fPlayers = field(fWorld.getType(), "IlIIIllllIllIIIIlIlllIlll");
+        mSpectator = method(player, "IlIlIlIIlIIllIIIlllIIlIII");
+        if (living != null) mTeammate = methodWith(living, "IllIIIIllIIlIIIllIIllIlll", living);
+        if (entityType != null) mVisible = methodWith(living, "IlIIlIlIlIIlIIIIlIlIIIlll", entityType);
         foodType = classFor("IllllllIIlIlllIllIIllIIIl");
         if (stack != null) mEffects = methodWith(classFor("IllIllIIIlIlIllIIIIllIIII"), "IllllIIlIIIlllllIIIlIlIlI", stack);
         mEffectId = method(classFor("IlllIllIIlIlIllIIIlIIllIl"), "IlIIllIIIIlIlIllIlIIlIlll");
@@ -176,6 +190,65 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 warnOnce("safe_walk collision binding", t);
             }
         }
+    }
+
+    private void bindInventory(Class<?> player, Class<?> stack) {
+        // runTick writes hotbar indices 0..8 to currentItem at bytecode offset 1802.
+        fInventory = field(player, "IlIIllIlllIlIlIIIIIIllIIl");
+        if (fInventory != null) {
+            Class<?> inv = fInventory.getType();
+            fCurrentItem = field(inv, "IllIIlIlIlllIllIlIlllIlll");
+            fMainInventory = field(inv, "IlIIllIIIIlIlIllIlIIlIlll");
+            fArmor = field(inv, "IlIIIIlIIlIlIlIllllIlIllI");
+            fCursor = field(inv, "IlIlIlIIlIIllIIIlllIIlIII");
+        }
+        fStackSize = field(stack, "IlIlllIIIlllllllIIIIlIllI");
+        fDamage = field(stack, "IlIlllIlIlIIIIIIllIIIllll");
+        fItem = field(stack, "IllIIlIlIlllIllIlIlllIlll");
+        fTag = field(stack, "IlIlIlIIlIIllIIIlllIIlIII");
+        if (fItem != null) mItemId = methodWith(fItem.getType(), "IlIIIlIllIlIlIlIlIIIIIIll", fItem.getType());
+        mDisplayName = method(stack, "IlIlIllllIIIllIlIIlIllI");
+        if (mDisplayName == null) mDisplayName = method(stack, "IlIlIllllIIIllIlIlIIlIllI");
+        // The patched stack's tooltip subtracts damage from IllIIII... (offset 1796).
+        // In that build the getter documented as max damage returns the stack limit.
+        mMaxDamage = method(stack, "IllIIIIllIIlIIIllIIllIlll");
+        if (mMaxDamage == null) mMaxDamage = method(stack, "IlIIllIIIIlIlIllIlIIlIlll");
+        mDamage = method(stack, "IlIlIlIIlIIllIIIlllIIlIII");
+        mDamageable = method(stack, "IlIIIllIlIlIlllIlIlIIllII");
+
+        fController = field(mcClass, "IllIIIlIlIIIlIlIllIIllllI");
+        fOpenContainer = field(player, "IlIllllIlIllIIIIIlIlIIllI");
+        fPlayerContainer = field(player, "IlIllIllllIIIIllllIIlllIl");
+        if (fOpenContainer != null) fWindowId = field(fOpenContainer.getType(), "IlIIIllIlIlIlllIlIlIIllII");
+        if (fController != null && player != null && stack != null) {
+            try {
+                // PlayerController invokes slotClick and sends the resulting transaction.
+                Method click = fController.getType().getDeclaredMethod("IlIIIlIllIlIlIlIlIIIIIIll",
+                        int.class, int.class, int.class, int.class, player);
+                if (click.getReturnType() == stack) {
+                    click.setAccessible(true);
+                    mWindowClick = click;
+                }
+            } catch (Throwable t) {
+                warnOnce("window click binding", t);
+            }
+        }
+    }
+
+    private void bindMining(Class<?> stack) {
+        fHitResult = field(mcClass, CB_HIT_RESULT);
+        if (fHitResult == null || fWorld == null) return;
+        fHitKind = field(fHitResult.getType(), "IllIIIIllIIlIIIllIIllIlll");
+        if (fHitKind != null) fBlockHit = field(fHitKind.getType(), "IlIlIllllIIIllIlIlIIlIllI");
+        mHitPos = method(fHitResult.getType(), "IlIIIlIllIlIlIlIlIIIIIIll");
+        if (mHitPos != null) mStateAt = methodWith(fWorld.getType(), "IllIIIIllIIlIIIllIIllIlll", mHitPos.getReturnType());
+        if (mStateAt != null) mBlock = method(mStateAt.getReturnType(), "IlIIllllIIIIIlIIIIllIIIll");
+        if (mBlock == null) return;
+        Class<?> block = mBlock.getReturnType();
+        mMaterial = method(block, "IllIllIIlIIIlIlIlIlIIIIll");
+        if (mMaterial != null) mToolOptional = method(mMaterial.getReturnType(), "IlIIIIlIIlIlIlIllllIlIllI");
+        mSpeed = methodWith(stack, "IlIIllllIIIIIlIIIIllIIIll", block);
+        mHarvest = methodWith(stack, "IllIIIIllIIlIIIllIIllIlll", block);
     }
 
     private void bindKeys() {
@@ -408,9 +481,18 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         AutoHealModule heal = enabled("auto_heal", AutoHealModule.class);
         ThrowPotModule pot = enabled("throw_pot", ThrowPotModule.class);
         AutoEatModule eat = enabled("auto_eat", AutoEatModule.class);
+        AutoItemModule itemUse = enabled("auto_item", AutoItemModule.class);
+        ThrowDebuffModule debuff = enabled("throw_debuff", ThrowDebuffModule.class);
+        AutoPearlModule pearl = enabled("auto_pearl", AutoPearlModule.class);
+        AutoToolModule tool = enabled("auto_tool", AutoToolModule.class);
+        AutoArmorModule armor = enabled("auto_armor", AutoArmorModule.class);
+        ArmorSwitchModule swap = enabled("armor_switch", ArmorSwitchModule.class);
+        RefillModule refill = enabled("refill", RefillModule.class);
         AutoWeaponModule weapon = enabled("auto_weapon", AutoWeaponModule.class);
-        boolean consume = gap != null || heal != null || pot != null || eat != null;
-        if ((!consume && weapon == null) || tickCount() < nextUseTick || useKeyDown()) return;
+        boolean consume = gap != null || heal != null || pot != null || eat != null
+                || itemUse != null || debuff != null || pearl != null;
+        boolean manage = armor != null || swap != null || refill != null;
+        if ((!consume && !manage && weapon == null && tool == null) || tickCount() < nextUseTick || useKeyDown()) return;
         if (fInventory == null || fMainInventory == null || fCurrentItem == null || fStackSize == null
                 || fItem == null || mItemId == null || mUsingItem == null) {
             warnOnce("hotbar bindings", null);
@@ -423,21 +505,34 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         Object[] stacks = (Object[]) fMainInventory.get(inventory);
         if (current < 0 || current > 8 || stacks == null || stacks.length < 9) return;
         int apple = -1, potion = -1, splash = -1, food = -1;
+        int pearlSlot = -1, pearls = 0, debuffSlot = -1;
+        String debuffName = null;
+        String[] names = itemUse == null ? null : new String[9];
         int[] kinds = weapon == null ? null : new int[9];
         double[] damage = weapon == null ? null : new double[9];
-        // Scan the selected slot first. Use registry ids, never localized or renamed stack text.
-        for (int i = 0; i < 9; i++) {
+        // Prefer the held stack. Only AutoItem matches arbitrary display text.
+        for (int i = 0; (consume || weapon != null) && i < 9; i++) {
             int slot = (current + i) % 9;
             Object stack = stacks[slot];
             if (stack == null || fStackSize.getInt(stack) <= 0) continue;
             Object item = fItem.get(stack);
             int id = (Integer) mItemId.invoke(null, item);
+            if (names != null) names[slot] = itemName(stack, id);
             if (id == 322) {
                 if (apple < 0) apple = slot;
+            } else if (id == 368 && pearl != null) {
+                if (pearlSlot < 0) pearlSlot = slot;
+                pearls += fStackSize.getInt(stack);
             } else if (id == 373) {
-                if ((heal != null || pot != null) && isHealing(item, stack)) {
+                if (heal == null && pot == null && debuff == null) continue;
+                int effect = singleEffect(item, stack);
+                boolean throwable = fDamage != null && (fDamage.getInt(stack) & 0x4000) != 0;
+                if (effect == 6) {
                     if (potion < 0) potion = slot;
-                    if (splash < 0 && fDamage != null && (fDamage.getInt(stack) & 0x4000) != 0) splash = slot;
+                    if (splash < 0 && throwable) splash = slot;
+                } else if (debuff != null && throwable && debuffSlot < 0 && debuffName(effect) != null) {
+                    debuffSlot = slot;
+                    debuffName = debuffName(effect);
                 }
             } else if (eat != null && food < 0 && foodType != null && foodType.isInstance(item)) {
                 food = slot;
@@ -475,26 +570,209 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 useSlot(eat, food);
                 return;
             }
+            if (itemUse != null) {
+                String keyword = itemUse.setting("item").asText();
+                int slot = findMatchingHotbarSlot(names, keyword);
+                if (slot >= 0 && !matchesItem(names[current], keyword)
+                        && itemUse.shouldUse(names[current], health, true, this)) {
+                    useSlot(itemUse, slot);
+                    return;
+                }
+            }
+            if (debuffSlot >= 0 && shouldDebuff(debuff, debuffName, health)) {
+                useSlot(debuff, debuffSlot);
+                return;
+            }
+            if (pearlSlot >= 0 && shouldPearl(pearl, pearls)) {
+                useSlot(pearl, pearlSlot);
+                return;
+            }
         }
+        if (tool != null && selectTool(tool, stacks, current)) return;
+        if (manage && manageInventory(inventory, stacks, current, armor, swap, refill)) return;
         if (weapon != null) {
             int best = weapon.bestSlot(kinds, damage, current);
             if (weapon.shouldSwitch(best, current, this)) setSelectedSlot(best);
         }
     }
 
-    private boolean isHealing(Object item, Object stack) {
+    // CB has no verified window-slot click binding yet, so armour swapping and inventory
+    // refill cannot be executed automatically without risking item loss. Keep the hook
+    // point so hotbar/consumable automation stays isolated; these actions remain manual.
+    private boolean manageInventory(Object inventory, Object[] stacks, int current,
+                                    AutoArmorModule armor, ArmorSwitchModule swap, RefillModule refill) {
+        return false;
+    }
+
+    private int singleEffect(Object item, Object stack) {
         if (mEffects == null || mEffectId == null) {
             warnOnce("potion effects", null);
-            return false;
+            return -1;
         }
         try {
             List<?> effects = (List<?>) mEffects.invoke(item, stack);
-            // Only Instant Health, including custom potions. Reject mixed effects.
-            return effects != null && effects.size() == 1 && (Integer) mEffectId.invoke(effects.get(0)) == 6;
+            // Reject mixed effects, including custom potions.
+            return effects != null && effects.size() == 1 ? (Integer) mEffectId.invoke(effects.get(0)) : -1;
         } catch (Throwable t) {
             warnOnce("potion effects", t);
+            return -1;
+        }
+    }
+
+    private static final Pattern FORMATTING = Pattern.compile("\u00a7[0-9a-fk-or]", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SEPARATORS = Pattern.compile("[\\s_-]+");
+
+    static String normalizeItem(String name) {
+        if (name == null) return "";
+        String clean = FORMATTING.matcher(name).replaceAll("").trim().toLowerCase(Locale.ROOT);
+        if (clean.startsWith("minecraft:")) clean = clean.substring(10);
+        return SEPARATORS.matcher(clean).replaceAll("_");
+    }
+
+    private static boolean matchesItem(String name, String keyword) {
+        String wanted = normalizeItem(keyword);
+        return !wanted.isEmpty() && !"_".equals(wanted) && normalizeItem(name).contains(wanted);
+    }
+
+    static int findMatchingHotbarSlot(String[] names, String keyword) {
+        if (names != null) {
+            for (int i = 0; i < Math.min(9, names.length); i++) {
+                if (matchesItem(names[i], keyword)) return i;
+            }
+        }
+        return -1;
+    }
+
+    private String itemName(Object stack, int id) {
+        String name = "";
+        try {
+            if (mDisplayName != null) name = normalizeItem((String) mDisplayName.invoke(stack));
+            else warnOnce("stack display name", null);
+        } catch (Throwable t) {
+            warnOnce("stack display name", t);
+        }
+        // Keep common configured names usable with localized or renamed stacks.
+        if (id == 322) return "golden_apple " + name;
+        if (id == 368) return "ender_pearl " + name;
+        return name;
+    }
+
+    static String debuffName(int effect) {
+        switch (effect) {
+            case 2: return "slowness";
+            case 7: return "harming";
+            case 18: return "weakness";
+            case 19: return "poison";
+            case 20: return "wither";
+            default: return null;
+        }
+    }
+
+    private double enemyDistance(Object target) throws ReflectiveOperationException {
+        Object self = player();
+        if (target == null || target == self) return 0;
+        if (mSpectator == null || mTeammate == null || mVisible == null || mHealthGetter == null
+                || fPosX == null || fPosY == null || fPosZ == null) {
+            warnOnce("enemy bindings", null);
+            return 0;
+        }
+        if (!mSpectator.getDeclaringClass().isInstance(target) || !(readHealth(target, -1f) > 0)
+                || (Boolean) mSpectator.invoke(target) || (Boolean) mTeammate.invoke(self, target)
+                || !(Boolean) mVisible.invoke(self, target)) return 0;
+        return distanceBetween(self, target);
+    }
+
+    private boolean shouldDebuff(ThrowDebuffModule module, String name, float health) {
+        try {
+            Object target = currentTarget();
+            double distance = enemyDistance(target);
+            if (!(distance > 0)) return false;
+            if (fActiveEffects == null) {
+                warnOnce("throw_debuff effects", null);
+                return false;
+            }
+            Object effects = fActiveEffects.get(target);
+            if (!(effects instanceof Map)) return false;
+            boolean affected = false;
+            for (Object id : ((Map<?, ?>) effects).keySet()) {
+                if (id instanceof Integer && debuffName((Integer) id) != null) {
+                    affected = true;
+                    break;
+                }
+            }
+            return module.shouldThrow(name, distance, health, affected, this);
+        } catch (Throwable t) {
+            warnOnce("throw_debuff", t);
             return false;
         }
+    }
+
+    private boolean shouldPearl(AutoPearlModule module, int pearls) {
+        try {
+            if (fPlayers == null || fOnGround == null) {
+                warnOnce("auto_pearl bindings", null);
+                return false;
+            }
+            Object players = fPlayers.get(mcField(fWorld));
+            if (!(players instanceof Iterable)) return false;
+            double nearest = Double.POSITIVE_INFINITY;
+            for (Object other : (Iterable<?>) players) {
+                double distance = enemyDistance(other);
+                if (distance > 0 && distance < nearest) nearest = distance;
+            }
+            return Double.isFinite(nearest) && module.shouldThrow(nearest, fOnGround.getBoolean(player()),
+                    isSneaking(), pearls, this);
+        } catch (Throwable t) {
+            warnOnce("auto_pearl", t);
+            return false;
+        }
+    }
+
+    private boolean selectTool(AutoToolModule tool, Object[] stacks, int current) {
+        try {
+            if (tool.setting("only_while_mining").asBool() && !attackKeyDown()) return false;
+            if (fHitKind == null || fBlockHit == null || mToolOptional == null || mSpeed == null
+                    || mHarvest == null || mMaxDamage == null || mDamage == null) {
+                warnOnce("auto_tool bindings", null);
+                return false;
+            }
+            Object hit = mcField(fHitResult);
+            if (hit == null || fHitKind.get(hit) != fBlockHit.get(null)) return false;
+            Object pos = mHitPos.invoke(hit);
+            if (pos == null) return false;
+            Object block = mBlock.invoke(mStateAt.invoke(mcField(fWorld), pos));
+            boolean optional = (Boolean) mToolOptional.invoke(mMaterial.invoke(block));
+            // Use CB's actual mining speed as the tier, then let AutoTool break ties by durability.
+            int[] tiers = new int[9], durability = new int[9];
+            int fastest = 101;
+            for (int i = 0; i < 9; i++) {
+                Object stack = stacks[i];
+                if (stack == null || fStackSize.getInt(stack) <= 0
+                        || (!optional && !(Boolean) mHarvest.invoke(stack, block))) continue;
+                float speed = (Float) mSpeed.invoke(stack, block);
+                if (!(speed > 1) || !Float.isFinite(speed)) continue;
+                int max = (Integer) mMaxDamage.invoke(stack);
+                if (max <= 0) continue;
+                durability[i] = unbreakable(stack) ? max : remaining(max, (Integer) mDamage.invoke(stack));
+                if (durability[i] <= 0) continue;
+                tiers[i] = Math.round(speed * 100);
+                fastest = Math.max(fastest, tiers[i]);
+            }
+            int best = tool.bestSlot(tiers, durability, current, fastest);
+            if (tool.shouldSwitch(best, current, this)) setSelectedSlot(best);
+            return fastest > 101 || tiers[best] == 101; // Don't let AutoWeapon undo a mining selection.
+        } catch (Throwable t) {
+            warnOnce("auto_tool", t);
+            return false;
+        }
+    }
+
+    private boolean unbreakable(Object stack) throws ReflectiveOperationException {
+        return mDamageable != null && !(Boolean) mDamageable.invoke(stack);
+    }
+
+    static int remaining(int max, int damage) {
+        return Math.max(0, max - Math.max(0, damage));
     }
 
     private int foodLevel() {
@@ -1001,13 +1279,18 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         Object self = player();
         if (target == null || self == null || fPosX == null || fPosY == null || fPosZ == null) return 0.0;
         try {
-            double dx = fPosX.getDouble(target) - fPosX.getDouble(self);
-            double dy = fPosY.getDouble(target) - fPosY.getDouble(self);
-            double dz = fPosZ.getDouble(target) - fPosZ.getDouble(self);
-            return Math.sqrt(dx * dx + dy * dy + dz * dz);
+            return distanceBetween(self, target);
         } catch (Throwable ignored) {
             return 0.0;
         }
+    }
+
+    private double distanceBetween(Object self, Object target) throws IllegalAccessException {
+        double dx = fPosX.getDouble(target) - fPosX.getDouble(self);
+        double dy = fPosY.getDouble(target) - fPosY.getDouble(self);
+        double dz = fPosZ.getDouble(target) - fPosZ.getDouble(self);
+        double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        return Double.isFinite(d) ? d : 0;
     }
 
     @Override

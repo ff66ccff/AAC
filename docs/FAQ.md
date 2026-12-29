@@ -7,7 +7,7 @@ A：AAC（Aether Assist Client）是面向 Java 版 Minecraft 的模块化热注
 A：AAC 仅用于学习与个人使用。请遵守所连接服务器、客户端和启动器的规则；项目不保证规避任何反作弊检测。
 
 **Q：目前支持哪些客户端和版本？**  
-A：当前实测集中在 Minecraft 1.8.9：官方 Vanilla、Forge + OptiFine、Lunar Client 和 CheatBreaker 都验证过 premain 与热 attach。
+A：当前实测集中在 Minecraft 1.8.9。Vanilla 与 Forge + OptiFine 有冷启动和热 attach 历史记录；2026 年 12 月 29 日的 CB 2026.11.0 和 Lunar 实测通过热 attach，tick 持续增长。CB/Lunar 本轮没有验证进世界后的 HUD、ClickGUI 或模块画面，不能把注入成功当成功能验收；详见[验证记录](VERIFICATION_LOG.md)。
 
 **Q：CheatBreaker 的实测范围是什么？**  
 A：[2026 年 12 月 29 日客户端实测记录](VERIFICATION_LOG.md#2026-12-29-1758-cheatbreaker-与-lunar-client-实测记录)记录了 CheatBreaker 2026.11.0 构建；CB 的 HUD/ClickGUI 使用自身字体渲染，但并非所有模块数据桥接都已接入。
@@ -90,8 +90,8 @@ A：`CbBridge` 已接入当前准星结果和实体目标字段的绑定/读取�
 **Q：如何重新探测 CB 字段？**
 A：给 CB 的 JVM 参数加入 `-Daac.cbprobe=true`，启动后查看 AAC 日志中的 `cbprobe` 条目。桥接会在安装阶段和首次 tick 打印 Minecraft/玩家字段及可用对象信息，可据此重新核对当前构建的字段名与类型；探测记录可参考[CB 盔甲与药水记录](CB_ARMOR_POTIONS.md)。
 
-**Q：Xray、Chams 和 Block ESP 现在做到哪一步？**
-A：Xray 已接入 `renderBlockCancel`，VanillaBridge 会按 Xray 开关和白名单取消方块绘制；设置变化后的区块重建、遮挡矿石显示和关闭后的地形恢复仍待进世界实测。VanillaBridge 也已接入 Chams 单次可见绘制及正常返回时的颜色、纹理和多边形状态恢复；异常退出后只会在后续 tick/覆盖层回调尝试清理，且仍待真实渲染环境验收。Block ESP 已有方块筛选和 2D 屏幕投影，标记位置与跟随效果待实测；3D 世界轮廓/填充尚未完成。`tracers` 仍是屏幕空间绘制。详情见[已知问题](KNOWN_ISSUES.md)和[渲染 Hook 记录](RENDER_HOOKS.md)。
+**Q：Xray、Chams 和 Block ESP 的 P0 进展如何？**
+A：P0 的 Xray 白名单取消判定已接入 Vanilla、Forge 和 Lunar；切换设置后的区块重建、包围矿石显示及关闭后的地形恢复尚未进世界验证，CB 未接入该 hook。Chams 已接入实体绘制前着色和正常返回时的状态恢复，异常退出清理与后续实体/HUD 是否残留状态仍待验证。Block ESP、Search 和 Spawner Finder 已有方块筛选及 2D 屏幕投影路径，标记位置和跟随效果尚未实测；3D 世界轮廓/填充未完成。这些接线进展不等于游戏内通过。见[已知问题](KNOWN_ISSUES.md)、[渲染 Hook 记录](RENDER_HOOKS.md)和[游戏内验证计划](IN_WORLD_TEST_PLAN.md)。
 
 **Q：杀毒软件为什么可能误报？**  
 A：Java agent、JVM attach 和字节码改写容易被启发式规则标记；AAC 关注最小改动，但不提供规避检测保证。请核对来源、构建产物和源码后再决定是否信任。
@@ -113,7 +113,7 @@ A：CB 1.8.9 的聊天发送目标已加入 hook 计划，实测日志确认目�
 
 **Q：当前有多少模块和语言键？**
 
-A：`Modules.ids()` 当前包含 99 个唯一模块 ID；Python 解析 `en_us.json` 和 `zh_cn.json` 均得到 441 个顶层键。模块注册数量不代表每个模块都已在各客户端接通。
+A：`Modules.ids()` 当前包含 99 个唯一模块 ID；Python 解析 `modules/aac-core/src/main/resources/assets/aac/lang/en_us.json` 和 `zh_cn.json` 均得到 441 个顶层键。模块注册数量不代表每个模块都已在各客户端接通。
 
 **Q：如何运行档案、语言和汇总检查？**
 

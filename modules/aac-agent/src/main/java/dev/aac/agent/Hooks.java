@@ -32,17 +32,23 @@ public final class Hooks {
     public static final String PACKET_SEND = "packetSend";
     public static final String PACKET_CANCEL = "packetCancel";
     public static final String PACKET_RECEIVE = "packetReceive";
-    public static final String RUNTIME_KEY = "aac.runtime";
-    public static final String PACKET_SEND_KEY = "aac.packetSend";
-    public static final String PACKET_CANCEL_KEY = "aac.packetCancel";
-    public static final String PACKET_RECEIVE_KEY = "aac.packetReceive";
-    public static final String CHAT_KEY = "aac.chat";
-    public static final String BLOCK_CANCEL_KEY = "aac.blockCancel";
+    public static final String RUNTIME_KEY = reconstruct(new int[]{97, 97, 99, 46, 114, 117, 110, 116, 105, 109, 101});
+    public static final String PACKET_SEND_KEY = reconstruct(new int[]{97, 97, 99, 46, 112, 97, 99, 107, 101, 116, 83, 101, 110, 100});
+    public static final String PACKET_CANCEL_KEY = reconstruct(new int[]{97, 97, 99, 46, 112, 97, 99, 107, 101, 116, 67, 97, 110, 99, 101, 108});
+    public static final String PACKET_RECEIVE_KEY = reconstruct(new int[]{97, 97, 99, 46, 112, 97, 99, 107, 101, 116, 82, 101, 99, 101, 105, 118, 101});
+    public static final String CHAT_KEY = reconstruct(new int[]{97, 97, 99, 46, 99, 104, 97, 116});
+    public static final String BLOCK_CANCEL_KEY = reconstruct(new int[]{97, 97, 99, 46, 98, 108, 111, 99, 107, 67, 97, 110, 99, 101, 108});
 
     private static final List<String> LOG = Collections.synchronizedList(new ArrayList<String>());
     private static volatile boolean logging;
 
     private Hooks() {}
+
+    public static String reconstruct(int[] codes) {
+        char[] chars = new char[codes.length];
+        for (int i = 0; i < codes.length; i++) chars[i] = (char) codes[i];
+        return new String(chars);
+    }
 
     /**
      * Registers the runtime object that patched classes dispatch to. Objects that are not a

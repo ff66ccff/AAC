@@ -1,6 +1,6 @@
 # 场景档案与模块推荐
 
-本文按仓库内五份 JSON 预设和 `Modules.ids()` 整理。当前共登记 **99 个模块 ID**。场景建议中的模块 ID 均来自注册表；未列出的设置沿用模块默认值。开启模块数按各 JSON 中 `moduleState.enabled` 为 `true` 的条目统计。
+本文按仓库内五份 JSON 预设和 `Modules.ids()` 整理。当前共登记 **99 个模块 ID**，`en_us.json` 有 **441 个顶层本地化键**。场景建议中的模块 ID 均来自注册表；未列出的设置沿用模块默认值。开启模块数按各 JSON 中 `moduleState.enabled` 为 `true` 的条目统计。
 
 ## 预设档案定位
 
@@ -14,11 +14,41 @@
 
 `skywars` 与 `bedwars` 还都设有 `w_tap` chance 0.8、delay 2，`hit_select` 为 `DYNAMIC` 且 wait_ticks 2，`triggerbot` range 3.2，`fullbright` gamma 8，`tracers` distance 96，`throw_pot` health 14、`auto_heal` health 12、`auto_totem` health 6；两者都给 `aim_assist` 绑定键码 33。`bedwars` 额外启用 `bridge_assist`、`scaffold` 和 `chest_stealer`（only_valuable 为 true）。
 
+五份档案都未写入 `aim_assist.smooth_speed`、`aim_assist.max_step`、`aim_assist.switch_margin`、`aim_assist.sticky_ticks` 或 `auto_clicker.jitter_mode`，因此分别使用默认值 `0.5`、`10.0`、`1.0`、`8` 和 `UNIFORM`。档案中的 `auto_clicker.jitter` 原值依次为 `0.15`、`0.18`、`0.22`、`0.16`、`0.16`，对应 `legit`、`balanced`、`rage`、`skywars`、`bedwars`。
+
+档案实际写入的 `settings` 模块键如下；未列出的模块没有 `settings` 对象：
+
+| 档案 | `settings` 模块键 |
+| --- | --- |
+| `legit` | `aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`compass`、`watermark`、`scoreboard`、`rearview`、`friends` |
+| `balanced` | `aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`reach`、`tracers`、`watermark`、`search`、`anti_debuff`、`projectiles`、`spawner_finder`、`auto_item`、`chat_filter`、`name_protect` |
+| `rage` | `aim_assist`、`auto_clicker`、`reach`、`velocity`、`w_tap`、`hit_select`、`silent_aura`、`triggerbot`、`backtrack`、`anti_bot`、`fast_place`、`chest_stealer`、`throw_pot`、`tracers`、`anti_fireball`、`anti_debuff`、`auto_gap`、`throw_debuff`、`macros`、`rearview`、`blink` |
+| `skywars` | `aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`no_hit_delay`、`reach`、`triggerbot`、`fullbright`、`tracers`、`throw_pot`、`auto_heal`、`auto_totem`、`auto_gap`、`anti_fireball`、`keystrokes`、`projectiles`、`friends` |
+| `bedwars` | `aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`no_hit_delay`、`reach`、`triggerbot`、`fullbright`、`tracers`、`throw_pot`、`auto_heal`、`auto_totem`、`scaffold`、`chest_stealer`、`auto_gap`、`anti_fireball`、`keystrokes`、`throw_debuff`、`auto_item`、`inventory_manager` |
+
 ## 按场景挑选模块
 
 下列是可按需组合的建议，不要求一次全部开启。战斗类和自动化模块是否可用、是否符合服务器规则，取决于具体环境；多人服务器请遵守其规则。
 
-游戏内 HUD 控件必须启用对应模块才会显示（HUD 编辑器中已知控件可预览）；可按需要组合：基础状态可用 `watermark`、`coords_fps`、`clock`、`compass`；战斗信息可用 `target_indicator`、`reach_display`、`duel_info`；状态与操作可用 `potion_status`、`armor_status`、`keystrokes`；界面和周边信息可用 `text_gui`、`radar`、`friends`。这 13 个模块分别控制同名或对应的 HUD 控件，具体门控关系见 [`docs/HUD_WIDGETS.md`](HUD_WIDGETS.md)。其中 `duel_info` 需要有决斗数据才会显示双方信息，`friends` 需要先有好友名单；启用模块本身不会生成这些数据。
+游戏内 HUD 控件必须启用对应模块才会显示；HUD 编辑器会绕过这些模块门控来预览已知控件。13 个控件的实际门控关系如下：
+
+| HUD 控件 ID | 门控模块 ID |
+| --- | --- |
+| `watermark` | `watermark` |
+| `coords` | `coords_fps` |
+| `potions` | `potion_status` |
+| `armor` | `armor_status` |
+| `arraylist` | `text_gui` |
+| `target_info` | `target_indicator` |
+| `radar` | `radar` |
+| `keystrokes` | `keystrokes` |
+| `clock` | `clock` |
+| `compass` | `compass` |
+| `reach_display` | `reach_display` |
+| `duel_info` | `duel_info` |
+| `friends` | `friends` |
+
+具体布局和编辑器行为见 [HUD 控件文档](HUD_WIDGETS.md)。`duel_info` 需要已有决斗数据，`reach_display` 需要已有攻击距离记录，`friends` 需要好友名单；启用模块本身不会生成这些数据。
 
 ### 空岛战争（SkyWars）
 
@@ -56,7 +86,16 @@
 
 ## 场景参数建议
 
-这些值直接取自对应 JSON 中存在的设置项；某档案没有为某模块写入设置时，使用模块默认值，不在这里臆造参数。AimAssist 现有 `sticky_ticks` 和 `switch_margin` 也可在档案 `settings.aim_assist` 中覆盖；它们分别控制目标黏着时长和切换余量，省略时使用默认值 8 和 1.0。例如：`{"aim_assist":{"sticky_ticks":8,"switch_margin":1.0}}`。
+这些值直接取自对应 JSON 中存在的设置项；某档案没有为某模块写入设置时，使用模块默认值，不在这里臆造参数。AimAssist 的 `smooth_speed`、`max_step`、`switch_margin` 和 `sticky_ticks`，以及 AutoClicker 的 `jitter_mode`，都可以在对应的 `settings.aim_assist` 或 `settings.auto_clicker` 中覆盖。例如：
+
+```json
+{
+  "settings": {
+    "aim_assist": {"smooth_speed": 0.5, "max_step": 10},
+    "auto_clicker": {"jitter": 10, "jitter_mode": "UNIFORM"}
+  }
+}
+```
 
 | 场景 | 参考参数 |
 | --- | --- |
@@ -82,3 +121,5 @@
 ## 反检测与使用边界
 
 `legit` 档位的数值更保守，例如较低的 Aim Assist range/speed、10 CPS、较低 jitter、关闭 burst，以及较弱的 Velocity 水平缩放。`balanced` 和 `rage` 参数更激进，模块也更多。保守参数不代表不可检测，也不保证符合任何服务器规则；多人环境应优先遵守服务器规定，避免使用被禁止的自动战斗、透视或自动化功能。
+
+报告行数：125
