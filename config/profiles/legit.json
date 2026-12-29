@@ -1,0 +1,56 @@
+{
+  "name": "legit",
+  "description": "偏向自然操作与基础辅助的低强度预设。",
+  "version": 1,
+  "moduleState": {
+    "enabled": {
+      "sprint": true,
+      "aim_assist": true,
+      "auto_clicker": true,
+      "w_tap": true,
+      "hit_select": true,
+      "velocity": true,
+      "fullbright": true,
+      "keystrokes": true,
+      "clock": true,
+      "potion_status": true,
+      "armor_status": true,
+      "coords": true,
+      "fps": true,
+      "reach_display": true,
+      "text_gui": true
+    },
+    "keybinds": {},
+    "settings": {
+      "aim_assist": {
+        "range": 10,
+        "speed": 110,
+        "smoothness": 0.8,
+        "vertical": true,
+        "mode": "HUMAN",
+        "humanize": "HUMAN"
+      },
+      "auto_clicker": {
+        "cps": 10,
+        "jitter": 0.15,
+        "mode": "HUMAN",
+        "humanize": "HUMAN",
+        "burst": false
+      },
+      "w_tap": {
+        "mode": "SPRINT_RESET",
+        "chance": 0.5,
+        "delay": 2
+      },
+      "hit_select": {
+        "mode": "DYNAMIC",
+        "wait_ticks": 2
+      },
+      "velocity": {
+        "horizontal": 85,
+        "vertical": 100,
+        "chance": 100
+      }
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "name": "balanced",
+  "description": "兼顾战斗辅助、可视化与常用 HUD 的中等强度预设。",
+  "version": 1,
+  "moduleState": {
+    "enabled": {
+      "sprint": true,
+      "aim_assist": true,
+      "auto_clicker": true,
+      "w_tap": true,
+      "hit_select": true,
+      "velocity": true,
+      "reach": true,
+      "fullbright": true,
+      "keystrokes": true,
+      "clock": true,
+      "potion_status": true,
+      "armor_status": true,
+      "coords": true,
+      "fps": true,
+      "reach_display": true,
+      "text_gui": true,
+      "tracers": true,
+      "nametags": true,
+      "player_esp": true,
+      "chams": true,
+      "target_info": true,
+      "radar": true
+    },
+    "keybinds": {},
+    "settings": {
+      "aim_assist": {
+        "range": 20,
+        "speed": 170,
+        "smoothness": 0.65,
+        "vertical": true,
+        "mode": "HUMAN",
+        "humanize": "HUMAN"
+      },
+      "auto_clicker": {
+        "cps": 12,
+        "jitter": 0.18,
+        "mode": "HUMAN",
+        "humanize": "HUMAN",
+        "burst": true
+      },
+      "w_tap": {
+        "mode": "SPRINT_RESET",
+        "chance": 0.5,
+        "delay": 2
+      },
+      "hit_select": {
+        "mode": "DYNAMIC",
+        "wait_ticks": 2
+      },
+      "velocity": {
+        "horizontal": 80,
+        "vertical": 100,
+        "chance": 100
+      },
+      "reach": {
+        "range": 3.15
+      },
+      "tracers": {
+        "color": 4278255360,
+        "players_only": true,
+        "through_walls": false
+      }
+    }
+  }
+}

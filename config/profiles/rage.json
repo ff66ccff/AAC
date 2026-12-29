@@ -1,0 +1,98 @@
+{
+  "name": "rage",
+  "description": "高强度战斗与自动化功能预设，适合本地测试和功能验证。",
+  "version": 1,
+  "moduleState": {
+    "enabled": {
+      "aim_assist": true,
+      "auto_clicker": true,
+      "reach": true,
+      "velocity": true,
+      "w_tap": true,
+      "hit_select": true,
+      "silent_aura": true,
+      "triggerbot": true,
+      "backtrack": true,
+      "anti_bot": true,
+      "scaffold": true,
+      "fast_place": true,
+      "chest_stealer": true,
+      "auto_tool": true,
+      "auto_armor": true,
+      "throw_pot": true,
+      "refill": true,
+      "bridge_assist": true,
+      "fullbright": true,
+      "tracers": true,
+      "chams": true,
+      "nametags": true,
+      "player_esp": true,
+      "text_gui": true,
+      "target_info": true,
+      "radar": true,
+      "keystrokes": true
+    },
+    "keybinds": {},
+    "settings": {
+      "aim_assist": {
+        "range": 60,
+        "speed": 280,
+        "smoothness": 0.45,
+        "vertical": true,
+        "mode": "HUMAN",
+        "humanize": "HUMAN"
+      },
+      "auto_clicker": {
+        "cps": 16,
+        "jitter": 0.22,
+        "mode": "HUMAN",
+        "humanize": "HUMAN",
+        "burst": true
+      },
+      "reach": {
+        "range": 3.6
+      },
+      "velocity": {
+        "horizontal": 60,
+        "vertical": 100,
+        "chance": 100
+      },
+      "w_tap": {
+        "chance": 1.0,
+        "delay": 2
+      },
+      "hit_select": {
+        "mode": "ALWAYS"
+      },
+      "silent_aura": {
+        "range": 4.5
+      },
+      "triggerbot": {
+        "range": 3.2,
+        "delay": 0
+      },
+      "backtrack": {
+        "delay": 100
+      },
+      "anti_bot": {
+        "mode": "HYPIXEL"
+      },
+      "fast_place": {
+        "delay": 0
+      },
+      "chest_stealer": {
+        "delay": 2,
+        "chance": 100
+      },
+      "throw_pot": {
+        "health": 14,
+        "delay": 2
+      },
+      "tracers": {
+        "color": 4278255360,
+        "players_only": true,
+        "through_walls": false
+      }
+    }
+  }
+}
