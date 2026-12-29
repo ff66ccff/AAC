@@ -85,6 +85,38 @@ class BindManagerTest {
     }
 
     @Test
+    void sharedKeyConflictDisappearsAfterRebinding() {
+        ModuleManager modules = new ModuleManager();
+        DummyModule second = register(modules, "second", 42);
+        register(modules, "first", 42);
+        BindManager binds = new BindManager(modules);
+
+        List<KeybindConflictModel.Conflict> conflicts = binds.conflicts();
+        assertEquals(1, conflicts.size());
+        assertEquals(42, conflicts.get(0).keyCode);
+        assertEquals(Arrays.asList("first", "second"), conflicts.get(0).moduleIds);
+        assertTrue(binds.wouldConflict("first", 42));
+
+        second.setKeybind(7);
+
+        assertTrue(binds.conflicts().isEmpty());
+        assertFalse(binds.wouldConflict("first", 42));
+    }
+
+    @Test
+    void checksProposedKeyWithoutChangingBindings() {
+        ModuleManager modules = new ModuleManager();
+        register(modules, "first", 42);
+        DummyModule second = register(modules, "second", 7);
+        BindManager binds = new BindManager(modules);
+
+        assertTrue(binds.wouldConflict("second", 42));
+        assertFalse(binds.wouldConflict("second", 7));
+        assertEquals(7, second.keybind());
+        assertTrue(binds.conflicts().isEmpty());
+    }
+
+    @Test
     void constructorRejectsNullModuleManager() {
         assertThrows(IllegalArgumentException.class, () -> new BindManager(null));
     }

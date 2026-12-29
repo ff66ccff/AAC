@@ -11,6 +11,7 @@ import java.util.Set;
 /** Dispatches key presses to modules with matching key bindings. */
 public final class BindManager {
     private final ModuleManager modules;
+    private final KeybindConflictModel conflictModel = new KeybindConflictModel();
     private final Set<Integer> downKeys = new LinkedHashSet<Integer>();
 
     /** Creates a dispatcher for the given module registry. */
@@ -79,6 +80,24 @@ public final class BindManager {
             sorted.put(key, Collections.unmodifiableList(result.get(key)));
         }
         return Collections.unmodifiableMap(sorted);
+    }
+
+    /** Returns current keybind conflicts in ascending key code order. */
+    public List<KeybindConflictModel.Conflict> conflicts() {
+        return conflictModel.conflicts(keybindsByModule());
+    }
+
+    /** Checks whether another module uses the proposed key without changing any bindings. */
+    public boolean wouldConflict(String moduleId, int keyCode) {
+        return conflictModel.hasConflict(keybindsByModule(), moduleId, keyCode);
+    }
+
+    private Map<String, Integer> keybindsByModule() {
+        Map<String, Integer> keybinds = new LinkedHashMap<String, Integer>();
+        for (AacModule module : modules.all()) {
+            keybinds.put(module.id(), Integer.valueOf(module.keybind()));
+        }
+        return keybinds;
     }
 
     /** Returns whether the key is currently tracked as down. */
