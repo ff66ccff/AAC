@@ -21,7 +21,7 @@ AAC 是面向 Java 版 Minecraft 的跨版本热注入层，以 ghost client 风
 
 M0 工程骨架已完成。源码注册 **99 个内置模块**（含 `duel_info` 和新增的 `no_click_delay`），分为六类：战斗 18 个、移动 16 个、渲染 25 个、物品栏 14 个、世界 8 个、HUD 18 个。模块注册数不代表所有模块都已接入游戏行为。开发版启动时注册的模块以 [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 为准。
 
-简体中文和英文语言文件各有 **438 个 i18n 键**，两份文件的键完全一致，涵盖全部 99 个模块的名称和说明，也包括 AimAssist 的两个设置键 `setting.switch_margin` 和 `setting.sticky_ticks`。键名约定和校验方法见[本地化指南](docs/LOCALIZATION.md)。
+简体中文和英文语言文件各有 **441 个 i18n 键**，两份文件的键完全一致，涵盖全部 99 个模块的名称和说明，以及设置等界面文本。键名约定和校验方法见[本地化指南](docs/LOCALIZATION.md)。
 
 Minecraft 1.8.9 的四个客户端均已实测冷启动（`premain`）、热 attach 和 HUD / ClickGUI 绘制。各模块能否正常工作，还取决于客户端桥接提供的数据和操作。
 
@@ -35,7 +35,7 @@ Minecraft 1.8.9 的四个客户端均已实测冷启动（`premain`）、热 att
 
 CB 的攻击、使用、前进和跳跃键位已通过实测，`world`、`screen` 和 `GameSettings` 字段已绑定。盔甲和药水数据已接入 HUD。实体列表字段已绑定，列表内容仍待实测。准星目标还需进入世界后在运行时探测 `hitResult` 字段。
 
-Minecraft 1.8.9 的 Vanilla/OptiFine 和 Forge 已通过 OBF/SRG 聊天 hook 支持本地命令 `.help`、`.toggle`、`.modules`、`.profile` 和 `.lang`。CB 尚未接入聊天 hook。agent 已接入世界渲染 hook，`VanillaBridge` 已能收集方块和实体回调，3D 世界渲染仍未完成。各端实测范围与后续计划见[兼容性矩阵](docs/COMPATIBILITY.md)、[已知问题](docs/KNOWN_ISSUES.md)和[路线图](docs/ROADMAP.md)。
+Minecraft 1.8.9 的 Vanilla/OptiFine 和 Forge 已通过 OBF/SRG 聊天 hook 支持本地命令 `.help`、`.toggle`、`.modules`、`.profile` 和 `.lang`。CB 聊天发送 hook 已接入，CB 1.8.9 日志确认目标方法已改写；本地命令拦截和普通聊天放行仍待 CB 游戏内验证。Vanilla/Forge 已接入 `BlockPos` 与 `renderEntity` 世界渲染 hook，Vanilla bridge 可收集方块位置和实体回调；CB 尚未覆盖这些回调。3D 替换绘制和 CB 准星目标等实机验证仍待完成。Panic 全关、视角平滑与抖动模型、`aac.nolog` 文件日志开关已实现；`aac.nolog` 不关闭周期统计 stdout。核心微基准覆盖模块 tick 分发、HUD 文本格式化和 ESP 方框投影，测量边界与结果见[性能基准](docs/BENCHMARKS.md)。各端范围与后续计划见[兼容性矩阵](docs/COMPATIBILITY.md)、[已知问题](docs/KNOWN_ISSUES.md)和[路线图](docs/ROADMAP.md)。
 
 ### HUD 与 ClickGUI
 
@@ -247,6 +247,7 @@ AAC/
 | [模块接入状态](docs/WIRING_STATUS.md) | 按源码列出模块已接入的游戏接口和回调。 |
 | [功能缺口](docs/GAP_ANALYSIS.md) | 按优先级梳理待接入的功能和待验证的行为。 |
 | [已知问题](docs/KNOWN_ISSUES.md) | 汇总当前版本的功能限制和未解决的问题。 |
+| [游戏内验证计划](docs/IN_WORLD_TEST_PLAN.md) | 按客户端列出已有接线的游戏内验证步骤与判定边界。 |
 | [路线图](docs/ROADMAP.md) | 介绍各阶段的开发目标和里程碑进度。 |
 | [变更记录](docs/CHANGELOG.md) | 按更新批次记录功能、修复和测试变化。 |
 
@@ -263,7 +264,9 @@ AAC/
 | [渲染回调](docs/RENDER_HOOKS.md) | 区分已接入的渲染回调和计划中的世界渲染功能。 |
 | [本地化](docs/LOCALIZATION.md) | 介绍翻译键命名、语言切换和缺失翻译的回退规则。 |
 | [反检测设计](docs/ANTI_DETECTION.md) | 说明行为拟真模型的设计和验证范围。 |
+| [反检测审计](docs/ANTI_DETECTION_AUDIT.md) | 按源码梳理可观察面、已实现的缓解措施和仍存限制；不构成规避保证。 |
 | [性能与测量](docs/PERFORMANCE.md) | 解释 tick 间隔和渲染回调计数的含义，并列出基准测试计划。 |
+| [核心微基准](docs/BENCHMARKS.md) | 说明三项独立 JVM 微基准的测量方法、局限和当前结果。 |
 | [测试与集成验证](docs/TESTING.md) | 列出测试覆盖范围和集成验证步骤。 |
 | [冒烟测试](docs/SMOKE_TEST.md) | 说明如何核对冷启动、热 attach 和界面绘制结果。 |
 | [客户端回归](docs/CLIENT_REGRESSION.md) | 说明如何运行 Forge 和 Lunar 的回归脚本并检查日志。 |
@@ -283,7 +286,7 @@ AAC/
 | [实体集合核查](docs/CB_WORLD_ENTITIES.md) | 汇总各实体集合的静态分析结果和待实测项。 |
 | [盔甲与药水](docs/CB_ARMOR_POTIONS.md) | 说明 HUD 显示装备耐久和药水效果所需的数据。 |
 | [准星目标](docs/CB_TARGET_FIELDS.md) | 列出准星目标的候选字段和仍需在游戏中确认的内容。 |
-| [聊天发送调查](docs/CB_CHAT_HOOK.md) | 记录聊天发送流程的调查结果和本地命令的接入限制。 |
+| [聊天发送调查](docs/CB_CHAT_HOOK.md) | 记录 CB 聊天 hook 的接入依据，以及本地命令和普通聊天仍待完成的实机验证。 |
 
 ## 贡献与许可
 
@@ -299,7 +302,7 @@ AAC (Aether Assist Client) is a modular enhancement layer for Minecraft: Java Ed
 
 The M0 foundation is complete. The source registers **99 built-in modules**, including `duel_info` and the new `no_click_delay`, across six categories (18 Combat, 16 Movement, 25 Render, 14 Inventory, 8 World, and 18 HUD). Registration does not mean every module is wired to in-game behavior. See [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) for the development build registry.
 
-Each locale has **438 i18n keys**, including names and descriptions for all 99 modules and two new AimAssist settings, `setting.switch_margin` and `setting.sticky_ticks`.
+Each locale has **441 i18n keys**, including names and descriptions for all 99 modules and the remaining interface settings and text.
 
 Four Minecraft 1.8.9 clients have been tested with `premain`, hot attach, and HUD / ClickGUI rendering. Individual modules depend on the data and actions available through each client bridge.
 
@@ -313,7 +316,7 @@ Four Minecraft 1.8.9 clients have been tested with `premain`, hot attach, and HU
 
 CB’s attack, use, forward, and jump bindings have passed runtime tests. The `world`, `screen`, and `GameSettings` fields are bound, and the HUD now reads armor and potion effects. The entity list field is bound, but its contents still need verification. Identifying the crosshair’s `hitResult` field requires a runtime probe after joining a world.
 
-The Minecraft 1.8.9 OBF/SRG chat hook supports local commands (`.help`, `.toggle`, `.modules`, `.profile`, and `.lang`) on Vanilla/OptiFine and Forge. CB still lacks a chat hook. The agent’s world-render hook and block and entity callback collection in `VanillaBridge` are in place, but 3D world rendering remains unfinished. See the [compatibility matrix](docs/COMPATIBILITY.md), [known issues](docs/KNOWN_ISSUES.md), and [roadmap](docs/ROADMAP.md).
+The Minecraft 1.8.9 OBF/SRG chat hook supports local commands (`.help`, `.toggle`, `.modules`, `.profile`, and `.lang`) on Vanilla/OptiFine and Forge. The CB chat-send hook is integrated and its target method was confirmed patched in the CB log; in-game command interception and ordinary-chat pass-through still need validation. Vanilla/Forge have `BlockPos` and `renderEntity` hooks, with block-position and entity callback collection in VanillaBridge; CB does not yet cover these callbacks. 3D replacement rendering and CB target behavior still need in-game validation. Panic disable-all, rotation smoothing and jitter models, and the `aac.nolog` file-log switch are implemented; periodic statistics on stdout remain. Core microbenchmarks cover module tick dispatch, HUD formatting, and ESP box projection; see [BENCHMARKS](docs/BENCHMARKS.md) for measurements and limits.
 
 ### HUD and ClickGUI
 
