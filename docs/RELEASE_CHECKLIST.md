@@ -10,17 +10,28 @@
 .\gradlew.bat :aac-core:test :aac-game:test :aac-agent:test :aac-agent:shadowJar
 ```
 
-运行仓库现有的档案、翻译、Java 源码和文档数字检查：
+CI workflow（`.github/workflows/ci.yml`）使用 Java 21，实际运行完整构建和 Python 汇总检查：
+
+```bash
+./gradlew build
+python tools/check_all.py
+```
+
+- [ ] 确认本次候选对应的 CI workflow 运行成功；其中 `./gradlew build` 和 `python tools/check_all.py` 均通过，并保存运行结果或链接。
+
+本地可复核仓库现有的档案、翻译、Java 源码和文档数字检查：
 
 ```powershell
 python tools/check_all.py
+python tools/check_links.py
 python tools/check_docs.py
 ```
 
-`check_all.py` 会运行档案、翻译和源码检查，默认跳过 Gradle；`check_docs.py` 核对文档中的模块数与翻译键数。两者均不能替代上面的三个模块测试。
+`check_all.py` 会依次运行 `verify_profiles.py`、`check_i18n.py`、`check_links.py`、`check_docs.py` 和 Java 源码静态检查，默认跳过 Gradle；`check_links.py` 检查 README 与 `docs/*.md` 中的相对 Markdown 链接，`check_docs.py` 核对文档中的模块数与翻译键数。三者均不能替代上面的三个模块测试。
 
 - [ ] 三个 Gradle 测试任务和 `:aac-agent:shadowJar` 均成功；确认 `I18nCoverageTest` 没有被跳过。保存测试报告及本次执行结果。
-- [ ] 运行 `python tools/check_all.py`，确认档案、翻译和源码检查均为 PASS。
+- [ ] 运行 `python tools/check_all.py`，确认档案、翻译、链接、`check_docs.py` 和 Java 源码静态检查均为 PASS。
+- [ ] 直接运行 `python tools/check_links.py`，确认 README 与 `docs/*.md` 的相对链接均存在。
 - [ ] 运行 `python tools/check_docs.py`，确认 `Modules.ids()` 为 **99 个唯一模块 ID**，英文和中文语言文件各有 **438 个顶层键**且键集合一致。
 - [ ] 确认本次产物 `modules/aac-agent/build/libs/aac-agent.jar` 存在，并用于后续冒烟。
 
@@ -45,7 +56,7 @@ Vanilla 和 CB 按 `SMOKE_TEST.md` 直接调用 `tools/run_vanilla_1889.py`、`t
 
 按 [SMOKE_TEST.md 聊天命令回归](SMOKE_TEST.md#聊天命令回归vanilla--forge)，只在 Vanilla/OptiFine（OBF）和 Forge（SRG）1.8.9 单人世界手测 `.help`、`.modules`、`.toggle sprint`（两次）、`.lang zh_cn`、存在/不存在的 `.profile <name>` 及普通聊天。核实命令拦截、反馈和普通聊天行为，并记录 `aac.log`。CB 没有聊天 hook，不列为支持项。
 
-- [ ] 发布说明和功能描述引用[已知问题](KNOWN_ISSUES.md)，明确世界 3D 渲染尚未完成、CB 准星目标 `hitResult` 与实体列表内容待验证、CB 聊天 hook 未接入。
+- [ ] 按[验证记录](VERIFICATION_LOG.md)核对本次冒烟证据，并在发布说明和功能描述中引用[已知问题](KNOWN_ISSUES.md)，明确世界 3D 渲染尚未完成、CB 准星目标 `hitResult` 与实体列表内容待验证、CB 聊天 hook 未接入。
 - [ ] 只声明已验证的 Minecraft 1.8.9 客户端范围；1.7.10 及其他版本、Fabric 和未验证的客户端构建不得写成已支持。按 KNOWN_ISSUES.md 同步说明版本扩展尚未完成验证。
 
 ## 版本、变更记录与发布产物
