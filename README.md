@@ -143,7 +143,7 @@ Lunar 1.8.9 已验证 Genesis 冷启动。复用本机 Genesis 命令的 Java、
 
 - **新增模块：** 继承 `AacModule`，用 `Setting` 定义可保存的配置，把工厂条目和 ID 加入 `Modules`，让 `Modules.register(ModuleManager)` 注册该模块；补齐中英文资源和单测。`RootState.start()` 会在模块管理器为空时注册内置模块。
 - **新增版本或客户端：** 用 [`tools/build_mappings.py`](tools/build_mappings.py) 生成 `mapping/<ver>/` 中的映射，更新 `HookPlan` 和 agent 的计划，再实现或扩展 `GameApi` 的桥接层。客户端专用的映射、加载器和验收步骤见 [架构文档](docs/ARCHITECTURE.md)。
-- **运行测试：** `./gradlew test`（Windows：`.\gradlew.bat test`）。本次核对时，各子项目的 `src/test/java` 目录下共有 **218 个测试类**，按 `*Test.java` 文件统计。
+- **运行测试：** `./gradlew test`（Windows：`.\gradlew.bat test`）。按各子项目 `src/test/java` 下的 `*Test.java` 文件统计，本次核对时工作目录中共有 **219 个测试类**，比提交 `0b2c185` 中的 215 个多 4 个。
 
 在仓库根目录运行以下命令可重新统计测试类数量。
 
@@ -268,7 +268,7 @@ Build with JDK 21 and `./gradlew build` (Gradle 8.10.2; use `.\gradlew.bat build
 
 Run the launcher with a full JDK: `java -cp modules/aac-launcher/build/libs/aac-launcher-0.1.0-SNAPSHOT.jar dev.aac.launcher.AacLauncher list`. Replace `list` with `attach <pid> --jar <path>` or `auto --jar <path>`; see the [launcher guide](docs/LAUNCHER.md). For a cold start, add `"-javaagent:/absolute/path/aac-agent.jar"` to the game's JVM arguments.
 
-Run the tests with `./gradlew test`. At the last check, the `src/test/java` directories contained **218 test classes**, counted by matching `*Test.java` files.
+Run the tests with `./gradlew test`. Counting `*Test.java` files under each subproject’s `src/test/java` directory gave **219 test classes** in the working tree and 215 at commit `0b2c185`.
 
 ### Architecture
 

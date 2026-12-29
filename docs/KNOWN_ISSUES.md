@@ -1,6 +1,6 @@
 # 已知问题
 
-本文记录当前实现中仍存在的限制。经 Python 核对，`Modules.ids()` 包含 99 个唯一模块 ID，HUD 编辑器支持 13 个可拖动控件。本次按各子项目 `src/test/java` 目录下的 `*Test.java` 文件统计，共有 218 个测试类。
+本文记录当前实现中仍存在的限制。经 Python 核对，`Modules.ids()` 包含 99 个唯一模块 ID，HUD 编辑器支持 13 个可拖动控件。本次核对时，工作目录中共有 219 个测试类（提交 `0b2c185` 中为 215 个），统计方法见 [README](../README.md#开发)。
 
 `en_us.json` 和 `zh_cn.json` 各有 438 个顶层键，其中包括 AimAssist 新增的两个设置键 `setting.switch_margin` 和 `setting.sticky_ticks`。
 
