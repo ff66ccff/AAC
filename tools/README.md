@@ -145,3 +145,11 @@ java -jar modules/aac-launcher/build/libs/aac-launcher-0.1.0-SNAPSHOT.jar attach
 ```text
 python tools/verify_profiles.py
 ```
+
+### check_i18n.py
+
+检查 AAC 的中英文语言文件、模块注册列表和模块设置的本地化覆盖情况。脚本会比较 en_us.json 与 zh_cn.json 的完整键集合，读取 Modules.ids() 中的模块 ID，并扫描模块源码中的 Setting.bool/number/mode/key/color/text 调用；设置 ID 按语言文件中的 setting.<id> 键规则检查。发现缺失或多余键时返回退出码 1，全部通过时返回 0：
+
+```text
+python tools/check_i18n.py
+```
