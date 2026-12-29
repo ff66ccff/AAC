@@ -1,3 +1,17 @@
+## 最新一期 · M28/M29 模型与测试、档案和文档链接校验
+
+`aac-core` 新增四个模型，配套的四个测试类共包含 31 个测试用例。
+
+| 模型 | 对应测试 | 主要验证内容 |
+| --- | --- | --- |
+| `VelocityMathModel` | `VelocityMathModelTest` | 水平速度（X、Z）和垂直速度（Y）分别按比例缩放，三个分量共用一次概率判定。测试还覆盖百分比越界和 `NaN` 输入。 |
+| `JumpResetTimingModel` | `JumpResetTimingModelTest` | 受伤后先检查延迟和 `hurtTime` 范围，再按概率决定是否起跳。测试覆盖默认延迟的 100 毫秒临界值、区间端点和时钟回退。 |
+| `ChatCooldownModel` | `ChatCooldownModelTest` | 检查发送间隔、消息条数上限和空白消息处理，验证重复消息判断与发送计数相互独立，重置后两者的记录都会清空。 |
+| `ArmorPointsModel` | `ArmorPointsModelTest` | HUD 按部位估算护甲值，只计入仍有耐久的护甲。测试覆盖未穿戴、穿戴部分和穿戴全套护甲时的总分，以及减伤上限（80%）和显示格式。 |
+
+- [`tools/verify_profiles.py`](../tools/verify_profiles.py) 新增档案设置值的类型校验。开关须为布尔值，文本须为字符串，按键和颜色须为整数，数值须为有限数字，模式可用名称或整数索引指定。脚本还会根据从 Java 源码中解析出的上下限和选项检查数值与模式，并核对模块绑定的键码是否在 `KeyNames` 支持的范围内。
+- 新增 [`tools/check_links.py`](../tools/check_links.py)，检查根目录 `README.md` 和 `docs/*.md` 中的相对链接及图片路径。脚本跳过用三个反引号围起的代码块、行内代码、HTTP(S) 链接、邮件链接、绝对路径和纯锚点。发现目标缺失时，脚本会列出所在文件、行号和链接目标，并以状态码 1 退出。
+
 ## 最新一期 · M27 模型与核心边界测试
 
 新增并覆盖四个模型：
