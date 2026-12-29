@@ -1,19 +1,23 @@
 # AAC 兼容性矩阵
 
-本文记录 Minecraft 1.8.9 的客户端集成状态。`premain` 指通过 `-javaagent` 冷启动，`attach` 指游戏启动后通过 `agentmain` 热注入。README 和 `VERIFICATION_LOG.md` 记录的四个已实测客户端是 Vanilla、Forge + OptiFine 组合实例、Lunar Client Genesis，以及 CheatBreaker（CB）2026.11.0。四端都记录了 `premain`、热 attach 和 HUD / ClickGUI 绘制；这不等于所有模块都已逐项验证。
+本文记录 Minecraft 1.8.9 的客户端兼容性。`premain` 指通过 `-javaagent` 冷启动，`attach` 指游戏启动后通过 `agentmain` 热注入。
 
-`Modules.ids()` 中有 **99 个**模块 ID；用 Python 统计 `en_us.json` 得到 **438 个**顶层翻译键。两项都是注册或资源规模，不能单独证明对应功能已在每个客户端中工作。
+`Modules.ids()` 包含 **99 个唯一模块 ID**，`en_us.json` 包含 **438 个顶层翻译键**。这两项统计不代表各模块都已在四个客户端上逐项验证。
 
 ## 1.8.9 客户端 × 功能矩阵
 
-| 客户端与构建 | `premain` | `attach` | HUD 渲染 | ClickGUI | 本地聊天命令 | CB 键位 | CB 实体列表 | CB 盔甲 / 药水 | CB 目标信息 | 世界渲染 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Vanilla（官方 1.8.9） | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | OBF hook 已接入，`.help`、`.toggle`、`.modules`、`.profile`、`.lang` 可由本地命令处理 | — | — | — | — | 世界渲染 hook / 回调收集已接入；3D 绘制未完成 |
-| Forge + OptiFine（1.8.9 组合实例） | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | SRG hook 已接入，同上；结果只覆盖该组合实例 | — | — | — | — | 世界渲染 hook / 回调收集已接入；3D 绘制未完成 |
-| Lunar Client（Genesis，1.8.9） | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | 当前实测为 NAMED；现有 OBF/SRG hook 未覆盖 NAMED 聊天入口，未验证 | — | — | — | — | `VanillaBridge` 可收集相关回调；3D 绘制未完成 |
-| CheatBreaker（CB 2026.11.0） | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | ✅ 已实测；使用 CB `FontRenderer` 和自定义正交投影 | 未接入；本地聊天命令未验证 | 攻击、使用、前进、跳跃键位已通过运行时实测 | 字段已绑定；附近实体的列表内容和坐标未验证 | 已接入；盔甲槽、耐久和药水 Map 字段已通过运行时探测确认 | 未验证；`hitResult` 字段和结果类型尚未定位 | CB 世界绘制未接入 |
+“最近验证”一栏列出[实测记录](VERIFICATION_LOG.md)中各客户端的最新结果。其余列中的“已实测”包括历史记录，“已接入”表示代码或映射已就绪，实际效果仍需在游戏中确认。
 
-“已实测”表示有 README 或 `VERIFICATION_LOG.md` 的客户端级记录；“已接入”表示代码或映射已经接线，仍可能需要运行时数据验证。Forge + OptiFine 的结果不代表独立 OptiFine 实例已经单独验证。
+| 客户端与构建 | 最近验证（日期、方式与范围） | `premain` | `attach` | HUD 渲染（历史） | ClickGUI（历史） | 本地聊天命令 | CB 键位 | CB 实体列表 | CB 盔甲 / 药水 | CB 目标信息 | 世界渲染 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Vanilla（官方 1.8.9） | 日期未记录。历史实测覆盖 `premain`、热 `attach`、HUD 和 ClickGUI 绘制 | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | OBF hook 已接入，支持 `.help`、`.toggle`、`.modules`、`.profile`、`.lang` | — | — | — | — | 已接入世界渲染 hook 并收集回调，3D 绘制未完成 |
+| Forge + OptiFine（1.8.9 组合实例） | 日期未记录。历史实测覆盖该组合实例的 `premain`、热 `attach`、HUD 和 ClickGUI 绘制 | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | SRG hook 已接入，支持与 Vanilla 相同的命令 | — | — | — | — | 已接入世界渲染 hook 并收集回调，3D 绘制未完成 |
+| Lunar Client（Genesis，1.8.9） | 2026-12-29 17:58 `premain` 实测通过，仅验证了注入、游戏桥接、渲染初始化和 tick 循环 | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | OBF/SRG hook 未覆盖该构建的 NAMED 聊天入口，命令未验证 | — | — | — | — | `VanillaBridge` 可收集回调，3D 绘制未完成 |
+| CheatBreaker（CB 2026.11.0） | 2026-12-29 17:58 `premain` 实测通过，仅验证了注入、游戏桥接、渲染初始化和 tick 循环 | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | ✅ 已实测，使用 CB `FontRenderer` 和自定义正交投影 | 聊天 hook 未接入，命令未验证 | 攻击、使用、前进、跳跃键位已通过运行时实测 | 字段已绑定，附近实体的列表内容和坐标未验证 | 已接入，运行时已确认盔甲槽、耐久和药水 Map 字段 | 未接入，`hitResult` 字段和结果类型尚未定位 | CB 世界绘制未接入 |
+
+**进入世界后的 3D 渲染和 CB 的准星目标信息仍未验证（Not validated）**。17:58 的日志记录了渲染初始化和回调次数，无法据此确认 HUD 或 ClickGUI 的实际绘制效果。
+
+Forge + OptiFine 的实测结果仅适用于该组合实例，单独安装 OptiFine 的环境尚未验证。
 
 ### 已核对的入口
 
@@ -36,7 +40,7 @@ Vanilla 和 Forge 分别使用 OBF、SRG 映射接入 tick、HUD 和 GUI 渲染�
 
 ## 世界渲染状态
 
-agent 的世界渲染 hook 管线已经接通，`VanillaBridge` 可以收集方块和实体回调，但 Xray、Chams、Block ESP、Storage ESP、Item ESP、Bed Plates、Trajectories、Hitboxes 等 3D 效果尚未完成。HUD Tracers 属于屏幕空间绘制，不能替代世界空间绘制。CB 当前没有对应的世界绘制接线。详见[已知问题](KNOWN_ISSUES.md)和[渲染 Hook](RENDER_HOOKS.md)。
+agent 已接入世界渲染 hook。`VanillaBridge` 只统计方块渲染回调次数并缓存实体，Xray、Chams、Block ESP、Storage ESP、Item ESP、Bed Plates、Trajectories、Hitboxes 等 3D 效果尚未完成。HUD Tracers 只在屏幕上绘制投影后的方框和追踪线。CB 尚未接入世界绘制。详见[已知问题](KNOWN_ISSUES.md)和[渲染 Hook](RENDER_HOOKS.md)。
 
 ## M4 / M5 规划与未验证组合
 
