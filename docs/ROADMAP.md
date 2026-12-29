@@ -1,56 +1,50 @@
-# AAC Roadmap
+# AAC 路线图
 
-Milestones are delivered when their acceptance criteria are met. The sequence describes project direction; dates and release commitments are not implied.
+里程碑在达到对应验收条件后标记为完成。路线图用于说明项目方向，不代表日期或发行承诺。
 
-## M0 — Engineering foundation
+## M0 — 工程基础
 
-- Establish the multi-module Gradle project structure and shared conventions.
-- Provide a reproducible local build and baseline CI workflow.
-- Define module boundaries for platform integration, features, GUI/HUD, configuration, and localization.
+- 建立多模块 Gradle 项目结构和共享约定。
+- 提供可复现的本地构建和基础 CI 流程。
+- 明确平台接入、功能模块、GUI/HUD、配置和本地化的模块边界。
 
-**Acceptance:** A clean checkout builds with the documented Gradle command; CI runs the same build; module responsibilities and supported Java/toolchain expectations are documented.
+**验收：** 干净检出后可按文档命令完成构建；CI 执行同一构建；模块职责和 Java/工具链要求已有文档说明。
 
-## M1 — Minecraft 1.8.9 injection
+## M1 — Minecraft 1.8.9 注入（✅ 已完成）
 
-- Support Lunar Client and CheatBreaker integration.
-- Support Vanilla, Forge, and OptiFine environments.
-- Implement the compatibility and startup path needed to load AAC in each target environment.
+Vanilla、Forge + OptiFine、Lunar Client 和 CheatBreaker 均已实测 `premain` 冷启动、热 attach 以及 HUD 和 ClickGUI 渲染。CheatBreaker（构建版本 2026.11.0）使用自带的 `FontRenderer` 和自定义正交投影绘制 HUD 与 ClickGUI。
 
-**Acceptance:** AAC starts in each listed 1.8.9 client/environment combination; the in-game integration initializes without a crash; a smoke check confirms client/version detection and clean shutdown or disconnect behavior.
+[README 的实测记录](../README.md#当前状态)涵盖注入与界面渲染。各模块在不同客户端上的可用范围仍需逐项验证。
 
-## M2 — Core modules, GUI, and HUD
+## M2 — 核心模块、ClickGUI 与 HUD（进行中）
 
-- Deliver the initial core feature modules and their settings.
-- Provide the internal GUI for browsing, configuring, and toggling modules.
-- Provide configurable HUD elements and persistent configuration profiles.
-- Establish localization support for user-facing strings.
+| 功能 | 当前进度 |
+| --- | --- |
+| 核心模块 | 已完成 39 个模块的纯逻辑实现，可用 FakeGame 测试。模块 ID 见 [Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java)，各项进度见[功能矩阵](FEATURE_MATRIX.md)。 |
+| ClickGUI | 支持按分类浏览、搜索和开关模块，也可编辑设置、绑定快捷键和切换语言。 |
+| HUD | 可显示坐标、按键和已启用的模块，支持拖动组件、重置和保存布局。CheatBreaker 尚未接通药水、盔甲、目标和实体等 HUD 数据。 |
+| 配置档案 | 支持保存、加载和校验模块状态、设置与按键绑定。切换档案前会先保存当前档案。 |
+| 本地化 | 简体中文和英文资源各有 312 个翻译键（288+），两种语言的键名一致。 |
 
-**Acceptance:** Users can open and navigate the GUI, change and persist module settings, enable and position HUD elements, switch profiles, and use the available translations without missing-key failures in the shipped baseline language.
+**待验收**　在四种 1.8.9 环境中逐项检查设置与 HUD 布局能否在重启后恢复、档案能否正确切换，以及中英文界面是否有漏译。
 
-## M3 — More Minecraft 1.8.9 modules
+## M3 — 更多功能模块与真机接入（规划中）
 
-- Expand combat, movement, render, world/utility, inventory, and legit/HUD coverage against the feature matrix.
-- Keep module behavior integrated with the shared settings, profile, GUI, and localization systems.
+- 按[功能矩阵](FEATURE_MATRIX.md)补齐战斗、移动、渲染、世界与工具、物品栏和 HUD 类别中的规划项，复用现有设置、档案和本地化机制。
+- 逐步将已有核心逻辑和新增模块接入 1.8.9 客户端，补齐各客户端缺少的 HUD 数据。
+- 在 M1 的四种环境中逐项实测，记录模块可用范围和已知限制，并回归检查注入、界面、配置档案与语言切换。
 
-**Acceptance:** Every feature marked for the milestone has a documented module and configurable behavior, works in the supported 1.8.9 targets, and is represented correctly in GUI/HUD and saved profiles; regressions in the M1/M2 smoke checks are resolved.
+## M4 — 更多客户端与加载器（规划中，未实测）
 
-## M4 — Additional clients and loaders
+计划适配 Badlion Client 和 Feather Client，并扩展 Forge 与 Fabric 的版本覆盖。新增组合均未实测。验收时按客户端、加载器和游戏版本记录启动、界面、档案及代表性模块的测试结果。
 
-- Extend compatibility to Badlion Client and Feather Client.
-- Add Forge and Fabric integration paths where applicable, with explicit supported game versions documented for each.
+## M5 — Minecraft 版本扩展（规划中，未实测）
 
-**Acceptance:** Each declared client/loader/version combination launches AAC and passes the shared startup, GUI, profile persistence, and representative module smoke checks; unsupported combinations are clearly identified.
+以 1.8.9 为起点，计划逐步覆盖 1.7.10 至 26.x。其他版本均未实测。后续将为各版本适配共用模块和界面，逐版验证启动与代表性功能，并记录兼容性限制。
 
-## M5 — Minecraft version expansion
+## M6 — 检测韧性与性能
 
-- Expand from 1.7.10 through the latest version supported by the project at release time.
-- Add version-specific adapters while keeping shared feature and UI behavior consistent where APIs allow.
+- 持续改善已支持环境中的兼容性、运行稳定性和性能。
+- 对启动、渲染和模块更新负载进行分析，并处理已测得的瓶颈。
 
-**Acceptance:** Every version claimed as supported has a tested build/integration path, a recorded compatibility entry, and passing startup and representative feature checks; version-specific limitations are documented.
-
-## M6 — Detection resilience and performance
-
-- Improve compatibility resilience, runtime stability, and performance across supported environments.
-- Profile startup, rendering, and module update workloads and address measured bottlenecks.
-
-**Acceptance:** A documented compatibility test matrix passes for supported targets; profiling shows no known severe recurring frame-time or startup regressions against the project’s recorded baseline; stability issues found in the matrix have fixes or documented limits.
+**验收：** 已支持目标的兼容性矩阵有记录并通过；没有已知的严重重复性帧时间或启动回归；矩阵中发现的问题均有修复或明确限制。
