@@ -1,3 +1,16 @@
+## 最新一期 · M27 模型与核心边界测试
+
+新增并覆盖四个模型：
+
+| 模型 | 测试覆盖 |
+| --- | --- |
+| `AimAngleModel` | 基本方向与垂直俯仰、零距离、视向向量往返还原、球面夹角，以及 FOV 半角和上下限。 |
+| `BlockPlacementSolverModel` | 六面相邻空位与面顺序、首个可放置位置、目标无效或世界为空、无可用位置及结果不可修改。 |
+| `InventoryRefillModel` | 热栏数量门槛、库存首个匹配槽位、大小写不敏感匹配，以及空名称、空关键词和非正门槛处理。 |
+| `ScaffoldPlacementModel` | 正负坐标取整、悬空边缘潜行条件与速度临界值，以及朝向四个水平坐标方向。 |
+
+补充 `RootStateTest`，覆盖模块目录去重与副本隔离、聊天命令处理及运行时环境和版本设置；`GameApiTest` 检查可选能力的安全默认值与聊天委派；`TextGuiModelEdgeTest` 覆盖空值和空集合、宽度测量、分类前缀、反转顺序及非法测量器。相关模型测试分别为 `AimAngleModelTest`、`BlockPlacementSolverModelTest`、`InventoryRefillModelTest` 和 `ScaffoldPlacementModelTest`。
+
 ## 最新一期 · M26 八个模型、测试覆盖率审计与 CB 字段探测
 
 `aac-core` 新增 8 个模型及对应的单元测试，详见[测试清单](TESTING.md)。
