@@ -323,8 +323,111 @@ def source_literals(paths):
     values = set()
     for path in paths:
         with open(path, encoding='utf-8') as f:
-            values.update(re.findall(r'"([Il]+)"', f.read()))
+            values.update(x for x in re.findall(r'"([Il]+)"', f.read())
+                          if len(x) >= 8)
     return values
+
+
+def _compatible_member_count(old, new, pairs):
+    count = 0
+    for kind in ('fields', 'methods'):
+        old_shapes = {descriptor_shape(x['desc'], pairs) for x in old[kind]}
+        count += sum(descriptor_shape(x['desc'], pairs) in old_shapes
+                     for x in new[kind])
+    return count
+
+
+def build_class_literal_report(old_classes, new_classes, pairs, names,
+                               locations=None):
+    """Build the ten-column report for unresolved class literals.
+
+    ``pairs`` is the confirmed translation table.  Candidate scoring does not
+    add guessed pairs, so every descriptor comparison remains grounded in the
+    supplied table.  Class literals already present in ``KNOWN_PAIRS`` are
+    intentionally omitted; literals absent from the old class directory are
+    retained as member-literal rows.
+    """
+    locations = locations or {}
+    rows = []
+    class_names = sorted(name for name in names
+                         if name in old_classes and name not in KNOWN_PAIRS)
+    member_names = sorted(name for name in names if name not in old_classes)
+    missing_targets = sorted(name for name, target in KNOWN_PAIRS.items()
+                             if target not in new_classes)
+
+    for old_name in class_names:
+        old = old_classes[old_name]
+        ranked = sorted(((score(old, new, pairs), new_name, new)
+                         for new_name, new in new_classes.items()),
+                        key=lambda item: (-item[0], item[1]))
+        top = ranked[:3]
+        if not top:
+            confidence = 'missing'
+            evidence = 'no new class candidates'
+            new_owner = ''
+        else:
+            best_score, new_owner, best = top[0]
+            runner_score = top[1][0] if len(top) > 1 else 0.0
+            gap = best_score - runner_score
+            compatible = _compatible_member_count(old, best, pairs)
+            if gap < 0.03:
+                confidence = 'ambiguous'
+            elif gap >= 0.10 and (best_score >= 0.80 or compatible > 0):
+                confidence = 'high'
+            else:
+                confidence = 'medium'
+            evidence = 'top3=' + ','.join(
+                '%s:%.6f:compatible_members=%d' %
+                (name, value, _compatible_member_count(old, candidate, pairs))
+                for value, name, candidate in top)
+        if missing_targets:
+            suffix = 'confirmed_target_missing=' + ','.join(missing_targets)
+            evidence = evidence + '; ' + suffix
+        rows.append({
+            'role': 'class', 'old_owner': old_name, 'old_member': '',
+            'old_desc': '', 'kind': 'class', 'new_owner': new_owner,
+            'new_member': '', 'new_desc': '', 'confidence': confidence,
+            'evidence': evidence,
+        })
+
+    for name in member_names:
+        source = ','.join(locations.get(name, []))
+        evidence = 'literal=' + name
+        if source:
+            evidence += '; source=' + source
+        rows.append({
+            'role': 'member-literal', 'old_owner': '', 'old_member': '',
+            'old_desc': '', 'kind': '', 'new_owner': '', 'new_member': '',
+            'new_desc': '', 'confidence': 'missing', 'evidence': evidence,
+        })
+    return rows
+
+
+def source_literal_locations(paths):
+    result = {}
+    for path in paths:
+        with open(path, encoding='utf-8') as f:
+            for line_number, line in enumerate(f, 1):
+                for value in re.findall(r'"([Il]+)"', line):
+                    if len(value) >= 8:
+                        result.setdefault(value, []).append(
+                            '%s:%d' % (os.path.basename(path), line_number))
+    return result
+
+
+def write_class_literal_report(path, rows):
+    header = ['role', 'old_owner', 'old_member', 'old_desc', 'kind',
+              'new_owner', 'new_member', 'new_desc', 'confidence', 'evidence']
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, 'w', encoding='utf-8', newline='') as f:
+        writer = csv.writer(f, delimiter='\t', lineterminator='\n')
+        writer.writerow(header)
+        for row in rows:
+            values = [row.get(column, '') for column in header]
+            if any('\t' in value or '\r' in value or '\n' in value
+                   for value in values):
+                raise ValueError('class literal report cell contains a newline/tab')
+            writer.writerow(values)
 
 
 def build_member_report(old_classes, new_classes, pairs, names):
@@ -379,6 +482,8 @@ def main():
     ap.add_argument('--source', action='append', default=[],
                     help='Java source to scan for obfuscated literals; repeatable')
     ap.add_argument('--members-out', help='member candidate TSV; defaults beside --out')
+    ap.add_argument('--class-literals-out',
+                    help='ten-column class/member literal TSV output')
     args = ap.parse_args()
 
     old_source = file_map(args.old)
@@ -435,9 +540,12 @@ def main():
                         (row['old'], cand['new'], cand['score'], rank, row['old_fields'],
                          row['old_methods'], cand['fields'], cand['methods'], note))
     json_out = args.json_out or os.path.splitext(args.out)[0] + '.json'
+    member_rows = []
+    class_literal_rows = []
     if args.source:
+        literal_names = source_literals(args.source)
         member_rows = build_member_report(old_classes, new_classes, pairs,
-                                          source_literals(args.source))
+                                          literal_names)
         members_out = args.members_out or os.path.splitext(args.out)[0] + '_members.tsv'
         with open(members_out, 'w', encoding='utf-8', newline='') as f:
             f.write('# oldOwner\tnewOwner\tkind\toldMember\toldDesc\toldCodeSize\talignedNewMember\talignedDesc\talignedCodeSize\tcandidateNewMember\tcandidateDesc\tcandidateCodeSize\tscore\trank\n')
@@ -456,9 +564,16 @@ def main():
                              aligned.get('desc', ''), aligned.get('code_size', ''), candidate['name'],
                              candidate['desc'], candidate['code_size'], candidate['score'], rank))
         print('wrote:', members_out, 'rows:', len(member_rows))
+        if args.class_literals_out:
+            class_literal_rows = build_class_literal_report(
+                old_classes, new_classes, dict(KNOWN_PAIRS), literal_names,
+                source_literal_locations(args.source))
+            write_class_literal_report(args.class_literals_out, class_literal_rows)
+            print('wrote:', args.class_literals_out, 'rows:', len(class_literal_rows))
     with open(json_out, 'w', encoding='utf-8') as f:
         json.dump({'old_classes': len(old_classes), 'new_classes': len(new_classes),
-                   'pairs': report, 'member_rows': member_rows if args.source else []},
+                   'pairs': report, 'member_rows': member_rows,
+                   'class_literal_rows': class_literal_rows},
                   f, indent=2, sort_keys=True)
     print('old classes:', len(old_classes), 'new classes:', len(new_classes))
     print('wrote:', args.out)

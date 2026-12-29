@@ -209,6 +209,53 @@ class CbRemapTests(unittest.TestCase):
         for old, new in pairs:
             self.assertEqual(cb_remap.KNOWN_PAIRS[old], new)
 
+    def test_source_literals_requires_quoted_eight_character_il_literal(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "Source.java"
+            path.write_text(
+                'String a = "IlIlIlIl"; String b = "IlIlIl"; '
+                'String c = IlIlIlIl; String d = "IIIIllll";',
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                cb_remap.source_literals([str(path)]),
+                {"IlIlIlIl", "IIIIllll"},
+            )
+
+    def test_class_literal_report_excludes_confirmed_and_ranks_top_three(self):
+        known = next(iter(cb_remap.KNOWN_PAIRS))
+        old = {
+            "A": self.make_class("([LB;)V"),
+            known: self.make_class("()V"),
+        }
+        new = {
+            "X": self.make_class("([LY;)V"),
+            "Z": self.make_class("([LOther;)V"),
+            "W": {"access": 0, "fields": [], "methods": []},
+        }
+        rows = cb_remap.build_class_literal_report(
+            old, new, {"B": "Y"}, {"A", "IlIlIlIl", known},
+            {"IlIlIlIl": ["Source.java:1"]},
+        )
+        classes = [row for row in rows if row["role"] == "class"]
+        self.assertEqual(len(classes), 1)
+        self.assertEqual(classes[0]["old_owner"], "A")
+        self.assertEqual(classes[0]["new_owner"], "X")
+        self.assertEqual(classes[0]["confidence"], "high")
+        self.assertIn("X:", classes[0]["evidence"])
+        self.assertIn("Z:", classes[0]["evidence"])
+        self.assertIn("W:", classes[0]["evidence"])
+        members = [row for row in rows if row["role"] == "member-literal"]
+        self.assertEqual(len(members), 1)
+        self.assertIn("Source.java:1", members[0]["evidence"])
+
+    def test_class_literal_report_marks_no_candidates_missing(self):
+        rows = cb_remap.build_class_literal_report(
+            {"A": self.make_class("()V")}, {}, {}, {"A"}, {}
+        )
+        self.assertEqual(rows[0]["confidence"], "missing")
+        self.assertIn("no new class candidates", rows[0]["evidence"])
+
 
 class ToolCliTests(unittest.TestCase):
     def run_tool(self, script, *args, expected_exit=0):
