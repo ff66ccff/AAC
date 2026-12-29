@@ -1,70 +1,58 @@
 # AAC 兼容性矩阵
 
-下表记录 Minecraft 1.8.9 的真实客户端测试结果。`premain` 指通过 `-javaagent` 冷启动，热 attach 指游戏启动后通过 `agentmain` 加载。四端均已实测冷启动、热 attach，以及 HUD 和 ClickGUI 的实际绘制。✅ 表示对应项有实测记录；功能列描述已接入范围，不代表所有模块均已逐项实测。
+本文记录 Minecraft 1.8.9 的客户端集成状态。`premain` 指通过 `-javaagent` 冷启动，`attach` 指游戏启动后通过 `agentmain` 热注入。README 和 `VERIFICATION_LOG.md` 记录的四个已实测客户端是 Vanilla、Forge + OptiFine 组合实例、Lunar Client Genesis，以及 CheatBreaker（CB）2026.11.0。四端都记录了 `premain`、热 attach 和 HUD / ClickGUI 绘制；这不等于所有模块都已逐项验证。
 
-`Modules.ids()` 中有 99 个模块 ID；Python 解析 `en_us.json` 得到 438 个顶层翻译键。这些数量表示注册规模和语言文件规模，不代表每个模块都已接线或实测。
+`Modules.ids()` 中有 **99 个**模块 ID；用 Python 统计 `en_us.json` 得到 **438 个**顶层翻译键。两项都是注册或资源规模，不能单独证明对应功能已在每个客户端中工作。
 
-## 1.8.9 兼容矩阵
+## 1.8.9 客户端 × 功能矩阵
 
-| 客户端与实测构建 | `premain` | 热 attach | 命名空间与桥接 | HUD / ClickGUI | 本地聊天命令 | 盔甲 / 药水 HUD | 目标信息 HUD | 世界空间渲染 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Vanilla（官方 1.8.9） | ✅ 已实测 | ✅ 已实测 | OBF · `VanillaBridge` | HUD、ClickGUI 均实测绘制；游戏 `FontRenderer` + `ScaledResolution` | ✅ OBF hook 已接入 | — | — | ❌ 未完成 |
-| Forge + OptiFine（1.8.9 组合实例） | ✅ 已实测 | ✅ 已实测 | SRG · `VanillaBridge` | HUD、ClickGUI 均实测绘制；游戏 `FontRenderer` + `ScaledResolution` | ✅ SRG hook 已接入 | — | — | ❌ 未完成 |
-| Lunar Client（Genesis，2026-12 缓存） | ✅ 已实测 | ✅ 已实测 | NAMED · `VanillaBridge` | HUD、ClickGUI 均实测绘制；游戏 `FontRenderer` + `ScaledResolution` | OBF/SRG hook 已接入；当前 NAMED 构建未覆盖 | — | — | ❌ 未完成 |
-| CheatBreaker（CB 2026.11.0，Java 25） | ✅ 已实测 | ✅ 已实测 | CB · `CbBridge` | HUD、ClickGUI 均实测绘制；CB `FontRenderer` + `GL11.glOrtho` 自定义正交投影 | ❌ 尚未接入 | ✅ 已接入（`InventoryPlayer` / `Map` 字段） | ❌ 尚未接入，目标字段待定位 | ❌ 未完成 |
+| 客户端与构建 | `premain` | `attach` | HUD 渲染 | ClickGUI | 本地聊天命令 | CB 键位 | CB 实体列表 | CB 盔甲 / 药水 | CB 目标信息 | 世界渲染 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Vanilla（官方 1.8.9） | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | OBF hook 已接入，`.help`、`.toggle`、`.modules`、`.profile`、`.lang` 可由本地命令处理 | — | — | — | — | 世界渲染 hook / 回调收集已接入；3D 绘制未完成 |
+| Forge + OptiFine（1.8.9 组合实例） | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | SRG hook 已接入，同上；结果只覆盖该组合实例 | — | — | — | — | 世界渲染 hook / 回调收集已接入；3D 绘制未完成 |
+| Lunar Client（Genesis，1.8.9） | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | 当前实测为 NAMED；现有 OBF/SRG hook 未覆盖 NAMED 聊天入口，未验证 | — | — | — | — | `VanillaBridge` 可收集相关回调；3D 绘制未完成 |
+| CheatBreaker（CB 2026.11.0） | ✅ 已实测 | ✅ 已实测 | ✅ 已实测 | ✅ 已实测；使用 CB `FontRenderer` 和自定义正交投影 | 未接入；本地聊天命令未验证 | 攻击、使用、前进、跳跃键位已通过运行时实测 | 字段已绑定；附近实体的列表内容和坐标未验证 | 已接入；盔甲槽、耐久和药水 Map 字段已通过运行时探测确认 | 未验证；`hitResult` 字段和结果类型尚未定位 | CB 世界绘制未接入 |
 
-Forge + OptiFine 的结果只覆盖组合实例。独立 OptiFine 预期沿用 Vanilla 的 OBF 路径，尚未单独验证。复测命令和逐端检查点见 [发布前检查清单](RELEASE_CHECKLIST.md)。
+“已实测”表示有 README 或 `VERIFICATION_LOG.md` 的客户端级记录；“已接入”表示代码或映射已经接线，仍可能需要运行时数据验证。Forge + OptiFine 的结果不代表独立 OptiFine 实例已经单独验证。
 
-### 回调与绘制
+### 已核对的入口
 
-| 客户端 | tick 入口 | 渲染入口 | 观察计数 |
-| --- | --- | --- | --- |
-| Vanilla | `ave#s()V` | `avo#a(F)V`、`axu#a(IIF)V` | `ticks`、`overlays` |
-| Forge + OptiFine | `Minecraft#func_71407_l()V` | `GuiIngame#func_175180_a(F)V`、`GuiScreen#func_73863_a(IIF)V` | `ticks`、`overlays` |
-| Lunar Client | `Minecraft#runTick()V` | `GuiIngame#renderGameOverlay(F)V`、`GuiScreen#drawScreen(IIF)V` | `ticks`、`overlays` |
-| CheatBreaker | `Minecraft#runTick()V` | `Minecraft#runGameLoop()V` | `ticks`、`renders` |
-
-前三端通过 `GuiIngame` 和 `GuiScreen` 绘制。`VanillaBridge` 从物品栏、药水效果、准星命中对象和世界玩家列表中读取 HUD 数据。OBF/SRG 本地命令 hook 在聊天发送方法入口执行；普通聊天放行，已处理的点号命令拦截。Lunar 当前实测构建是 NAMED，聊天 hook 注册范围仍为 OBF/SRG，不能据此认定 NAMED 聊天入口已接入。
-
-CB 通过每帧的 `runGameLoop` 绘制。`OverlayRenderer` 用 CB 字体测量并绘制文字，按窗口宽高的一半建立正交投影，鼠标坐标也按同一比例换算。`CbBridge` 通过玩家的 `InventoryPlayer` 装备数组读取盔甲，并从玩家的药水 `Map` 读取效果；目标 hit-result 尚未定位。CB 的 `overlays` 可以为 0，验收时要检查实际画面。混淆名和注入记录见 [CB 实测记录](CB_FINDINGS.md)。
-
-HUD 常规绘制受对应模块的启用状态控制；模块关闭时，其组件内容不显示。打开 HUD 编辑器时，组件仍会显示轮廓并可拖动，即使对应模块关闭；部分没有数据的组件会显示编辑占位内容。编辑器说明和可见性逻辑见 `OverlayRenderer.hudVisible()` 与 `drawHudEditor()`。
-
-## CheatBreaker 桥接能力
-
-[CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 已实现 `GameApi` 和 `HudSource`。下表区分代码已接入的能力、依赖运行时查找的能力和仍待接入的部分。客户端更新后需重新核对成员绑定。
-
-| 状态 | 能力 | 实现与限制 |
+| 客户端 | tick 入口 | HUD / GUI 渲染入口 |
 | --- | --- | --- |
-| 已接入 | 游戏状态和视角 | 绑定玩家、世界、当前界面和设置。玩家与世界都存在时 `inWorld()` 才返回真。可读坐标和 tick 数，可读写偏航角、俯仰角和疾跑状态。 |
-| 已验证 | 按键绑定与状态 | CB 实测按键绑定诊断为 `keys=true`；攻击键、使用键状态读取分别为 `true/true`。前进和跳跃绑定可按 W、空格键码 17/57 查找，改键后需复核。 |
-| 已接入 | 输入和点击 | 可调用左右键点击，左键调用成功后分发攻击事件。 |
-| 已接入，有回退值 | 本人生命值、受伤计时、FPS | 分别尝试读取生命值方法、`hurtTime` 和帧率计数器。无玩家时生命值为 `0`，有玩家但读取失败时为 `20`。受伤计时和 FPS 读取失败时均为 `0`。 |
-| 已接入 | 基础 HUD 与相机 | 可绘制水印、坐标与朝向、已启用模块列表和按键 / CPS。相机使用玩家视角，眼高固定为 `1.62` 格，视场角固定为 `70°`。 |
-| 部分接入 | 雷达、ESP 与连线 | `espTargets()` 尝试从世界列表读取其他实体的位置、距离和名称。首次查找未匹配时列表可能一直为空。实体宽高固定为 `0.6 × 1.8`，生命值固定为 `20`，不能据此判断目标实际血量。 |
-| 已接入 | 盔甲与药水 HUD | `fillArmor()` 沿玩家的 `InventoryPlayer` 装备数组读取盔甲；`fillPotions()` 遍历玩家的药水 `Map` 读取效果。数据映射和 CB 运行时探测记录见 [盔甲与药水 HUD 分析](CB_ARMOR_POTIONS.md)。 |
-| 待运行时定位 | 准星目标 | `hasTarget()` 返回 `false`，`targetName()` 返回 `null`，`targetHealth()` 返回 `-1`；CB hit-result 字段及结果类型尚未定位。 |
-| 未接入 | 世界空间渲染 | CB 尚无对应的世界空间绘制接线；HUD Tracers 等屏幕空间绘制不代表 3D 世界效果已接入。 |
-| 待接入 | 消息和其他操作 | 聊天、通知和发送消息尚无实际输出。潜行、切换快捷栏、挥手、主动跳跃、后退键、世界时间和经验等级仍沿用 `GameApi` 默认实现。 |
+| Vanilla | `ave#s()V` | `avo#a(F)V`、`axu#a(IIF)V` |
+| Forge + OptiFine | `Minecraft#func_71407_l()V` | `GuiIngame#func_175180_a(F)V`、`GuiScreen#func_73863_a(IIF)V` |
+| Lunar Client | `Minecraft#runTick()V` | `GuiIngame#renderGameOverlay(F)V`、`GuiScreen#drawScreen(IIF)V` |
+| CheatBreaker | `Minecraft#runTick()V` | `Minecraft#runGameLoop()V` |
 
-1.8.9 本地聊天命令 hook 已按 OBF/SRG 映射接入，分别覆盖 Vanilla 和 Forge 路径；Lunar 当前实测构建为 NAMED，不在现有 hook 映射范围内。CheatBreaker 尚未接入聊天 hook。具体入口和边界见 [聊天命令 Hook](COMMAND_HOOKS.md)。
+复测命令和逐端检查点见[发布前检查清单](RELEASE_CHECKLIST.md)；CB 的混淆名与注入记录见[CB 实测记录](CB_FINDINGS.md)。
 
-排查时先看 `cb bridge installed` 中的 `player`、`world`、`screen`、`click`、`pos`、`yaw`、`keys`、`health`、`hurt` 和 `fps`。这些标志只反映成员是否找到，实际读数还要结合游戏状态核对。
+## 回调、桥接与聊天命令边界
 
-## 其他版本规划状态
+Vanilla 和 Forge 分别使用 OBF、SRG 映射接入 tick、HUD 和 GUI 渲染入口。Lunar 的实测构建使用 NAMED 命名空间，HUD / ClickGUI 初始化和绘制有记录，但现有聊天 hook 仍只注册 OBF/SRG 目标，因此不能把 Lunar 的聊天命令视为已接入。CB 通过 `runGameLoop` 进入绘制路径，HUD / ClickGUI 使用 CB 自身的字体和投影换算。
 
-当前规划方向覆盖 Minecraft 1.7.10 及之后的版本，但除 1.8.9 外均无真实客户端集成实测。Badlion、Feather 和 Fabric 也属于后续规划目标，尚未验证注入、桥接或 HUD；规划不代表当前兼容。
+`VanillaBridge` 可读取盔甲、药水效果、准星目标和附近玩家，并已接入世界渲染回调收集；实际 3D 世界效果仍未完成。CB 的 `CbBridge` 已绑定玩家、世界、界面、GameSettings 和点击操作；攻击、使用、前进、跳跃键位已通过运行时检查。CB 盔甲和药水读取已按运行时字段接入 HUD。实体列表字段已经找到，但还没有在附近存在实体时核对列表内容和坐标。CB 的准星目标接口目前仍返回无目标结果，等待进入世界后探测 `hitResult`。
 
-| 版本范围 | 规划状态 | 后续工作 |
+1.8.9 本地聊天命令只覆盖 Vanilla / OptiFine 的 OBF 路径和 Forge 的 SRG 路径。普通聊天放行，点号命令由 hook 在聊天发送方法入口判断并拦截；CB 尚无聊天 hook。详见[聊天命令 Hook](COMMAND_HOOKS.md)。
+
+## 世界渲染状态
+
+agent 的世界渲染 hook 管线已经接通，`VanillaBridge` 可以收集方块和实体回调，但 Xray、Chams、Block ESP、Storage ESP、Item ESP、Bed Plates、Trajectories、Hitboxes 等 3D 效果尚未完成。HUD Tracers 属于屏幕空间绘制，不能替代世界空间绘制。CB 当前没有对应的世界绘制接线。详见[已知问题](KNOWN_ISSUES.md)和[渲染 Hook](RENDER_HOOKS.md)。
+
+## M4 / M5 规划与未验证组合
+
+路线图中的 M4 和 M5 都是规划项，未产生可用于兼容性结论的实测记录。下列组合应标为**未验证**：
+
+| 规划项 | 计划组合或范围 | 状态 |
 | --- | --- | --- |
-| 1.7.10–1.12.x（除 1.8.9） | 规划中，未实测 | 生成对应 OBF/SRG 映射，确认 tick 与渲染入口，复用或扩展游戏桥接 |
-| 1.13–26.x | 规划中，未实测 | 按新版本的命名、加载器和渲染 API 建立映射、HookPlan 与桥接实现 |
+| M4 | Badlion Client、Feather Client、Fabric | 未验证 |
+| M4 | Forge 的其他版本、CB 1.7.10、Lunar 新版 | 未验证 |
+| M5 | Minecraft 1.7.10–26.x 中除已记录的 1.8.9 外的版本组合 | 未验证 |
 
-`McVersion` 将 1.x 的低版本归为 legacy，并支持继续解析更高版本号；API 中存在某个客户端或版本标识，不代表该版本已经接入。
+因此，当前验证基线只有上表列出的四个 1.8.9 客户端环境。API 中存在某个版本或客户端标识，不代表该组合已经接入或通过测试。详见[路线图](ROADMAP.md)。
 
 ## 已知限制
 
-- Lunar 可能重新随机化类名、成员名和自定义类加载器。每次客户端更新都需要重新验证 premain、热 attach 和桥接成员绑定。
-- Lunar 的 Genesis 类加载器会把加载到的类烘焙进 `cache/<hash>/bake.zip` 并跨次复用。旧缓存可能带来旧版 AAC 类或 `NoSuchMethodError`；当前路径会避免把 agent 放入 Genesis 的类路径或直接加入其 URL。
-- CheatBreaker 的类名和成员名会随构建重新混淆。当前 CB 常量对应 build 2026.11.0，新构建需要重新分析 patch 并更新 hook 与映射。
-- Fabric、Badlion、Feather 以及其他未列出的加载器或客户端尚未进行真实集成测试。
+- Lunar 可能重新生成类名、成员名或使用新的类加载器；客户端更新后需要重新验证注入、桥接成员和聊天入口。
+- CheatBreaker 的类名和成员名会随构建变化；本文的 CB 结论只对应 2026.11.0。
+- CB 实体列表内容、准星目标信息和聊天命令仍未验证或接入。
+- Fabric、Badlion、Feather，以及 1.8.9 以外未列出的客户端和版本尚未进行真实集成测试。
