@@ -1,3 +1,12 @@
+## 2026-12-30 收尾批次四：UI 路径隔离与 Prompt、ClickGUI idle/键位修复、SilentAura 目标选择
+
+- **UI 代码独立路径与交接材料**：注入器 UI 移到 `ui/injector/AacInjectorUi.cpp`（`tools/native_inject.py` 同步），ClickGUI 视图移到 `ui/clickgui/src/dev/aac/game/ui/ClickGuiView.java`，由 `modules/aac-game/build.gradle.kts` 添加源码目录、`OverlayRenderer` 通过 `ClickGuiView.Host` 提供绘制原语与命中注册；两个路径下各有 `README.md`、`PROMPT.md` 以及 `reference/`（当前截图、设计说明、`REFERENCES.md`，已克隆 LiquidBounce 参考仓库到本地临时目录）。
+- **ClickGUI 打开期间玩家进入 idle**：CB 补绑 `CbNames.fieldInGameHasFocus`（TSV `inGameHasFocus` 行，`verify_cb_mapping` 113 行 PASS），`setOpen` 同步设置 CB/vanilla `inGameHasFocus`；新增 `OverlayRenderer.menuOpen`，Vanilla/CB tick 在菜单打开时暂停模块动作并清零移动输入，修复移动鼠标仍转动视角/操作角色的问题。
+- **模块键位绑定**：监听键位时按 `ESC` 或 `DELETE` 清空绑定为 `NONE`（不写入按键），忽略 `HOME`；右键键位按钮也可清空。
+- **SilentAura 目标选择**：VanillaBridge 按 `SilentAuraModel` 从玩家/实体列表按范围/FOV 选出最近目标，经 `PlayerControllerMP.attackEntity` 直接攻击并挥手，不再只依赖准星下的实体；`players_only`/延迟/概率仍由 `SilentAuraModule` 控制。
+- **Hit Color 接线**：VanillaBridge 的实体渲染 pass（与 Chams 共用状态保存/恢复）读取 `HitColorModule.colorFor(hurtTime>0)`，启用自定义配色时按受击状态给实体着色。
+- **验证**：Gradle 全模块测试通过，`python tools/check_all.py` 全 PASS，`python tools/native_inject.py --package` 成功。
+
 ## 2026-12-30 收尾批次三：ClickGUI 平滑字体与自适应缩放
 
 - **平滑字体**：新增 `modules/aac-game/src/main/java/dev/aac/game/SmoothFont.java`：AWT 抗锯齿字形栅格化到 512×512 RGBA 纹理图集，经反射调用 LWJGL GL11（`glTexImage2D`/`glTexSubImage2D`/线性过滤）绘制，支持中文/英文与字号/粗体变化；AWT 或 GL 不可用时自动回退到 CB/vanilla `FontRenderer`。`OverlayRenderer.text/textWidth` 统一走平滑字体（新增可指定字号/粗体的重载）。

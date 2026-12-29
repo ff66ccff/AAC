@@ -317,6 +317,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
 
     @Override
     public void tick(Object minecraft) {
+        if (OverlayRenderer.menuOpen) {
+            releaseSneak();
+            releaseUse();
+            return;
+        }
         if (Boolean.getBoolean("aac.cbprobe") && !probedInTick && player() != null) {
             probedInTick = true;
             probeFields("tick");

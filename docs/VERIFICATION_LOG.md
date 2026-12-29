@@ -366,3 +366,10 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 - `tools/run_cb_1889.py --seconds 0` 启动 CB 2026.12.3 离线进程，14s 后 `AacInjector.exe --inject` 注入，发送 Home。`aac.log`：`root started: env=CHEATBREAKER`、`cb overlay ready (font=CB FontRenderer, custom ortho)`、`clickgui opened (mode=CB)`、`clickgui drawn first time on 427x240`。
 - 截图 `E:\personal\Temp\opencode\clickgui_smooth.png`（876×536）：620×400 虚拟画布按 k≈0.58 缩放到 427×240 逻辑分辨率；AWT 平滑字体正常渲染（不再使用像素字体），模块列表/设置面板/滑条/开关/中文提示清晰可读；未出现 ERROR/异常日志。
 - 光源：`SmoothFont` 以反射调用 GL11 纹理接口；CB 与 vanilla 的 OpenGL 线程均可用；AWT 不可用时回退旧字体。
+
+## 2026-12-30 UI 路径隔离、idle 与 SilentAura 更新（静态/构建验证）
+
+- UI 干净路径：`ui/injector/`（`AacInjectorUi.cpp`、`USAGE.txt`、`PROMPT.md`、`reference/`）与 `ui/clickgui/`（`src/dev/aac/game/ui/ClickGuiView.java`、`PROMPT.md`、`reference/`）；`tools/native_inject.py --package` 成功；ClickGuiView ASCII-only 检查通过。
+- CB `inGameHasFocus` 映射新增并验证（`verify_cb_mapping.py`: PASS 113 rows）；`OverlayRenderer.menuOpen` 在 Vanilla/CB tick 中暂停模块并清零移动输入（**官方客户端内手感待手测**）。
+- 键位绑定 ESC/DELETE → NONE 逻辑已改（单测/手测入口待补）；SilentAura 改为从世界实体列表选最近 FOV 内目标并调用 `attackEntity`（**进世界联机/单人实测待做**）。
+- `gradle :aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` 通过；`python tools/check_all.py` 全 PASS。

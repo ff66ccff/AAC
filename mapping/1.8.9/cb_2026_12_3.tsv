@@ -39,6 +39,7 @@ rightClickMouse	method	IlIIIlIlIllIllIllIIllIlIl	IlllIlIIIlIIllIIllIllIllI	()V	I
 runTick	method	IlIIIlIlIllIllIllIIllIlIl	IlIIlIllIlIIIlIlIlllllIlI	()V	IllllIIIIIlIllllIIIlIlIll	IlIlIlIlIIllIllIlIlllIIll	()V	confirmed	
 runGameLoop	method	IlIIIlIlIllIllIllIIllIlIl	IlIIlIIIllIIIlIllIIllIIlI	()V	IllllIIIIIlIllllIIIlIlIll	IlllIIllIIIlIllllIlllIlIl	()V	confirmed	game loop (1292 bytes)
 fontRenderer	field	IlIIIlIlIllIllIllIIllIlIl	IlIIlIllIlIIIlIlIlllllIlI	LIlllllIllIIlIllIIlIIllIll;	IllllIIIIIlIllllIIIlIlIll	IllIIlIIlIlIIlIIlIllIlIIl	LIlIIllIllllIIlIlIIlIIIIIl;	confirmed	main ascii FontRenderer (fontRendererObj); galactic renderer excluded
+inGameHasFocus	field	IlIIIlIlIllIllIllIIllIlIl	IlIIIIIIlllIlIIIllIlllIIl	Z	IllllIIIIIlIllllIIIlIlIll	IlllIlIlIllIIllIlIIllllll	Z	confirmed	EntityRenderer mouse-look gate (inGameHasFocus)
 updateDisplay	method	IlIIIlIlIllIllIllIIllIlIl	IlIIIlIllIlIlIlIlIIIIIIll	()V	IllllIIIIIlIllllIIIlIlIll	IllllIllIIlIIlIIlllIIIIIl	()V	confirmed	calls Display.update; overlay hook entry (after world/GUI render)
 posX	field	IllIllIIllllIllIIlIllllIl	IlIIIlIlIIlllIllIlIIIIllI	D	IlIIIlIllIlllllIlIllIIlIl	IlIIlIIIllIIlIIlIlIlIIIll	D	confirmed	
 posY	field	IllIllIIllllIllIIlIllllIl	IlllllIIllIIllIIIIIllIIIl	D	IlIIIlIllIlllllIlIllIIlIl	IllllllIIIIIIlIIIlIllIlIl	D	confirmed	

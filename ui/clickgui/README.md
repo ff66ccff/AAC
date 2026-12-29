@@ -1,0 +1,14 @@
+# ClickGUI View
+
+Clean, isolated path for the in-game overlay menu (ClickGUI) rendering code.
+
+- Source root: `src/dev/aac/game/ui/ClickGuiView.java`
+- Build: `modules/aac-game/build.gradle.kts` adds this directory as an extra main source set.
+- Integration: `OverlayRenderer` (in `modules/aac-game/.../OverlayRenderer.java`) implements
+  `ClickGuiView.Host` (drawing primitives, text measurement, hit registration) and forwards input
+  events; `ClickGuiView` contains layout, palette, typography, and drawing for the 620x400 virtual canvas.
+- Reference material: `reference/` (`CLICKGUI_STYLE.md`, `current_smooth.png`, `REFERENCES.md`).
+- Task prompt: `PROMPT.md`.
+
+Only `ClickGuiView.java` needs to be edited for visual/layout work; it has no LWJGL or reflection imports.
+Keep `ClickGuiView.Host`, the public `HIT_*` constants, and the `render(...)` signature stable.

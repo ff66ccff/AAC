@@ -146,6 +146,7 @@ ROLE_FIELD = {
     "drawString": "methodFontDraw",
     "getStringWidth": "methodFontWidth",
     "fontRenderer": "fieldFont",
+    "inGameHasFocus": "fieldInGameHasFocus",
 }
 
 

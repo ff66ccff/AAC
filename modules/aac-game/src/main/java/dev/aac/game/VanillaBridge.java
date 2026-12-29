@@ -30,7 +30,9 @@ import dev.aac.core.modules.NoClickDelayModule;
 import dev.aac.core.modules.RefillModule;
 import dev.aac.core.modules.SafeWalkModule;
 import dev.aac.core.modules.ScaffoldModule;
+import dev.aac.core.modules.HitColorModule;
 import dev.aac.core.modules.SilentAuraModule;
+import dev.aac.core.modules.render.SilentAuraModel;
 import dev.aac.core.modules.StrafeModule;
 import dev.aac.core.modules.ThrowDebuffModule;
 import dev.aac.core.modules.inventory.InventoryCleanerModel;
@@ -100,7 +102,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
 
     private Field fPlayer, fWorld, fCurrentScreen, fInGameHasFocus, fGameSettings, fFpsCounter;
     private Field fLeftClickCounter, fRightClickDelayTimer, fObjectMouseOver;
-    private Method mClickMouse, mRightClickMouse;
+    private Method mClickMouse, mRightClickMouse, mAttackEntity;
 
     // Crosshair target (objectMouseOver -> MovingObjectPosition.entityHit).
     private Field fEntityHit;
@@ -379,6 +381,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         fRightClickDelayTimer = mcField("rightClickDelayTimer");
         fObjectMouseOver = mcField("objectMouseOver");
         mClickMouse = mcMethod("clickMouse", "()V");
+        mAttackEntity = mappedMethod("net/minecraft/client/multiplayer/PlayerControllerMP", "attackEntity", "(Lnet/minecraft/entity/player/EntityPlayer;Lnet/minecraft/entity/Entity;)V");
         mRightClickMouse = mcMethod("rightClickMouse", "()V");
         bindEntityHit();
     }
@@ -624,9 +627,14 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             renderedEntities.clear();
         }
         applyFullbright();
+        if (OverlayRenderer.menuOpen) {
+            suppressPlayerInput();
+            return;
+        }
         RootState.get().tick();
         applyScreenActions();
         applyTriggerBot();
+        applySilentAura();
         applyCrosshairCombat();
         flushPackets();
         applyVelocity();
@@ -747,6 +755,123 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         }
     }
 
+    private void suppressPlayerInput() {
+        try {
+            Object p = player();
+            if (p == null) return;
+            ensurePlayer(p);
+            ensureExtras();
+            if (mSetSprinting != null) mSetSprinting.invoke(p, Boolean.FALSE);
+            Object mi = getFieldValue(p, names.fieldName("net/minecraft/client/entity/EntityPlayerSP", "movementInput"));
+            if (mi == null) mi = getFieldValue(p, names.fieldName("net/minecraft/util/MovementInputFromOptions", "movementInput"));
+            if (mi != null) {
+                setIfPresent(mi, names.fieldName("net/minecraft/util/MovementInput", "moveForward"), 0.0f);
+                setIfPresent(mi, names.fieldName("net/minecraft/util/MovementInput", "moveStrafe"), 0.0f);
+                setIfPresent(mi, names.fieldName("net/minecraft/util/MovementInput", "jump"), Boolean.FALSE);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void setIfPresent(Object target, String fieldName, Object value) {
+        if (target == null || fieldName == null) return;
+        Field f = findField(target.getClass(), fieldName);
+        if (f == null) return;
+        try {
+            if (value instanceof Float && f.getType() == float.class) f.setFloat(target, ((Float) value).floatValue());
+            else if (value instanceof Boolean && f.getType() == boolean.class) f.setBoolean(target, ((Boolean) value).booleanValue());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void applySilentAura() {
+        SilentAuraModule aura = enabled(RootState.get().modules().get("silent_aura"), SilentAuraModule.class);
+        if (aura == null || mAttackEntity == null || !gameplayActive()) return;
+        try {
+            ensureExtras();
+            Object self = player();
+            Object w = world();
+            Object controller = mcField("playerController");
+            if (self == null || w == null || controller == null) return;
+            boolean playersOnly = aura.setting("players_only").asBool();
+            Object raw;
+            if (playersOnly) {
+                if (!playerEntitiesBound) {
+                    playerEntitiesBound = true;
+                    String runtime = names.fieldName("net/minecraft/world/World", "playerEntities");
+                    if (runtime != null) fPlayerEntities = findField(w.getClass(), runtime);
+                }
+                if (fPlayerEntities == null) return;
+                raw = fPlayerEntities.get(w);
+            } else {
+                if (fLoadedEntities == null) {
+                    String field = names.fieldName(WORLD, "loadedEntityList");
+                    fLoadedEntities = field == null ? null : findField(w.getClass(), field);
+                }
+                if (fLoadedEntities == null) return;
+                raw = fLoadedEntities.get(w);
+            }
+            if (!(raw instanceof Iterable)) return;
+            Class<?> living = runtimeClass("net/minecraft/entity/EntityLivingBase");
+            Class<?> playerCls = runtimeClass("net/minecraft/entity/player/EntityPlayer");
+            Method getName = null;
+            Method getHealth = null;
+            Field heightField = null;
+            double ex = eyeX(), ey = eyeY(), ez = eyeZ();
+            java.util.List<SilentAuraModel.Target> picks = new ArrayList<SilentAuraModel.Target>();
+            java.util.List<Object> entities = new ArrayList<Object>();
+            for (Object e : (Iterable<?>) raw) {
+                if (e == null || e == self) continue;
+                if (living != null && !living.isInstance(e)) continue;
+                boolean isPlayer = playerCls != null && playerCls.isInstance(e);
+                if (playersOnly && !isPlayer) continue;
+                Class<?> ec = e.getClass();
+                if (getName == null) getName = findMethod(ec, names.methodName(ENTITY, "getName", "()Ljava/lang/String;"), new Class<?>[0]);
+                if (getHealth == null) getHealth = findMethod(ec, names.methodName(LIVING, "getHealth", "()F"), new Class<?>[0]);
+                if (heightField == null) heightField = findField(ec, names.fieldName(ENTITY, "height"));
+                double x = getDouble(findField(ec, names.fieldName(ENTITY, "posX")), e);
+                double y = getDouble(findField(ec, names.fieldName(ENTITY, "posY")), e);
+                double z = getDouble(findField(ec, names.fieldName(ENTITY, "posZ")), e);
+                double height = getDouble(heightField, e);
+                if (height <= 0.0) height = 1.8;
+                double health = 20.0;
+                if (getHealth != null) {
+                    try {
+                        Object v = getHealth.invoke(e);
+                        if (v instanceof Number) health = ((Number) v).doubleValue();
+                    } catch (Throwable ignored) { }
+                }
+                if (health <= 0.0) continue;
+                String name = null;
+                if (getName != null) {
+                    try {
+                        Object v = getName.invoke(e);
+                        if (v instanceof String) name = (String) v;
+                    } catch (Throwable ignored) { }
+                }
+                picks.add(new SilentAuraModel.Target(name, x, y + height * 0.5, z, health, isPlayer));
+                entities.add(e);
+            }
+            if (picks.isEmpty()) return;
+            SilentAuraModel.Target[] arr = picks.toArray(new SilentAuraModel.Target[0]);
+            double range = aura.setting("range").asNumber();
+            double fov = aura.setting("fov").asNumber();
+            SilentAuraModel.Target best = SilentAuraModel.pick(arr, ex, ey, ez, yaw(), pitch(), range, fov);
+            if (best == null) return;
+            int index = 0;
+            for (int i = 0; i < arr.length; i++) if (arr[i] == best) { index = i; break; }
+            Object target = entities.get(index);
+            double dx = best.x - ex, dy = best.y - ey, dz = best.z - ez;
+            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (!aura.shouldAttack(best.name, best.x, best.y, best.z, best.health, best.player,
+                    ex, ey, ez, yaw(), pitch(), this)) return;
+            mAttackEntity.invoke(controller, self, target);
+            if (mSwingItem != null) mSwingItem.invoke(self);
+        } catch (Throwable failure) {
+            warnInventoryOnce("silent_aura", failure);
+        }
+    }
+
     private void applyCrosshairCombat() {
         AntiFireballModule fireball = enabled(RootState.get().modules().get("anti_fireball"), AntiFireballModule.class);
         SilentAuraModule aura = enabled(RootState.get().modules().get("silent_aura"), SilentAuraModule.class);
@@ -773,7 +898,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 double speed = Math.sqrt(vx * vx + vy * vy + vz * vz);
                 attack = fireball.shouldAttack(Math.sqrt(dx * dx + dy * dy + dz * dz), speed, this);
             } else {
-                if (aura == null || !available(inv.playerType != null && fYaw != null && fPitch != null,
+                if (aura == null || mAttackEntity != null || !available(inv.playerType != null && fYaw != null && fPitch != null,
                         "silent_aura player type/rotation")) return;
                 boolean isPlayer = inv.playerType.isInstance(target);
                 double health = targetHealth();
@@ -2777,13 +2902,26 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 }
                 if (!module.shouldRender(chamsPlayer != null && chamsPlayer.isInstance(entity))) module = null;
             }
+            int hitColor = -1;
+            HitColorModule hit = enabled(RootState.get().modules().get("hit_color"), HitColorModule.class);
+            if (hit != null) {
+                int hurt = 0;
+                String hf = names.fieldName(LIVING, "hurtTime");
+                Field hurtField = hf == null ? null : findField(entity.getClass(), hf);
+                if (hurtField != null) {
+                    try {
+                        hurt = hurtField.getInt(entity);
+                    } catch (Throwable ignored) { }
+                }
+                hitColor = hit.colorFor(hurt > 0);
+            }
             if (pass == null) {
-                if (module == null) return;
+                if (module == null && hitColor < 0) return;
                 Class<?> gl = Class.forName("org.lwjgl.opengl.GL11", false, loader);
                 pass = new ChamsPass(gl, this);
                 chamsPass.set(pass);
             }
-            pass.enter(entity, module);
+            pass.enter(entity, module, hitColor);
         } catch (Throwable failure) {
             disableChams(failure);
             finishChams();
@@ -2871,8 +3009,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             cachedDisable = bridge.mappedMethod(STATE, "disableTexture2D", "()V");
         }
 
-        void enter(Object entity, ChamsModule module) throws ReflectiveOperationException {
-            if (depth == 0 && module == null) return;
+        void enter(Object entity, ChamsModule module, int hitColor) throws ReflectiveOperationException {
+            if (depth == 0 && module == null && hitColor < 0) return;
             if (depth == frames.length) {
                 overflow++;
                 return;
@@ -2883,15 +3021,23 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             frame.entity = entity;
             frame.saved = false;
             // Even a skipped nested call may render the very same object.
-            if (module == null) return;
+            if (module == null && hitColor < 0) return;
             getFloat.invoke(null, CURRENT_COLOR, frame.rgba);
             getInteger.invoke(null, POLYGON_MODE, frame.modes);
             frame.textured = (boolean) isEnabled.invoke(null, TEXTURE_2D);
             frame.saved = true;
-            ChamsModel.RenderType type = module.renderType();
-            int argb = module.visibleColor();
-            (ChamsModel.useTexture(type) ? enable : disable).invoke(null, TEXTURE_2D);
-            polygon.invoke(null, BOTH, type == ChamsModel.RenderType.WIREFRAME ? LINE : FILL);
+            boolean textured = true;
+            int argb;
+            if (module != null) {
+                ChamsModel.RenderType type = module.renderType();
+                argb = module.visibleColor();
+                textured = ChamsModel.useTexture(type);
+                polygon.invoke(null, BOTH, type == ChamsModel.RenderType.WIREFRAME ? LINE : FILL);
+            } else {
+                argb = hitColor;
+                polygon.invoke(null, BOTH, FILL);
+            }
+            (textured ? enable : disable).invoke(null, TEXTURE_2D);
             color.invoke(null, (argb >> 16 & 255) / 255f, (argb >> 8 & 255) / 255f,
                     (argb & 255) / 255f, (argb >>> 24) / 255f);
         }

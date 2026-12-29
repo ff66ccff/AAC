@@ -105,6 +105,7 @@ final class CbNames {
     final String methodFontDraw;
     final String methodFontWidth;
     final String fieldFont;
+    final String fieldInGameHasFocus;
 
     private CbNames(String[] v) {
         this.mcClass = v[0];
@@ -199,6 +200,7 @@ final class CbNames {
         this.methodFontDraw = v[89];
         this.methodFontWidth = v[90];
         this.fieldFont = v[91];
+        this.fieldInGameHasFocus = v[92];
     }
 
     static CbNames forMinecraftClass(String className) {
@@ -303,6 +305,7 @@ final class CbNames {
             "IlIIIlIllIlIlIlIlIIIIIIll", // methodFontDraw
             "IlIIIlIllIlIlIlIlIIIIIIll", // methodFontWidth
             "IlIIlIllIlIIIlIlIlllllIlI", // fieldFont
+            "IlIIIIIIlllIlIIIllIlllIIl", // fieldInGameHasFocus
     });
 
     /** CheatBreaker 1.8.9 build 2026.12.3. */
@@ -399,5 +402,6 @@ final class CbNames {
             "IlIIIllllIIlIlIllIllllIII", // methodFontDraw
             "IlIlllIlIllIIIIlIlllIIIII", // methodFontWidth
             "IllIIlIIlIlIIlIIlIllIlIIl", // fieldFont
+            "IlllIlIlIllIIllIlIIllllll", // fieldInGameHasFocus
     });
 }
