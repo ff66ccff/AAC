@@ -2,6 +2,15 @@
 
 本文说明从旧版 AAC 升级到当前版本时需要留意的注入、缓存和用户数据变化。升级前建议先退出游戏，并备份整个 AAC 用户目录；升级过程本身不会迁移或删除该目录中的配置。
 
+## 当前版本兼容性核对
+
+升级后可以按以下口径检查用户数据和资源是否与当前版本一致：
+
+- `Modules.ids()` 当前注册 **99 个唯一模块 ID**。旧档案中仍存在的模块和设置会继续加载；新模块未出现在旧档案中时保持关闭并使用默认设置。
+- 中英文语言资源各有 **438 个 i18n 键**。旧文档或旧检查记录中的 436 个键是历史数字，当前应以 438 个为准。
+- `hud.json` 保存的是扁平的 `控件 ID -> {"x": int, "y": int}` 映射。当前共有 **13 个可拖动控件 ID**：`watermark`、`coords`、`potions`、`armor`、`arraylist`、`keystrokes`、`target_info`、`radar`、`clock`、`compass`、`reach_display`、`duel_info`、`friends`。其中 `clock`、`compass`、`reach_display`、`duel_info` 和 `friends` 是新增控件。
+- 旧版 `hud.json` 中已有的坐标会继续使用；缺少新控件 ID 时使用默认位置。无法识别的 ID 不参与绘制，因此可以保留在文件中，也可以在需要时手动删除。
+
 ## 升级步骤
 
 1. 用当前版本的 `aac-agent.jar` 替换启动参数或 attach 命令所指向的旧 agent JAR。请确认没有在启动参数、启动脚本或自定义 classpath 中额外加入旧版 agent JAR。
@@ -21,6 +30,24 @@
 升级不会删除或覆盖这些用户目录文件。可以通过 JVM 参数 `-Daac.home=<目录>` 将整个 AAC 数据目录改到其他位置；切换该参数后，AAC 会读写新目录，不会自动搬运旧目录中的文件。需要沿用旧配置时，请保持原来的 home 路径，或先自行复制 `.aac` 目录到新位置。
 
 档案继续使用 JSON，外层包含 `name` 和 `moduleState`；模块状态保留 `enabled`、`keybinds`、`settings` 三部分。旧档案中可识别的模块 ID 和设置会继续加载。加载时未出现在旧档案里的新模块按关闭处理，设置沿用模块默认值；未知或不再注册的模块条目不会成为新模块状态。保存档案时只记录启用状态、非默认按键和非默认设置，因此部分空映射是正常的。
+
+仓库内的预设档案可以在升级后复制到新的用户目录。修改或新增预设后，在仓库根目录运行以下命令，检查 JSON、模块 ID 和设置 ID：
+
+```powershell
+python tools/verify_profiles.py
+```
+
+也可以运行汇总检查。它会依次检查预设、本地化资源和 Java 源码，默认跳过 Gradle 测试：
+
+```powershell
+python tools/check_all.py
+```
+
+当前 `check_all.py` 只接受 `--skip-gradle` 和 `--run-gradle` 两个互斥选项；`--run-gradle` 会额外运行 `:aac-core:test`。不要继续使用旧版本脚本中已经移除的参数。
+
+## CheatBreaker 诊断
+
+在 CheatBreaker 目标游戏 JVM 的系统属性中加入 `-Daac.cbprobe=true`，即可开启 CB 字段诊断。启动后的安装阶段、桥接初始化完成后和首次 tick 会输出探测信息，适合核对客户端构建变化后的字段绑定。诊断完成后应移除该属性，避免每次启动都输出探测日志。
 
 ## CheatBreaker 更新后重建类名表
 

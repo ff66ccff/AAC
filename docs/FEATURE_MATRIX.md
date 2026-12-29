@@ -4,18 +4,19 @@ Vape V4 和 Drip Lite 列中的 ✓ 表示参考资料列出了该功能，— �
 
 ## 实现状态说明
 
-按下表的功能行统计，共 **107 条**，其中 **105 条已实现核心逻辑、模型或配置功能**，**2 条仍在规划**（OBS-Proof Visuals 和 Misplace）。各类分别为 Combat 19 条、Movement 14 条、Render 26 条、World / Utility 12 条、Inventory 12 条、Legit / HUD 24 条。
+下表共 **107 条功能**，其中 **106 条已实现核心逻辑、模型或配置功能**（✅），**1 条仍在规划**（OBS-Proof Visuals）。各类分别为 Combat 19 条、Movement 14 条、Render 26 条、World / Utility 12 条、Inventory 12 条、Legit / HUD 24 条。
 
 功能分类沿用对照表。[Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()` 与 `ids()` 对应 **99 个注册模块**，按源码分为 Combat 18 个、Movement 16 个、Render 25 个、Inventory 14 个、World 8 个、HUD 18 个。
 
-- **101 条模块功能**对应 99 个 ID。Coords 和 FPS 共用 `coords_fps`，Arrows 和 Projectiles 共用 `projectiles`。
+- **101 条功能**覆盖全部 99 个注册 ID。Coords 和 FPS 共用 `coords_fps`，Arrows 和 Projectiles 共用 `projectiles`。
+- **Misplace** 已实现方块放置判断，尚未注册到 `Modules.java`，不计入上述 99 个模块。
 - **3 条模型功能**为 Outline ESP、ESP Box 和 Target Info。另有 **1 条配置功能** Profiles，由 `RootState` 和 `ProfileStore` 提供。
 
 ## 游戏桥接说明
 
-按[接线状态](WIRING_STATUS.md)统计，99 个模块中有 **46 个已接线**（含自驱动模块），**53 个待桥接**。按功能行统计，47 条对应已接线模块，54 条对应待桥接模块。
+按[接线状态](WIRING_STATUS.md)统计，99 个注册模块中有 **46 个已接线**（含自驱动模块），**53 个待桥接**。按功能行统计，**47 条**对应已接线模块，**55 条**待桥接（已注册模块对应 54 条，另有 Misplace 1 条）。
 
-“已接线”表示模块已有游戏侧调用或绘制入口，具体功能仍取决于客户端和数据来源。CB 已接入盔甲和药水 HUD，准星目标和聊天 hook 仍未接入。Tracers 在屏幕上绘制，3D 世界渲染仍未完成。详见[已知问题](KNOWN_ISSUES.md)。
+“已接线”表示模块已有游戏侧调用或绘制入口，具体功能仍取决于客户端和数据来源。例如，[坐标控件](HUD_WIDGETS.md)已显示坐标和朝向，尚未显示 FPS。CB 已接入盔甲和药水 HUD，尚未读取准星目标数据，也未接入聊天 hook。Tracers 在屏幕上绘制，3D 世界渲染仍未完成。详见[已知问题](KNOWN_ISSUES.md)。
 
 ## 功能列表
 
@@ -89,7 +90,7 @@ Vape V4 和 Drip Lite 列中的 ✓ 表示参考资料列出了该功能，— �
 | World / Utility | MLG | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/mlg；`MLGModule`） |
 | World / Utility | Fast Break | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/fastbreak） |
 | World / Utility | Scaffold | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/scaffold） |
-| World / Utility | Misplace | — | ✓ | ✓ | 规划（尚未注册到 Modules.java） |
+| World / Utility | Misplace | — | ✓ | ✓ | ✅ 核心逻辑已实现，待桥接（`MisplaceModule`，ID `misplace`，类别 `WORLD`，尚未注册） |
 | World / Utility | Panic | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/panic；`PanicModule`） |
 | World / Utility | Weather Changer | — | — | ✓ | ✅ 已接线（modules/weather_changer） |
 | World / Utility | Auto Respawn | — | — | ✓ | ✅ 核心逻辑（待桥接；modules/auto_respawn） |
@@ -123,7 +124,7 @@ Vape V4 和 Drip Lite 列中的 ✓ 表示参考资料列出了该功能，— �
 | Legit / HUD | Hit Color | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/hit_color） |
 | Legit / HUD | Chat Spammer | — | ✓ | ✓ | ✅ 已接线（modules/chat_spammer） |
 | Legit / HUD | Macros | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/macros；`MacrosModule`） |
-| Legit / HUD | Friends | ✓ | — | ✓ | ✅ 已接线（modules/friends；`FriendsModule`） |
+| Legit / HUD | Friends | ✓ | — | ✓ | ✅ 已接线（modules/friends；`FriendsModule`；待接入好友名单数据） |
 | Legit / HUD | Profiles | ✓ | — | ✓ | ✅ 核心逻辑（RootState 与 ProfileStore 配置档案功能） |
 | Legit / HUD | Name Protect | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/name_protect；`NameProtectModule`、`NameProtectModel`） |
 | Legit / HUD | Chat Filter | — | — | ✓ | ✅ 核心逻辑（待桥接；modules/chat_filter；`ChatFilterModule`、`ChatFilterModel`） |
