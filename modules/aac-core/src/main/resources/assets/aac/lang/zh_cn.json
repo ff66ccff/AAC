@@ -397,5 +397,11 @@
   "module.blink.desc": "短暂延迟发送移动数据包。",
   "setting.keep_strength": "Keep Strength",
   "setting.max_packets": "Max Packets",
-  "setting.window": "Window"
+  "setting.window": "Window",
+  "setting.arrows": "Arrows",
+  "setting.durability_threshold": "Durability Threshold",
+  "setting.fade": "Fade",
+  "setting.min_fall": "Min Fall",
+  "setting.pearls": "Pearls",
+  "setting.throwables": "Throwables"
 }

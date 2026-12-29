@@ -30,6 +30,7 @@ class ModulesTest {
             {"anti_afk", "MOVEMENT"}, {"auto_pearl", "MOVEMENT"}, {"block_in", "MOVEMENT"},
             {"timer", "MOVEMENT"}, {"no_slow", "MOVEMENT"}, {"anti_void", "MOVEMENT"},
             {"no_fall", "MOVEMENT"}, {"safe_walk", "MOVEMENT"}, {"blink", "MOVEMENT"},
+            {"mlg", "MOVEMENT"},
             {"fullbright", "RENDER"}, {"tracers", "RENDER"}, {"hitboxes", "RENDER"},
             {"pitch_lock", "RENDER"}, {"chams", "RENDER"}, {"xray", "RENDER"},
             {"storage_esp", "RENDER"}, {"item_esp", "RENDER"}, {"bed_plates", "RENDER"},
@@ -37,13 +38,14 @@ class ModulesTest {
             {"clear_water", "RENDER"}, {"block_overlay", "RENDER"}, {"hit_color", "RENDER"},
             {"inventory_blur", "RENDER"}, {"player_esp", "RENDER"}, {"block_esp", "RENDER"},
             {"cape", "RENDER"}, {"search", "RENDER"}, {"anti_debuff", "RENDER"},
+            {"freecam", "RENDER"}, {"projectiles", "RENDER"},
             {"auto_armor", "INVENTORY"}, {"auto_tool", "INVENTORY"}, {"throw_pot", "INVENTORY"},
             {"auto_heal", "INVENTORY"}, {"auto_totem", "INVENTORY"}, {"auto_eat", "INVENTORY"},
             {"chest_stealer", "INVENTORY"}, {"refill", "INVENTORY"}, {"auto_gap", "INVENTORY"},
             {"inventory_cleaner", "INVENTORY"},
             {"chat_spammer", "WORLD"}, {"fast_place", "WORLD"}, {"fastbreak", "WORLD"},
             {"time_changer", "WORLD"}, {"weather_changer", "WORLD"}, {"auto_respawn", "WORLD"},
-            {"auto_reconnect", "WORLD"},
+            {"auto_reconnect", "WORLD"}, {"panic", "WORLD"},
             {"target_indicator", "HUD"}, {"potion_status", "HUD"}, {"armor_status", "HUD"},
             {"text_gui", "HUD"}, {"radar", "HUD"}, {"compass", "HUD"}, {"keystrokes", "HUD"},
             {"clock", "HUD"}, {"coords_fps", "HUD"}, {"reach_display", "HUD"},
@@ -105,6 +107,10 @@ class ModulesTest {
         assertTrue(m.get("no_fall") instanceof NoFallModule);
         assertTrue(m.get("safe_walk") instanceof SafeWalkModule);
         assertTrue(m.get("blink") instanceof BlinkModule);
+        assertTrue(m.get("mlg") instanceof MLGModule);
+        assertTrue(m.get("freecam") instanceof FreeCamModule);
+        assertTrue(m.get("projectiles") instanceof ProjectilesModule);
+        assertTrue(m.get("panic") instanceof PanicModule);
         assertTrue(m.get("pitch_lock") instanceof PitchLockModule);
         assertTrue(m.get("chams") instanceof ChamsModule);
         assertTrue(m.get("nametags") instanceof NametagsModule);

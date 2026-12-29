@@ -1,52 +1,107 @@
 # 发布前检查清单
 
-适用于 AAC 发布候选版本。每项完成后勾选；失败项应修复或明确记录为本次发布不支持的范围。真实客户端测试需记录客户端构建号、Minecraft 版本、premain/attach 方式及日志证据位置。
+按候选构建逐项验收。以下 PowerShell 命令从仓库根目录运行。记录版本、测试日期、客户端构建、Java 版本和日志位置。每次回归使用本次构建的产物。
 
 ## 构建与测试
 
-- [ ] 使用 JDK 21 和 Gradle Wrapper 8.10.2（或本地 Gradle 8.10.2）从仓库根目录运行 `gradle test`；所有测试通过，并保存任务结果。
-- [ ] 运行 `gradle build`；构建成功，确认根项目构建包含 `distZip`。
-- [ ] 运行 `gradle :aac-agent:shadowJar`；确认自包含 agent 已生成：`modules/aac-agent/build/libs/aac-agent.jar`。
-- [ ] 运行 `gradle distZip`；确认发行包生成于 `build/distributions/AAC-<version>.zip`。
-- [ ] 检查构建日志无未处理异常、测试失败或意外跳过；记录 JDK、Gradle 和版本参数。
-
-## Minecraft 1.8.9 四端冒烟
-
-每端分别完成冷启动 `premain` 与游戏运行后的热 attach。Vanilla / Forge 可用 `tools/run_vanilla_1889.py`、`tools/run_forge_1889.py`；Lunar / CheatBreaker 可用 `tools/run_lunar_1889.py`、`tools/run_cb_1889.py`。冷启动将 `-javaagent:<aac-agent.jar>` 传给对应脚本；热注入先以 `--seconds 0` 启动并取得 PID，再执行：
+使用完整 JDK 21 和 Gradle Wrapper 8.10.2。先单独检查注册表和翻译覆盖率，再重跑全套测试，保留完整报告。
 
 ```powershell
-java -cp modules/aac-launcher/build/libs/aac-launcher-<version>.jar dev.aac.launcher.AacLauncher attach <PID> --jar modules/aac-agent/build/libs/aac-agent.jar
+.\gradlew.bat --version
+.\gradlew.bat :aac-core:test --tests '*ModulesTest' --tests '*I18nCoverageTest' --rerun-tasks
+.\gradlew.bat test --rerun-tasks
 ```
 
-- [ ] **Vanilla 1.8.9 — premain：** `agent.log` 有 `agent start (premain)` 和 Vanilla 目标类 `patched ...`；游戏 stdout 多条 `[AAC] started=true ticks=...` 中 ticks 持续增长。保存日志片段。
-- [ ] **Vanilla 1.8.9 — 热 attach：** launcher 显示 attach 成功；`agent.log` 有 `agent start (hot-inject)`、目标类 `retransformed ... class(es)`（若目标类当时已加载）及/或后续 `patched ...`；ticks 持续增长。保存 launcher、agent 与 stdout 证据。
-- [ ] **Forge + OptiFine 1.8.9 — premain：** 使用 Forge 脚本的 `--optifine`；核对 premain、正确目标类 patch、ticks 增长，并记录 `bridge installed ...`（若桥接成功）。保存日志片段。
-- [ ] **Forge + OptiFine 1.8.9 — 热 attach：** 核对 launcher 成功、`agent start (hot-inject)`、已加载目标类的 retransform 证据及 ticks 增长。保存 launcher、agent 与 stdout 证据。
-- [ ] **Lunar 1.8.9 — premain：** 核对 `env=LUNAR`、Lunar tick 目标类 `patched ...`、脚本输出日志中的 ticks 增长；检查桥接/overlay 日志（若本次验证其可用）。保存日志片段。
-- [ ] **Lunar 1.8.9 — 热 attach：** 核对 launcher 成功、`agent start (hot-inject)`、已加载目标类的 retransform 证据及 ticks 增长；保存 launcher、agent 与游戏输出日志。确认未把 agent JAR 加入 `java.class.path`。
-- [ ] **CheatBreaker 1.8.9 — premain：** 记录 CB 构建号；核对 CB 目标类 `patched ...` 与 ticks 增长。CB 当前不以 `bridge installed` 或 `overlay ready` 作为通过条件。保存脚本/游戏输出与 agent 日志。
-- [ ] **CheatBreaker 1.8.9 — 热 attach：** 核对 launcher 成功、`agent start (hot-inject)`、`retransformed ... class(es)` 与 ticks 增长；记录 CB 构建号并保存 launcher、agent 和游戏输出证据。
-- [ ] 对每端确认日志来自本次启动，覆盖正常进入/退出或断开；不能只凭 launcher 成功或单条 `patched` 判定通过。记录 `~/.aac/logs/agent.log`、`~/.aac/logs/aac.log`（如适用）和 stdout/脚本日志位置。
+- [ ] **82 个模块**。核对 [Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()`、`ids()` 和 `register()`。`ModulesTest` 应验证 ID 唯一、顺序一致、分类正确，且每个模块都能从管理器取回。发布基线为战斗 18、移动 14、渲染 21、物品栏 10、世界 7、HUD 12。
+- [ ] **测试全绿**。确认命令返回码均为 0，预期测试套件均已执行，失败、错误和跳过均为 0。按子项目核对 `modules/*/build/reports/tests/test/index.html` 和 `modules/*/build/test-results/test/TEST-*.xml`，记录总数并保存报告。
+- [ ] 单独核对 `I18nCoverageTest` 确实通过。缺少翻译键时该测试会显示 `SKIPPED`，即使 Gradle 打印 `BUILD SUCCESSFUL` 也不能勾选全绿。查看报告中的 `I18n coverage missing keys`，补齐后重新运行上述测试。
+
+```powershell
+.\gradlew.bat build :aac-agent:shadowJar distZip
+```
+
+- [ ] 构建成功，日志无未处理异常。按文末的附件清单检查自包含 agent、launcher 和发行 ZIP。若使用 `-PaacVersion=<version>`，同步替换下方的 launcher 版本号。
+
+## Minecraft 1.8.9 四端回归
+
+每端分别跑一次 `premain` 和一次热 attach，共 **8 次独立启动**。每次退出游戏后再跑下一项。使用本机测试实例，并按实际位置修改 Java、游戏目录、资源和 natives 路径。Vanilla 和 Forge 各准备一份每行一个绝对 JAR 路径的 classpath 文件，见 [工具说明](../tools/README.md)。Lunar 需要本机 Genesis 缓存，CB 需要启动器下载的 1.8.9 文件和配套 Java。
+
+### 终端一 · 启动游戏
+
+先定义各端参数。`--seconds 600` 让脚本持续收集输出，超时前请正常退出游戏。需要更长时间时调大该值。
+
+```powershell
+$agent = (Resolve-Path 'modules/aac-agent/build/libs/aac-agent.jar').Path
+$cold = "--jvm-arg=-javaagent:$agent"
+$vanilla = @('--java', 'D:\JDK8\bin\java.exe', '--cp', 'cp-vanilla.txt', '--assets', 'D:\MC\assets', '--game-dir', 'D:\MC\vanilla', '--natives', 'D:\MC\vanilla\natives')
+$forge = @('--java', 'D:\JDK8\bin\java.exe', '--cp', 'cp-forge.txt', '--assets', 'D:\MC\assets', '--game-dir', 'D:\MC\forge', '--natives', 'D:\MC\forge\natives', '--optifine')
+$lunar = @('--java', 'D:\JDK17\bin\java.exe', '--game-dir', 'D:\MC\lunar', '--assets', "$HOME\.lunarclient\shared\assets")
+$cb = @('--game-dir', 'D:\MC\cb')
+```
+
+冷启动时，逐次选择对应客户端的一行执行。
+
+```powershell
+python tools/run_vanilla_1889.py @vanilla $cold --seconds 600 --log "$env:TEMP\vanilla-premain.log"
+python tools/run_forge_1889.py   @forge   $cold --seconds 600 --log "$env:TEMP\forge-premain.log"
+python tools/run_lunar_1889.py   @lunar   $cold --seconds 600 --log "$env:TEMP\lunar-premain.log"
+python tools/run_cb_1889.py      @cb      $cold --seconds 600 --log "$env:TEMP\cb-premain.log"
+```
+
+热 attach 时，先用下面对应的一行启动不带 agent 的新进程。等主菜单出现后，在终端二执行注入命令。
+
+```powershell
+python tools/run_vanilla_1889.py @vanilla --seconds 600 --log "$env:TEMP\vanilla-attach.log"
+python tools/run_forge_1889.py   @forge   --seconds 600 --log "$env:TEMP\forge-attach.log"
+python tools/run_lunar_1889.py   @lunar   --seconds 600 --log "$env:TEMP\lunar-attach.log"
+python tools/run_cb_1889.py      @cb      --seconds 600 --log "$env:TEMP\cb-attach.log"
+```
+
+### 终端二 · 热 attach
+
+使用完整 JDK，按 `list` 输出核对目标游戏的 PID，替换示例中的 `1234`。
+
+```powershell
+$launcher = 'modules/aac-launcher/build/libs/aac-launcher-0.1.0-SNAPSHOT.jar'
+$agent = (Resolve-Path 'modules/aac-agent/build/libs/aac-agent.jar').Path
+java -cp $launcher dev.aac.launcher.AacLauncher list
+java -cp $launcher dev.aac.launcher.AacLauncher attach 1234 --jar $agent
+```
+
+### 每次启动的检查点
+
+- [ ] 冷启动时，在 `~/.aac/logs/agent.log` 核对 `agent start (premain)` 和对应目标类的 `patched` 记录。
+- [ ] 热 attach 时，核对 launcher 的 `attached to … (ok)`、`agent start (hot-inject)` 和已加载目标类的 `retransformed … class(es)`。对之后才加载的目标类检查 `patched` 记录。
+- [ ] 在 `~/.aac/logs/aac.log` 查找本次 `root started`，按发布基线核对 `modules=82`。`enabled` 是已启用数量。若注册数有变化，先核对候选构建和模块清单，再同步发布说明。
+- [ ] 在脚本的 `--log` 文件中对比至少两条 `[AAC] started=true`，确认 `ticks` 和下表对应的渲染计数持续增长。保存本次启动的日志、热 attach 输出和画面证据。
+
+完成上述检查和下方界面手测后，在各端对应列记录通过或失败，并附证据位置。
+
+| 客户端 | `premain` | 热 attach | 两种方式都要核对 |
+| --- | --- | --- | --- |
+| Vanilla | 待测 | 待测 | `bridge installed for ave`、`mode=OBF`、`overlay ready`，`overlays` 增长 |
+| Forge + OptiFine | 待测 | 待测 | 确认 `--optifine` 生效，`mode=SRG`、`env=FORGE`、`overlay ready`，`overlays` 增长 |
+| Lunar Client | 待测 | 待测 | `mode=NAMED`、`env=LUNAR`、`overlay ready`，`overlays` 增长。检查 Genesis 缓存有无旧类或 `NoSuchMethodError` |
+| CheatBreaker | 待测 | 待测 | 记录构建号，核对 `cb bridge installed` 和 `cb overlay ready (font=CB FontRenderer, custom ortho)`。`renders` 应增长，`overlays` 可为 0 |
 
 ## HUD 与 ClickGUI 手测
 
-- [ ] 在 Vanilla、Forge + OptiFine、Lunar、CheatBreaker 中分别打开实际游戏界面，确认 HUD/ClickGUI 有真实绘制；`overlay ready` 或 `overlays` 计数单独不能证明已绘制。
-- [ ] 检查 HUD 首次绘制、文字清晰度、屏幕边缘布局及帧间稳定性；进入/离开世界和切换 GUI 后确认无崩溃或残留绘制。
-- [ ] 打开 ClickGUI，检查窗口/分类/模块列表可见，点击、滚动和开关模块交互正常；修改代表性设置并确认显示值更新。
-- [ ] 验证按键打开/关闭 ClickGUI、Esc 关闭及游戏输入焦点恢复；检查模块切换和设置变化不会卡住游戏。
-- [ ] 若客户端提供限制，记录差异。CheatBreaker 当前 HUD 数据源为空，护甲、药水、实体等依赖数据的 HUD 项按已知限制记录。
-- [ ] 保存每端至少一份 HUD 与 ClickGUI 截图或短视频，并附客户端版本、测试日期及结果。
+- [ ] 进入世界，按右 Shift 打开 ClickGUI。核对 `hud drawn first time` 和 `clickgui drawn first time`，同时目视检查文字、位置和帧间稳定性。每端保留 HUD 和 ClickGUI 截图或短视频。
+- [ ] 移动并转向，检查水印、坐标与朝向、已启用模块列表、按键与左右键 CPS。前三端再用有盔甲、药水效果和附近玩家的场景核对耐久、倒计时、准星目标、雷达及 `tracers` 方框和连线。
+- [ ] CB 单独核对字体、缩放和鼠标点击位置。记录 `keys`、`health`、`hurt`、`fps` 绑定结果及雷达和 ESP 的实际表现。盔甲、药水、准星目标按 [桥接限制](COMPATIBILITY.md) 记录。
+- [ ] 切换分类，搜索 `radar`，清空后检查分类列表恢复。悬停查看设置，左键开关模块、切换模式、拖动滑块，右键重置单项。
+- [ ] 切换中英文，检查分类、模块和设置文案。用两个测试档案验证切换前自动保存、切回后设置恢复。绑定一个空闲键，确认界面打开时不会触发，关闭后每按一次只切换一次。
+- [ ] 进入 HUD 编辑器，拖动控件后松开，重启后检查 `~/.aac/hud.json` 中的布局已恢复。用测试布局验证右键重置全部位置。
+- [ ] 分别用右 Shift 和 Esc 关闭界面，确认鼠标和游戏输入恢复。离开世界、重新进入并正常退出，检查无残留绘制、卡死或崩溃。
 
 ## 中英文 i18n
 
-- [ ] 运行 `gradle :aac-core:test --tests '*I18nCoverageTest'`；测试必须实际执行并通过，零跳过。SKIPPED 不算通过；检查报告中的缺失键并补齐中英文资源后重跑。
-- [ ] 核对简体中文与英文资源的键集合完全一致、键数量一致；检查缺失键、重复键、空白译文和占位符不匹配。
-- [ ] 检查新增/改名模块、分类、设置、HUD 和 ClickGUI 文案均有中英文资源；在界面中切换语言抽查排版与回退行为。
-- [ ] 记录两种语言的键数量、检查方式和测试结果。
+- [ ] 核对简体中文和英文的键集合与数量，检查缺失键、重复键、空白译文和占位符不匹配。
+- [ ] 确认新增或改名的模块、分类、设置、HUD 和 ClickGUI 文案均有对应译文。记录两种语言的键数量和测试结果。
 
 ## 文档与版本同步
 
-- [ ] 核对 README 中英文的内置模块数量与 `Modules.createAll()` 实际注册数一致；当前 README 记录为 39 个，发布前按代码现状复核并同步状态说明。
+- [ ] 按 82 个模块的发布基线，核对 README 中英文说明、注册表测试和四端启动日志中的模块数。
 - [ ] 检查 `docs/MODULES.md` 的模块清单、ID、设置与实际实现一致。
 - [ ] 检查 `docs/GUI.md` 的按键、交互、HUD/ClickGUI 能力和限制与当前行为一致。
 - [ ] 检查 `docs/BRIDGE.md` 的客户端桥接能力、可用数据、命名映射和已知限制与实现一致。

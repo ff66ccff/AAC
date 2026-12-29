@@ -1,0 +1,70 @@
+package dev.aac.core.modules;
+
+import dev.aac.core.game.GameApi;
+import dev.aac.core.human.Rng;
+import dev.aac.core.state.AacModule;
+import dev.aac.core.state.Category;
+import dev.aac.core.state.Setting;
+
+/** Determines when an MLG water-bucket action may be attempted. */
+public final class MLGModule extends AacModule {
+    private final Setting mode = add(Setting.mode("mode", 0, "LEGIT", "STATIC"));
+    private final Setting minFall = add(Setting.number("min_fall", 2.0, 0.5, 10.0, 0.5));
+    private final Setting delay = add(Setting.number("delay", 0.0, 0.0, 5.0, 1.0));
+    private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
+    private Rng rng = new Rng();
+    private long lastMlgTick = Long.MIN_VALUE;
+
+    @Override
+    public Category category() {
+        return Category.MOVEMENT;
+    }
+
+    @Override
+    public String id() {
+        return "mlg";
+    }
+
+    /** Returns true when the current fall qualifies and passes cooldown and chance checks. */
+    public boolean shouldMLG(boolean onGround, double fallDistance, boolean hasWaterBucket,
+                             GameApi game) {
+        if (!isEnabled() || game == null || !game.inWorld() || onGround
+                || fallDistance < minFall.asNumber() || !hasWaterBucket) {
+            return false;
+        }
+
+        long tick = game.tickCount();
+        if (lastMlgTick != Long.MIN_VALUE && tick - lastMlgTick < delay.asInt()) {
+            return false;
+        }
+
+        double percent = chance.asNumber();
+        if (percent <= 0.0 || (percent < 100.0 && rng.nextDouble() * 100.0 >= percent)) {
+            return false;
+        }
+        lastMlgTick = tick;
+        return true;
+    }
+
+    /** Replaces the random source for deterministic tests. */
+    public void setRngForTests(Rng source) {
+        if (source == null) {
+            throw new IllegalArgumentException("Rng must not be null");
+        }
+        rng = source;
+    }
+
+    @Override
+    protected void onDisable() {
+        resetCooldown();
+    }
+
+    @Override
+    public void onWorldLeave(GameApi game) {
+        resetCooldown();
+    }
+
+    private void resetCooldown() {
+        lastMlgTick = Long.MIN_VALUE;
+    }
+}

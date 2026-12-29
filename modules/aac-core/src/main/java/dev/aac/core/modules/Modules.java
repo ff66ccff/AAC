@@ -54,6 +54,7 @@ public final class Modules {
         list.add(new NoFallModule());
         list.add(new SafeWalkModule());
         list.add(new BlinkModule());
+        list.add(new MLGModule());
         // Render
         list.add(new FullbrightModule());
         list.add(new EspTracersModule());
@@ -76,6 +77,8 @@ public final class Modules {
         list.add(new CapeModule());
         list.add(new SearchModule());
         list.add(new AntiDebuffModule());
+        list.add(new FreeCamModule());
+        list.add(new ProjectilesModule());
         // Inventory
         list.add(new AutoArmorModule());
         list.add(new AutoToolModule());
@@ -95,6 +98,7 @@ public final class Modules {
         list.add(new WeatherChangerModule());
         list.add(new AutoRespawnModule());
         list.add(new AutoReconnectModule());
+        list.add(new PanicModule());
         // HUD
         list.add(new TargetIndicatorModule());
         list.add(new PotionStatusModule());
@@ -132,15 +136,15 @@ public final class Modules {
                 "silent_aura",
                 "sprint", "strafe", "no_jump_delay", "fake_lag", "bridge_assist", "scaffold",
                 "anti_afk", "auto_pearl", "block_in", "timer", "no_slow", "anti_void", "no_fall",
-                "safe_walk", "blink",
+                "safe_walk", "blink", "mlg",
                 "fullbright", "tracers", "hitboxes", "pitch_lock",
                 "chams", "xray", "storage_esp", "item_esp", "bed_plates", "trajectories", "freelook",
                 "nametags", "clear_water", "block_overlay", "hit_color", "inventory_blur",
-                "player_esp", "block_esp", "cape", "search", "anti_debuff",
+                "player_esp", "block_esp", "cape", "search", "anti_debuff", "freecam", "projectiles",
                 "auto_armor", "auto_tool", "throw_pot", "auto_heal", "auto_totem", "auto_eat",
                 "chest_stealer", "refill", "auto_gap", "inventory_cleaner",
                 "chat_spammer", "fast_place", "fastbreak", "time_changer", "weather_changer",
-                "auto_respawn", "auto_reconnect",
+                "auto_respawn", "auto_reconnect", "panic",
                 "target_indicator", "potion_status", "armor_status", "text_gui", "radar",
                 "compass", "keystrokes", "clock", "coords_fps", "reach_display", "watermark",
                 "scoreboard"));
