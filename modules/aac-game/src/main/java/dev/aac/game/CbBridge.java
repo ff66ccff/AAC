@@ -43,9 +43,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private Method mKeyCode;
     // GameSettings key binding fields.
     private Field fAttackKey, fUseKey, fForwardKey, fJumpKey;
-    // World near-entity list (best-effort; found by type List on the WorldClient class).
+    // World tracked-entity list, declared on World.
     private Field fWorldEntities;
-    private boolean worldBound;
 
     private OverlayRenderer overlay;
 
@@ -85,7 +84,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         if (entity != null) {
             fPosX = field(entity, "IlIIIlIlIIlllIllIlIIIIllI");
             fPosY = field(entity, "IlllllIIllIIllIIIIIllIIIl");
-            fPosZ = field(entity, "IllllIlIlIIlIlIlllIIIIIl");
+            fPosZ = field(entity, "IllllIlIlIIlIIlIlllIIIIIl");
             fYaw = field(entity, "IlIlIIIIlIIIIIllllIlIIIII");
             fPitch = field(entity, "IlIIIlllIIlllIllllIIllIlI");
             fSprinting = field(entity, "IlIIlIllIllllIlIIIIlIllIl");
@@ -93,7 +92,6 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             // docs/CB_WORLD_ENTITIES.md: Entity.f_() returns the display name; the older
             // IllIllllIIIIIlIIlIllllllI() is only a helper call.
             mGetEntityName = methodWith(entity, "f_", null);
-            if (mGetEntityName == null) mGetEntityName = methodWith(entity, "IllIllllIIIIIlIIlIllllllI", null);
         }
         Class<?> kb = classFor(CB_KEYBIND);
         if (kb != null) {
@@ -337,9 +335,9 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             for (Object e : (Iterable<?>) raw) {
                 if (e == null || e == self) continue;
                 Class<?> ec = e.getClass();
-                double x = readDouble(field(ec, "IlIIIlIlIIlllIllIlIIIIllI"), e);
-                double y = readDouble(field(ec, "IlllllIIllIIllIIIIIllIIIl"), e);
-                double z = readDouble(field(ec, "IllllIlIlIIlIlIlllIIIIIl"), e);
+                double x = readDouble(fPosX, e);
+                double y = readDouble(fPosY, e);
+                double z = readDouble(fPosZ, e);
                 double dist = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py) + (z - pz) * (z - pz));
                 String name = null;
                 try {
@@ -372,8 +370,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     public float fovDegrees() { return 70f; }
 
     private void ensureWorld() {
-        if (worldBound) return;
-        worldBound = true;
+        if (fWorldEntities != null) return;
         try {
             Object w = mcField(fWorld);
             if (w == null) return;
