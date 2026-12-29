@@ -51,7 +51,7 @@
 | OBF（原版、OptiFine） | `bew` | `e` | `(Ljava/lang/String;)V` |
 | SRG（Forge） | `net/minecraft/client/entity/EntityPlayerSP` | `func_71165_d` | `(Ljava/lang/String;)V` |
 
-`HookPlan.cheatbreaker1889()` 目前只注册客户端 tick 和游戏循环。即使 `CoreBridge` 安装了公共的聊天处理函数，CB 也缺少调用该函数的聊天入口。
+`HookPlan.cheatbreaker1889()` 目前只注册客户端 tick 和游戏循环。`ChatCommandHookTest` 通过 `CoreBridge.install(null)` 验证公共函数的安装和调用，未经过 CB 的聊天发送方法。CB 仍缺少调用该函数的聊天入口。
 
 ### 2.2 安装与调用
 
@@ -136,4 +136,6 @@ GUI 层能较早读到聊天输入，但要确认客户端使用哪个重载。�
 - `ChatCommandHookTest` 检查普通聊天、空字符串、`null`、单独的 `.` 和 `/help` 放行，`.help` 与未知命令被拦截。它还检查 `CoreBridge.install(null)` 安装的函数和 `.toggle sprint` 的解析结果。
 - `AgentCoreTest` 检查 1.8.9 的 OBF、SRG 目标及重载匹配，用测试类验证入口能拦截或放行消息，函数缺失或抛出异常时继续执行原方法。它还检查注入后的类不引用 AAC 类，以及 `Hooks.chatSend(String)` 遵循同一函数的返回值。
 
-报告行数：139
+**反馈异常的回归检查**可以用一个在 `sendChat` 中抛出异常的 `GameApi` 测试替身完成。当前语言为 `en_us` 时，调用 `handleChatMessage(".lang zh_cn")` 会先切换到中文，再因反馈异常返回 `false`。这时原命令可能发往服务器，语言切换不会回滚。移除测试替身后，再输入 `.help` 应返回 `true`，表明防递归标记已复位。
+
+报告行数：141
