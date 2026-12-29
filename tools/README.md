@@ -266,3 +266,29 @@ python tools/verify_agent_jar.py --jar <aac-agent.jar>
 ```
 
 脚本检查 JAR 是否存在、`META-INF/MANIFEST.MF` 中的 `Premain-Class` 和 `Agent-Class`、可选的 `Can-Retransform-Classes`，以及 `AacAgent`、`Hooks`、`GameRuntime`、`CoreBridge`、`VanillaBridge` 和 `CbBridge` 类文件。它还会拒绝 `.java` 源文件和明显的 `*Test.class`。JAR 不存在时会提示先运行 `.\gradlew.bat :aac-agent:shadowJar`；检查失败退出码为 `1`，通过时退出码为 `0`，并打印 JAR 大小和条目数。
+
+## 热 attach 工具
+
+### `tools/attach_agent.py`
+
+用 JDK 17 的 Attach API 把 AAC agent 加载到已运行的 Java 客户端。脚本会在 `tools/attach/build` 中自动编译 `tools/attach/Attach.java`；源文件更新或类文件缺失时重新编译。默认使用 `D:\jdk17\bin\java.exe` 和同目录的 `javac.exe`，agent 默认是 `modules/aac-agent/build/libs/aac-agent.jar`。
+
+先用任一个 `run_*.py` 启动客户端，不传 `-javaagent`，并把 `--seconds` 设为 `0`，脚本会打印 PID 并让进程继续运行：
+
+```powershell
+python tools/run_vanilla_1889.py --java D:\JDK8\bin\java.exe --cp E:\AAC\cp-vanilla.txt --assets D:\MC\assets --game-dir D:\MC\vanilla --natives D:\MC\vanilla\natives --seconds 0
+python tools/run_forge_1889.py --java D:\JDK8\bin\java.exe --cp E:\AAC\cp-forge.txt --assets D:\MC\assets --game-dir D:\MC\forge --natives D:\MC\forge\natives --optifine --seconds 0
+python tools/run_lunar_1889.py --java D:\jdk17\bin\java.exe --seconds 0
+python tools/run_cb_1889.py --seconds 0
+```
+
+使用输出的 PID attach：
+
+```powershell
+python tools/attach_agent.py --pid <PID>
+python tools/attach_agent.py --pid <PID> --jar <agent.jar> --args "optional-agent-args"
+```
+
+`Attach.java` 底层执行 `VirtualMachine.attach(pid).loadAgent(jar, args)`，成功或失败时都会打印消息和退出码。JDK 17 可以 attach 同用户权限下的 JDK 8 或 JDK 17 目标进程；JDK 8 需使用完整 JDK 并提供 `tools.jar`，JDK 17 则自带 `jdk.attach`。也可用 `--java` 和 `--javac` 覆盖默认路径。
+
+失败时先确认目标 PID 仍在运行、agent JAR 已通过 `.gradlew.bat :aac-agent:shadowJar` 生成，以及当前命令使用的是完整 JDK。`Unable to open socket file` 或权限错误通常表示 attach 者与目标进程不是同一用户；`AttachNotSupportedException` 则需确认 PID 对应 Java 客户端且进程尚未退出。
