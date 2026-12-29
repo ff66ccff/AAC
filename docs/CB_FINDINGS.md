@@ -35,7 +35,7 @@ and has been replaced.
 | --- | --- | --- |
 | `thePlayer` | `IlllllIIlIIIlllIIIllIIIII` | `IlllIIIIlllIIIllllIIlIllI` (EntityPlayerSP) |
 | `theWorld` | `IllIIlIIllIIlIlIIllIlIIll` | `IlIIIllIlIIIlIIIlIIIlllIl` (WorldClient) |
-| `currentScreen` | `IllIllIllIIllllIIlIIIIIlI` | `IllIllIllIIllllIIlIIIIIlI` |
+| `currentScreen` | `IllIllIllIIllllIIlIIIIIlI` | `IlIlIlIIllIIlllIllllllIIl` |
 | `entityRenderer` | `IllIIIIIllIllIIlIIIllIlII` | `IllllIIIIlIIIlIlIlIlllIIl` |
 
 Field names above are the compile-time names seen in the SDK's decompiled classes; they may
@@ -66,10 +66,20 @@ Note: the official Electron launcher (`CheatBreaker.exe`) fails to start from a 
 `ELECTRON_RUN_AS_NODE=1` (it runs as Node and exits 0). When launched normally, the in-game attach
 path is the same `agentmain` flow verified above.
 
+## Bridge field research (CB 2026.11.0)
+
+| 范围 | 已扫描确认的事实 |
+| --- | --- |
+| Minecraft 类 `IlIIIlIlIllIllIllIIllIlIl` | `IlllllIIlIIIlllIIIllIIIII` = `EntityPlayerSP`（类型 `IlllIIIIlllIIIllllIIlIllI`）；`IllIIlIIllIIlIlIIllIlIIll` = `WorldClient`（类型 `IlIIIllIlIIIlIIIlIIIlllIl`）；`IllIllIllIIllllIIlIIIIIlI` = `currentScreen`（类型 `IlIlIlIIllIIlllIllllllIIl`）；`IllIIIIIllIllIIlIIIllIlII` = `entityRenderer`（类型 `IllllIIIIlIIIlIlIlIlllIIl`）；`IlIIIllIIIlIlIIIIllIlllII` = `static` 单例（类型 `IlIIIlIlIllIllIllIIllIlIl`，即 `Minecraft` 本身）。 |
+| 实体继承链 | `IlllIIIIlllIIIllllIIlIllI`（`EntityPlayerSP`）→ `IlIIIIlIlllIlIlIlIlllIIII`（`EntityLivingBase`）→ `IlIIlllIIIIlIllllIIlIIllI`（`EntityPlayer`）→ `IllIIllIlIllllllllIlIlIlI`（`Entity`）→ `IllIllIIllllIllIIlIllllIl`（`Entity` 基类，260 字段）。 |
+| `IllIllIIllllIllIIlIllllIl` 字段 | 有大量 `float`/`double` 字段（如 `IlIlIllIIllIIlIllIIlIllII`、`IlIIIlIlIIlllIllIlIIIIllI`、`IlllIIllIlIllIlIllIIllIIl` 等），尚未按语义分类 `yaw`/`pitch`/`pos`。 |
+| KeyBinding 类 `IlllllIlIIllIlIIIIIIIIIIl` | 有 48 字段，其中 `IlIIllllIIIIIlIIIIllIIIll` 是 `float`，`IllIIlIlIlllIllIlIlllIlll` 是 `boolean`（按下状态），`IllllIIlIIIlllllIIIlIlIlI` 与 `IlllIlIlIllIIIlIIllllIIll` 是 `String`。 |
+| GameSettings 候选类 `IllIlIIlIlIllIIIlllIIIIII` | 有 107 字段，其中 53 个是 `IlllllIlIIllIlIIIIIIIIIIl`（KeyBinding）类型；构造器里对其中 28 个字段赋值（`IlIIlIlIlIIlIIIIlIlIIIlll`、`IlIIlIllIlIIIlIlIlllllIlI`、`IlIIIlIlIIIllIllllllllllI`、`IllllIlIIIIllIIllllIIlIII`、`IlIIIlIIIIIllIIllIIllllII`、`IlIIIIIIlllIlIIIllIlllIIl`、`IlllIlIIIlIlIIlIIlllIlIII`、`IllIIIIIllIllIIlIIIllIlII` 等）；尚未定位哪个是 `attack`/`use`/`forward`/`jump` 键位。 |
+| Minecraft 类与 GameSettings | `IlIIIlIlIllIllIllIIllIlIl` 的字段列表中没有直接类型为 `IllIlIIlIlIllIIIlllIIIIII` 的字段，GameSettings 可能通过 getter 方法或静态字段访问，待查。 |
+| 其它小类 | `IlIIIllIIIIIIIIllIIllIllI`（3 字段：`I`、`String`、`Z`）；`IlllIllIIllIllIIlllllllIl`（7 字段：4 个 `String`、`I`、`J`、`Z`）；`IlllIlllllIIIIlIIIIlllllI`（4 字段：`I`、`Z`、`LIllIlIIlIIIIIllIIIlllIlII;`、`String`）。 |
+
 ## Unresolved / next
 
 - Player/entity yaw, pitch, motion and health fields on `IlllIIIIlllIIIllllIIlIllI`
   (needed by the game bridge for CB; the vanilla bridge currently resolves names through
   the MCP mapping, which does not apply to CB).
-- GuiScreen / GuiIngame identities were previously guessed and removed from
-  `cb_names.tsv`; they must be re-derived structurally (e.g. via `currentScreen`'s type).
