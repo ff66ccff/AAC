@@ -6,13 +6,13 @@
 
 | 项目 | 数量 | 口径 |
 | --- | ---: | --- |
-| 已注册模块 | 82 | `Modules.ids()` 中的 ID 数 |
+| 已注册模块 | 83 | `Modules.ids()` 中的 ID 数 |
 | VanillaBridge 显式接线 | 28 | 28 个不同 ID 查找点；其中 `auto_gap` 等复用同一方法也各按 ID 计一次 |
 | OverlayRenderer 显式接线 | 1 | `tracers`，位于 `drawEsp` |
 | 自驱动模块 | 5 | 自身覆盖 `onTick`，且方法体调用列出的改变游戏状态/动作的 `GameApi` 方法 |
-| 纯配置/模型/待接线 | 49 | 排除上述 29 个显式接线 ID 与 4 个未显式接线的自驱动 ID；不含 OverlayRenderer 已接的 `tracers` |
+| 纯配置/模型/待接线 | 50 | 排除上述 29 个显式接线 ID 与 4 个未显式接线的自驱动 ID；不含 OverlayRenderer 已接的 `tracers` |
 
-交叉计数：`aim_assist` 同时属于 VanillaBridge 显式接线与自驱动；`auto_clicker`、`w_tap`、`right_clicker`、`sprint` 自驱动但没有 VanillaBridge ID 查找。29 个显式接线 ID（28 个 VanillaBridge + 1 个 OverlayRenderer）与 4 个额外自驱动 ID、49 个待接线 ID 合计 82。
+交叉计数：`aim_assist` 同时属于 VanillaBridge 显式接线与自驱动；`auto_clicker`、`w_tap`、`right_clicker`、`sprint` 自驱动但没有 VanillaBridge ID 查找。29 个显式接线 ID（28 个 VanillaBridge + 1 个 OverlayRenderer）与 4 个额外自驱动 ID、50 个待接线 ID 合计 83。
 
 ## A. VanillaBridge 显式接线
 
@@ -65,7 +65,7 @@ OverlayRenderer 另有 `tracers` → `drawEsp`（见 C 表，标为已有 Overla
 
 ## C. 纯配置/模型/待接线
 
-下列 49 个 ID 没有上述两处渲染桥的显式查找，也未命中本次自驱动判据。`tracers` 单列在表内说明 OverlayRenderer 已接，因此不计入 49。分类按模块暴露的源码职责归纳，缺口描述为缺少的消费端或游戏侧入口。
+下列 50 个 ID 没有上述两处渲染桥的显式查找，也未命中本次自驱动判据。`tracers` 单列在表内说明 OverlayRenderer 已接，因此不计入 49。分类按模块暴露的源码职责归纳，缺口描述为缺少的消费端或游戏侧入口。
 
 | id | 分类 | 缺什么 |
 | --- | --- | --- |
@@ -78,6 +78,7 @@ OverlayRenderer 另有 `tracers` → `drawEsp`（见 C 表，标为已有 Overla
 | `auto_pearl` | 物品动作模型 | 缺珍珠槽位选择与投掷调用。 |
 | `block_in` | 放置模型 | 缺方块状态、位置与放置调用。 |
 | `safe_walk` | 移动模型 | 缺边缘检测与潜行/移动输入接线。 |
+| `blink` | 网络模型 | 缺网络包拦截 hook，以记录并按策略延迟释放队列中的包。 |
 | `tracers` | Overlay 已接线 | `OverlayRenderer.drawEsp` 有模块查找；本表记录其为现有 2D ESP 接线，不计待接线。 |
 | `hitboxes` | 世界渲染模型 | 缺实体 AABB 的世界渲染 hook。 |
 | `chams` | 世界渲染模型 | 缺实体模型渲染 hook 与渲染状态接线。 |
