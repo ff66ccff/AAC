@@ -56,6 +56,8 @@ final class OverlayRenderer {
     private static final int HIT_PROFILE = 6;
     private static final int HIT_SEARCH = 7;
     private static final int HIT_KEYBIND = 8;
+    private static final int HIT_HUD = 9;
+    private static final int HIT_HUDEDIT = 10;
 
     /** One clickable rectangle recorded while drawing. */
     private static final class Hit {
@@ -122,6 +124,11 @@ final class OverlayRenderer {
     private dev.aac.core.state.BindManager binds;
     private boolean searching;
     private boolean listeningBind;
+    private final dev.aac.core.ui.HudEditorState layoutState = new dev.aac.core.ui.HudEditorState();
+    private boolean layoutLoaded;
+    private boolean hudEditorMode;
+    private Hit draggingHit;
+    private int layoutScreenW, layoutScreenH;
     private final boolean[] textKeyPrev = new boolean[256];
     private static final String[] KEY_CHARS = new String[256];
     static {
@@ -511,6 +518,10 @@ final class OverlayRenderer {
     private int mouseW, mouseH;
 
     private void handleMouse(boolean left, boolean right) {
+        if (gui.isHudEditor()) {
+            handleHudEditorMouse(left, right);
+            return;
+        }
         if (left && !prevLeft) {
             Hit hit = hitAt(mouseX, mouseY);
             if (hit == null) {
@@ -518,7 +529,10 @@ final class OverlayRenderer {
                 listeningBind = false;
             }
             if (hit != null) {
-                if (hit.kind == HIT_SEARCH) {
+                if (hit.kind == HIT_HUDEDIT) {
+                    gui.setHudEditor(true);
+                    hits.clear();
+                } else if (hit.kind == HIT_SEARCH) {
                     searching = true;
                     listeningBind = false;
                 } else if (hit.kind == HIT_LANG) {
@@ -554,6 +568,54 @@ final class OverlayRenderer {
             if (hit != null && (hit.kind == HIT_BOOL || hit.kind == HIT_MODE || hit.kind == HIT_SLIDER)) {
                 ((Setting) hit.payload).reset();
             }
+        }
+    }
+
+    private void handleHudEditorMouse(boolean left, boolean right) {
+        if (left && !prevLeft) {
+            Hit hit = hitAt(mouseX, mouseY);
+            if (hit != null && hit.kind == HIT_HUD) {
+                draggingHit = hit;
+                layoutState.beginDrag((String) hit.payload, mouseX, mouseY, (int) hit.x, (int) hit.y,
+                        (int) hit.w, (int) hit.h);
+            }
+        } else if (left && layoutState.isDragging()) {
+            Hit h = draggingHit;
+            int ww = h == null ? 40 : (int) h.w;
+            int wh = h == null ? 14 : (int) h.h;
+            layoutState.drag(mouseX, mouseY, ww, wh, layoutScreenW, layoutScreenH);
+        } else if (!left && layoutState.isDragging()) {
+            layoutState.endDrag();
+            draggingHit = null;
+            saveLayout();
+        }
+        if (right && !prevRight) {
+            layoutState.reset();
+            saveLayout();
+        }
+    }
+
+    private void loadLayout() {
+        if (layoutLoaded) return;
+        layoutLoaded = true;
+        try {
+            java.io.File f = new java.io.File(dev.aac.core.AacPaths.home(), "hud.json");
+            if (!f.isFile()) return;
+            byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
+            Object parsed = dev.aac.core.state.Json.parse(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+            layoutState.load(dev.aac.core.state.Json.asObject(parsed));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void saveLayout() {
+        try {
+            java.io.File f = new java.io.File(dev.aac.core.AacPaths.home(), "hud.json");
+            java.io.File parent = f.getParentFile();
+            if (parent != null) parent.mkdirs();
+            String json = dev.aac.core.state.Json.stringify(layoutState.toMap(), true);
+            java.nio.file.Files.write(f.toPath(), json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Throwable ignored) {
         }
     }
 
@@ -620,12 +682,16 @@ final class OverlayRenderer {
         try {
             if (inWorldNow && currentScreen() == null) drawHud(w, h);
             if (gui.isOpen()) {
-                // Hover selection is resolved before drawing so the settings column matches the cursor.
-                Hit hovered = hitAt(mouseX, mouseY);
-                if (hovered != null && hovered.kind == HIT_MODULE) {
-                    gui.selectModule(((AacModule) hovered.payload).id());
+                if (gui.isHudEditor()) {
+                    drawHudEditor(w, h);
+                } else {
+                    // Hover selection is resolved before drawing so the settings column matches the cursor.
+                    Hit hovered = hitAt(mouseX, mouseY);
+                    if (hovered != null && hovered.kind == HIT_MODULE) {
+                        gui.selectModule(((AacModule) hovered.payload).id());
+                    }
+                    drawClickGui(w, h);
                 }
-                drawClickGui(w, h);
             }
         } finally {
             setTextMode(true);
@@ -665,17 +731,49 @@ final class OverlayRenderer {
     }
 
     private void drawHud(int w, int h) {
+        drawHudInternal(w, h, false);
+    }
+
+    private void drawHudEditor(int w, int h) {
+        hits.clear();
+        drawHudInternal(w, h, true);
+        String hint = "HUD editor: drag widgets  |  RMB reset  |  RSHIFT close";
+        int hw = textWidth(hint);
+        rect((w - hw) / 2 - 6, h - 16, hw + 12, 13, C_BG);
+        text(hint, (w - hw) / 2, h - 13, C_ACCENT);
+    }
+
+    private int[] posOr(String id, int defX, int defY) {
+        int[] p = layoutState.position(id);
+        return p != null ? p : new int[] {defX, defY};
+    }
+
+    private void widgetOutline(boolean editor, String id, int x, int y, int ww, int wh) {
+        if (!editor) return;
+        rect(x - 1, y - 1, ww + 2, 1, C_ACCENT);
+        rect(x - 1, y + wh, ww + 2, 1, C_ACCENT);
+        rect(x - 1, y - 1, 1, wh + 2, C_ACCENT);
+        rect(x + ww, y - 1, 1, wh + 2, C_ACCENT);
+        hits.add(new Hit(HIT_HUD, id, x, y, ww, wh));
+    }
+
+    private void drawHudInternal(int w, int h, boolean editor) {
         if (!hudLogged) {
             hudLogged = true;
             AacLog.info("hud drawn first time on " + w + "x" + h);
         }
+        loadLayout();
+        layoutScreenW = w;
+        layoutScreenH = h;
         RootState state = RootState.get();
         // Watermark.
         String title = "AAC";
         int tw = textWidth(title);
-        rect(4, 4, tw + 16, 14, C_BG_DIM);
-        rect(4, 4, 2, 14, C_ACCENT);
-        text(title, 10, 7, C_ACCENT);
+        int[] wp = posOr(dev.aac.core.ui.HudEditorState.WATERMARK, 4, 4);
+        widgetOutline(editor, dev.aac.core.ui.HudEditorState.WATERMARK, wp[0], wp[1], tw + 16, 14);
+        rect(wp[0], wp[1], tw + 16, 14, C_BG_DIM);
+        rect(wp[0], wp[1], 2, 14, C_ACCENT);
+        text(title, wp[0] + 6, wp[1] + 3, C_ACCENT);
         // Coordinates + facing direction under the watermark.
         try {
             dev.aac.core.game.GameApi g = state.game();
@@ -683,52 +781,66 @@ final class OverlayRenderer {
                 String coords = HudFormats.formatCoords(g.playerX(), g.playerY(), g.playerZ())
                         + " " + HudFormats.direction(g.yaw());
                 int cw = textWidth(coords);
-                rect(4, 20, cw + 8, 12, C_BG_DIM);
-                text(coords, 8, 22, C_TEXT);
+                int[] cp = posOr(dev.aac.core.ui.HudEditorState.COORDS, 4, 20);
+                widgetOutline(editor, dev.aac.core.ui.HudEditorState.COORDS, cp[0], cp[1], cw + 8, 12);
+                rect(cp[0], cp[1], cw + 8, 12, C_BG_DIM);
+                text(coords, cp[0] + 4, cp[1] + 2, C_TEXT);
             }
         } catch (Throwable ignored) {
         }
-        // Enabled module array list (top right) built through TextGuiModel.
+        // Enabled module array list (right side, vertically stacked) built through TextGuiModel.
         List<dev.aac.core.modules.hud.TextGuiModel.ModuleView> views = new ArrayList<dev.aac.core.modules.hud.TextGuiModel.ModuleView>();
         for (AacModule m : state.modules().enabled()) {
             views.add(new dev.aac.core.modules.hud.TextGuiModel.ModuleView(
                     m.id(), I18n.get().tr(m.nameKey()), I18n.get().tr(m.category().labelKey()), C_ACCENT));
         }
         List<dev.aac.core.modules.hud.TextGuiModel.Entry> entries = textGui.entries(views);
-        float y = 4;
+        int listMaxW = 0;
+        for (int i = 0; i < entries.size(); i++) listMaxW = Math.max(listMaxW, textWidth(entries.get(i).name) + 12);
+        int[] lp = posOr(dev.aac.core.ui.HudEditorState.ARRAYLIST, w - listMaxW, 4);
+        if (editor) widgetOutline(true, dev.aac.core.ui.HudEditorState.ARRAYLIST, lp[0], lp[1], Math.max(listMaxW, 40), Math.max(12, entries.size() * 13));
+        float y = lp[1];
         for (int i = 0; i < entries.size(); i++) {
             String name = entries.get(i).name;
             int nw = textWidth(name);
-            rect(w - nw - 12, y, nw + 8, 12, C_BG_DIM);
-            rect(w - 4, y, 2, 12, C_ACCENT);
-            text(name, w - nw - 7, y + 2, C_TEXT);
+            rect(lp[0] + listMaxW - nw - 12, y, nw + 8, 12, C_BG_DIM);
+            rect(lp[0] + listMaxW - 4, y, 2, 12, C_ACCENT);
+            text(name, lp[0] + listMaxW - nw - 7, y + 2, C_TEXT);
             y += 13;
         }
-        // Potion effects (left, below coordinates).
-        float py = 36;
-        for (String line : potions.lines(true)) {
+        // Potion effects.
+        List<String> potionLines = potions.lines(true);
+        int potMaxW = 0;
+        for (int i = 0; i < potionLines.size(); i++) potMaxW = Math.max(potMaxW, textWidth(potionLines.get(i)) + 8);
+        int[] pp = posOr(dev.aac.core.ui.HudEditorState.POTIONS, 4, 36);
+        if (editor) widgetOutline(true, dev.aac.core.ui.HudEditorState.POTIONS, pp[0], pp[1], Math.max(potMaxW, 40), Math.max(12, potionLines.size() * 13));
+        float py = pp[1];
+        for (String line : potionLines) {
             int lw = textWidth(line);
-            rect(4, py, lw + 8, 12, C_BG_DIM);
-            rect(4, py, 2, 12, C_ACCENT_DIM);
-            text(line, 8, py + 2, C_TEXT);
+            rect(pp[0], py, lw + 8, 12, C_BG_DIM);
+            rect(pp[0], py, 2, 12, C_ACCENT_DIM);
+            text(line, pp[0] + 4, py + 2, C_TEXT);
             py += 13;
         }
-        // Armor status (right, below the module list, bottom aligned).
+        // Armor status.
         List<String> armorLines = armor.lines(true, true);
-        float ay = 4 + 16;
+        int armorMaxW = 0;
+        for (int i = 0; i < armorLines.size(); i++) armorMaxW = Math.max(armorMaxW, textWidth(armorLines.get(i)) + 8);
+        int[] ap = posOr(dev.aac.core.ui.HudEditorState.ARMOR, w - armorMaxW, 20);
+        if (editor) widgetOutline(true, dev.aac.core.ui.HudEditorState.ARMOR, ap[0], ap[1], Math.max(armorMaxW, 40), Math.max(12, armorLines.size() * 13));
+        float ay = ap[1];
         for (int i = 0; i < armorLines.size(); i++) {
             String line = armorLines.get(i);
-            int lw = textWidth(line);
-            rect(w - lw - 12, ay, lw + 8, 12, C_BG_DIM);
-            text(line, w - lw - 7, ay + 2, C_TEXT);
+            rect(ap[0], ay, textWidth(line) + 8, 12, C_BG_DIM);
+            text(line, ap[0] + 4, ay + 2, C_TEXT);
             ay += 13;
         }
         // Target info (top center).
-        drawTargetInfo(w);
+        drawTargetInfo(w, editor);
         // ESP boxes + tracers for nearby players (bottom layer of the HUD, still under the panel).
         drawEsp(w, h);
-        // Keystrokes widget (bottom left).
-        drawKeystrokes(h);
+        // Keystrokes widget.
+        drawKeystrokes(h, editor);
     }
 
     /** Draws 2D ESP boxes and tracer lines for the Tracers module using CameraMath + EspModel. */
@@ -786,9 +898,9 @@ final class OverlayRenderer {
         }
     }
 
-    private void drawTargetInfo(int w) {
+    private void drawTargetInfo(int w, boolean editor) {
         if (source == null) return;
-        if (!source.hasTarget()) return;
+        if (!source.hasTarget() && !editor) return;
         dev.aac.core.modules.hud.TargetInfoModel.Snapshot snap = targetInfo.snapshot(System.nanoTime());
         List<String> lines = targetInfo.lines(snap);
         if (lines.isEmpty()) return;
@@ -796,8 +908,10 @@ final class OverlayRenderer {
         for (int i = 0; i < lines.size(); i++) maxW = Math.max(maxW, textWidth(lines.get(i)));
         int boxW = maxW + 14;
         int boxH = lines.size() * 10 + 8;
-        int x = (w - boxW) / 2;
-        int y0 = 4;
+        int[] tp = posOr(dev.aac.core.ui.HudEditorState.TARGET_INFO, (w - boxW) / 2, 4);
+        int x = tp[0];
+        int y0 = tp[1];
+        widgetOutline(editor, dev.aac.core.ui.HudEditorState.TARGET_INFO, x, y0, boxW, boxH);
         rect(x, y0, boxW, boxH, C_BG);
         rect(x, y0, boxW, 2, C_ACCENT);
         for (int i = 0; i < lines.size(); i++) {
@@ -843,10 +957,12 @@ final class OverlayRenderer {
 
     private long lastPotionTick;
 
-    private void drawKeystrokes(int h) {
+    private void drawKeystrokes(int h, boolean editor) {
         long now = System.nanoTime();
-        int bx = 4;
-        int by = h - 80;
+        int[] kp = posOr(dev.aac.core.ui.HudEditorState.KEYSTROKES, 4, h - 80);
+        int bx = kp[0];
+        int by = kp[1];
+        if (editor) widgetOutline(true, dev.aac.core.ui.HudEditorState.KEYSTROKES, bx, by, 56, 74);
         int k = 16, gap = 2;
         keyBox("W", bx + k + gap, by, k, k, keys.isDown(KeystrokesModel.Key.W));
         keyBox("A", bx, by + k + gap, k, k, keys.isDown(KeystrokesModel.Key.A));
@@ -899,7 +1015,13 @@ final class OverlayRenderer {
         rect(profX, y0 + 6, profW, 14, C_ROW);
         text(prof, profX + 4, y0 + 9, C_TEXT);
         hits.add(new Hit(HIT_PROFILE, null, profX, y0 + 6, profW, 14));
-        int searchW = Math.max(40, profX - (x0 + 12 + textWidth("AAC") + 6 + textWidth("ClickGUI") + 8) - 6);
+        String hudLabel = "HUD";
+        int hudW = textWidth(hudLabel) + 8;
+        int hudX = profX - hudW - 4;
+        rect(hudX, y0 + 6, hudW, 14, C_ROW);
+        text(hudLabel, hudX + 4, y0 + 9, C_TEXT);
+        hits.add(new Hit(HIT_HUDEDIT, null, hudX, y0 + 6, hudW, 14));
+        int searchW = Math.max(40, hudX - (x0 + 12 + textWidth("AAC") + 6 + textWidth("ClickGUI") + 8) - 6);
         int searchX = x0 + 12 + textWidth("AAC") + 6 + textWidth("ClickGUI") + 8;
         rect(searchX, y0 + 6, searchW, 14, searching ? C_ROW : 0x662A3145);
         String searchText = gui.search().isEmpty() ? (searching ? "" : "Search...") : gui.search();
