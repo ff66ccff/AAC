@@ -1,34 +1,50 @@
-# CheatBreaker 1.8.9：Armor / Potion HUD 静态分析
+# CheatBreaker 1.8.9：Armor / Potion HUD 与库存动作
 
 ## 范围与结论
 
-分析对象是 `E:\personal\Temp\opencode\cb_patch` 中解包的类文件，并对照 AAC 的 `CbBridge`、`HudSource`、HUD 模型和渲染调用。当前静态证据**不足以把背包、ItemStack、药水效果及 PotionEffect 的 CheatBreaker 混淆类成员名可靠地映射出来**；因此这里不把相似字段形状冒充成已确认映射。已确认的 AAC 输入输出形状和可执行探测路径列在下文，所有未确认项标记“需运行时验证”。
+本文合并 CB 2026.11.0 的静态分析、运行时 `cbprobe` 记录和当前 `CbBridge` 实现。早期静态分析曾将背包与药水成员标记为未确认；之后的运行时探针已确认下列字段映射。字段绑定和代码路径已实现，进入世界后的 HUD 实际显示仍待实机核对。
 
 给定的 `IlIIIlIlIllIllIllIIllIlIl` 是大型客户端类：`javap -p -c` 输出有 102 个字段，且其字段中有 `IllIllIIllllIllIIlIllllIl` 类型引用（`javap` 字段表，非语义映射）。给定的 `IllIIllIlIllllllllIlIlIlI` 是另一个含 60 字段的类；字段包含 `Map` 以及两个指向 `IllIIllIlIllllllllIlIlIlI` 的类型引用（同样仅为结构证据）。这些现象不能单独证明哪一类是 MCP `EntityPlayer`、`EntityLivingBase` 或 `InventoryPlayer`。补丁类名不等于 vanilla obf 名，仓库的 MCP→vanilla obf 表也不能直接充当 CheatBreaker 类映射。
 
 ## AAC 侧契约
 
-- `CbBridge.fillArmor(ArmorStatusModel)` 与 `fillPotions(PotionStatusModel)` 当前只清空模型（`CbBridge.java:305-311`）。HUD 每次更新调用两者（`OverlayRenderer.java:973-977`）。
+- `CbBridge.fillArmor(ArmorStatusModel)` 与 `fillPotions(PotionStatusModel)` 每次先清空模型，再按已确认对象链读取装备和药水效果；玩家/字段缺失时安全返回。HUD 每次更新调用两者（`OverlayRenderer.java:973-977`）。这证明数据读取路径存在，不证明游戏内 HUD 已通过实测。
 - Armor 输入为 `ArmorStatusModel.Piece(Slot slot, String name, int durability, int maxDurability)`；槽位顺序 `HELMET, CHESTPLATE, LEGGINGS, BOOTS`，模型百分比按 `durability / maxDurability` 计算（`ArmorStatusModel.java`）。
 - Potion 输入为 `PotionStatusModel.Effect(String name, int amplifier, int durationTicks, boolean ambient)`；amp 为从零开始的等级增量，duration 单位为游戏 tick（`PotionStatusModel.java`）。
 - 渲染端分别消费 `armor.lines(true, true)` 与 `potions.lines(true)`（`OverlayRenderer.java:818,832`）。因此桥接只需填模型，不应在桥接侧预格式化 HUD 文本。
+
+## 已确认的运行时对象链
+
+| 目标 | CB 2026.11.0 映射 | 当前用途 |
+|---|---|---|
+| 本地玩家与背包 | 玩家类 `IlIIIlIlIIlllIIlIlllIlIlI`；玩家字段 `IlIIllIlllIlIlIIIIIIllIIl` 指向 `IllIIIlIIlIlllllIlIllIIlI` | 运行时探针确认对象类型；`bindInventory()` 绑定玩家 inventory 字段。 |
+| 主背包与护甲数组 | `IlIIllIIIIlIlIllIlIIlIlll` 为 `ItemStack[36]`；`IlIIIIlIIlIlIlIllllIlIllI` 为 `ItemStack[4]`，下标依次为靴子、护腿、胸甲、头盔 | HUD 读取护甲数组；库存管理扫描 36 格主背包。 |
+| ItemStack | 类 `IllllIIlIlIIIIIIIIIIIIIlI`；显示名 `IlIlIllllIIIllIlIIlIllI()String`；最大耐久 `IlIIllIIIIlIlIllIlIIlIlll()int`；损耗 `IlIlIlIIlIIllIIIlllIIlIII()int` | 剩余耐久按 max 减 damage 计算；装备评分使用物品 ID、类型、防御与耐久。 |
+| 药水效果 | 玩家父类 `IllIIllIlIllllllllIlIlIlI` 的 `IlIIIllIIIIIIIIllIIllIllI` 为 active-effects Map；值类型 `IlllIllIIlIlIllIIIlIIllIl` | `fillPotions()` 遍历 values 并读取 ID、持续时间和 amplifier，再用 1.8.9 ID 名称表生成模型数据。 |
+
+## 背包护甲动作：代码边界
+
+`applyHotbar()` 会读取 `auto_armor`、`armor_switch` 和 `refill` 并调用 `manageInventory()`。该方法只有在至少启用 `auto_armor` 或 `armor_switch` 时才继续；**仅启用 `refill` 不会补货**，当前方法没有调用 refill 的决策/触发逻辑。
+
+护甲路径扫描 `mainInventory` 的 36 格，按护甲槽匹配候选，并分别调用 `AutoArmorModule.shouldEquip()` 或 `ArmorSwitchModule.shouldSwitch()`。当条件满足时，它通过 CB controller 反射方法调用 `windowClick(windowId, slot, 0, 1, player)`，即请求 mode 1 的窗口槽点击（shift-click）；每个 tick 至多调用一次。点击的实际游戏结果、旧装备如何处理以及 CB 服务器/容器是否接受，尚无实机验证，不能据此断言护甲一定成功更换。
+
+动作还要求相关背包、ItemStack、controller、open/player container、window ID 和窗口点击成员均成功绑定；当前打开容器必须与玩家自己的 container 对象相同。打开箱子等其他容器时会提前返回，不对其发窗口点击。上述限制只描述源码分支，不代表已实机验证所有边界。
 
 ## 当前证据表
 
 | 目标 | 静态确认 | 证据 / 偏移 | 结论 |
 |---|---|---|---|
-| 指定客户端类 | `IlIIIlIlIllIllIllIIllIlIl` 有 102 个字段；声明字段 `IlIIIllllIllIIIIlIlll` 的类型为 `IllIllIIllllIllIIlIllllIl` | `javap -p -c IlIIIlIlIllIllIllIIllIlIl` 字段声明；客户端方法片段在 bytecode offset `0-4` 读取另一个字段，不能据此确定该字段是玩家 | 需运行时验证对象链 |
-| 指定玩家相关类 | `IllIIllIlIllllllllIlIlIlI` 有 `Map` 字段 `IlIIIllIIIIIIIIllIIllIllI`；并有两个同类自引用字段 | `javap -p -c IllIIllIlIllllllllIlIlIlI` 字段表；`javap` 本身不提供 MCP 语义 | Map 是否为 activePotionsMap、同类字段是否背包均需运行时验证 |
-| EntityPlayer.inventory / InventoryPlayer | 未确认 | 当前提供的类名和结构输出未给出可校验的 MCP→CB 映射及对应构造器访问链 | 需运行时验证字段名、字段类型及对象身份 |
-| armorInventory / armorItemStack | 未确认 | 未找到可归属到 InventoryPlayer 的 `[ItemStack` 字段证据 | 需运行时验证数组字段及数组顺序 |
-| ItemStack item id / displayName / damage / maxDamage | 未确认 | 未建立 CB ItemStack 类映射；不能把 vanilla 方法名直接套到补丁类 | 需运行时验证字段或方法 |
-| activePotionsMap / PotionEffect | 未确认 | 虽有 Map 结构，但尚未证明其宿主类、泛型值类和迭代值结构 | 需运行时验证 Map 与 effect 类 |
-| `PotionEffect` 的 id / amplifier / duration | 未确认 | 未建立 effect 类映射 | 需运行时验证 getter / 字段 |
+| 指定客户端类 | `IlIIIlIlIllIllIllIIllIlIl` 有 102 个字段；单看字段表无法确认语义 | `javap` 结构分析只提供候选线索；后续运行时对象探针确认玩家与背包链 | 早期静态结论已由运行时探针补足，见上表 |
+| 指定玩家相关类 | `IllIIllIlIllllllllIlIlIlI` 有 Map 字段 `IlIIIllIIIIIIIIllIIllIllI` | 运行时探针确认该字段是当前玩家父类上的 active-effects Map，值为 `IlllIllIIlIlIllIIIlIIllIl` | Map 宿主和值类型已确认 |
+| EntityPlayer.inventory / InventoryPlayer | 玩家字段及运行时对象类型已确认 | `IlIIllIlllIlIlIIIIIIllIIl` → `IllIIIlIIlIlllllIlIllIIlI` | `cbprobe` 已确认；代码已绑定 |
+| armorInventory / mainInventory | 护甲数组长度 4、主背包数组长度 36；护甲顺序为靴子至头盔 | `IlIIIIlIIlIlIlIllllIlIllI` / `IlIIllIIIIlIlIllIlIIlIlll` | 映射已确认；HUD/动作实机效果待验证 |
+| ItemStack 显示名与耐久 | 显示名、最大耐久、损耗 getter 已确认 | 见上方映射表 | `fillArmor()` 与库存候选逻辑已接入 |
+| activePotionsMap / PotionEffect | Map 宿主、值类型及 id/duration/amplifier getter 已确认 | 见下方运行时实测补充 | `fillPotions()` 已接入；游戏内显示待验证 |
 
-## CbBridge 实现建议
+## 实现与复核注意事项
 
-1. 先从运行中的 Minecraft 对象取得当前玩家，检查其运行时类名和字段类型，再沿对象引用追踪背包对象。不要仅凭字段在大型客户端类中的引用把对象当作 `thePlayer`。
-2. 在确认背包类后读取装备数组。Minecraft 1.8.9 常见逻辑槽序为 `0=boots, 1=leggings, 2=chestplate, 3=helmet`；AAC 展示槽序相反，为 `helmet, chestplate, leggings, boots`。**CheatBreaker 中数组下标约定需运行时验证**：以实际穿戴一件物品逐格观察数组，建立 `AAC Slot -> runtime array index` 映射，不要直接假定 `3-i`。
+1. 当前映射来自运行时对象探针：本地玩家类为 `IlIIIlIlIIlllIIlIlllIlIlI`，其背包字段指向 `IllIIIlIIlIlllllIlIllIIlI`。CB 更新后应重新探测对象身份和字段类型，不要只凭大型客户端类的字段引用判断语义。
+2. 当前已确认护甲数组下标 `0=boots, 1=leggings, 2=chestplate, 3=helmet`；AAC 展示槽序相反，为 `helmet, chestplate, leggings, boots`。CB 更新后再用已知装备复核数组顺序。
 3. 对每个非空 ItemStack，取得显示名、当前 damage 和 maxDamage。AAC 的 `Piece.durability` 表示剩余耐久；若 runtime 值是“已损伤量”，转换为 `maxDamage - damage`，并 clamp 到 `[0,maxDamage]`。无耐久物品如何展示由产品选择决定；模型在 `maxDurability <= 0` 时按 100% 处理。
 4. 对每帧重新清空模型，再读取当前装备和效果，避免玩家切换、死亡或世界卸载时残留上一帧数据。已知 OverlayRenderer 每帧都会调用 fill 方法。
 5. 遍历 active effects Map 的 values。对每个 effect 取得 potion id、amplifier、duration ticks；若 `ambient` 可读则填入，否则保守填 `false` 并注明运行时确认。用 potion id 解析本地化显示名；具体 CB 名称解析入口也需运行时确认。不要用 Map key 假设代替 effect 自身的 id，除非运行时探测证实两者相同。

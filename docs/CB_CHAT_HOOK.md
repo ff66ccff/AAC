@@ -31,7 +31,7 @@ HookPlan.cheatbreakerChat1889() 已声明上述目标；[AacAgent.buildSpecs()](
 agent.log: patched IlllIIIIlllIIIllllIIlIllI (1 hook spec(s))
 ~~~
 
-该行证明目标类应用了一个 hook spec。它不能证明用户已经在游戏聊天栏输入命令，也不能证明命令拦截、普通聊天发送或反馈显示已经端到端通过。完整记录见 [VERIFICATION_LOG.md](VERIFICATION_LOG.md)。
+该行证明目标类应用了一个 hook spec。2026-12-29 CB 热 attach 记录也包含同一聊天类 `patched`、Minecraft 类 `patched`、`retransformed 2 class(es)`，以及桥接/overlay ready 和增长中的 ticks/renders。它们证明插桩和初始化，不证明 hook 因实际键盘输入而命中，也不能证明命令拦截、普通聊天发送或反馈显示已端到端通过。完整记录见 [VERIFICATION_LOG.md](VERIFICATION_LOG.md)。
 
 ## 从键盘到玩家的静态路径
 
