@@ -1,12 +1,12 @@
 # AAC 模块接线与功能缺口
 
-当前注册 **97 个模块**。按 [WIRING_STATUS.md](WIRING_STATUS.md) 的口径去重，**41 个**已有桥接调用、绘制入口或自驱动动作，**56 个**待桥接。以下按源码统计，实机验证范围以 [路线图](ROADMAP.md) 和 [已知问题](KNOWN_ISSUES.md) 为准。
+当前注册 **98 个模块**。按 [WIRING_STATUS.md](WIRING_STATUS.md) 的口径去重，**41 个**已有桥接调用、绘制入口或自驱动动作，**57 个**待桥接。以下按源码统计，实机验证范围以 [路线图](ROADMAP.md) 和 [已知问题](KNOWN_ISSUES.md) 为准。
 
 ## 已完成
 
-- ✅ **模块注册**。[Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()` 创建 97 个模块，`ids()` 列出 97 个唯一 ID。
+- ✅ **模块注册**。[Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()` 创建 98 个模块，`ids()` 列出 98 个唯一 ID，包括 `duel_info`。
 - ✅ **本地聊天命令链路**。1.8.9 Vanilla/Forge 的出站聊天 hook 将点号命令交给 `RootState.handleChatMessage()` 和 `CommandRegistry`；例如 `.toggle sprint` 会本地执行并反馈，普通聊天继续发送。CB 尚未接入这条聊天 hook。
-- ✅ **Agent 世界渲染 hook 管线**。[HookPlan.worldRender1889()](../modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java) 声明 `renderBlock`、`renderEntity` 目标，[Hooks](../modules/aac-agent/src/main/java/dev/aac/agent/Hooks.java) 将参数分发到运行时。该管线已加入，但游戏侧实际世界绘制和过滤仍未完成。
+- ✅ **世界渲染 hook 分发链**。[HookPlan.worldRender1889()](../modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java) 声明 `renderBlock`、`renderEntity` 目标，参数已由 `Hooks` 经 `GameRuntime`、`CoreBridge` 分发到 `VanillaBridge`。桥接回调目前只计数或缓存实体，实际世界效果绘制和过滤仍是开放项。
 - ✅ **CB 实体列表与名称绑定**。[CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 已绑定世界实体列表字段 `IlIIIIIlIIlIllIIIIllIIIll` 和实体显示名方法 `f_()`；这表示字段与方法已接入，不代表 Xray、Chams 等世界效果已经实现。
 - ✅ **HUD 开关门控与编辑器显示**。[OverlayRenderer.java](../modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java) 在正常显示时按模块开关门控 HUD 组件；HUD 编辑器始终显示组件以便布局，这是设计行为。
 - ✅ **CB 按键绑定**。[CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 已读取攻击、使用、前进和跳跃按键绑定及按下状态，并有实测记录，详见 [CB 按键核对记录](CB_KEYBINDING.md)。
@@ -36,11 +36,11 @@ Agent 已有方块和实体 render hook 管线，但游戏侧还没有把这些�
 
 `.toggle` 等本地命令已接入 1.8.9 Vanilla/Forge 聊天发送路径；CB 目前没有对应的聊天 hook 接线。因此在 CB 中不能据此认为命令会本地执行并阻止文本发往服务器。按 [聊天命令方案](COMMAND_HOOKS.md) 为 CB 接通入口，并分别验证本地反馈、命令拦截和普通聊天放行。
 
-### 待桥接清单（56 个）
+### 待桥接清单（57 个）
 
-[接线状态](WIRING_STATUS.md) A 表列出 28 个 Vanilla 桥接 ID。Overlay 共接入 9 个 ID，包含 8 个 HUD 门控和单独由 `drawEsp()` 读取的 `tracers`。5 个自驱动模块中，`aim_assist` 已计入 Vanilla，另计 `auto_clicker`、`w_tap`、`right_clicker`、`sprint` 4 个。因此待桥接数为 **97 − 28 − 9 − 4 = 56**。
+[接线状态](WIRING_STATUS.md) A 表列出 28 个 Vanilla 桥接 ID。Overlay 共接入 9 个 ID，包含 8 个 HUD 门控和单独由 `drawEsp()` 读取的 `tracers`。5 个自驱动模块中，`aim_assist` 已计入 Vanilla，另计 `auto_clicker`、`w_tap`、`right_clicker`、`sprint` 4 个。因此待桥接数为 **98 − 28 − 9 − 4 = 57**。`duel_info` 已注册且有模块/模型测试，但尚无 HUD 绘制接线，计入开放项。
 
-C 表中扣除已接入的 `tracers` 后有 52 个待桥接 ID。对照注册表补入 `auto_item`、`inventory_manager`、`friends`、`macros` 共 4 个。下表按模块的 `category()` 归类，每个 ID 只列一次。
+C 表共列 57 个待桥接 ID。下表按模块的 `category()` 归类，每个 ID 只列一次；HUD 项包括新增的 `duel_info`。
 
 | 分类 | 注册数 | 待桥接数 | 待桥接 ID |
 | --- | ---: | ---: | --- |
@@ -49,8 +49,8 @@ C 表中扣除已接入的 `tracers` 后有 52 个待桥接 ID。对照注册表
 | 渲染 | 25 | 22 | `hitboxes`、`chams`、`xray`、`storage_esp`、`item_esp`、`bed_plates`、`trajectories`、`freelook`、`nametags`、`clear_water`、`block_overlay`、`hit_color`、`inventory_blur`、`player_esp`、`block_esp`、`cape`、`search`、`anti_debuff`、`freecam`、`projectiles`、`spawner_finder`、`rearview` |
 | 物品栏 | 14 | 10 | `auto_armor`、`auto_tool`、`auto_totem`、`chest_stealer`、`refill`、`inventory_cleaner`、`armor_switch`、`throw_debuff`、`auto_item`、`inventory_manager` |
 | 世界 | 8 | 5 | `fast_place`、`fastbreak`、`auto_respawn`、`auto_reconnect`、`panic` |
-| HUD | 16 | 8 | `compass`、`clock`、`reach_display`、`scoreboard`、`chat_filter`、`name_protect`、`friends`、`macros` |
-| **合计** | **97** | **56** | |
+| HUD | 17 | 9 | `compass`、`clock`、`reach_display`、`scoreboard`、`chat_filter`、`name_protect`、`friends`、`macros`、`duel_info` |
+| **合计** | **98** | **57** | |
 
 - **渲染与 HUD** 还缺实体和方块数据、相机控制、界面效果及部分组件的绘制入口。已接入开关的组件仍需逐项核对设置，例如雷达范围固定为 32 格，坐标行只显示坐标和朝向，未显示 FPS。
 - **战斗、移动与世界** 需要把场景数据和事件传给模块，并执行模块返回的决策。断线重连还需要世界外的界面事件。

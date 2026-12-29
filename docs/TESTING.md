@@ -27,234 +27,33 @@ Windows 可运行 `.\gradlew.bat :aac-core:test :aac-game:test :aac-agent:test`�
 
 ## 测试类清单
 
-以下数量根据 `modules/aac-core/src/test/java`、`modules/aac-agent/src/test/java` 和 `modules/aac-game/src/test/java` 中实际存在的 `*Test.java` 文件统计，每个文件计为一个测试类；按 Java 包分组。`FakeGame.java` 及无测试内容的 `IlIIIlIlIllIllIllIIllIlIl.java` 不计入。
+以下数量按本次指定的 `modules/aac-core/src/test` 与 `modules/aac-game/src/test` 下实际存在的 `*Test.java` 文件统计，每个文件计为一个测试类；不计 `FakeGame.java` 和不以 `Test.java` 结尾的辅助源码。core 有 189 个，game 有 6 个，合计 **195 个测试类**。其中包括 `DuelInfoModuleTest`、`PotionTimingModelTest`、`ChatCommandHookTest` 和 `CbBridgeWorldBindingTest`。
 
 | 模块 | 包 | 测试类数量 |
 | --- | --- | ---: |
-| aac-agent | `dev.aac.agent` | 1 |
 | aac-core | `dev.aac.core.command` | 3 |
 | aac-core | `dev.aac.core.game` | 1 |
 | aac-core | `dev.aac.core.hud` | 3 |
 | aac-core | `dev.aac.core.human` | 9 |
 | aac-core | `dev.aac.core.i18n` | 4 |
 | aac-core | `dev.aac.core.inventory` | 1 |
-| aac-core | `dev.aac.core.modules` | 104 |
+| aac-core | `dev.aac.core.modules` | 105 |
 | aac-core | `dev.aac.core.modules.combat` | 1 |
-| aac-core | `dev.aac.core.modules.hud` | 22 |
+| aac-core | `dev.aac.core.modules.hud` | 23 |
 | aac-core | `dev.aac.core.modules.inventory` | 4 |
 | aac-core | `dev.aac.core.modules.movement` | 1 |
 | aac-core | `dev.aac.core.modules.render` | 14 |
 | aac-core | `dev.aac.core.modules.world` | 1 |
 | aac-core | `dev.aac.core.render` | 1 |
 | aac-core | `dev.aac.core.state` | 9 |
-| aac-core | `dev.aac.core.ui` | 6 |
+| aac-core | `dev.aac.core.ui` | 7 |
 | aac-core | `dev.aac.core.util` | 2 |
-| aac-game | `dev.aac.game` | 5 |
-| **aac-core 小计** | | **186** |
-| **aac-agent 小计** | | **1** |
-| **aac-game 小计** | | **5** |
-| **合计** | | **192** |
+| **aac-core 小计** | | **189** |
+| aac-game | `dev.aac.game` | 6 |
+| **aac-game 小计** | | **6** |
+| **合计** | | **195** |
 
-<details>
-<summary>展开全部 192 个测试文件的相对路径</summary>
-
-```text
-aac-agent/dev/aac/agent/AgentCoreTest.java
-aac-core/dev/aac/core/command/BuiltinCommandsTest.java
-aac-core/dev/aac/core/command/CommandParserTest.java
-aac-core/dev/aac/core/command/CommandRegistryTest.java
-aac-core/dev/aac/core/game/EventDetectorTest.java
-aac-core/dev/aac/core/hud/KeystrokesLayoutTest.java
-aac-core/dev/aac/core/hud/ScoreboardParserTest.java
-aac-core/dev/aac/core/hud/WatermarkModelTest.java
-aac-core/dev/aac/core/human/AimNoiseTest.java
-aac-core/dev/aac/core/human/ClickTimingTest.java
-aac-core/dev/aac/core/human/HumanProfileTest.java
-aac-core/dev/aac/core/human/JitterTest.java
-aac-core/dev/aac/core/human/MouseSensitivityTest.java
-aac-core/dev/aac/core/human/RngTest.java
-aac-core/dev/aac/core/human/RotationPathTest.java
-aac-core/dev/aac/core/human/RotationUtilTest.java
-aac-core/dev/aac/core/human/StrafeMathTest.java
-aac-core/dev/aac/core/i18n/I18nCoverageTest.java
-aac-core/dev/aac/core/i18n/I18nTest.java
-aac-core/dev/aac/core/i18n/LangTest.java
-aac-core/dev/aac/core/i18n/MiniJsonTest.java
-aac-core/dev/aac/core/inventory/InventorySlotsTest.java
-aac-core/dev/aac/core/modules/AimAssistModuleTest.java
-aac-core/dev/aac/core/modules/AimTargetSelectorTest.java
-aac-core/dev/aac/core/modules/DuelInfoModuleTest.java
-aac-core/dev/aac/core/modules/AntiAfkModuleTest.java
-aac-core/dev/aac/core/modules/AntiBotModelTest.java
-aac-core/dev/aac/core/modules/AntiBotModuleTest.java
-aac-core/dev/aac/core/modules/AntiDebuffModuleTest.java
-aac-core/dev/aac/core/modules/AntiFireballModuleTest.java
-aac-core/dev/aac/core/modules/AntiVoidModuleTest.java
-aac-core/dev/aac/core/modules/ArmorStatusModuleTest.java
-aac-core/dev/aac/core/modules/ArmorSwitchModuleTest.java
-aac-core/dev/aac/core/modules/AutoArmorModuleTest.java
-aac-core/dev/aac/core/modules/AutoBlockModuleTest.java
-aac-core/dev/aac/core/modules/AutoClickerModuleTest.java
-aac-core/dev/aac/core/modules/AutoEatModuleTest.java
-aac-core/dev/aac/core/modules/AutoGapModuleTest.java
-aac-core/dev/aac/core/modules/AutoHealModuleTest.java
-aac-core/dev/aac/core/modules/AutoItemModuleTest.java
-aac-core/dev/aac/core/modules/AutoPearlModuleTest.java
-aac-core/dev/aac/core/modules/AutoReconnectModuleTest.java
-aac-core/dev/aac/core/modules/AutoRespawnModuleTest.java
-aac-core/dev/aac/core/modules/AutoToolModuleTest.java
-aac-core/dev/aac/core/modules/AutoTotemModuleTest.java
-aac-core/dev/aac/core/modules/AutoWeaponModuleTest.java
-aac-core/dev/aac/core/modules/BacktrackModuleTest.java
-aac-core/dev/aac/core/modules/BedPlatesModuleTest.java
-aac-core/dev/aac/core/modules/BlinkModuleTest.java
-aac-core/dev/aac/core/modules/BlockEspModuleTest.java
-aac-core/dev/aac/core/modules/BlockInModuleTest.java
-aac-core/dev/aac/core/modules/BlockOverlayModuleTest.java
-aac-core/dev/aac/core/modules/BridgeAssistModuleTest.java
-aac-core/dev/aac/core/modules/CapeModuleTest.java
-aac-core/dev/aac/core/modules/ChamsModuleTest.java
-aac-core/dev/aac/core/modules/ChatFilterModuleTest.java
-aac-core/dev/aac/core/modules/ChatSpammerModuleTest.java
-aac-core/dev/aac/core/modules/ChestStealerModuleTest.java
-aac-core/dev/aac/core/modules/ClearWaterModuleTest.java
-aac-core/dev/aac/core/modules/ClockModuleTest.java
-aac-core/dev/aac/core/modules/combat/ClickDelayModelTest.java
-aac-core/dev/aac/core/modules/CompassModuleTest.java
-aac-core/dev/aac/core/modules/CoordsFpsModuleTest.java
-aac-core/dev/aac/core/modules/EspTracersModuleTest.java
-aac-core/dev/aac/core/modules/FakeLagModuleTest.java
-aac-core/dev/aac/core/modules/FastBreakModuleTest.java
-aac-core/dev/aac/core/modules/FastPlaceModuleTest.java
-aac-core/dev/aac/core/modules/FreeCamModuleTest.java
-aac-core/dev/aac/core/modules/FreeLookModelTest.java
-aac-core/dev/aac/core/modules/FreeLookModuleTest.java
-aac-core/dev/aac/core/modules/FriendsModuleTest.java
-aac-core/dev/aac/core/modules/FullbrightModuleTest.java
-aac-core/dev/aac/core/modules/HitboxesModuleTest.java
-aac-core/dev/aac/core/modules/HitColorModuleTest.java
-aac-core/dev/aac/core/modules/HitSelectModuleTest.java
-aac-core/dev/aac/core/modules/hud/ArmorStatusModelTest.java
-aac-core/dev/aac/core/modules/hud/CapeModelTest.java
-aac-core/dev/aac/core/modules/hud/ChatFilterModelTest.java
-aac-core/dev/aac/core/modules/hud/CompassModelTest.java
-aac-core/dev/aac/core/modules/hud/CoordsFpsModelTest.java
-aac-core/dev/aac/core/modules/hud/DuelInfoModelTest.java
-aac-core/dev/aac/core/modules/hud/HudFormatsTest.java
-aac-core/dev/aac/core/modules/hud/HudLayoutTest.java
-aac-core/dev/aac/core/modules/hud/HudSnapshotTest.java
-aac-core/dev/aac/core/modules/hud/KeystrokesModelTest.java
-aac-core/dev/aac/core/modules/hud/MacroModelTest.java
-aac-core/dev/aac/core/modules/hud/NameProtectModelTest.java
-aac-core/dev/aac/core/modules/hud/NameTagsModelTest.java
-aac-core/dev/aac/core/modules/hud/NotificationsModelTest.java
-aac-core/dev/aac/core/modules/hud/PotionTimingModelTest.java
-aac-core/dev/aac/core/modules/hud/PotionStatusModelTest.java
-aac-core/dev/aac/core/modules/hud/RadarModelTest.java
-aac-core/dev/aac/core/modules/hud/ReachDisplayModelTest.java
-aac-core/dev/aac/core/modules/hud/ScoreboardModelTest.java
-aac-core/dev/aac/core/modules/hud/TargetIndicatorModelTest.java
-aac-core/dev/aac/core/modules/hud/TargetInfoModelTest.java
-aac-core/dev/aac/core/modules/hud/TextGuiModelTest.java
-aac-core/dev/aac/core/modules/inventory/ArmorEvaluatorTest.java
-aac-core/dev/aac/core/modules/inventory/ChestLootModelTest.java
-aac-core/dev/aac/core/modules/inventory/InventoryCleanerModelTest.java
-aac-core/dev/aac/core/modules/inventory/InventorySortModelTest.java
-aac-core/dev/aac/core/modules/InventoryBlurModuleTest.java
-aac-core/dev/aac/core/modules/InventoryCleanerModuleTest.java
-aac-core/dev/aac/core/modules/InventoryManagerModuleTest.java
-aac-core/dev/aac/core/modules/ItemEspModuleTest.java
-aac-core/dev/aac/core/modules/JumpResetModuleTest.java
-aac-core/dev/aac/core/modules/KeystrokesModuleTest.java
-aac-core/dev/aac/core/modules/LagRangeModuleTest.java
-aac-core/dev/aac/core/modules/MacrosModuleTest.java
-aac-core/dev/aac/core/modules/MisplaceModuleTest.java
-aac-core/dev/aac/core/modules/MLGModuleTest.java
-aac-core/dev/aac/core/modules/ModulesTest.java
-aac-core/dev/aac/core/modules/movement/BlinkModelTest.java
-aac-core/dev/aac/core/modules/NameProtectModuleTest.java
-aac-core/dev/aac/core/modules/NametagsModuleTest.java
-aac-core/dev/aac/core/modules/NoFallModuleTest.java
-aac-core/dev/aac/core/modules/NoHitDelayModuleTest.java
-aac-core/dev/aac/core/modules/NoJumpDelayModuleTest.java
-aac-core/dev/aac/core/modules/NoSlowModuleTest.java
-aac-core/dev/aac/core/modules/PanicModuleTest.java
-aac-core/dev/aac/core/modules/PitchLockModuleTest.java
-aac-core/dev/aac/core/modules/PlayerEspModuleTest.java
-aac-core/dev/aac/core/modules/PotionStatusModuleTest.java
-aac-core/dev/aac/core/modules/ProjectilesModuleTest.java
-aac-core/dev/aac/core/modules/RadarModuleTest.java
-aac-core/dev/aac/core/modules/ReachDisplayModuleTest.java
-aac-core/dev/aac/core/modules/ReachModuleTest.java
-aac-core/dev/aac/core/modules/RearviewModuleTest.java
-aac-core/dev/aac/core/modules/RefillModuleTest.java
-aac-core/dev/aac/core/modules/render/BedPlatesModelTest.java
-aac-core/dev/aac/core/modules/render/BlockEspModelTest.java
-aac-core/dev/aac/core/modules/render/BoxOutlineModelTest.java
-aac-core/dev/aac/core/modules/render/CameraMathTest.java
-aac-core/dev/aac/core/modules/render/ChamsModelTest.java
-aac-core/dev/aac/core/modules/render/EspModelTest.java
-aac-core/dev/aac/core/modules/render/EspRenderTest.java
-aac-core/dev/aac/core/modules/render/ItemEspModelTest.java
-aac-core/dev/aac/core/modules/render/RenderMathTest.java
-aac-core/dev/aac/core/modules/render/SilentAuraModelTest.java
-aac-core/dev/aac/core/modules/render/SkeletonModelTest.java
-aac-core/dev/aac/core/modules/render/StorageEspModelTest.java
-aac-core/dev/aac/core/modules/render/TrajectoryModelTest.java
-aac-core/dev/aac/core/modules/render/XrayModelTest.java
-aac-core/dev/aac/core/modules/RightClickerModuleTest.java
-aac-core/dev/aac/core/modules/SafeWalkModelTest.java
-aac-core/dev/aac/core/modules/SafeWalkModuleTest.java
-aac-core/dev/aac/core/modules/ScaffoldModuleTest.java
-aac-core/dev/aac/core/modules/ScoreboardModuleTest.java
-aac-core/dev/aac/core/modules/SearchModuleTest.java
-aac-core/dev/aac/core/modules/SilentAuraModuleTest.java
-aac-core/dev/aac/core/modules/SpawnerFinderModuleTest.java
-aac-core/dev/aac/core/modules/SprintModuleTest.java
-aac-core/dev/aac/core/modules/SprintResetModuleTest.java
-aac-core/dev/aac/core/modules/StorageEspModuleTest.java
-aac-core/dev/aac/core/modules/StrafeModuleTest.java
-aac-core/dev/aac/core/modules/TargetIndicatorModuleTest.java
-aac-core/dev/aac/core/modules/TextGuiModuleTest.java
-aac-core/dev/aac/core/modules/ThrowDebuffModuleTest.java
-aac-core/dev/aac/core/modules/ThrowPotModuleTest.java
-aac-core/dev/aac/core/modules/TimeChangerModuleTest.java
-aac-core/dev/aac/core/modules/TimerModuleTest.java
-aac-core/dev/aac/core/modules/TrajectoriesModuleTest.java
-aac-core/dev/aac/core/modules/TriggerBotModuleTest.java
-aac-core/dev/aac/core/modules/VelocityModuleTest.java
-aac-core/dev/aac/core/modules/WatermarkModuleTest.java
-aac-core/dev/aac/core/modules/WeatherChangerModuleTest.java
-aac-core/dev/aac/core/modules/world/DeathScreenModelTest.java
-aac-core/dev/aac/core/modules/WTapModuleTest.java
-aac-core/dev/aac/core/modules/XrayModuleTest.java
-aac-core/dev/aac/core/render/ProjectileModelTest.java
-aac-core/dev/aac/core/state/BindManagerTest.java
-aac-core/dev/aac/core/state/CategoryTest.java
-aac-core/dev/aac/core/state/FriendsModelTest.java
-aac-core/dev/aac/core/state/JsonTest.java
-aac-core/dev/aac/core/state/KeyNamesTest.java
-aac-core/dev/aac/core/state/ModuleManagerTest.java
-aac-core/dev/aac/core/state/ProfileStoreTest.java
-aac-core/dev/aac/core/state/ProfileValidatorTest.java
-aac-core/dev/aac/core/state/SettingTest.java
-aac-core/dev/aac/core/ui/ClickGuiStateTest.java
-aac-core/dev/aac/core/ui/HudSnapModelTest.java
-aac-core/dev/aac/core/ui/HudEditorStateTest.java
-aac-core/dev/aac/core/ui/HudRenderLayoutTest.java
-aac-core/dev/aac/core/ui/HudWidgetLayoutTest.java
-aac-core/dev/aac/core/ui/HudWidgetRegistryTest.java
-aac-core/dev/aac/core/util/ChatFormatTest.java
-aac-core/dev/aac/core/util/ColorUtilTest.java
-aac-game/dev/aac/game/BridgeContractTest.java
-aac-game/dev/aac/game/CbRoutingTest.java
-aac-game/dev/aac/game/ChatCommandHookTest.java
-aac-game/dev/aac/game/HookPipelineTest.java
-aac-game/dev/aac/game/NameResolverTest.java
-```
-
-</details>
-
+测试命令仍覆盖 core、game、agent 三个 Gradle 模块；上表按本次指定的 core 与 game 测试目录统计，不含 agent 测试类数量。
 ## 最近新增覆盖
 
 以下覆盖按当前源码目录中实际存在的测试类列出：
