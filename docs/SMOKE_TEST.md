@@ -182,23 +182,26 @@ CB 的 `CbBridge.chat` 为空且 CB 不拦截聊天，不应在 CB 上执行或�
 
 **通过：**启动日志 `root started` 显示 `modules=99`；`modules/aac-core/src/main/resources/assets/aac/lang/en_us.json` 和 `zh_cn.json` 各有 438 个顶层翻译键，键集合相同；`.modules` 输出与注册模块数一致。**失败：**日志仍为旧数量、命令列表明显缺项，或任一语言键数不是 438/键集合不一致。排查是否运行了旧 agent JAR，核对 `RootState.start` 注册表初始化与 `modules=modules.all().size()`，再检查两个 JSON 的解析和键集合；语言数量只统计 JSON 中直接定义的键，不把英文回退键重复计数。
 
-## 最近实测快照（2026-12-29）
+## 最近实测快照（2026-12-29 17:58）
 
-以下是 Lunar 和 CheatBreaker（CB）冷启动时的关键日志摘录。两端均注册了 99 个模块，其中 7 个已启用。
+以下日志摘自[验证记录](VERIFICATION_LOG.md)。本次验证了 agent 注入、游戏桥接、渲染初始化和 tick 循环。进入世界后的 3D 渲染和 CB 的准星目标信息仍待验证。
 
-### Lunar Client
+### CheatBreaker 1.8.9（构建 2026.11.0）
 
-    root started: env=LUNAR version=1.8.9 profile=default modules=99 enabled=7
-    bridge installed for net.minecraft.client.Minecraft mode=NAMED env=LUNAR player=true world=true settings=true click=true target=true
-    overlay ready (mode=NAMED, receiverMc=true, drawStringWithShadow=true, scaledResolution=true)
-    [AAC] started=true ticks=126 renders=0 overlays=1614 guiInputs=0 avgTickMs=60.46
-
-Lunar 的 `renders=0` 只表示采样时尚未收到 `clientRender` 回调。`overlays=1614` 表示已收到 1614 次 `guiRender` 回调，无法据此判断 HUD 实际绘制了多少帧。
-
-### CheatBreaker（CB）
-
-    root started env=CHEATBREAKER modules=99 enabled=7
+    root started: env=CHEATBREAKER version=1.8.9 profile=default modules=99 enabled=7
     cb bridge installed: player=true world=true screen=true click=true pos=true yaw=true keys=true/true health=true hurt=true fps=true
-    [AAC] started=true ticks=54 renders=252 avgTickMs=52.66
+    cb overlay ready (font=CB FontRenderer, custom ortho)
+    [AAC] started=true ticks=141 renders=674 overlays=0 guiInputs=0 avgTickMs=53.43
 
-本次实测仅覆盖注入、桥接、渲染初始化和 tick/render 循环，不代表 99 个模块均已逐项测试通过。每端只摘录了一条统计记录，确认计数持续增长还需比较同次运行的多条记录。
+CB 通过 `premain` 冷启动。采样时已收到 674 次 `clientRender` 回调。CB 通过 `runGameLoop` 的 render hook 绘制 HUD，单凭 `overlays=0` 无法判断 HUD 是否显示。
+
+### Lunar Client 1.8.9（JDK 17）
+
+    root started env=LUNAR modules=99
+    bridge installed ... player=true world=true settings=true click=true target=true
+    overlay ready (mode=NAMED, receiverMc=true, drawStringWithShadow=true, scaledResolution=true)
+    [AAC] started=true ticks=65 renders=0 overlays=666 guiInputs=0 avgTickMs=56.28
+
+Lunar 采样时尚未收到 `clientRender` 回调（`renders=0`）。`overlays=666` 表示已收到 666 次 `guiRender` 回调，无法据此确定 HUD 实际绘制了多少帧。
+
+两端各摘录了一条统计记录。确认计数持续增长时，需比较同一次运行中的多条记录。
