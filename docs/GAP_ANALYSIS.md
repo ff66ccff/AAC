@@ -10,19 +10,19 @@
 - ✅ **CB 实体列表与名称绑定**。[CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 已绑定世界实体列表字段 `IlIIIIIlIIlIllIIIIllIIIll` 和实体显示名方法 `f_()`；这表示字段与方法已接入，不代表 Xray、Chams 等世界效果已经实现。
 - ✅ **HUD 开关门控与编辑器显示**。[OverlayRenderer.java](../modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java) 在正常显示时按模块开关门控 HUD 组件；HUD 编辑器始终显示组件以便布局，这是设计行为。
 - ✅ **CB 按键绑定**。[CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 已读取攻击、使用、前进和跳跃按键绑定及按下状态，并有实测记录，详见 [CB 按键核对记录](CB_KEYBINDING.md)。
-- ✅ **i18n 键名对齐**。用 Python 的 `json.load` 读取 [en_us.json](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 和 [zh_cn.json](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)，两份文件各有 **431 个顶层键**，键名集合完全一致。
+- ✅ **模块与资源键核对**。用 Python 解析 [Modules.ids()](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 得到 **99 个唯一模块 ID**；解析 [en_us.json](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 得到 **436 个顶层键**。中英文资源键名集合一致，并覆盖模块名称和说明键。
 
-## P0：补齐 CB 核心 HUD 数据
+## P0：补齐 CB 准星目标 HUD 数据
 
 以 Minecraft 1.8.9、CB 2026.11.0 为核对基线。CB 的 `tick()` 调用 `RootState.tick()`，没有执行 [VanillaBridge.java](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 的专用接线。以下未完成项仅针对 CB。
 
 | 数据或接口 | 源码现状 | 待补齐 |
 | --- | --- | --- |
-| 盔甲 `fillArmor()` | 只调用 `clearAll()`。 | 读取装备槽与耐久字段，验证穿戴、换装和卸下后的显示。 |
-| 药水 `fillPotions()` | 只调用 `clear()`。 | 读取效果列表、名称、等级和剩余时间，验证效果到期后及时消失。 |
-| 准星目标 | `hasTarget()`、`targetName()`、`targetHealth()` 固定返回 `false`、`null`、`-1.0`。 | 接入准星实体，核对切换目标和移开准星时的 HUD。 |
+| 盔甲 `fillArmor()` | 已按运行时探测结果读取玩家背包对象、4 槽护甲数组及 ItemStack 名称/耐久方法；将损耗值换算为剩余耐久。每次先清空模型，空玩家、空槽或字段不可用时安全返回。 | CB 实机核对穿戴、换装和卸下后的显示。 |
+| 药水 `fillPotions()` | 已按运行时探测结果读取 active potions Map 和 effect 的 id、duration、amplifier；使用 1.8.9 原版 id→名称表。每次先清空模型，空 Map/空效果或字段不可用时安全返回。 | CB 实机核对效果名称、等级、倒计时及到期消失。 |
+| 准星目标与 hit-result | `targetName()` 返回 `null`、`targetHealth()` 返回 `-1.0`、`hasTarget()` 返回 `false`；准星 hit-result 字段、类型和实体命中成员尚未定位。 | 在无目标、方块命中和实体命中时运行时探测 hit-result，再接入目标查询并核对 HUD。 |
 
-实体列表字段和名称方法已绑定；实体枚举及属性的运行时表现仍应随 CB HUD 数据回归核对。详见 [CB 世界实体核对](CB_WORLD_ENTITIES.md)。
+armor/potions 的字段映射及实测补充见 [CB Armor / Potion HUD](CB_ARMOR_POTIONS.md)；实体列表字段和名称方法已绑定，实体枚举及属性的运行时表现仍需回归核对，详见 [CB 世界实体核对](CB_WORLD_ENTITIES.md)。准星静态检查与运行时探测方案见 [CB 准星目标字段分析](CB_TARGET_FIELDS.md)。
 
 ## P1：接通世界效果与 CB 命令入口
 
@@ -32,7 +32,7 @@ Agent 到 VanillaBridge 的方块和实体 render hook 管线及基础采集已�
 
 按 [渲染方案](RENDER_HOOKS.md) 接入 `xray` 方块过滤、`chams` 实体着色和 `block_esp` 世界空间绘制，并检查关闭模块或切换世界后渲染状态能否恢复。Storage ESP、Item ESP、Bed Plates、Trajectories、Hitboxes 等世界效果也仍需逐项接入。
 
-CB 尚未接入聊天 hook
+### CB 聊天命令 hook 尚未接入
 
 `.toggle` 等本地命令已接入 1.8.9 Vanilla/Forge 的 OBF/SRG 聊天发送路径；CB 目前没有对应的聊天 hook 接线，因此 CB 中尚不能由此实现本地执行和阻止命令文本发往服务器。按 [聊天命令方案](COMMAND_HOOKS.md) 为 CB 接通入口，并分别验证本地反馈、命令拦截和普通聊天放行。
 
