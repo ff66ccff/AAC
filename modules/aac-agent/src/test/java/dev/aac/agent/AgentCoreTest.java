@@ -114,10 +114,50 @@ class AgentCoreTest {
         assertEquals(countHookRefs(patched), countHookRefs(second));
     }
 
+    @Test
+    void patchedClassDispatchesToRuntimeWithoutReferencingAgentClasses() throws Exception {
+        byte[] fake = minimalRunTickClass();
+        byte[] patched = BytecodePatcher.patch(fake, Collections.singletonList(
+                new HookSpec("test/Fake", "tick", "()V", HookSpec.Point.ENTRY, "clientTick", "(Ljava/lang/Object;)V", new int[]{0}, false)));
+        assertNotNull(patched);
+        // The patched bytes must not mention any AAC class: the host class loader may hide them.
+        String text = new String(patched, java.nio.charset.StandardCharsets.ISO_8859_1);
+        assertFalse(text.contains("dev/aac/agent/Hooks"));
+        assertFalse(text.contains("dev/aac/game/GameRuntime"));
+
+        final java.util.List<String> calls = new ArrayList<String>();
+        Object previous = System.getProperties().get(Hooks.RUNTIME_KEY);
+        System.getProperties().put(Hooks.RUNTIME_KEY, (java.util.function.BiConsumer<Object, Object>) (name, arg) -> {
+            calls.add(name + ":" + (arg == null ? "null" : arg.getClass().getSimpleName()));
+        });
+        try {
+            ClassLoader loader = new ClassLoader(null) {
+                @Override
+                protected Class<?> findClass(String name) throws ClassNotFoundException {
+                    if ("test.Fake".equals(name)) {
+                        Class<?> c = defineClass(name, patched, 0, patched.length);
+                        resolveClass(c);
+                        return c;
+                    }
+                    throw new ClassNotFoundException(name);
+                }
+            };
+            Class<?> c = Class.forName("test.Fake", true, loader);
+            Object instance = c.getDeclaredConstructor().newInstance();
+            c.getMethod("tick").invoke(instance);
+            c.getMethod("tick").invoke(instance);
+            assertEquals(2, calls.size());
+            assertEquals("clientTick:Fake", calls.get(0));
+        } finally {
+            if (previous == null) System.getProperties().remove(Hooks.RUNTIME_KEY);
+            else System.getProperties().put(Hooks.RUNTIME_KEY, previous);
+        }
+    }
+
     private static int countHookRefs(byte[] bytes) {
         String s = new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1);
         int n = 0, i = 0;
-        String needle = "dev/aac/agent/Hooks";
+        String needle = BytecodePatcher.DISPATCH;
         while ((i = s.indexOf(needle, i)) >= 0) {
             n++;
             i += needle.length();
@@ -129,6 +169,13 @@ class AgentCoreTest {
     private static byte[] minimalRunTickClass() {
         org.objectweb.asm.ClassWriter cw = new org.objectweb.asm.ClassWriter(0);
         cw.visit(org.objectweb.asm.Opcodes.V1_8, org.objectweb.asm.Opcodes.ACC_PUBLIC, "test/Fake", null, "java/lang/Object", null);
+        org.objectweb.asm.MethodVisitor ctor = cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(org.objectweb.asm.Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(org.objectweb.asm.Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(org.objectweb.asm.Opcodes.RETURN);
+        ctor.visitMaxs(1, 1);
+        ctor.visitEnd();
         org.objectweb.asm.MethodVisitor mv = cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, "tick", "()V", null, null);
         mv.visitCode();
         mv.visitInsn(org.objectweb.asm.Opcodes.RETURN);

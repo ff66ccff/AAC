@@ -5,7 +5,7 @@ package dev.aac.game;
  * {@code System.getProperties()} under {@code "aac.runtime"} so that every class loader
  * defining hook call sites shares it. It depends on no agent class.
  */
-public final class GameRuntime {
+public final class GameRuntime implements java.util.function.BiConsumer<String, Object> {
     public static final String RUNTIME_KEY = "aac.runtime";
 
     private static final GameRuntime FALLBACK = new GameRuntime();
@@ -52,6 +52,12 @@ public final class GameRuntime {
     public long firstTickAtNanos() { return firstTickAt; }
     public long lastTickAtNanos() { return lastTickAt; }
     public void setLogging(boolean on) { logging = on; }
+
+    /** {@link java.util.function.BiConsumer} entry used by the injected bytecode dispatcher. */
+    @Override
+    public void accept(String name, Object arg) {
+        onHook(name, arg);
+    }
 
     /** Hook entry point: {@code onHook(String name, Object arg)}. */
     public void onHook(String name, Object arg) {

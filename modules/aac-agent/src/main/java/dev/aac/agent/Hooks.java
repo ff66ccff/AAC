@@ -4,15 +4,19 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BiConsumer;
 
 /**
- * Static hook targets called from the patched Minecraft bytecode.
+ * Hook entry points for direct invocation from tests and from callers that share the AAC
+ * class loader.
  *
- * <p>Class-loader independence: a patched Minecraft class resolves {@code Hooks} in its own
- * class loader, and Lunar / CheatBreaker can end up with several loaders each defining their
- * own copy of this class. The shared runtime instance is therefore kept in a JVM-global
- * slot ({@link System#getProperties()} key {@code aac.runtime}) rather than in a static
- * field; every copy of {@code Hooks} forwards to that one instance.</p>
+ * <p>Patched game classes do not call this class at all: {@link BytecodePatcher} injects a
+ * self-contained private static dispatcher into each patched class that reads the runtime
+ * object from {@link System#getProperties()} key {@code aac.runtime} and calls it as a
+ * {@link BiConsumer} of {@code (hookName, arg)}. The shared runtime instance is therefore
+ * kept in a JVM-global slot rather than in a static field, and the hook site needs no AAC
+ * class to resolve in the host's class loader (Lunar's Genesis loader bakes classes and may
+ * keep stale copies of foreign classes).</p>
  */
 public final class Hooks {
     public static final String CLIENT_TICK = "clientTick";
@@ -23,33 +27,23 @@ public final class Hooks {
 
     private static final List<String> LOG = Collections.synchronizedList(new ArrayList<String>());
     private static volatile boolean logging;
-    private static volatile Object cachedRuntime;
-    private static volatile Method cachedOnHook;
-    private static volatile boolean resolved;
 
     private Hooks() {}
 
-    /** Registers the runtime object that every copy of Hooks dispatches to. */
+    /**
+     * Registers the runtime object that patched classes dispatch to. Objects that are not a
+     * {@link BiConsumer} are wrapped by calling their {@code onHook(String, Object)} method.
+     */
     public static void attach(Object runtimeObject) {
         if (runtimeObject == null) {
             System.getProperties().remove(RUNTIME_KEY);
             return;
         }
-        System.getProperties().put(RUNTIME_KEY, runtimeObject);
-        synchronized (Hooks.class) {
-            cachedRuntime = runtimeObject;
-            cachedOnHook = null;
-            resolved = true;
-        }
+        System.getProperties().put(RUNTIME_KEY, wrap(runtimeObject));
     }
 
     public static void detach() {
         System.getProperties().remove(RUNTIME_KEY);
-        synchronized (Hooks.class) {
-            cachedRuntime = null;
-            cachedOnHook = null;
-            resolved = true;
-        }
     }
 
     public static boolean attached() {
@@ -62,7 +56,7 @@ public final class Hooks {
 
     public static List<String> logSnapshot() {
         synchronized (LOG) {
-            return new ArrayList<>(LOG);
+            return new ArrayList<String>(LOG);
         }
     }
 
@@ -83,24 +77,32 @@ public final class Hooks {
         dispatch(GUI_RENDER, guiIngame);
     }
 
+    @SuppressWarnings("unchecked")
+    private static BiConsumer<Object, Object> wrap(final Object runtimeObject) {
+        if (runtimeObject instanceof BiConsumer) return (BiConsumer<Object, Object>) runtimeObject;
+        return new BiConsumer<Object, Object>() {
+            @Override
+            public void accept(Object name, Object arg) {
+                try {
+                    Method m = runtimeObject.getClass().getMethod("onHook", String.class, Object.class);
+                    m.invoke(runtimeObject, name, arg);
+                } catch (Throwable t) {
+                    AgentLog.error("hook " + name + " failed", t);
+                }
+            }
+        };
+    }
+
+    @SuppressWarnings("unchecked")
     private static void dispatch(String name, Object arg) {
         if (logging) {
             LOG.add(name + ":" + (arg == null ? "null" : arg.getClass().getName()));
             if (LOG.size() > 4096) LOG.remove(0);
         }
-        Object rt = cachedRuntime;
-        if (rt == null || !resolved) {
-            rt = System.getProperties().get(RUNTIME_KEY);
-            cachedRuntime = rt;
-        }
-        if (rt == null) return;
+        Object rt = System.getProperties().get(RUNTIME_KEY);
+        if (!(rt instanceof BiConsumer)) return;
         try {
-            Method m = cachedOnHook;
-            if (m == null || m.getDeclaringClass() != rt.getClass()) {
-                m = rt.getClass().getMethod("onHook", String.class, Object.class);
-                cachedOnHook = m;
-            }
-            m.invoke(rt, name, arg);
+            ((BiConsumer<Object, Object>) rt).accept(name, arg);
         } catch (Throwable t) {
             AgentLog.error("hook " + name + " failed", t);
         }

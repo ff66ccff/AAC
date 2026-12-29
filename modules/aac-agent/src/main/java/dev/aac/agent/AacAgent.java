@@ -18,13 +18,28 @@ public final class AacAgent {
     private static volatile boolean installed;
     private static volatile Instrumentation instrumentation;
     private static volatile GameTransformer transformer;
+    private static volatile boolean lunarHost;
 
     private AacAgent() {}
 
     public static void premain(String args, Instrumentation inst) {
         install(inst, args, "premain");
-        if (!"false".equals(System.getProperty("aac.extendClassPath", "true"))) {
+        // Lunar's Genesis loader builds its own class path from java.class.path and bakes the
+        // classes it loads into a persistent cache; keeping the agent jar out of that path
+        // makes the patched classes (which only reference JDK types) self-contained and stops
+        // Lunar from caching stale copies of AAC itself.
+        if (!lunarHost && !"false".equals(System.getProperty("aac.extendClassPath", "true"))) {
             extendClassPathProperty();
+        }
+    }
+
+    /** True when the process was started by Lunar's Genesis launcher. */
+    static boolean detectLunarHost() {
+        if (System.getProperty("lunar.dataDir") != null) return true;
+        try {
+            return ClassLoader.getSystemResource("com/moonsworth/lunar/genesis/Genesis.class") != null;
+        } catch (Throwable t) {
+            return false;
         }
     }
 
@@ -105,6 +120,7 @@ public final class AacAgent {
         if (installed) return;
         installed = true;
         instrumentation = inst;
+        lunarHost = detectLunarHost();
         AgentLog.start(mode);
         try {
             // Append the agent jar to the bootstrap class loader so that Hooks / GameRuntime
@@ -114,7 +130,9 @@ public final class AacAgent {
             List<String> loaded = new ArrayList<>();
             for (Class<?> c : inst.getAllLoadedClasses()) loaded.add(c.getName());
             Environment env = HookPlan.detectEnvironment(loaded);
-            AgentLog.info("detected environment: " + env + " (java " + System.getProperty("java.version") + ")");
+            if (lunarHost) env = Environment.LUNAR;
+            AgentLog.info("detected environment: " + env + (lunarHost ? " (lunar host)" : "")
+                    + " (java " + System.getProperty("java.version") + ")");
 
             Map<String, List<HookSpec>> specs = buildSpecs();
             if (specs.isEmpty()) AgentLog.warn("no hook plan");

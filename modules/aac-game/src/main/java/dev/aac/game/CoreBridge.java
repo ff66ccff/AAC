@@ -40,15 +40,19 @@ public final class CoreBridge {
         }
     }
 
-    /** Lazy reflective registration of {@code dev.aac.game.VanillaBridge} for the given MC object. */
+    /**
+     * Lazy reflective registration of {@code dev.aac.game.VanillaBridge} for the given MC object.
+     * The bridge is loaded through CoreBridge's own loader (bootstrap / system, where the agent
+     * jar lives) rather than the Minecraft class's loader: host loaders such as Lunar's Genesis
+     * loader may hide foreign classes, cache stale copies of them or bake them into a cache.
+     */
     public static void install(Object minecraft) {
         if (installed) return;
         installed = true;
         if (adapter == null && minecraft != null) {
             try {
-                ClassLoader loader = minecraft.getClass().getClassLoader();
                 Class<?> bridge = Class.forName("dev.aac.game.VanillaBridge", true,
-                        loader != null ? loader : CoreBridge.class.getClassLoader());
+                        CoreBridge.class.getClassLoader());
                 Object instance = bridge.getDeclaredConstructor().newInstance();
                 adapter = instance;
                 installMethod = bridge.getMethod("install", Object.class);

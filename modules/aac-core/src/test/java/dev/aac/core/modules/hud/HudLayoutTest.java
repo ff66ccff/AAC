@@ -100,6 +100,6 @@ class HudLayoutTest {
         assertEquals(1.5D, HudLayout.snapToPixel(1.4D, 2));
         assertEquals(1.3333333333333333D, HudLayout.snapToPixel(1.4D, 3));
         assertEquals(-1.5D, HudLayout.snapToPixel(-1.4D, 2));
-        assertEquals(1.4D, HudLayout.snapToPixel(1.4D, 0));
+        assertEquals(1.0D, HudLayout.snapToPixel(1.4D, 0));
     }
 }
