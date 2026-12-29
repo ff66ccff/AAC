@@ -1,131 +1,132 @@
 # AAC 功能矩阵
 
-Vape V4 和 Drip Lite 两列中的 ✓ 表示参考资料列出了该功能，— 表示表中未记录。AAC 列中的 ✓ 表示该功能已纳入项目范围，具体进度见“实现状态”列。
+Vape V4 和 Drip Lite 列中的 ✓ 表示参考资料列出了该功能，— 表示表中未记录。AAC 列中的 ✓ 表示功能已纳入项目范围，实际进度见“实现状态”列。
 
 ## 实现状态说明
 
-功能矩阵共 107 条功能行：Combat 19、Movement 14、Render 26、World / Utility 12、Inventory 12、Legit / HUD 24；其中 105 条已实现、2 条规划。注册表共 99 个模块：Combat 18、Movement 16、Render 25、Inventory 14、World 8、HUD 18。表中 Coords 和 FPS 共用注册 ID `coords_fps`；Outline ESP、ESP Box 和 Target Info 是纯模型行，Profiles 对应 `RootState` / `ProfileStore` 档案功能。模块行的状态标注 `modules/<id>`，只为已注册模块打勾；未注册的 Misplace 标为规划。已实现表示模块核心逻辑或模型代码已实现；标注“待桥接”的模块尚未列入已接入桥接清单。`blink` 仍缺少网络包拦截钩子，详见[接线状态](WIRING_STATUS.md)。Blink 独立行仅记录 AAC 模块，参考列沿用 Fake Lag / Blink 合并项。HUD 组件和配置档案的进度见[路线图中的 M2](ROADMAP.md#m2--核心模块界面配置档案与本地化进行中)。
+按下表的功能行统计，共 **107 条**，其中 **105 条已实现核心逻辑、模型或配置功能**，**2 条仍在规划**（OBS-Proof Visuals 和 Misplace）。各类分别为 Combat 19 条、Movement 14 条、Render 26 条、World / Utility 12 条、Inventory 12 条、Legit / HUD 24 条。
 
-[Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()` 和 `ids()` 各列出 99 项。按注册表中的分组统计：Combat 18、Movement 16、Render 25、Inventory 14、World 8、HUD 18。
+功能分类沿用对照表。[Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()` 与 `ids()` 对应 **99 个注册模块**，按源码分为 Combat 18 个、Movement 16 个、Render 25 个、Inventory 14 个、World 8 个、HUD 18 个。
+
+- **101 条模块功能**对应 99 个 ID。Coords 和 FPS 共用 `coords_fps`，Arrows 和 Projectiles 共用 `projectiles`。
+- **3 条模型功能**为 Outline ESP、ESP Box 和 Target Info。另有 **1 条配置功能** Profiles，由 `RootState` 和 `ProfileStore` 提供。
 
 ## 游戏桥接说明
 
-以下说明仅依据 [README「当前状态」](../README.md#当前状态)。模块在真机上能否使用，仍取决于相应客户端的桥接能力。
+按[接线状态](WIRING_STATUS.md)统计，99 个模块中有 **46 个已接线**（含自驱动模块），**53 个待桥接**。按功能行统计，47 条对应已接线模块，54 条对应待桥接模块。
 
-- **已接入游戏桥接（11 个）**　`aim_assist`、`auto_clicker`、`hit_select`、`w_tap`、`velocity`、`no_hit_delay`、`reach`、`triggerbot`、`sprint`、`fullbright`、`tracers`。
-- **单独说明的两项**　`right_clicker` 在自身的 `onTick` 中调用 `GameApi.rightClick()`。`anti_bot` 仅负责过滤。两者均未计入上述 11 个模块。
-- **README 未明确说明**　`bridge_assist`、`anti_afk`、`no_jump_delay`、`time_changer`、`weather_changer`、`timer`、`chat_spammer` 和 `auto_heal` 等模块仅标注核心逻辑进度，桥接状态待确认。
+“已接线”表示模块已有游戏侧调用或绘制入口，具体功能仍取决于客户端和数据来源。CB 已接入盔甲和药水 HUD，准星目标和聊天 hook 仍未接入。Tracers 在屏幕上绘制，3D 世界渲染仍未完成。详见[已知问题](KNOWN_ISSUES.md)。
 
 ## 功能列表
 
 | Category | Feature | Vape V4 | Drip Lite | AAC | 实现状态 |
 |---|---|:---:|:---:|:---:|:---:|
-| Combat | Aim Assist | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/aim_assist） |
-| Combat | Auto Clicker | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/auto_clicker） |
-| Combat | Reach | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/reach） |
-| Combat | Velocity | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/velocity） |
-| Combat | Hit Select | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/hit_select） |
-| Combat | Sprint | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/sprint） |
-| Combat | W-Tap | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/w_tap） |
-| Combat | Sprint Reset | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/sprint_reset） |
-| Combat | Auto Weapon | — | — | ✓ | ✅ 核心逻辑（待桥接；modules/auto_weapon） |
+| Combat | Aim Assist | ✓ | ✓ | ✓ | ✅ 已接线（modules/aim_assist） |
+| Combat | Auto Clicker | ✓ | ✓ | ✓ | ✅ 已接线（modules/auto_clicker） |
+| Combat | Reach | ✓ | ✓ | ✓ | ✅ 已接线（modules/reach） |
+| Combat | Velocity | ✓ | ✓ | ✓ | ✅ 已接线（modules/velocity） |
+| Combat | Hit Select | ✓ | ✓ | ✓ | ✅ 已接线（modules/hit_select） |
+| Combat | Sprint | ✓ | ✓ | ✓ | ✅ 已接线（modules/sprint） |
+| Combat | W-Tap | ✓ | ✓ | ✓ | ✅ 已接线（modules/w_tap） |
+| Combat | Sprint Reset | — | ✓ | ✓ | ✅ 已接线（modules/sprint_reset） |
+| Combat | Auto Weapon | — | — | ✓ | ✅ 已接线（modules/auto_weapon） |
 | Combat | Silent Aura | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/silent_aura） |
-| Combat | Triggerbot | — | ✓ | ✓ | ✅ 核心逻辑（modules/triggerbot） |
-| Combat | Backtrack | ✓ | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/backtrack） |
-| Combat | Lag Range | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/lag_range） |
-| Combat | Jump Reset | — | — | ✓ | ✅ 核心逻辑（待桥接；modules/jump_reset） |
-| Combat | Auto Block | — | — | ✓ | ✅ 核心逻辑（待桥接；modules/auto_block） |
+| Combat | Triggerbot | — | ✓ | ✓ | ✅ 已接线（modules/triggerbot） |
+| Combat | Backtrack | ✓ | ✓ | ✓ | ✅ 已接线（modules/backtrack） |
+| Combat | Lag Range | — | ✓ | ✓ | ✅ 已接线（modules/lag_range） |
+| Combat | Jump Reset | — | — | ✓ | ✅ 已接线（modules/jump_reset） |
+| Combat | Auto Block | — | — | ✓ | ✅ 已接线（modules/auto_block） |
 | Combat | Hitboxes | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/hitboxes） |
-| Render | Pitch Lock | — | — | ✓ | ✅ 核心逻辑（待桥接；modules/pitch_lock） |
+| Render | Pitch Lock | — | — | ✓ | ✅ 已接线（modules/pitch_lock） |
 | Combat | Anti-Bot | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/anti_bot） |
-| Combat | No Hit Delay | — | ✓ | ✓ | ✅ 核心逻辑（modules/no_hit_delay） |
-| Combat | Right Clicker | — | ✓ | ✓ | ✅ 核心逻辑（modules/right_clicker） |
+| Combat | No Hit Delay | — | ✓ | ✓ | ✅ 已接线（modules/no_hit_delay） |
+| Combat | Right Clicker | — | ✓ | ✓ | ✅ 已接线（modules/right_clicker） |
 | Movement | Strafe | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/strafe） |
 | Movement | Fake Lag / Blink | ✓ | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/fake_lag） |
-| Movement | Blink | — | — | ✓ | ✅ 已实现（`modules/blink` · `BlinkModule`） |
-| Movement | Timer | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/timer） |
-| Movement | No Slow | — | — | ✓ | ✅ 核心逻辑（待桥接；modules/no_slow） |
-| Movement | No Jump Delay | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/no_jump_delay） |
-| Movement | Bridge Assist | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/bridge_assist） |
+| Movement | Blink | — | — | ✓ | ✅ 核心逻辑（待桥接；modules/blink；`BlinkModule`；缺少网络包拦截 hook） |
+| Movement | Timer | — | ✓ | ✓ | ✅ 已接线（modules/timer） |
+| Movement | No Slow | — | — | ✓ | ✅ 已接线（modules/no_slow） |
+| Movement | No Jump Delay | — | ✓ | ✓ | ✅ 已接线（modules/no_jump_delay） |
+| Movement | Bridge Assist | — | ✓ | ✓ | ✅ 已接线（modules/bridge_assist） |
 | Movement | Anti-Fireball | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/anti_fireball） |
-| Movement | Anti-AFK | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/anti_afk） |
+| Movement | Anti-AFK | ✓ | — | ✓ | ✅ 已接线（modules/anti_afk） |
 | Movement | Block-In | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/block_in） |
 | Movement | Auto-Pearl | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/auto_pearl） |
-| Movement | Anti Void | — | — | ✓ | ✅ 核心逻辑（待桥接；modules/anti_void） |
-| Movement | No Fall | — | — | ✓ | ✅ 核心逻辑（待桥接；modules/no_fall） |
+| Movement | Anti Void | — | — | ✓ | ✅ 已接线（modules/anti_void） |
+| Movement | No Fall | — | — | ✓ | ✅ 已接线（modules/no_fall） |
 | Movement | Safe Walk | — | — | ✓ | ✅ 核心逻辑（待桥接；modules/safe_walk） |
 | Render | Player ESP | ✓ | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/player_esp） |
 | Render | Block ESP | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/block_esp） |
 | Render | Outline ESP | — | ✓ | ✓ | ✅ 模型（modules/aac-core/src/main/java/dev/aac/core/modules/render/BoxOutlineModel.java） |
 | Render | Search | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/search） |
 | Render | Name Tags | ✓ | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/nametags） |
-| Render | Tracers | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/tracers） |
+| Render | Tracers | ✓ | ✓ | ✓ | ✅ 已接线（modules/tracers；屏幕空间绘制） |
 | Render | Storage ESP | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/storage_esp） |
 | Render | ESP Box | ✓ | — | ✓ | ✅ 模型（modules/aac-core/src/main/java/dev/aac/core/modules/render/BoxOutlineModel.java） |
 | Render | Anti-Debuff | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/anti_debuff） |
-| Render | Arrows | ✓ | — | ✓ | ✅ 核心逻辑（modules/projectiles；`ProjectilesModule` 的 Arrows 设置） |
+| Render | Arrows | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/projectiles；`ProjectilesModule` 的 Arrows 设置） |
 | Render | Chams | ✓ | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/chams） |
-| Render | Fullbright | ✓ | — | ✓ | ✅ 核心逻辑（modules/fullbright） |
+| Render | Fullbright | ✓ | — | ✓ | ✅ 已接线（modules/fullbright） |
 | Render | X-Ray | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/xray） |
 | Render | Item ESP | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/item_esp） |
 | Render | Cape | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/cape） |
-| Render | Projectiles | ✓ | — | ✓ | ✅ 已实现（`modules/projectiles` · `ProjectilesModule`） |
-| Render | Spawner Finder | ✓ | — | ✓ | ✅ 已实现（`modules/spawner_finder` · `SpawnerFinderModule`） |
+| Render | Projectiles | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/projectiles；`ProjectilesModule`） |
+| Render | Spawner Finder | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/spawner_finder；`SpawnerFinderModule`） |
 | Render | Trajectories | ✓ | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/trajectories） |
 | Render | Bed Plates | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/bed_plates） |
-| Render | Target Indicator | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/target_indicator） |
+| Render | Target Indicator | — | ✓ | ✓ | ✅ 已接线（modules/target_indicator；CB 缺少目标数据） |
 | Render | OBS-Proof Visuals | — | ✓ | ✓ | 规划（注册表中暂无对应模块） |
-| Render | Radar | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/radar） |
-| Render | Rearview | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；`rearview` · `RearviewModule`） |
-| Render | Text GUI | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/text_gui） |
-| Legit / HUD | Watermark | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/watermark） |
+| Render | Radar | ✓ | — | ✓ | ✅ 已接线（modules/radar） |
+| Render | Rearview | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/rearview；`RearviewModule`） |
+| Render | Text GUI | ✓ | — | ✓ | ✅ 已接线（modules/text_gui） |
+| Legit / HUD | Watermark | ✓ | — | ✓ | ✅ 已接线（modules/watermark） |
 | Legit / HUD | Scoreboard | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/scoreboard） |
 | Render | Target Info | ✓ | — | ✓ | ✅ 模型（modules/aac-core/src/main/java/dev/aac/core/modules/hud/TargetInfoModel.java） |
 | World / Utility | Auto Tool | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/auto_tool） |
 | World / Utility | Chest Stealer | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/chest_stealer） |
 | World / Utility | Fast Place | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/fast_place） |
-| World / Utility | FreeCam | ✓ | — | ✓ | ✅ 已实现（`modules/freecam` · `FreeCamModule`） |
-| World / Utility | MLG | ✓ | — | ✓ | ✅ 已实现（`modules/mlg` · `MLGModule`） |
+| World / Utility | FreeCam | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/freecam；`FreeCamModule`） |
+| World / Utility | MLG | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/mlg；`MLGModule`） |
 | World / Utility | Fast Break | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/fastbreak） |
 | World / Utility | Scaffold | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/scaffold） |
 | World / Utility | Misplace | — | ✓ | ✓ | 规划（尚未注册到 Modules.java） |
-| World / Utility | Panic | ✓ | — | ✓ | ✅ 已实现（`modules/panic` · `PanicModule`） |
-| World / Utility | Weather Changer | — | — | ✓ | ✅ 核心逻辑（待桥接；modules/weather_changer） |
+| World / Utility | Panic | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/panic；`PanicModule`） |
+| World / Utility | Weather Changer | — | — | ✓ | ✅ 已接线（modules/weather_changer） |
 | World / Utility | Auto Respawn | — | — | ✓ | ✅ 核心逻辑（待桥接；modules/auto_respawn） |
 | World / Utility | Auto Reconnect | — | — | ✓ | ✅ 核心逻辑（待桥接；modules/auto_reconnect） |
 | Inventory | Auto Armor | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/auto_armor） |
-| Inventory | Auto Heal | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/auto_heal） |
+| Inventory | Auto Heal | ✓ | — | ✓ | ✅ 已接线（modules/auto_heal） |
 | Inventory | Inv Cleaner | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/inventory_cleaner） |
-| Inventory | Throw Debuff | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；`throw_debuff` · `ThrowDebuffModule`） |
-| Inventory | Throw Pot | ✓ | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/throw_pot） |
-| Inventory | Inventory Manager | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；`inventory_manager` · `InventoryManagerModule`） |
-| Inventory | Armor Switch | ✓ | — | ✓ | ✅ 已实现（`modules/armor_switch` · `ArmorSwitchModule`） |
+| Inventory | Throw Debuff | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/throw_debuff；`ThrowDebuffModule`） |
+| Inventory | Throw Pot | ✓ | ✓ | ✓ | ✅ 已接线（modules/throw_pot） |
+| Inventory | Inventory Manager | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/inventory_manager；`InventoryManagerModule`） |
+| Inventory | Armor Switch | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/armor_switch；`ArmorSwitchModule`） |
 | Inventory | Refill | ✓ | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/refill） |
 | Inventory | Auto Totem | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/auto_totem） |
-| Inventory | Auto Eat | — | — | ✓ | ✅ 核心逻辑（待桥接；modules/auto_eat） |
-| Inventory | Auto Gap | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/auto_gap） |
-| Inventory | Auto Item | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；`auto_item` · `AutoItemModule`） |
+| Inventory | Auto Eat | — | — | ✓ | ✅ 已接线（modules/auto_eat） |
+| Inventory | Auto Gap | ✓ | — | ✓ | ✅ 已接线（modules/auto_gap） |
+| Inventory | Auto Item | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/auto_item；`AutoItemModule`） |
 | Legit / HUD | Freelook | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/freelook） |
-| Legit / HUD | No Click Delay | ✓ | — | ✅ | 已实现（modules/no_click_delay；包装 combat/ClickDelayModel） |
-| Legit / HUD | KeyStrokes | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/keystrokes） |
-| Legit / HUD | Clock | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/clock） |
-| Legit / HUD | Potion Status | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/potion_status） |
-| Legit / HUD | Armor Status | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/armor_status） |
-| Legit / HUD | Compass | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/compass） |
-| Legit / HUD | Time Changer | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/time_changer） |
-| Legit / HUD | Coords | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/coords_fps） |
-| Legit / HUD | FPS | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/coords_fps） |
-| Legit / HUD | Reach Display | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/reach_display） |
+| Legit / HUD | No Click Delay | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/no_click_delay；封装 `combat/ClickDelayModel`） |
+| Legit / HUD | KeyStrokes | ✓ | — | ✓ | ✅ 已接线（modules/keystrokes） |
+| Legit / HUD | Clock | ✓ | — | ✓ | ✅ 已接线（modules/clock） |
+| Legit / HUD | Potion Status | ✓ | — | ✓ | ✅ 已接线（modules/potion_status） |
+| Legit / HUD | Armor Status | ✓ | — | ✓ | ✅ 已接线（modules/armor_status） |
+| Legit / HUD | Compass | ✓ | — | ✓ | ✅ 已接线（modules/compass） |
+| Legit / HUD | Time Changer | ✓ | — | ✓ | ✅ 已接线（modules/time_changer） |
+| Legit / HUD | Coords | ✓ | — | ✓ | ✅ 已接线（modules/coords_fps） |
+| Legit / HUD | FPS | ✓ | — | ✓ | ✅ 模块已接线（modules/coords_fps；坐标控件尚未显示 FPS） |
+| Legit / HUD | Reach Display | ✓ | — | ✓ | ✅ 已接线（modules/reach_display；待接入攻击距离） |
 | Legit / HUD | Inventory Blur | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/inventory_blur） |
 | Legit / HUD | Clear Water | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/clear_water） |
 | Legit / HUD | Block Overlay | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/block_overlay） |
 | Legit / HUD | Hit Color | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/hit_color） |
-| Legit / HUD | Chat Spammer | — | ✓ | ✓ | ✅ 核心逻辑（待桥接；modules/chat_spammer） |
-| Legit / HUD | Macros | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；`macros` · `MacrosModule`） |
-| Legit / HUD | Friends | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；`friends` · `FriendsModule`） |
+| Legit / HUD | Chat Spammer | — | ✓ | ✓ | ✅ 已接线（modules/chat_spammer） |
+| Legit / HUD | Macros | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/macros；`MacrosModule`） |
+| Legit / HUD | Friends | ✓ | — | ✓ | ✅ 已接线（modules/friends；`FriendsModule`） |
 | Legit / HUD | Profiles | ✓ | — | ✓ | ✅ 核心逻辑（RootState 与 ProfileStore 配置档案功能） |
-| Legit / HUD | Name Protect | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；`name_protect` · `NameProtectModule`；HUD 模型 `NameProtectModel`） |
-| Legit / HUD | Chat Filter | — | — | ✓ | ✅ 核心逻辑（待桥接；`chat_filter` · `ChatFilterModule`；HUD 模型 `ChatFilterModel`） |
-| Legit / HUD | Duel Info | ✓ | — | ✓ | ✅ 已实现（HUD 模型：`duel_info` · `DuelInfoModel`） |
+| Legit / HUD | Name Protect | ✓ | — | ✓ | ✅ 核心逻辑（待桥接；modules/name_protect；`NameProtectModule`、`NameProtectModel`） |
+| Legit / HUD | Chat Filter | — | — | ✓ | ✅ 核心逻辑（待桥接；modules/chat_filter；`ChatFilterModule`、`ChatFilterModel`） |
+| Legit / HUD | Duel Info | ✓ | — | ✓ | ✅ 已接线（modules/duel_info；`DuelInfoModel`；待接入决斗数据） |
 
 参考资料（2026 年 12 月查阅）　[Vape V4 features](https://www.vape.gg/features) · [Drip Lite products](https://neverlack.in/products)。

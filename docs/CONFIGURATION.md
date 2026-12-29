@@ -1,6 +1,6 @@
 # 配置与档案
 
-AAC 的运行 home 默认是 `~/.aac`；在 Windows 上通常对应 `%USERPROFILE%\.aac`。可以用 JVM 系统属性 `-Daac.home=<目录>` 覆盖整个 home，档案、HUD 布局和两类日志都会改写到该目录下。
+AAC 的运行 home 默认是 `~/.aac`；在 Windows 上通常对应 `%USERPROFILE%\.aac`。可以用 JVM 系统属性 `-Daac.home=<目录>` 覆盖整个 home，档案、HUD 布局和两类日志都会写入该目录。
 
 ## Home 目录与文件
 
@@ -30,44 +30,71 @@ AAC 的运行 home 默认是 `~/.aac`；在 Windows 上通常对应 `%USERPROFIL
     "enabled": {"aim_assist": true},
     "keybinds": {"aim_assist": 33},
     "settings": {
-      "aim_assist": {"range": 20, "humanize": "HUMAN"}
+      "aim_assist": {
+        "range": 20,
+        "humanize": "HUMAN",
+        "switch_margin": 1.5,
+        "sticky_ticks": 8
+      }
     }
   }
 }
 ```
 
 - `name` 是档案名。读取时使用它；缺失时回退到文件名传入的名称。
-- `description` 是给人和预设工具使用的说明，当前运行时加载状态时不读取它。
-- `version` 是预设格式版本号，当前运行时加载状态时不读取它。
-- `moduleState.enabled` 是模块 ID 到布尔值的映射。保存时只写入已启用模块；加载时已注册模块缺少该项会按 `false` 处理。
+- `description` 是给人和预设工具看的说明，运行时加载模块状态时不读取它。
+- `version` 是预设格式版本号，运行时加载模块状态时不读取它。
+- `moduleState.enabled` 是模块 ID 到布尔值的映射。`ModuleManager.saveState()` 只写入值为 `true` 的模块；加载时没有该项的已注册模块按 `false` 处理。
 - `moduleState.keybinds` 是模块 ID 到整数按键码的映射。保存时只写入不是 `-1` 的绑定；缺失或不是数字时按 `-1`（无绑定）处理。
-- `moduleState.settings` 是模块 ID 到设置对象的映射，设置对象再以设置 ID 为键。保存时只写入非默认设置；存在模块设置对象时，加载会先重置该模块设置，再应用其中的有效值，缺失的设置继续使用默认值。
+- `moduleState.settings` 是模块 ID 到设置对象的映射，设置对象再以设置 ID 为键。保存时设置对象只包含非默认设置；模块已启用时，即使没有非默认设置，也会写入该模块的空对象。加载存在的设置对象前会先重置该模块设置，再应用其中的有效值。
 
-只加载当前已注册的模块和设置，未知 ID 会被忽略。NUMBER 会按设置定义的最小值、最大值和步长钳制、对齐；缺失值或类型不符的值不会覆盖默认值。
+只加载当前已注册的模块和设置，未知 ID 会被忽略。NUMBER 会按设置定义的最小值、最大值和步长钳制并对齐；缺失值或类型不符的值不会覆盖默认值。
 
 ### `Setting.Kind` 的 JSON 形式
+
+`Setting.writeTo()` 按设置类型写入以下 JSON 值：
 
 | `Setting.Kind` | JSON 形式 | 示例 |
 | --- | --- | --- |
 | `BOOL` | JSON 布尔值 | `true` |
-| `NUMBER` | JSON 数字 | `12`、`0.65` |
-| `MODE` | 模式名称字符串；读取时也兼容数字索引 | `"HUMAN"` |
+| `NUMBER` | JSON 数字；Java 端保存为 `Double` | `12`、`0.65` |
+| `MODE` | 当前模式名称字符串；读取时也兼容数字索引 | `"HUMAN"` |
 | `KEY` | 整数按键码，`-1` 表示无绑定 | `33`、`-1` |
 | `COLOR` | 有符号 32 位整数 ARGB 颜色值 | `-16711936` |
 | `TEXT` | JSON 字符串 | `"AAC"` |
 
-模块按键绑定位于 `moduleState.keybinds`；`KEY` 是模块内部定义的设置类型，两者是不同的字段。
+模块按键绑定位于 `moduleState.keybinds`；`KEY` 是模块内部定义的设置类型，两者是不同的字段。手写档案中的整数 JSON 数字也能读取为 NUMBER，因为读取端接受所有 `Number`。
 
-## 预设档案对比
+### AimAssist 设置
 
-下表直接按 `config/profiles/` 中五个 JSON 的实际值整理；`未写入` 表示该字段在对应 JSON 中没有出现，加载时使用模块默认值。 `velocity` 的 H/V 分别是 `horizontal` 和 `vertical`。
+AimAssist 新增了两个用于目标切换滞回的 NUMBER 设置：
+
+| 设置 | 默认值 | 范围 / 步长 | 作用 |
+| --- | ---: | --- | --- |
+| `switch_margin` | `1.0` | `0`–`10` / `0.5` | 当前目标与最佳候选的距离差不超过该值时，优先保留当前目标。值越大，越不容易因为小幅距离变化切换目标。 |
+| `sticky_ticks` | `8` | `0`–`100` / `1` | 目标切换后的保持窗口，单位是 tick。窗口内满足 `switch_margin` 条件时保留当前目标；设为 `0` 可关闭保持窗口。 |
+
+这两个设置在保存时遵循普通 NUMBER 规则。当前仓库的五个预设都没有显式写入它们，因此加载这些预设时使用上述默认值。
+
+## 预设档案概要
+
+下面的描述、启用模块数量、按键绑定和 `settings` 的模块键均按 `config/profiles/` 中五个 JSON 整理。`未写入` 表示该字段在对应 JSON 中没有出现；加载时使用模块默认值。
+
+- `legit`：描述为“低强度预设，保留基础 HUD、指南针和简洁水印，按住查看后方，好友仅用颜色标记。”启用 19 个模块，没有模块按键绑定；`settings` 包含 `aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`compass`、`watermark`、`scoreboard`、`rearview`、`friends`。
+- `balanced`：描述为“中等强度预设，兼顾战斗、探索与补给，标记投射物和刷怪笼，并提供聊天过滤与名称保护。”启用 29 个模块，没有模块按键绑定；`settings` 包含 `aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`reach`、`tracers`、`watermark`、`search`、`anti_debuff`、`projectiles`、`spawner_finder`、`auto_item`、`chat_filter`、`name_protect`。
+- `rage`：描述为“高强度本地测试预设，结合 Silent Aura、减益药水投掷、按键宏、切换式后视与固定窗口 Blink。”启用 34 个模块，没有模块按键绑定；`settings` 包含 `aim_assist`、`auto_clicker`、`reach`、`velocity`、`w_tap`、`hit_select`、`silent_aura`、`triggerbot`、`backtrack`、`anti_bot`、`fast_place`、`chest_stealer`、`throw_pot`、`tracers`、`anti_fireball`、`anti_debuff`、`auto_gap`、`throw_debuff`、`macros`、`rearview`、`blink`。
+- `skywars`：描述为“空岛战争预设，侧重近战、换装与反火球，配合远距离投射物标记和好友提醒。”启用 21 个模块，`aim_assist` 绑定键码 `33`；`settings` 包含 `aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`no_hit_delay`、`reach`、`triggerbot`、`fullbright`、`tracers`、`throw_pot`、`auto_heal`、`auto_totem`、`auto_gap`、`anti_fireball`、`keystrokes`、`projectiles`、`friends`。
+- `bedwars`：描述为“起床战争预设，侧重搭桥、搭塔与反火球，补充减益药水投掷、快捷栏补给和背包整理。”启用 25 个模块，`aim_assist` 绑定键码 `33`；`settings` 包含 `aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`no_hit_delay`、`reach`、`triggerbot`、`fullbright`、`tracers`、`throw_pot`、`auto_heal`、`auto_totem`、`scaffold`、`chest_stealer`、`auto_gap`、`anti_fireball`、`keystrokes`、`throw_debuff`、`auto_item`、`inventory_manager`。
+
+关键数值如下，仍以 JSON 中实际写入的值为准：
 
 | 关键参数 | `legit` | `balanced` | `rage` | `skywars` | `bedwars` |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 定位 | 基础辅助、自然操作 | 战斗辅助与可视化 | 高强度战斗与自动化 | 空岛战争近战与补给 | 起床战争近战、搭桥与补给 |
 | `aim_assist.range` | 10 | 20 | 60 | 12 | 12 |
 | `aim_assist.speed` | 110 | 170 | 280 | 130 | 130 |
 | `aim_assist.smoothness` | 0.8 | 0.65 | 0.45 | 0.7 | 0.7 |
+| `aim_assist.switch_margin` | 未写入 | 未写入 | 未写入 | 未写入 | 未写入 |
+| `aim_assist.sticky_ticks` | 未写入 | 未写入 | 未写入 | 未写入 | 未写入 |
 | `auto_clicker.cps` | 10 | 12 | 16 | 11 | 11 |
 | `auto_clicker.jitter` | 0.15 | 0.18 | 0.22 | 0.16 | 0.16 |
 | `w_tap.chance` | 0.5 | 0.5 | 1.0 | 0.8 | 0.8 |
@@ -75,26 +102,18 @@ AAC 的运行 home 默认是 `~/.aac`；在 Windows 上通常对应 `%USERPROFIL
 | `velocity.horizontal` | 85 | 80 | 60 | 80 | 75 |
 | `velocity.vertical` | 100 | 100 | 100 | 100 | 100 |
 | `velocity.chance` | 100 | 100 | 100 | 未写入 | 未写入 |
-| `reach` | 未写入 | `range` 3.15 | `range` 3.6 | `min` 3.0，`max` 3.2 | `range` 3.15 |
+| `reach` | 未写入 | `range` 3.15 | `range` 3.6 | `min` 3.0、`max` 3.2 | `range` 3.15 |
 | `hit_select.mode` | `DYNAMIC` | `DYNAMIC` | `ALWAYS` | `DYNAMIC` | `DYNAMIC` |
 | `hit_select.wait_ticks` | 2 | 2 | 未写入 | 2 | 2 |
 | `keybinds.aim_assist` | 未写入 | 未写入 | 未写入 | 33 | 33 |
 | `fullbright.gamma` | 未写入 | 未写入 | 未写入 | 8 | 8 |
 | `tracers.distance` | 未写入 | 未写入 | 未写入 | 96 | 96 |
 
-五个预设的最新描述和启用模块保存在各自 JSON 的 `description` 与 `moduleState.enabled` 中：
-
-- `legit`（19 个模块）：轻度基础辅助，包含基础 HUD、指南针、计分板、后视和好友提示。
-- `balanced`（29 个模块）：中等强度战斗、探索与补给，包含目标指示、雷达、搜索高亮、减益处理、投射物和刷怪笼标记，以及聊天过滤和名称保护。
-- `rage`（34 个模块）：高强度战斗与自动化，包含 Silent Aura、Backtrack、Scaffold、容器与物品自动化、后视和 Blink。
-- `skywars`（21 个模块）：空岛战争预设，包含近战、自动换装、工具切换、药水与金苹果处理、投射物、反火球、按键 HUD 和好友功能。
-- `bedwars`（25 个模块）：起床战争预设，包含近战、搭桥、自动换装、工具切换、补给、药水投掷、反火球和按键 HUD；它还启用了 `bridge_assist`，并将 `scaffold.rotation` 设为 `STATIC`、`scaffold.tower` 设为 `true`。
-
-追踪线颜色在相关预设中是 `-16711936`，即 ARGB `0xFF00FF00`。 `skywars` 与 `bedwars` 的瞄准辅助绑定键码都是 `33`。
+五个档案中，相关 `tracers.color` 都是 `-16711936`，即 ARGB `0xFF00FF00`。`bedwars` 还将 `scaffold.rotation` 设为 `STATIC`、`scaffold.tower` 设为 `true`；`skywars` 和 `bedwars` 的 AimAssist 绑定键码都是 `33`。
 
 ## HUD 布局
 
-`~/.aac/hud.json` 是一个扁平 JSON 对象，键是 HUD 控件 ID，值是带整数坐标的对象：
+`~/.aac/hud.json` 是一个扁平 JSON 对象，键是控件 ID，值是带整数坐标的对象：
 
 ```json
 {
@@ -103,9 +122,14 @@ AAC 的运行 home 默认是 `~/.aac`；在 Windows 上通常对应 `%USERPROFIL
 }
 ```
 
-格式为 `{"id":{"x":int,"y":int}}`。当前布局控件 ID 包括 `watermark`、`coords`、`potions`、`armor`、`arraylist`、`keystrokes`、`target_info`、`radar`、`clock`、`compass`、`reach_display`、`duel_info` 和 `friends`。其中后五个是新增的可编辑控件，也会按相同格式保存到 `hud.json`；无效或缺少 `x`、`y` 的条目会跳过，未保存位置的控件使用渲染器默认位置。
+当前 HUD 注册表支持 13 个可拖动控件 ID：
 
-HUD 首次绘制时调用 `loadLayout()`，从 home 下的 `hud.json` 加载一次；文件不存在或解析失败时继续使用默认位置。进入 HUD 编辑器后，拖动控件并在松开鼠标时调用 `saveLayout()`；在编辑器中点击右键重置全部控件后也会立即保存。因此，布局保存时机是“拖动结束”和“右键重置”两种情况。
+```text
+watermark, coords, potions, armor, arraylist, keystrokes, target_info,
+radar, clock, compass, reach_display, duel_info, friends
+```
+
+每个条目的格式是 `{"id":{"x":int,"y":int}}`。加载时，缺少 `x` 或 `y`、或坐标不是数字的条目会跳过；没有保存位置的控件使用渲染器默认位置。HUD 编辑器拖动结束时保存布局，右键重置全部控件后也会立即保存；布局文件不存在或解析失败时继续使用默认位置。
 
 ## 安装与切换档案
 
@@ -116,11 +140,11 @@ New-Item -ItemType Directory -Force "$HOME\.aac\profiles" | Out-Null
 Copy-Item .\config\profiles\balanced.json "$HOME\.aac\profiles\balanced.json"
 ```
 
-把 `balanced.json` 换成 `legit.json`、`rage.json`、`skywars.json` 或 `bedwars.json` 即可安装其它预设。启动后在 ClickGUI 的档案按钮中循环切换；切换前会保存当前活动档案。关闭 ClickGUI 时游戏端也会保存当前活动档案。
+把 `balanced.json` 换成 `legit.json`、`rage.json`、`skywars.json` 或 `bedwars.json` 即可安装其它预设。启动后在 ClickGUI 的档案按钮中循环切换；切换前会保存当前活动档案，关闭 ClickGUI 时也会保存当前活动档案。
 
 ## 校验配置与本地化
 
-可以分别运行以下工具：
+在仓库根目录运行以下工具：
 
 ```powershell
 python tools/verify_profiles.py
@@ -128,6 +152,7 @@ python tools/check_i18n.py
 python tools/check_all.py
 ```
 
-`verify_profiles.py` 会检查 `config/profiles/*.json` 中的模块 ID 和设置 ID 是否与 Java 模块源码一致，逐个输出档案结果；所有档案通过时返回退出码 `0`，发现未知模块、未知设置或 JSON 错误时返回非零退出码。`check_i18n.py` 会检查两种语言的键集合、99 个模块对应的 198 个模块键和 131 个设置键。`check_all.py` 会依次执行预设校验、本地化校验和轻量 Java 源码静态检查，默认跳过 Gradle；需要时可运行 `python tools/check_all.py --run-gradle`，附加 `:aac-core:test`。
-
+- `verify_profiles.py` 读取 `config/profiles/*.json`，检查模块 ID 和设置 ID 是否存在于 Java 模块注册表与源码中，并逐个输出档案结果。所有档案通过时返回退出码 `0`。
+- `check_i18n.py` 检查 `en_us.json` 与 `zh_cn.json` 的键集合、99 个模块所需的 198 个名称和说明键，以及源码扫描到的设置键；当前两种语言各有 438 个键。
+- `check_all.py` 依次运行预设校验、本地化校验和 Java 源码静态检查。它默认跳过 Gradle 测试；需要同时运行 `:aac-core:test` 时使用 `python tools/check_all.py --run-gradle`。
 

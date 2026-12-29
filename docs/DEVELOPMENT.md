@@ -10,16 +10,24 @@
 
 ## 构建与测试命令
 
-在仓库根目录执行以下命令：
+在仓库根目录执行以下命令。第一条运行 core、game 和 agent 的主要单元测试；第二条补充 mapping 与 launcher 测试；第三条构建带依赖的 agent JAR。
 
 ```powershell
-.\gradlew.bat :aac-core:test
-.\gradlew.bat :aac-game:test
-.\gradlew.bat :aac-agent:test
+.\gradlew.bat :aac-core:test :aac-game:test :aac-agent:test
+.\gradlew.bat :aac-mapping:test :aac-launcher:test
 .\gradlew.bat :aac-agent:shadowJar
 ```
 
-前三个任务分别运行 core、game、agent 的测试，最后一个任务构建带依赖的 agent JAR。Linux/macOS 可将命令中的 `.\gradlew.bat` 换为 `./gradlew`。
+Linux/macOS 可将命令中的 `.\gradlew.bat` 换为 `./gradlew`。当前各模块的 `src/test/java` 目录共有 216 个 `*Test.java` 测试类：`aac-core` 204 个、`aac-game` 9 个、`aac-agent` 1 个、`aac-launcher` 3 个、`aac-mapping` 1 个。`Modules.createAll()` 当前注册 99 个模块；`en_us.json` 和 `zh_cn.json` 各有 438 个顶层本地化键。
+
+日常提交前先运行轻量检查：
+
+```powershell
+python tools/check_all.py
+python tools/check_all.py --run-gradle
+```
+
+不带参数或使用 `--skip-gradle` 时，`check_all.py` 依次运行 `verify_profiles.py`、`check_i18n.py` 和 Java 源码/模块注册静态检查，不运行 Gradle。`--run-gradle` 会在这些检查之后执行 `:aac-core:test`；需要完整测试时仍运行上面的 Gradle 命令。
 
 ## 目录结构速览
 
@@ -52,6 +60,85 @@ core 源码按职责分布在 `game/`、`modules/`、`state/`、`hud/`、`invent
 | `ui/` | ClickGUI、HUD 编辑器、控件注册表和控件布局状态。 |
 
 模块实现位于 `modules/` 包，游戏契约位于 `game/`，运行状态位于 `state/`；新增模块时应优先复用这些模型和契约，避免把客户端反射代码放进 core 模块。
+
+
+当前源码中的 59 个 `*Model.java` 文件按相对目录列出如下：
+
+```text
+command/
+  CommandSuggestionModel.java
+hud/
+  WatermarkModel.java
+modules/
+  AimSmoothingModel.java
+  AntiBotModel.java
+  FreeLookModel.java
+  SafeWalkModel.java
+modules/combat/
+  ClickDelayModel.java
+  TargetSwitchModel.java
+modules/hud/
+  ArmorStatusModel.java
+  CapeModel.java
+  ChatFilterModel.java
+  ChatMessageSplitModel.java
+  CompassModel.java
+  CoordsFpsModel.java
+  CrosshairSpreadModel.java
+  DuelInfoModel.java
+  HudClockModel.java
+  KeystrokesModel.java
+  MacroModel.java
+  NameProtectModel.java
+  NametagScaleModel.java
+  NameTagsModel.java
+  NotificationsModel.java
+  PotionStatusModel.java
+  PotionTimingModel.java
+  RadarModel.java
+  ReachDisplayModel.java
+  ScoreboardModel.java
+  ScoreboardParserModel.java
+  TabListModel.java
+  TargetIndicatorModel.java
+  TargetInfoModel.java
+  TextGuiModel.java
+modules/inventory/
+  ArmorSwapSelectorModel.java
+  ChestLootModel.java
+  HotbarSelectionModel.java
+  InventoryCleanerModel.java
+  InventorySortModel.java
+modules/movement/
+  BlinkModel.java
+modules/render/
+  BedPlatesModel.java
+  BlockEspCollectModel.java
+  BlockEspModel.java
+  BoxOutlineModel.java
+  ChamsModel.java
+  EspModel.java
+  ItemEspModel.java
+  RenderCullingModel.java
+  SilentAuraModel.java
+  SkeletonModel.java
+  StorageEspModel.java
+  TrajectoryModel.java
+  XrayModel.java
+modules/world/
+  DeathScreenModel.java
+render/
+  ProjectileModel.java
+state/
+  FriendsModel.java
+  KeybindConflictModel.java
+ui/
+  HudDragModel.java
+  HudSnapModel.java
+  HudVisibilityModel.java
+```
+
+其中 `command/`、`hud/`、`render/`、`state/` 和 `ui/` 是 core 的通用模型目录；`modules/` 及其子目录中的模型服务于对应模块的决策或数据处理。新增模型应放在职责最接近的目录，并在相应的 `src/test/java` 下添加独立测试；模型本身不会因为文件位于 `modules/` 目录就自动注册为模块。
 
 ## 模块注册
 

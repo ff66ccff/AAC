@@ -78,23 +78,23 @@ BytecodePatcher.patch(byte[] bytes, List<HookSpec> specs) 只在匹配方法中�
 
 - visitCode() 在入口插入 HookSpec.Point.ENTRY。
 - visitInsn(int opcode) 在 IRETURN 到 RETURN 的返回指令前插入 HookSpec.Point.BEFORE_RETURN。
-- objectArgs 指定的局部变量槽位用 ALOAD 取出，作为参数传给 Hooks 静态方法。
+- 常规 hook 将 objectArgs 指定的局部变量槽位用 ALOAD 取出，传给 `aac.runtime` 中的 `BiConsumer`；聊天 hook 通过独立的 `aac.chat` 函数处理消息。
 
-写入器是 new ClassWriter(reader, ClassWriter.COMPUTE_MAXS)。这些调用不改变控制流，因此保留原有 StackMapTable 帧，不重新计算 frames；这也减少对混淆类和 Mixin 类的改动范围。
+写入器是 `new ClassWriter(reader, ClassWriter.COMPUTE_MAXS)`。常规 hook 的分发调用不改变原方法控制流；聊天 hook 会增加条件返回分支和捕获 `Throwable` 后继续执行的异常路径。写入器不重算 frames，保留原有栈映射帧，并由聊天 hook 为新增路径写入对应帧。
 
-BytecodePatcher.isPatched(byte[] bytes) 扫描 dev/aac/agent/Hooks owner 字符串。GameTransformer.transform 看到该标记就跳过改写，避免重复 patch。没有匹配方法时 patch 返回 null。
+BytecodePatcher.isPatched(byte[] bytes) 扫描 `aac.runtime` 和 `aac.chat` 属性键。GameTransformer.transform 看到任一标记就跳过改写，避免重复 patch。没有匹配方法时 patch 返回 null。
 
-冷启动路径是 AacAgent.premain(String args, Instrumentation inst)：注册 transformer，目标类加载时进入 transform。热注入路径是 AacAgent.agentmain(String args, Instrumentation inst)：安装 transformer 后由 GameTransformer.retransformLoaded(Instrumentation inst) 对已经加载且可修改的计划类调用 retransformClasses，尚未加载的类等待正常加载。
+冷启动由 `AacAgent.premain(String, Instrumentation)` 安装 transformer；尚未加载的目标类在首次加载时进入 `transform`。热注入由 `agentmain` 安装同一 transformer，并调用 `GameTransformer.retransformLoaded`，只对已加载且可重转换的计划类调用 `retransformClasses`；当时尚未加载的目标类仍由之后的正常加载路径处理。
 
--Daac.extendClassPath=false 可以关闭 premain 中的 java.class.path 扩展。默认情况下，JAR 运行时 extendClassPathProperty() 会把 agent JAR 加入 java.class.path，以适配启动后由宿主重新构造 classpath 的情况。
+安装时先把 agent JAR 追加到 bootstrap 搜索路径、注册可重转换的 transformer，并在执行已加载类重转换前发布 `aac.runtime`。补丁不增加方法或字段，使用 `COMPUTE_MAXS`。普通 hook 在入口插入 JDK 类型分发调用；聊天 hook 另有条件返回和捕获 `Throwable` 后放行的分支。被改写的方法不引用 AAC 类。
+
+premain 默认会把 agent JAR 加入 `java.class.path`，可用 `-Daac.extendClassPath=false` 关闭。检测到 Lunar（`lunar.dataDir` 系统属性或 Genesis 类资源）时会跳过这一步。热注入的 `exposeToGameLoaders` 也只在非 Lunar 宿主执行；Lunar 的 Genesis 会把可见类烘焙进缓存，因此不向它的加载器追加 agent JAR。该隔离依赖补丁内联的 JDK-only 分发，以及 `CoreBridge` 通过自身加载器加载桥接类。
 
 ## 3. 类加载器隔离与运行时共享
 
-AacAgent.install 通过 appendToBootstrapClassLoaderSearch 追加 agent JAR。热注入还会执行 exposeToGameLoaders：检查已加载的 URLClassLoader，并针对 Lunar Genesis/Ichor、LaunchClassLoader 及游戏类加载器候选反射调用 addURL(URL)。源码判断包含 com.moonsworth.lunar.、net.minecraft.launchwrapper.、net.minecraft. 和 com.cheatbreaker. 前缀，最终是否能注册取决于目标加载器实现。
+AacAgent.install 会尝试通过 `appendToBootstrapClassLoaderSearch` 追加 agent JAR。非 Lunar 热注入还会检查已加载类的 `URLClassLoader`，并对符合条件的 Lunar/LaunchWrapper/游戏类加载器候选尝试反射调用 `addURL(URL)`；Lunar 宿主明确跳过 `exposeToGameLoaders`，避免 Genesis 烘焙缓存混入 agent 类。
 
-Hooks.RUNTIME_KEY 和 GameRuntime.RUNTIME_KEY 都是 "aac.runtime"，对象放在 JVM 全局的 System.getProperties() 中。Hooks.attach(Object runtimeObject) 写入该键并更新 cachedRuntime；detach() 删除它。GameRuntime.get() 读取该键，在没有合适对象时把进程级 FALLBACK 单例放入其中。
-
-Hooks.dispatch(String name, Object arg) 使用 cachedRuntime，并将反射得到的 onHook(String, Object) 保存到 cachedOnHook；只有缓存为空或声明类变化时才重新查找。该机制共享运行时对象，但不意味着所有游戏类由同一个加载器定义。
+`aac.runtime` 是常规 hook 使用的 JVM 全局属性，保存实现 `BiConsumer` 的运行时对象。另有独立的 `aac.chat` 属性，保存 `Function<String, Boolean>`；聊天入口只调用此函数，不经过 `aac.runtime`。`CoreBridge.install` 在该键为空时安装默认函数，已有值会保留。两条分发路径都让被改写的游戏方法不需要解析 AAC 类型。
 
 ## 4. 性能设计
 
@@ -106,14 +106,13 @@ OverlayRenderer.render(Object receiver) 每次 overlay hook 会轮询输入，�
 
 分配控制包括 AutoClickerModule 的 fixed recentClicks[64]、按需生成并复用的 ClickTiming.burst long[]，以及单例和缓存字段。源码也明确存在 API 需要的分配：RotationPath.sample、RotationPath.target、AimAssistModule.currentError 返回新数组；ClickGUI 每次绘制重建 hits，ClickGuiState.visibleModules 和 visibleSettings 创建结果列表。
 
-## 5. 检测面与已知风险
+## 5. 已实现注意点与仍有限制
 
-行为拟真和最小字节码改写不能消除可观察行为：
+这些实现细节描述工程行为，不代表规避检测的保证：
 
-- OverlayRenderer 直接轮询 LWJGL 的 Keyboard.isKeyDown、Mouse.isButtonDown、Mouse.getX、Mouse.getY 和 Mouse.setGrabbed；客户端侧监控、完整性检查或输入分析都可能观察到这些路径。
-- VanillaBridge.setYaw(float) 与 setPitch(float) 直接改写玩家 yaw/pitch。Aim Assist 的连续旋转可能成为客户端或服务端统计信号。
-- VanillaBridge.leftClick() 在调用 clickMouse() 前把 leftClickCounter 置为 0，再反射调用 clickMouse()；调用链、间隔、攻击结果和冷却字段变化都可能被客户端或服务端反作弊观察。
-- CheatBreaker 的类名和目标方法依赖运行时解析，构建版本变化会改变混淆类名或可解析目标，CB 类名不能视为稳定接口。
-- 当前仓库没有混淆层，也没有加密通信机制；Hooks owner、agent 行为、反射调用和 aac.runtime 系统属性仍可能留下可检查的运行时特征。
-
-未来方向可以包括更克制的输入注入边界，以及对反应延迟和事件延迟分布的校准，并继续验证不同客户端构建中的映射和类加载器路径。这些方向只能改善工程行为，不能形成规避检测的保证。
+- 普通 hook 在目标方法入口内联 JDK-only 分发，不新增 AAC 方法调用引用；聊天 hook 则单独读取 `aac.chat` 并调用 `Function.apply`。聊天 hook 仅为 OBF/SRG 的 1.8.9 `EntityPlayerSP.sendChatMessage(String)` 注册：去除首尾空白后，只有以半角 `.` 开头且长度至少为 2 的消息才进入命令处理。普通聊天直接放行；回调缺失、返回非 `Boolean.TRUE` 或抛出异常时也继续原方法，因此异常时点号命令可能照常发出。当前没有 CB 聊天 hook。
+- Lunar 宿主跳过 `java.class.path` 扩展和热注入 `exposeToGameLoaders`，以避开 Genesis 对可见类的 bake cache；内联分发和桥接类加载路径不要求被改写的类引用 AAC 类。这减少加载器耦合，但不隐藏 agent 或运行时属性。
+- CB bridge 使用特定 CheatBreaker 构建的混淆类名和字段/方法名，并通过反射绑定；`-Daac.cbprobe=true` 会在安装后及首次 tick 输出字段探测日志。构建变化可能使绑定失效，防御式查找失败时会退化为默认值；探针也会暴露运行时结构信息。
+- `VanillaBridge` 的 yaw/pitch 写入、点击调用及 OverlayRenderer 的输入轮询仍是可观察的客户端行为。它们可能被客户端监控或完整性检查发现；行为拟真不能消除这类信号。
+- `renderBlock` 和 `renderEntity` hook 当前用于回调/数据采集，没有实现无世界 3D 绘制。HUD Tracers 等屏幕空间绘制不等同于世界内 3D 效果。
+- 当前实现没有混淆层或加密通信机制。注入 agent、系统属性分发、反射绑定及游戏状态变化仍可能留下可检查特征。

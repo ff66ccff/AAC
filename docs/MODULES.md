@@ -1,6 +1,8 @@
 # AAC 模块参考
 
-这里记录 Minecraft 1.8.9 中由 `Modules.createAll()` 注册的模块。核对 `Modules.createAll()` 与 `Modules.ids()` 后，实际注册数量为 99 个：Combat 18、Movement 16、Render 25、Inventory 14、World 8、HUD 18。模块核心通过 `GameApi` 暴露决策与操作接口；对应单元测试可用 `FakeGame` 提供游戏状态与操作替身。`RootState.start()` 在模块管理器为空时调用 `Modules.register(manager)` 注册。
+[Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 共注册 **99 个模块**，其中 Combat 18 个、Movement 16 个、Render 25 个、Inventory 14 个、World 8 个、HUD 18 个。下表按 `createAll()` 的分组和顺序排列，与 `ids()` 中的 99 个唯一 ID 一一对应。[en_us.json](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 共含 438 个顶层键，涵盖模块、设置和界面文案。
+
+`RootState.start()` 在模块管理器为空时调用 `Modules.register(manager)`。模块通过 `GameApi` 读取游戏状态或请求操作，测试可用 `FakeGame` 模拟这些交互。下表描述模块自身的逻辑，实际接入情况见[接线状态](WIRING_STATUS.md)。
 
 ## 模块总表
 
@@ -8,7 +10,7 @@
 
 | id | 类名 | 类别 | 一句话说明 | 源码文件 |
 | --- | --- | --- | --- | --- |
-| `aim_assist` | `AimAssistModule` | `COMBAT`（战斗） | 将视角逐步转向目标提供者返回的角度。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AimAssistModule.java` |
+| `aim_assist` | `AimAssistModule` | `COMBAT`（战斗） | 按目标角度逐步调整视角，接入候选列表后可按距离选择目标。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AimAssistModule.java` |
 | `auto_clicker` | `AutoClickerModule` | `COMBAT`（战斗） | 按设定频率在 tick 内发出左键点击请求。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoClickerModule.java` |
 | `hit_select` | `HitSelectModule` | `COMBAT`（战斗） | 根据模式和本地玩家受伤后的时间窗口决定是否放行攻击。 | `modules/aac-core/src/main/java/dev/aac/core/modules/HitSelectModule.java` |
 | `w_tap` | `WTapModule` | `COMBAT`（战斗） | 收到攻击事件后按条件取消一次疾跑。 | `modules/aac-core/src/main/java/dev/aac/core/modules/WTapModule.java` |
@@ -71,12 +73,12 @@
 | `player_esp` | `PlayerEspModule` | `RENDER`（渲染） | 按绘制模式、颜色、距离、连线、实体类型和缩放筛选玩家 ESP。 | `modules/aac-core/src/main/java/dev/aac/core/modules/PlayerEspModule.java` |
 | `block_esp` | `BlockEspModule` | `RENDER`（渲染） | 按绘制模式、颜色、距离、数量上限和概率筛选方块 ESP 候选。 | `modules/aac-core/src/main/java/dev/aac/core/modules/BlockEspModule.java` |
 | `cape` | `CapeModule` | `RENDER`（渲染） | 选择披风纹理来源，支持自定义 URL，并控制鞘翅是否显示。 | `modules/aac-core/src/main/java/dev/aac/core/modules/CapeModule.java` |
-| `search` | `SearchModule` | `RENDER`（渲染） | 按逗号分隔的方块 ID 列表、距离和概率高亮匹配方块。 | `modules/aac-core/src/main/java/dev/aac/core/modules/SearchModule.java` |
+| `search` | `SearchModule` | `RENDER`（渲染） | 按逗号分隔的方块 ID 列表、距离和概率筛选待高亮的方块。 | `modules/aac-core/src/main/java/dev/aac/core/modules/SearchModule.java` |
 | `anti_debuff` | `AntiDebuffModule` | `RENDER`（渲染） | 选择隐藏或着色负面状态效果，并控制是否保留效果等级强度。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AntiDebuffModule.java` |
-| `freecam` | `FreeCamModule` | `RENDER`（渲染） | 按按住/切换模式和速度控制独立摄像机移动；另有连线开关设置，但当前模块接口尚未暴露该设置。 | `modules/aac-core/src/main/java/dev/aac/core/modules/FreeCamModule.java` |
+| `freecam` | `FreeCamModule` | `RENDER`（渲染） | 按住或切换按键时，根据速度计算独立相机的位置。游戏内相机尚未接入。 | `modules/aac-core/src/main/java/dev/aac/core/modules/FreeCamModule.java` |
 | `projectiles` | `ProjectilesModule` | `RENDER`（渲染） | 按方框/连线模式、距离、颜色及箭、投掷物和珍珠筛选绘制目标。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ProjectilesModule.java` |
-| `spawner_finder` | `SpawnerFinderModule` | `RENDER`（渲染） | 按方框/追踪线模式、距离、颜色、概率和生物类型显示刷怪笼信息。 | `modules/aac-core/src/main/java/dev/aac/core/modules/SpawnerFinderModule.java` |
-| `rearview` | `RearviewModule` | `RENDER`（渲染） | 按按住或切换模式提供后视摄像机偏移，可调距离、视野角和反向。 | `modules/aac-core/src/main/java/dev/aac/core/modules/RearviewModule.java` |
+| `spawner_finder` | `SpawnerFinderModule` | `RENDER`（渲染） | 按距离、概率和生物类型筛选刷怪笼，可配置方框、追踪线及颜色。 | `modules/aac-core/src/main/java/dev/aac/core/modules/SpawnerFinderModule.java` |
+| `rearview` | `RearviewModule` | `RENDER`（渲染） | 支持按住或切换两种模式，可设置后视相机的距离、视野角和方向。 | `modules/aac-core/src/main/java/dev/aac/core/modules/RearviewModule.java` |
 
 ### Inventory（物品栏，14 个）
 
@@ -85,7 +87,7 @@
 | `auto_armor` | `AutoArmorModule` | `INVENTORY`（物品栏） | 根据装备条件和候选防具数据判断是否穿戴或替换。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoArmorModule.java` |
 | `auto_tool` | `AutoToolModule` | `INVENTORY`（物品栏） | 根据工具等级、耐久和挖掘状态选择/切换工具栏槽位。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoToolModule.java` |
 | `throw_pot` | `ThrowPotModule` | `INVENTORY`（物品栏） | 按生命值、治疗药水数量、间隔和概率决定是否投药。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ThrowPotModule.java` |
-| `auto_heal` | `AutoHealModule` | `INVENTORY`（物品栏） | 按生命值、治疗物品数量、持有条件和冷却判断是否治疗。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoHealModule.java` |
+| `auto_heal` | `AutoHealModule` | `INVENTORY`（物品栏） | 按生命值、治疗物品数量和冷却判断是否治疗。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoHealModule.java` |
 | `auto_totem` | `AutoTotemModule` | `INVENTORY`（物品栏） | 按生命值、图腾库存、模式和冷却判断是否装备图腾。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoTotemModule.java` |
 | `auto_eat` | `AutoEatModule` | `INVENTORY`（物品栏） | 按饥饿值、食物库存、持有状态和冷却判断是否进食。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoEatModule.java` |
 | `chest_stealer` | `ChestStealerModule` | `INVENTORY`（物品栏） | 从候选容器槽位中选择符合价值、冷却和概率条件的物品。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ChestStealerModule.java` |
@@ -108,9 +110,9 @@
 | `weather_changer` | `WeatherChangerModule` | `WORLD`（世界） | 提供晴雨雷暴强度及天气覆盖开关。 | `modules/aac-core/src/main/java/dev/aac/core/modules/WeatherChangerModule.java` |
 | `auto_respawn` | `AutoRespawnModule` | `WORLD`（世界） | 按死亡界面起始 tick、延迟和概率判断是否请求重生。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoRespawnModule.java` |
 | `auto_reconnect` | `AutoReconnectModule` | `WORLD`（世界） | 按断开/踢出条件、时间间隔和概率判断是否重连。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoReconnectModule.java` |
-| `panic` | `PanicModule` | `WORLD`（世界） | 按按住或切换触发方式请求关闭全部模块，并提供淡出选项。 | `modules/aac-core/src/main/java/dev/aac/core/modules/PanicModule.java` |
+| `panic` | `PanicModule` | `WORLD`（世界） | 提供按住或切换两种触发方式及淡出选项，尚未接入按键和批量关闭操作。 | `modules/aac-core/src/main/java/dev/aac/core/modules/PanicModule.java` |
 
-### Hud（HUD，17 个）
+### HUD（平视显示，18 个）
 
 | id | 类名 | 类别 | 一句话说明 | 源码文件 |
 | --- | --- | --- | --- | --- |
@@ -135,13 +137,15 @@
 
 ## 模块详情
 
-已有 39 个历史章节保留原有说明，`补充模块详情` 按注册表补齐其余模块。表中的默认值来自各模块的 `Setting` 声明；新建的 `AacModule` 实例默认关闭。`NUMBER` 按范围和步长处理，`MODE` 按表中顺序列出选项；`visibleWhen(...)` 只控制设置是否显示，不会删掉或重置设置。
+下文详述 83 个模块，其余 16 个可在模块总表中查到说明和源码路径。表中的默认值来自各模块的 `Setting` 声明；新建的 `AacModule` 实例默认关闭。`NUMBER` 按范围和步长处理，`MODE` 按表中顺序列出选项；`visibleWhen(...)` 只控制设置是否显示，不会删掉或重置设置。
 
 ### 1. Aim Assist（`aim_assist`）
 
 启用且在世界中时，`onTick` 向 `TargetProvider` 请求以度为单位的 `{yaw, pitch}`。无目标、返回数组不足两项或任一角度为 `NaN` 时清空跟踪；切换启用状态或离开世界也会清空。Yaw 使用最短角差，目标 pitch 限制在 −90° 到 90°；关闭 `vertical` 时，距离计算不计俯仰误差，也不写入 pitch。`range` 比较的是两个轴角差的欧氏长度，超过时放弃当前跟踪。
 
-首次捕获目标，或目标相比上一 tick 的目标在任一轴变化超过 3° 时，重建跟踪并抽取反应延迟：`reaction × (1 + 均匀随机值)`，随机值约在 −0.3 到 0.3 之间。延迟和路径采样都用 `game.tickCount()` 的差值计时，固定按 1 tick = 50 ms 换算。等待期间不沿路径转动；若合成误差已小于 0.05°，则直接收尾，不必等完延迟。
+通过 `setCandidateProvider(...)` 提供多个候选时，模块默认选择最近的目标。切换后的 `sticky_ticks` 个 tick 内，只要当前目标仍在候选列表中，且比最近候选多出的距离不超过 `switch_margin`，就保留当前目标。`VanillaBridge` 目前只提供准星指向的单个目标，这两个设置在该路径下不生效。
+
+首次捕获目标、候选目标 ID 变化，或目标角度在任一轴上比上一 tick 变化超过 3° 时，重建跟踪并抽取反应延迟：`reaction × (1 + 均匀随机值)`，随机值约在 −0.3 到 0.3 之间。延迟和路径采样都用 `game.tickCount()` 的差值计时，固定按 1 tick = 50 ms 换算。等待期间不沿路径转动；若合成误差已小于 0.05°，则直接收尾，不必等完延迟。
 
 - `HUMAN`：创建 `RotationPath`，每 tick 采样一次。轨迹按角距离与速度定时，结合平滑插值、`AimNoise` 提供的次轴微扰，以及可能出现的主轴过冲。小幅目标变化不会立即重建已有路径。
 - `NONE`：沿当前角差直线前进，常规步进上限为每 tick `speed × 0.05` 度。剩余角差不超过一步时直接对齐；步进后也可能再加上小于 0.05° 的收尾修正。两种模式都会在误差小于该阈值时结束当前路径。
@@ -154,6 +158,8 @@
 | `vertical` | `BOOL` | `true` | `true` / `false` | 始终 |
 | `humanize` | `MODE` | `HUMAN` | `HUMAN` / `NONE` | 始终 |
 | `reaction` | `NUMBER` | 0.14 | 0–0.5 秒，步长 0.01 | 始终 |
+| `switch_margin` | `NUMBER` | 1.0 | 0–10，步长 0.5 | 始终 |
+| `sticky_ticks` | `NUMBER` | 8 | 0–100 tick，步长 1 | 始终 |
 
 测试：[`AimAssistModuleTest.java`][aim-test] 覆盖双轴收敛、角度范围、线性步进、首 tick 反应等待、关闭纵向、目标消失和重新捕获、跨 ±180°、模块关闭和默认提供者无动作。
 
@@ -277,7 +283,7 @@
 
 ### 10. Tracers（`tracers`）
 
-`shouldDraw(...)` 只有在模块启用、距离为有限正数且不超过 `distance` 时才可能返回 `true`。`players_only` 开启时拒绝非玩家；`through_walls` 关闭时拒绝没有视线的目标。颜色由 `color` 直接作为 ARGB 值返回。模块源码只负责筛选条件和保存绘制选项，当前章节没有对应的游戏实体绘制调用。
+`shouldDraw(...)` 只有在模块启用、距离为有限正数且不超过 `distance` 时才可能返回 `true`。`players_only` 开启时拒绝非玩家；`through_walls` 关闭时拒绝没有视线的目标。颜色由 `color` 直接作为 ARGB 值返回。`OverlayRenderer.drawEsp()` 将实体投影到屏幕上，绘制方框和追踪线。3D 世界绘制仍未接入。
 
 | id | 类型 | 默认值 | 范围/可选值 | 可见性条件 |
 | --- | --- | --- | --- | --- |
@@ -663,7 +669,7 @@
 
 ## 补充模块详情
 
-以下章节补齐原文档未覆盖的模块；行为、设置默认值、范围和测试文件均按当前源码整理。
+以下补充 44 个模块的行为、设置和测试。
 
 ### Backtrack（`backtrack`）
 
@@ -1017,7 +1023,7 @@
 
 ### Search（`search`）
 
-按逗号分隔的方块 ID 列表、距离和概率高亮匹配方块。
+按逗号分隔的方块 ID 列表、距离和概率筛选待高亮的方块。
 
 | id | 类型 | 默认值 | 范围/可选值 | 可见性条件 |
 | --- | --- | --- | --- | --- |
@@ -1188,7 +1194,7 @@
 
 ### Reach Display（`reach_display`）
 
-记录最近一次攻击距离，在淡出窗口内显示带可选秒数的 HUD 文本。
+HUD 已接入绘制，可在淡出期间显示最近一次攻击距离和可选的秒数。游戏侧尚未向 `onAttack(double, long)` 传入实测距离。
 
 | id | 类型 | 默认值 | 范围/可选值 | 可见性条件 |
 | --- | --- | --- | --- | --- |
@@ -1227,7 +1233,7 @@
 
 ### Duel Info（`duel_info`）
 
-显示当前决斗双方名称及可选的双方生命值；`begin(...)` 开始一场决斗，`setHealth(...)` 更新生命值，模块启用后由 `lines()` 返回显示行，没有对手时显示“No duel”。该模块属于 HUD，内部使用 `DuelInfoModel` 保存和格式化数据；目前未接入游戏桥接自动提供决斗信息。
+显示当前决斗双方名称及可选的双方生命值；`begin(...)` 开始一场决斗，`setHealth(...)` 更新生命值，模块启用后由 `lines()` 返回显示行，没有对手时显示“No duel”。该模块属于 HUD，内部使用 `DuelInfoModel` 保存和格式化数据；HUD 已接入绘制，游戏侧尚未提供决斗双方的名称和生命值。
 
 | id | 类型 | 默认值 | 范围/可选值 | 可见性条件 |
 | --- | --- | --- | --- | --- |
@@ -1238,7 +1244,14 @@
 
 ### 预设与源码默认值
 
-[`legit.json`][legit] 和 [`balanced.json`][balanced] 都启用当前注册模块中的前五个战斗/移动模块，未启用 Strafe；其中 Aim Assist 的 `range / speed / smoothness` 分别设为 `10 / 110 / 0.8` 和 `20 / 170 / 0.65`，Auto Clicker 的 `cps / jitter / burst` 分别为 `10 / 0.15 / false` 和 `12 / 0.18 / true`。两个预设都将 W-Tap 设为 `SPRINT_RESET`、`chance = 0.5`，将 Hit Select 设为 `DYNAMIC`、`wait_ticks = 2`，并配置了 Velocity 与 Fullbright。Aim Assist 和 Auto Clicker 在两份 JSON 中还留有 `mode` 项，实际读取的是 `humanize`；预设里还可能保留 `reach` 等未在当前 `Modules.java` 注册的历史键，`ModuleManager.loadState()` 只读取已注册的模块及设置。`human/HumanProfile` 是独立的参数枚举，模块的设置声明未从它读取默认值。
+[`legit.json`][legit] 启用 19 个模块，[`balanced.json`][balanced] 启用 29 个。两者都启用 Sprint、Aim Assist、Auto Clicker、Hit Select、W-Tap、Velocity 和 Fullbright，只有 `balanced` 启用 Reach。两份预设都将 Aim Assist 和 Auto Clicker 的 `humanize` 设为 `HUMAN`，将 W-Tap 设为 `SPRINT_RESET`、`chance = 0.5`，将 Hit Select 设为 `DYNAMIC`、`wait_ticks = 2`。
+
+| 设置 | `legit` | `balanced` |
+| --- | --- | --- |
+| Aim Assist 的 `range / speed / smoothness` | `10 / 110 / 0.8` | `20 / 170 / 0.65` |
+| Auto Clicker 的 `cps / jitter / burst` | `10 / 0.15 / false` | `12 / 0.18 / true` |
+
+`ModuleManager.loadState()` 只读取已注册的模块及设置。模块默认值来自各自的设置声明，与 `human/HumanProfile` 枚举相互独立。
 
 ## 模块与游戏桥接
 
@@ -1270,6 +1283,8 @@
 | `chat(String text)` | 向玩家的聊天栏发送本地消息。 |
 | `notify(String text)` | 请求显示短通知，`VanillaBridge` 目前用聊天栏代替。 |
 
+`GameApi` 还为潜行、快捷栏选槽、挥手、聊天发送、世界时间、经验等级、后退键和跳跃提供了默认方法。具体支持情况取决于客户端桥接实现。
+
 ### 1.8.9 命名解析
 
 [`VanillaBridge`][bridge] 安装时用运行时 `Minecraft` 类创建 [`NameResolver`][resolver]，以 MCP 类名、字段名和方法名（含描述符）查找运行时成员。桥接用反射绑定 Minecraft 成员，按需绑定玩家、按键和聊天成员；找不到成员时，相关读取可能返回默认值，调用可能无动作。
@@ -1280,33 +1295,37 @@
 | `SRG` | Forge 运行环境 | 保留 `net.minecraft.*` 类名，成员通过 1.8.9 SRG 映射解析为 `field_*` / `func_*`。 |
 | `NAMED` | Lunar 等保留 MCP 名称的环境 | 类名和成员名原样使用，无需映射。 |
 
-运行时类名为 `net.minecraft.client.Minecraft` 时，若其类层次中有 `thePlayer` 字段，选择 `NAMED`，否则选择 `SRG`。其他类名先匹配 OBF、再匹配 CheatBreaker 的 Minecraft 类名，都不匹配时回退到 `OBF`。CheatBreaker 有 tick/render hook 和部分 `CB` 类名映射，但 `NameResolver` 不解析其字段和方法，尚未接入模块所需的游戏成员。
+运行时类名为 `net.minecraft.client.Minecraft` 时，若其类层次中有 `thePlayer` 字段，选择 `NAMED`，否则选择 `SRG`。其他类名先匹配 OBF、再匹配 CheatBreaker 的 Minecraft 类名，都不匹配时回退到 `OBF`。CheatBreaker（CB）的字段与方法由独立的 `CbBridge` 绑定。
 
 ### HUD 与游戏桥接
 
 `VanillaBridge` 实现 `HudSource`，由 `OverlayRenderer` 在游戏内每帧读取三类数据：`fillArmor(...)` 从玩家装备栏填充盔甲槽位和耐久，`fillPotions(...)` 从玩家的活动药水效果填充名称、等级、持续时间和环境效果，`targetName()`、`targetHealth()` 与 `hasTarget()` 从准星指向的实体提供目标名称和生命值。没有玩家、世界或对应反射成员时，模型会被清空或返回空目标。
 
-同一个桥接还在 tick 中处理三个模块的游戏侧动作：
+`VanillaBridge` 显式接入了 28 个模块。以下列举三个例子，完整清单见[接线状态](WIRING_STATUS.md)。
 
 - `fullbright`：绑定 `GameSettings.gammaSetting`，保存首次读取的原始亮度；启用时写入 Fullbright 的 `gammaToApply(...)`，关闭后恢复原值。
 - `velocity`：比较当前 `hurtTime` 与上次值，只有受伤计时上升且模块允许修改时，才按配置缩放玩家的 `motionX`、`motionY`、`motionZ`。
 - `no_hit_delay`：`leftClick()` 在调用原版 `clickMouse` 之前查询 `canAttack(...)`；门控不通过时直接返回，允许时才继续左键调用和攻击事件分发。
 
-CheatBreaker 使用单独的 `CbBridge`。`docs/CB_FINDINGS.md` 是下面字段表的来源；字段名与具体 CB 构建绑定，缺失时桥接采用默认值或不执行对应操作：
+### CheatBreaker 桥接
+
+[CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 实现了 `GameApi` 和 `HudSource`。下表列出当前构建的部分绑定，其他构建的字段名可能不同。
 
 | 角色 | CB 字段或方法 | 当前限制 |
 | --- | --- | --- |
 | `Minecraft.player` | `IlllllIIlIIIlllIIIllIIIII` | 可用于读取玩家对象；构建变化时可能失效。 |
-| `Minecraft.world` | `IllIIlIIllIIlIlIIllIlIIll` | 可用于判断世界对象是否存在。 |
-| `Minecraft.screen` | `IllIllIllIIllllIIlIIIIIlI` | 用于当前界面判断。 |
+| `Minecraft.world` | `IllIIIIIIllllIlIIIIIllIIl` | 可用于判断世界对象是否存在。 |
+| `Minecraft.screen` | `IllIIlIIllIIlIlIIllIlIIll` | 用于当前界面判断。 |
 | `Minecraft.clickMouse()` | `IlllllIIlIIIlllIIIllIIIII()` | 用于左键调用；缺失时无动作。 |
-| `Minecraft.settings` | `IlIIIllIlIlllIllIlIIIIlIl` | 用于查找按键设置；按键字段仍按结构扫描，可能无法定位。 |
+| `Minecraft.settings` | `IlIIIllIIIlllIllIlIIIIlIl` | 已绑定攻击、使用、前进和跳跃键。跳跃键字段缺失时会按键码查找移动键。 |
 | `KeyBinding` | `IlIlIIlllIlIIllIlIllIIlII` | 用于识别按键绑定对象；按下字段和具体键位映射依赖 CB 构建。 |
 | `Entity` | `IllIllIIllllIllIIlIllllIl` | 作为玩家实体基类查找坐标和朝向字段。 |
-| `posX / posY / posZ` | `IlIIIlIlIIlllIllIlIIIIllI` / `IlllllIIllIIllIIIIIllIIIl` / `IllllIlIlIIlIlIlllIIIIIl` | 坐标读取依赖字段仍匹配当前构建。 |
+| `posX / posY / posZ` | `IlIIIlIlIIlllIllIlIIIIllI` / `IlllllIIllIIllIIIIIllIIIl` / `IllllIlIlIIlIIlIlllIIIIIl` | 坐标读取依赖字段仍匹配当前构建。 |
 | `yaw / pitch` | `IlIlIIIIlIIIIIllllIlIIIII` / `IlIIIlllIIlllIllllIIllIlI` | 可读写朝向；缺失时使用 `0` 或不产生写入。 |
 
-CB 侧 `health`、`hurtTime`、`sprint` 和 `fps` 目前仍分别返回默认生命值 `20`、受伤计时 `0`、疾跑状态 `false` 和帧率 `0`；`setSprinting` 也没有实际写入。`CbBridge` 不实现 `HudSource`，因此 OverlayRenderer 在 CB 上没有盔甲、药水和准星目标的游戏数据源；仅能绘制不依赖该数据源的 HUD 内容。字段重命名、按键设置定位和 HUD 数据接入都受 CB 构建限制。
+- **玩家状态**　已接入生命值、受伤计时、疾跑状态和 FPS。`setSprinting()` 优先调用已绑定的方法，未绑定时尝试写入疾跑字段。
+- **盔甲和药水 HUD 已接入**　`fillArmor()` 读取四个装备槽的名称和耐久，`fillPotions()` 读取有效药水效果的名称、等级和剩余时间。
+- **准星目标和聊天 hook 尚未接入**　CB 目前无法提供目标名称和生命值，也无法通过聊天栏执行本地命令。实体列表字段已绑定，列表内容和坐标仍需在游戏中核对。详见[已知问题](KNOWN_ISSUES.md)。
 
 ### Tick 与事件分发
 
@@ -1350,7 +1369,7 @@ public final class ExampleModule extends AacModule {
 
 ## 已知限制
 
-- **Aim Assist**：核心默认的 `TargetProvider` 返回 `null`，需要外部接入。当前 `VanillaBridge.wireModules()` 接入的提供者只读取准星已经指到的实体，并按玩家眼睛到目标眼睛的方向取角度；它不会扫描附近实体或在丢失目标后继续锁定。
+- **Aim Assist**：模块默认没有目标提供者。当前 `VanillaBridge.wireModules()` 接入的提供者只读取准星已经指到的实体，并按玩家眼睛到目标眼睛的方向取角度；它不会扫描附近实体或在丢失目标后继续锁定。
 - **Auto Clicker**：纳秒计时只在客户端 tick 到来时处理，补发的点击可能集中在同一 tick。无世界时直接返回，模块没有实现 `onWorldLeave` 来重置累积器。
 - **Hit Select**：查询结果只对主动调用它的路径有效；桥接的 `leftClick()` 会查询它，现有逻辑不会拦截原版所有手动攻击，也不会排队重放未放行的点击。
 - **W-Tap**：`GameApi` 没有按键写入接口，只能用一次 `setSprinting(false)` 模拟重置，不会真的松开再按下 W。`delay` 限制下一次重置的触发时间，不保证疾跑持续关闭；`Sprint` 不查询待处理窗口，可能在同一 tick 恢复疾跑。

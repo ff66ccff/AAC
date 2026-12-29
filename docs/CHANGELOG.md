@@ -1,3 +1,10 @@
+## 最新一期 · 目标切换、按键冲突与 HUD 模型
+
+- Aim Assist 接入 `TargetSwitchModel`，通过 `sticky_ticks` 与 `switch_margin` 设置控制目标保持和切换阈值；补齐对应中英文设置文案。
+- `BindManager` 提供 `conflicts()` 查询当前按键冲突，并以 `wouldConflict(moduleId, keyCode)` 预检绑定且不修改现有绑定。
+- `OverlayRenderer` 使用 `HudVisibilityModel` 管理控件可见性、`HudClockModel` 生成时钟文本，并用 `RenderCullingModel` 筛除范围外或位于视野后的 ESP 目标。
+- 英文语言资源 `en_us.json` 共 **438 个键**。
+- Lunar Client 与 CheatBreaker（CB）已于 2026-12-29 重新进行冷启动实测；桥接及 overlay 初始化情况和采样限制见[验证记录](VERIFICATION_LOG.md)。
 # AAC 更新日志
 
 ## 最新一期 · HUD 控件、模型与回归覆盖

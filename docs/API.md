@@ -240,7 +240,7 @@
 
 | 包与类 | 源码行为 / 公开接口 |
 |---|---|
-| `dev.aac.core.modules.AimAssistModule` | 注册 ID `aim_assist`；目标选择设置 `switch_margin` 默认 1.0（范围 0..10，步长 0.5）和 `sticky_ticks` 默认 8（范围 0..100，步长 1）。候选目标模式下，若当前目标仍在候选中、距离不超过最近候选距离加切换余量，且距上次切换的 tick 数小于粘滞 tick 数，则保留当前目标；否则选择最近的有效候选。候选为空或没有有效候选时，`selectTargetSticky` 返回当前 ID。提供 `setTargetProvider(TargetProvider)`、`setCandidateProvider(CandidateProvider)`、`selectTargetSticky(String, double, List<String>, List<Double>, long)`、`currentError()`。 |
+| `dev.aac.core.modules.AimAssistModule` | 注册 ID `aim_assist`；目标选择设置 `switch_margin` 默认 1.0（范围 0..10，步长 0.5）和 `sticky_ticks` 默认 8（范围 0..100，步长 1）。候选目标模式下，若当前目标仍在候选中、距离不超过最近候选距离加切换余量，且距上次切换的 tick 数小于粘滞 tick 数，则保留当前目标；否则选择最近的有效候选。候选列表为空、ID/距离列表长度不一致或没有有效候选时，`selectTargetSticky` 返回当前 ID；有效候选要求 ID 非空白且距离为非负有限值。提供 `setTargetProvider(TargetProvider)`、`setCandidateProvider(CandidateProvider)`、`selectTargetSticky(String, double, List<String>, List<Double>, long)`、`currentError()`。 |
 | `dev.aac.core.modules.NoClickDelayModule` | 注册 ID `no_click_delay`，分类为 `Category.HUD`；配置点击 CPS 范围和延迟开关。`setRngForTests(Rng)`、`canClick(long nanoTime)`、`onClick(long nanoTime)`、`clicksUntilNext(long nanoTime)`。 |
 | `dev.aac.core.modules.DuelInfoModule` | 注册 ID `duel_info`，分类为 HUD；`begin(String youName, String enemyName)`、`setHealth(double you, double enemy)`、`lines()`、`reset()`。 |
 | `dev.aac.core.modules.combat.ClickDelayModel` | 在配置的 CPS 范围内记录并判断随机点击冷却。`setRange(int, int)`、`min()`、`max()`、`setEnabled(boolean)`、`enabled()`、`setRngForTests(Rng)`、`reset()`、`clicksUntilNext(long)`、`canClick(long)`、`onClick(long)`。 |

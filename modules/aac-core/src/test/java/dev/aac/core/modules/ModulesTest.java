@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
@@ -19,43 +20,15 @@ import java.util.Set;
 class ModulesTest {
     /** Registration order with category, kept in sync with Modules.createAll(). */
     private static final String[][] SPEC = {
-            {"aim_assist", "COMBAT"}, {"auto_clicker", "COMBAT"}, {"hit_select", "COMBAT"},
-            {"w_tap", "COMBAT"}, {"velocity", "COMBAT"}, {"no_hit_delay", "COMBAT"},
-            {"reach", "COMBAT"}, {"right_clicker", "COMBAT"}, {"triggerbot", "COMBAT"},
-            {"anti_bot", "COMBAT"}, {"anti_fireball", "COMBAT"}, {"backtrack", "COMBAT"},
-            {"lag_range", "COMBAT"}, {"jump_reset", "COMBAT"}, {"auto_block", "COMBAT"},
-            {"sprint_reset", "COMBAT"}, {"auto_weapon", "COMBAT"}, {"silent_aura", "COMBAT"},
-            {"sprint", "MOVEMENT"}, {"strafe", "MOVEMENT"}, {"no_jump_delay", "MOVEMENT"},
-            {"fake_lag", "MOVEMENT"}, {"bridge_assist", "MOVEMENT"}, {"scaffold", "MOVEMENT"},
-            {"anti_afk", "MOVEMENT"}, {"auto_pearl", "MOVEMENT"}, {"block_in", "MOVEMENT"},
-            {"timer", "MOVEMENT"}, {"no_slow", "MOVEMENT"}, {"anti_void", "MOVEMENT"},
-            {"no_fall", "MOVEMENT"}, {"safe_walk", "MOVEMENT"}, {"blink", "MOVEMENT"},
-            {"mlg", "MOVEMENT"},
-            {"fullbright", "RENDER"}, {"tracers", "RENDER"}, {"hitboxes", "RENDER"},
-            {"pitch_lock", "RENDER"}, {"chams", "RENDER"}, {"xray", "RENDER"},
-            {"storage_esp", "RENDER"}, {"item_esp", "RENDER"}, {"bed_plates", "RENDER"},
-            {"trajectories", "RENDER"}, {"freelook", "RENDER"}, {"nametags", "RENDER"},
-            {"clear_water", "RENDER"}, {"block_overlay", "RENDER"}, {"hit_color", "RENDER"},
-            {"inventory_blur", "RENDER"}, {"player_esp", "RENDER"}, {"block_esp", "RENDER"},
-            {"cape", "RENDER"}, {"search", "RENDER"}, {"anti_debuff", "RENDER"},
-            {"freecam", "RENDER"}, {"projectiles", "RENDER"}, {"spawner_finder", "RENDER"},
-            {"rearview", "RENDER"},
-            {"auto_armor", "INVENTORY"}, {"auto_tool", "INVENTORY"}, {"throw_pot", "INVENTORY"},
-            {"auto_heal", "INVENTORY"}, {"auto_totem", "INVENTORY"}, {"auto_eat", "INVENTORY"},
-            {"chest_stealer", "INVENTORY"}, {"refill", "INVENTORY"}, {"auto_gap", "INVENTORY"},
-            {"inventory_cleaner", "INVENTORY"}, {"armor_switch", "INVENTORY"},
-            {"throw_debuff", "INVENTORY"}, {"auto_item", "INVENTORY"},
-            {"inventory_manager", "INVENTORY"},
-            {"chat_spammer", "WORLD"}, {"fast_place", "WORLD"}, {"fastbreak", "WORLD"},
-            {"time_changer", "WORLD"}, {"weather_changer", "WORLD"}, {"auto_respawn", "WORLD"},
-            {"auto_reconnect", "WORLD"}, {"panic", "WORLD"},
-            {"target_indicator", "HUD"}, {"potion_status", "HUD"}, {"armor_status", "HUD"},
-            {"text_gui", "HUD"}, {"radar", "HUD"}, {"compass", "HUD"}, {"keystrokes", "HUD"},
-            {"clock", "HUD"}, {"coords_fps", "HUD"}, {"reach_display", "HUD"},
-            {"watermark", "HUD"}, {"scoreboard", "HUD"},
-            {"chat_filter", "HUD"}, {"name_protect", "HUD"},
-            {"friends", "HUD"}, {"macros", "HUD"}, {"duel_info", "HUD"},
-            {"no_click_delay", "HUD"}
+            {"aim_assist", "COMBAT"}, {"auto_clicker", "COMBAT"}, {"hit_select", "COMBAT"}, {"w_tap", "COMBAT"}, {"velocity", "COMBAT"}, {"no_hit_delay", "COMBAT"}, {"reach", "COMBAT"}, {"right_clicker", "COMBAT"}, {"triggerbot", "COMBAT"}, {"anti_bot", "COMBAT"}, {"anti_fireball", "COMBAT"}, {"backtrack", "COMBAT"},
+            {"lag_range", "COMBAT"}, {"jump_reset", "COMBAT"}, {"auto_block", "COMBAT"}, {"sprint_reset", "COMBAT"}, {"auto_weapon", "COMBAT"}, {"silent_aura", "COMBAT"}, {"sprint", "MOVEMENT"}, {"strafe", "MOVEMENT"}, {"no_jump_delay", "MOVEMENT"}, {"fake_lag", "MOVEMENT"}, {"bridge_assist", "MOVEMENT"}, {"scaffold", "MOVEMENT"},
+            {"anti_afk", "MOVEMENT"}, {"auto_pearl", "MOVEMENT"}, {"block_in", "MOVEMENT"}, {"timer", "MOVEMENT"}, {"no_slow", "MOVEMENT"}, {"anti_void", "MOVEMENT"}, {"no_fall", "MOVEMENT"}, {"safe_walk", "MOVEMENT"}, {"blink", "MOVEMENT"}, {"mlg", "MOVEMENT"}, {"fullbright", "RENDER"}, {"tracers", "RENDER"},
+            {"hitboxes", "RENDER"}, {"pitch_lock", "RENDER"}, {"chams", "RENDER"}, {"xray", "RENDER"}, {"storage_esp", "RENDER"}, {"item_esp", "RENDER"}, {"bed_plates", "RENDER"}, {"trajectories", "RENDER"}, {"freelook", "RENDER"}, {"nametags", "RENDER"}, {"clear_water", "RENDER"}, {"block_overlay", "RENDER"},
+            {"hit_color", "RENDER"}, {"inventory_blur", "RENDER"}, {"player_esp", "RENDER"}, {"block_esp", "RENDER"}, {"cape", "RENDER"}, {"search", "RENDER"}, {"anti_debuff", "RENDER"}, {"freecam", "RENDER"}, {"projectiles", "RENDER"}, {"spawner_finder", "RENDER"}, {"rearview", "RENDER"}, {"auto_armor", "INVENTORY"},
+            {"auto_tool", "INVENTORY"}, {"throw_pot", "INVENTORY"}, {"auto_heal", "INVENTORY"}, {"auto_totem", "INVENTORY"}, {"auto_eat", "INVENTORY"}, {"chest_stealer", "INVENTORY"}, {"refill", "INVENTORY"}, {"auto_gap", "INVENTORY"}, {"inventory_cleaner", "INVENTORY"}, {"armor_switch", "INVENTORY"}, {"throw_debuff", "INVENTORY"}, {"auto_item", "INVENTORY"},
+            {"inventory_manager", "INVENTORY"}, {"chat_spammer", "WORLD"}, {"fast_place", "WORLD"}, {"fastbreak", "WORLD"}, {"time_changer", "WORLD"}, {"weather_changer", "WORLD"}, {"auto_respawn", "WORLD"}, {"auto_reconnect", "WORLD"}, {"panic", "WORLD"}, {"target_indicator", "HUD"}, {"potion_status", "HUD"}, {"armor_status", "HUD"},
+            {"text_gui", "HUD"}, {"radar", "HUD"}, {"compass", "HUD"}, {"keystrokes", "HUD"}, {"clock", "HUD"}, {"coords_fps", "HUD"}, {"reach_display", "HUD"}, {"watermark", "HUD"}, {"scoreboard", "HUD"}, {"chat_filter", "HUD"}, {"name_protect", "HUD"}, {"friends", "HUD"},
+            {"macros", "HUD"}, {"duel_info", "HUD"}, {"no_click_delay", "HUD"}
     };
 
     private static Map<String, AacModule> byId(List<AacModule> all) {
@@ -161,10 +134,15 @@ class ModulesTest {
     void registerAddsAllModulesToManager() {
         ModuleManager manager = new ModuleManager();
         List<AacModule> registered = Modules.register(manager);
-        assertEquals(SPEC.length, registered.size());
-        assertEquals(SPEC.length, manager.all().size());
-        for (AacModule m : registered) {
-            assertSame(m, manager.get(m.id()));
+        List<String> ids = Modules.ids();
+        List<AacModule> created = Modules.createAll();
+        assertEquals(created.size(), registered.size());
+        assertEquals(ids.size(), manager.all().size());
+        for (int i = 0; i < ids.size(); i++) {
+            assertEquals(ids.get(i), registered.get(i).id());
+            assertEquals(ids.get(i), manager.all().get(i).id());
+            assertNotNull(manager.get(ids.get(i)), ids.get(i));
+            assertEquals(ids.get(i), manager.get(ids.get(i)).id());
         }
         Map<String, Integer> counts = new HashMap<String, Integer>();
         for (String[] row : SPEC) {
@@ -175,6 +153,35 @@ class ModulesTest {
             assertEquals(counts.get(cat).intValue(),
                     manager.byCategory(Category.valueOf(cat)).size(), cat);
         }
+    }
+    @Test
+    void registerRejectsNullManager() {
+        assertThrows(IllegalArgumentException.class, () -> Modules.register(null));
+    }
+
+    @Test
+    void moduleListsAreUnmodifiable() {
+        assertThrows(UnsupportedOperationException.class, () -> Modules.ids().add("extra"));
+        assertThrows(UnsupportedOperationException.class, () -> Modules.createAll().add(null));
+    }
+
+    @Test
+    void registeringTwiceUsesIndependentManagersAndModules() {
+        ModuleManager firstManager = new ModuleManager();
+        ModuleManager secondManager = new ModuleManager();
+        List<AacModule> first = Modules.register(firstManager);
+        List<AacModule> second = Modules.register(secondManager);
+        assertEquals(Modules.ids().size(), firstManager.all().size());
+        assertEquals(Modules.ids().size(), secondManager.all().size());
+        for (int i = 0; i < Modules.ids().size(); i++) {
+            assertTrue(first.get(i) != second.get(i));
+        }
+
+        String removedId = Modules.ids().get(0);
+        assertSame(first.get(0), firstManager.unregister(removedId));
+        assertEquals(Modules.ids().size() - 1, firstManager.all().size());
+        assertSame(second.get(0), secondManager.get(removedId));
+        assertEquals(Modules.ids().size(), secondManager.all().size());
     }
 
     @Test

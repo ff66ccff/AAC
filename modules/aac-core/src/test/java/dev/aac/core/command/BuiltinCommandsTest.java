@@ -53,13 +53,42 @@ class BuiltinCommandsTest {
     void handlesLanguageAndHelpAliases() {
         Fixture fixture = new Fixture();
         assertEquals("Language: en_us", fixture.dispatch(".lang"));
+        assertEquals("Language: en_us", fixture.dispatch(".lang en_us"));
         assertEquals("Language: ZH_CN", fixture.dispatch(".lang ZH_CN"));
         assertEquals("Unsupported language: XX", fixture.dispatch(".language XX"));
-        assertEquals(Arrays.asList("zh_cn", "xx"), fixture.setLanguages);
+        assertEquals(Arrays.asList("en_us", "zh_cn", "xx"), fixture.setLanguages);
         assertEquals("Commands: help, toggle, modules, profile, lang", fixture.dispatch(".help"));
         assertEquals("Commands: help, toggle, modules, profile, lang", fixture.dispatch(".h"));
         assertEquals("Commands: help, toggle, modules, profile, lang", fixture.dispatch(".?"));
         assertEquals("toggled sprint on", fixture.dispatch(".t sprint"));
+    }
+
+    @Test
+    void parsesInvalidEmptyWhitespaceAndQuotedInputsAsImplemented() {
+        assertTrue(CommandParser.parse(null).isEmpty());
+        assertTrue(CommandParser.parse("   \t").isEmpty());
+        assertTrue(CommandParser.parse(".   ").isEmpty());
+
+        CommandParser.Parsed unprefixed = CommandParser.parse("toggle   Sprint");
+        assertEquals("toggle", unprefixed.label);
+        assertEquals(Arrays.asList("Sprint"), Arrays.asList(unprefixed.args));
+
+        CommandParser.Parsed spaced = CommandParser.parse(".toggle   Sprint\tFast");
+        assertEquals("toggle", spaced.label);
+        assertEquals(Arrays.asList("Sprint", "Fast"), Arrays.asList(spaced.args));
+
+        CommandParser.Parsed quoted = CommandParser.parse(".profile \"my profile\"");
+        assertEquals("profile", quoted.label);
+        assertEquals(Arrays.asList("\"my", "profile\""), Arrays.asList(quoted.args));
+    }
+
+    @Test
+    void suggestsBuiltinCommandsFromTheirRegistry() {
+        Fixture fixture = new Fixture();
+        CommandSuggestionModel suggestions = new CommandSuggestionModel(fixture.registry);
+
+        assertEquals(Collections.singletonList(".toggle"), suggestions.suggest(".to"));
+        assertTrue(suggestions.suggest(".to").contains(".toggle"));
     }
 
     @Test
@@ -148,7 +177,7 @@ class BuiltinCommandsTest {
         @Override
         public boolean setLanguage(String languageId) {
             setLanguages.add(languageId);
-            return "zh_cn".equals(languageId);
+            return "en_us".equals(languageId) || "zh_cn".equals(languageId);
         }
     }
 

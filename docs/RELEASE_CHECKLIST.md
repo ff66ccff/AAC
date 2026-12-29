@@ -10,15 +10,19 @@
 .\gradlew.bat :aac-core:test :aac-game:test :aac-agent:test :aac-agent:shadowJar
 ```
 
-也可额外运行仓库静态检查、profile 和 i18n 校验；该脚本默认跳过 Gradle 测试，`--run-gradle` 会运行 `gradle :aac-core:test`：
+可用以下命令依次校验配置档案、中英文翻译和 Java 源码。只需复查翻译时，单独运行 `python tools/check_i18n.py` 即可。
 
 ```powershell
-python tools/check_all.py --run-gradle
+python tools/check_all.py
 ```
 
+脚本默认跳过 Gradle。`python tools/check_all.py --run-gradle` 仅追加 `:aac-core:test`，使用环境变量 `GRADLE` 指定的可执行文件，未指定时调用 `gradle`。发布前仍需执行上面的三个模块测试和打包任务。
+
 - [ ] 上述必需任务成功，报告无失败或错误；记录测试结果并保存 `modules/*/build/reports/tests/test/index.html` 与测试 XML。确认 `I18nCoverageTest` 实际通过；若为 `SKIPPED`，不能按全绿处理。
-- [ ] 核对模块注册与分类：Python 实测发布基线为 **99 个唯一模块 ID**。`ModulesTest` 应验证 ID 唯一、顺序及分类一致，所有模块均可从管理器取回。
-- [ ] 核对中英文语言文件：Python 实测 `en_us.json` 有 **436 个顶层键**；检查两种语言的键集合、缺失/重复键、空译文及占位符一致性。
+- [ ] 对照[测试类清单](TESTING.md#测试类清单)核对三个模块的 `*Test.java` 文件，共 **214 个测试类**（`aac-core` 204 个、`aac-game` 9 个、`aac-agent` 1 个）。实际执行的用例数以 Gradle 报告为准。
+- [ ] 确认 `Modules.ids()` 返回 **99 个唯一模块 ID**。`ModulesTest` 应验证 ID 唯一、顺序及分类一致，所有模块均可从管理器取回。
+- [ ] 确认 `en_us.json` 与 `zh_cn.json` 各有 **438 个顶层键**，键集合一致。`check_i18n.py` 应显示 **198 个必需的模块键**齐全，**133 个设置 ID** 均有翻译。
+- [ ] 另查重复键、空译文及中英文占位符是否一致。抽查 AimAssist 的 `setting.switch_margin` 和 `setting.sticky_ticks`，对照[本地化文档](LOCALIZATION.md)核实中英文标签。
 - [ ] 确认产物 `modules/aac-agent/build/libs/aac-agent.jar` 存在且为本次构建生成。
 
 ## 四客户端冒烟

@@ -35,22 +35,22 @@ Linux / macOS
 
 ## 测试类清单
 
-三个模块共有 **208 个测试类**，其中 `aac-core` 198 个，`aac-game` 9 个，`aac-agent` 1 个。
+三个模块共有 **214 个测试类**，其中 `aac-core` 204 个，`aac-game` 9 个，`aac-agent` 1 个。
 
 统计范围为各模块的 `src/test/java` 目录。每个 `*Test.java` 文件计为一个测试类，按源码中的 `package` 声明分组。父包的数量不含子包，`FakeGame.java` 等辅助源码不计入总数。
 
 | 模块 | 包 | 测试类数量 |
 | --- | --- | ---: |
 | aac-core | `dev.aac.core.command` | 4 |
-| aac-core | `dev.aac.core.game` | 1 |
+| aac-core | `dev.aac.core.game` | 2 |
 | aac-core | `dev.aac.core.hud` | 3 |
 | aac-core | `dev.aac.core.human` | 9 |
 | aac-core | `dev.aac.core.i18n` | 4 |
 | aac-core | `dev.aac.core.inventory` | 1 |
-| aac-core | `dev.aac.core.modules` | 105 |
+| aac-core | `dev.aac.core.modules` | 107 |
 | aac-core | `dev.aac.core.modules.combat` | 2 |
-| aac-core | `dev.aac.core.modules.hud` | 26 |
-| aac-core | `dev.aac.core.modules.inventory` | 4 |
+| aac-core | `dev.aac.core.modules.hud` | 27 |
+| aac-core | `dev.aac.core.modules.inventory` | 6 |
 | aac-core | `dev.aac.core.modules.movement` | 1 |
 | aac-core | `dev.aac.core.modules.render` | 16 |
 | aac-core | `dev.aac.core.modules.world` | 1 |
@@ -58,15 +58,15 @@ Linux / macOS
 | aac-core | `dev.aac.core.state` | 10 |
 | aac-core | `dev.aac.core.ui` | 8 |
 | aac-core | `dev.aac.core.util` | 2 |
-| **aac-core 小计** | | **198** |
+| **aac-core 小计** | | **204** |
 | aac-game | `dev.aac.game` | 9 |
 | **aac-game 小计** | | **9** |
 | aac-agent | `dev.aac.agent` | 1 |
 | **aac-agent 小计** | | **1** |
-| **合计** | | **208** |
+| **合计** | | **214** |
 
 <details>
-<summary>展开全部 208 个测试文件的路径</summary>
+<summary>展开全部 214 个测试文件的路径</summary>
 
 每行以模块名开头，后面是相对于该模块 `src/test/java/` 的路径。
 
@@ -76,6 +76,7 @@ aac-core/dev/aac/core/command/CommandParserTest.java
 aac-core/dev/aac/core/command/CommandRegistryTest.java
 aac-core/dev/aac/core/command/CommandSuggestionModelTest.java
 aac-core/dev/aac/core/game/EventDetectorTest.java
+aac-core/dev/aac/core/game/GameApiDefaultsTest.java
 aac-core/dev/aac/core/hud/KeystrokesLayoutTest.java
 aac-core/dev/aac/core/hud/ScoreboardParserTest.java
 aac-core/dev/aac/core/hud/WatermarkModelTest.java
@@ -94,6 +95,7 @@ aac-core/dev/aac/core/i18n/LangTest.java
 aac-core/dev/aac/core/i18n/MiniJsonTest.java
 aac-core/dev/aac/core/inventory/InventorySlotsTest.java
 aac-core/dev/aac/core/modules/AimAssistModuleTest.java
+aac-core/dev/aac/core/modules/AimSmoothingModelTest.java
 aac-core/dev/aac/core/modules/AimTargetSelectorTest.java
 aac-core/dev/aac/core/modules/AntiAfkModuleTest.java
 aac-core/dev/aac/core/modules/AntiBotModelTest.java
@@ -170,11 +172,14 @@ aac-core/dev/aac/core/modules/hud/RadarModelTest.java
 aac-core/dev/aac/core/modules/hud/ReachDisplayModelTest.java
 aac-core/dev/aac/core/modules/hud/ScoreboardModelTest.java
 aac-core/dev/aac/core/modules/hud/ScoreboardParserModelTest.java
+aac-core/dev/aac/core/modules/hud/TabListModelTest.java
 aac-core/dev/aac/core/modules/hud/TargetIndicatorModelTest.java
 aac-core/dev/aac/core/modules/hud/TargetInfoModelTest.java
 aac-core/dev/aac/core/modules/hud/TextGuiModelTest.java
 aac-core/dev/aac/core/modules/inventory/ArmorEvaluatorTest.java
+aac-core/dev/aac/core/modules/inventory/ArmorSwapSelectorModelTest.java
 aac-core/dev/aac/core/modules/inventory/ChestLootModelTest.java
+aac-core/dev/aac/core/modules/inventory/HotbarSelectionModelTest.java
 aac-core/dev/aac/core/modules/inventory/InventoryCleanerModelTest.java
 aac-core/dev/aac/core/modules/inventory/InventorySortModelTest.java
 aac-core/dev/aac/core/modules/InventoryBlurModuleTest.java
@@ -187,6 +192,7 @@ aac-core/dev/aac/core/modules/LagRangeModuleTest.java
 aac-core/dev/aac/core/modules/MacrosModuleTest.java
 aac-core/dev/aac/core/modules/MisplaceModuleTest.java
 aac-core/dev/aac/core/modules/MLGModuleTest.java
+aac-core/dev/aac/core/modules/ModuleSettingsSanityTest.java
 aac-core/dev/aac/core/modules/ModulesTest.java
 aac-core/dev/aac/core/modules/movement/BlinkModelTest.java
 aac-core/dev/aac/core/modules/NameProtectModuleTest.java
@@ -285,7 +291,26 @@ aac-agent/dev/aac/agent/AgentCoreTest.java
 
 ## 最近新增覆盖
 
-与上一版清单相比，`aac-core` 新增 7 个测试文件，`aac-game` 新增 3 个。下表列出这 10 个文件及其覆盖的行为。
+本次清单补入了 `aac-core` 的 6 个测试类。已有测试类中增加的用例不重复计入类数。
+
+| 补入的测试类 | 覆盖内容 |
+| --- | --- |
+| `GameApiDefaultsTest` | 用最小实现检查 `GameApi` 的默认返回值，验证切换快捷栏、跳跃和调用 `sendChat(null)` 等操作不会抛出异常。 |
+| `ModuleSettingsSanityTest` | 遍历内置模块，检查模块 ID 格式和唯一性、分类、翻译键及模块内设置 ID 的唯一性，验证数值范围、步长和默认值，以及模式默认选项是否有效。 |
+| `HotbarSelectionModelTest` | 验证 `HotbarSelectionModel` 优先保留当前匹配的槽位，按剩余耐久比例选取物品，比例相同时选索引较小的槽位。另检查无可用物品和查找首个空槽的情况。 |
+| `AimSmoothingModelTest` | 检查偏航角跨越 ±180° 时是否沿最短路径转动，并验证单步转角上限、俯仰角范围和到达目标的容差边界。 |
+| `TabListModelTest` | 检查玩家列表的格式码清理、空行过滤和人数上限，验证统计人数时忽略大小写去重，以及页脚空白字符的合并。 |
+| `ArmorSwapSelectorModelTest` | 按护甲类型和最低耐久筛选，优先保留符合条件的当前槽位，否则依次按防护值、耐久和槽位索引选择。 |
+
+### 快捷键冲突与 AimAssist 滞回
+
+- `KeybindConflictModelTest` 检查 `KeybindConflictModel` 按键码分组并排序，忽略无效键码和空模块 ID。预查冲突时，模块自身的原绑定不算冲突。
+- `BindManagerTest` 验证两个模块绑定同一按键时能查出冲突，改绑后冲突消失。调用 `wouldConflict` 预查新按键不会改变现有绑定。
+- `AimAssistModuleTest` 验证目标切换的滞回逻辑。在默认的 8 个 tick 内，若新目标的距离优势未超过 `switch_margin`，就保留当前目标。测试还覆盖窗口到期、自定义 `switch_margin` 和 `sticky_ticks`，以及离开世界或禁用模块后重置窗口。
+
+### 命令、HUD 与渲染
+
+`BuiltinCommandsTest` 还检查命令别名、空白和带引号的输入、命令建议及异常反馈。`ModulesTest` 验证模块列表不可修改、注册时拒绝空管理器，并检查两次注册得到的模块实例彼此独立。
 
 | 模块 | 测试文件 | 覆盖内容 |
 | --- | --- | --- |
@@ -302,8 +327,8 @@ aac-agent/dev/aac/agent/AgentCoreTest.java
 
 ### 世界绑定与 Agent 测试
 
-- `CbBridgeWorldBindingTest.java` 已在上一版清单中。测试确认，首次绑定时若世界对象尚未就绪，桥接层会在对象就绪后重试。即使其他列表已有数据，桥接层也会优先选择父类中字段名精确匹配的实体列表。
-- 本次统计补入 `aac-agent` 的 `AgentCoreTest.java`，覆盖客户端环境识别、不同命名空间下的 hook 映射、聊天拦截与放行，以及字节码改写后的事件分发。
+- `CbBridgeWorldBindingTest.java` 验证首次绑定时若世界对象尚未就绪，桥接层会在对象就绪后重试。即使其他列表已有数据，桥接层也会优先选择父类中字段名精确匹配的实体列表。
+- `aac-agent` 的 `AgentCoreTest.java` 覆盖客户端环境识别、不同命名空间下的 hook 映射、聊天拦截与放行，以及字节码改写后的事件分发。
 
 ### 其他已有覆盖
 
