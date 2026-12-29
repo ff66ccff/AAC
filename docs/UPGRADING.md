@@ -1,72 +1,84 @@
 # AAC 升级指南
 
-本文说明从旧版 AAC 升级到当前版本时需要留意的注入、缓存和用户数据变化。升级前建议先退出游戏，并备份整个 AAC 用户目录；升级过程本身不会迁移或删除该目录中的配置。
-
-## 当前版本兼容性核对
-
-升级后可以按以下口径检查用户数据和资源是否与当前版本一致：
-
-- `Modules.ids()` 当前注册 **99 个唯一模块 ID**。旧档案中仍存在的模块和设置会继续加载；新模块未出现在旧档案中时保持关闭并使用默认设置。
-- 中英文语言资源各有 **441 个 i18n 键**。旧文档或旧检查记录中的 436 个键是历史数字，当前应以 441 个为准。
-- `hud.json` 保存的是扁平的 `控件 ID -> {"x": int, "y": int}` 映射。当前共有 **13 个可拖动控件 ID**：`watermark`、`coords`、`potions`、`armor`、`arraylist`、`keystrokes`、`target_info`、`radar`、`clock`、`compass`、`reach_display`、`duel_info`、`friends`。其中 `clock`、`compass`、`reach_display`、`duel_info` 和 `friends` 是新增控件。
-- 旧版 `hud.json` 中已有的坐标会继续使用；缺少新控件 ID 时使用默认位置。无法识别的 ID 不参与绘制，因此可以保留在文件中，也可以在需要时手动删除。
+**本次升级无需修改配置。** 旧档案、按键绑定和 HUD 布局可以继续使用。升级前请退出游戏，备份旧版 `aac-agent.jar` 和 AAC 数据目录。
 
 ## 升级步骤
 
-1. 用当前版本的 `aac-agent.jar` 替换启动参数或 attach 命令所指向的旧 agent JAR。请确认没有在启动参数、启动脚本或自定义 classpath 中额外加入旧版 agent JAR。
-2. 旧版 hook 注入会调用 `dev/aac/agent/Hooks`。当前版本把分发调用内联到目标方法中，只依赖 JDK 的 `BiConsumer` 和 `aac.runtime` 系统属性，不再要求游戏类加载器能找到 AAC 的 `Hooks` 类。这也避免热重转换时向目标类增加方法或字段。
-3. 如果使用 Lunar Genesis，清理 `multiver\cache` 下与该客户端/版本对应的旧缓存目录后再启动。旧的 `bake.zip` 可能烘焙了旧 AAC 类，继续复用会导致加载旧代码或链接错误。若不清理缓存，请至少确认 agent JAR 没有加入 `java.class.path`，也没有被加入 Genesis 游戏类加载器；当前 agent 对 Lunar 会跳过 classpath 扩展和该加载器暴露。
-4. 启动游戏并检查 `logs/aac.log`；若当前运行产生 agent 日志，再检查 `logs/agent.log`。确认出现当前 agent 的启动记录，并观察 hook/tick 是否持续工作。仅看到启动成功或补丁记录，不足以证明运行中的 hook 正常。
+1. 确认数据目录。默认位置是用户主目录下的 `.aac`，Windows 通常为 `%USERPROFILE%\.aac`。如果原来指定了 `-Daac.home=<目录>`，请沿用原路径。参数为空或只有空格时使用默认目录。更换路径不会自动迁移文件。
+2. 将启动参数或热 attach 命令指向新版 `aac-agent.jar`，检查启动脚本和自定义 classpath，移除对旧版 JAR 的重复引用。
+3. 如果使用 Lunar Genesis，先备份并清理 `multiver\cache` 下对应客户端版本的旧缓存。旧的 `bake.zip` 可能包含旧版 AAC 类，导致启动时加载旧代码或出现链接错误。
+4. 重新启动游戏，按原来的方式加载 agent。只看本次运行新增的日志。在 `logs/agent.log` 中核对启动方式，在 `logs/aac.log` 中核对 `root started`、桥接和 overlay 初始化记录。再比较游戏标准输出中连续几条 `[AAC]` 统计，确认 `ticks` 持续增长。
 
-## 用户数据与档案兼容性
+## 旧档案和按键
 
-默认数据目录为用户主目录下的 `.aac`（Windows 通常为 `%USERPROFILE%\.aac`）：
+当前 `Modules.ids()` 列出 **99 个唯一模块 ID**。[英文](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json)和[简体中文](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)语言文件各有 **441 个顶层翻译键**，两份文件的键名集合一致。
 
-- `profiles/<name>.json`：命名档案。
-- `hud.json`：HUD 布局。
-- `logs/aac.log`：AAC 核心日志。
-- `logs/agent.log`：agent 日志（如果该运行版本/路径产生此文件）。
+`profiles/<name>.json` 仍使用 `name` 和 `moduleState`。加载旧档案时，AAC 忽略未知的模块和设置 ID，按下表处理缺失项。
 
-升级不会删除或覆盖这些用户目录文件。可以通过 JVM 参数 `-Daac.home=<目录>` 将整个 AAC 数据目录改到其他位置；切换该参数后，AAC 会读写新目录，不会自动搬运旧目录中的文件。需要沿用旧配置时，请保持原来的 home 路径，或先自行复制 `.aac` 目录到新位置。
+| `moduleState` 字段 | 旧档案中没有对应条目时 |
+| --- | --- |
+| `enabled` | 模块保持关闭。 |
+| `keybinds` | 模块未绑定按键，等同于键码 `-1`。 |
+| `settings` | 使用模块的默认设置。 |
 
-档案继续使用 JSON，外层包含 `name` 和 `moduleState`；模块状态保留 `enabled`、`keybinds`、`settings` 三部分。旧档案中可识别的模块 ID 和设置会继续加载。加载时未出现在旧档案里的新模块按关闭处理，设置沿用模块默认值；未知或不再注册的模块条目不会成为新模块状态。保存档案时只记录启用状态、非默认按键和非默认设置，因此部分空映射是正常的。
+切换档案前或关闭 ClickGUI 时，AAC 会保存当前档案。保存时会省略未绑定的按键和默认设置，已启用模块的设置对象可能是 `{}`。要保留自己的修改，复制仓库预设前请先检查是否有同名档案。详见[配置与档案](CONFIGURATION.md)和[按键指南](KEYBINDS.md)。
 
-仓库内的预设档案可以在升级后复制到新的用户目录。修改或新增预设后，在仓库根目录运行以下命令，检查 JSON、模块 ID 和设置 ID：
+## HUD 布局
 
-```powershell
-python tools/verify_profiles.py
-```
+`hud.json` 仍按控件 ID 保存整数坐标，例如 `{"watermark":{"x":12,"y":8}}`。以下 **13 个可拖动控件**按 `HudWidgetRegistry.ids()` 的注册顺序排列。
 
-也可以运行汇总检查。它依次检查预设、本地化资源、README 和文档中的相对链接、文档数字及 Java 源码静态一致性，默认跳过 Gradle 测试：
+| 控件 | 写入 `hud.json` 的 ID |
+| --- | --- |
+| 原有控件 | `watermark`、`coords`、`potions`、`armor`、`arraylist`、`target_info`、`radar`、`keystrokes` |
+| 新增控件 | `clock`、`compass`、`reach_display`、`duel_info`、`friends` |
 
-```powershell
-python tools/check_all.py
-```
+已有的有效坐标会保留，无需手动补齐新增控件。若某项缺少 `x` 或 `y`，或任一坐标不是数字，AAC 会跳过该项。没有有效坐标的控件使用默认位置，未知 ID 对应的控件不会显示。
 
-需要单独核对时，可在仓库根目录分别运行以下命令：
+按右 Shift 打开 ClickGUI，点击 `HUD` 即可预览所有控件。游戏中还需启用对应模块，有些控件需要游戏数据才会显示。拖动后松开左键即可保存位置。**右键会重置全部控件并立即保存**，请勿用它重置单个控件。详见 [HUD 控件与布局](HUD_WIDGETS.md)。
 
-```powershell
-python tools/verify_profiles.py
-python tools/check_docs.py
-python tools/check_links.py
-```
+## CheatBreaker 兼容性
 
-`verify_profiles.py` 检查预设 JSON、模块 ID 和设置 ID；`check_docs.py` 对照 `Modules.ids()` 与 `en_us.json` 核验文档中的模块数和键数；`check_links.py` 检查 README 与 `docs/*.md` 中的相对 Markdown 链接（含图片链接）。汇总脚本 `check_all.py` 只接受 `--skip-gradle` 和 `--run-gradle` 两个互斥选项；`--run-gradle` 会额外运行 `:aac-core:test`。不要继续使用旧版本脚本中已经移除的参数。
+根据 [2026-12-29 的验证记录](VERIFICATION_LOG.md)，CheatBreaker（CB）1.8.9 构建 2026.11.0 通过了热 attach 测试。agent 重新转换了 2 个已加载的类，核心、桥接和 overlay 均完成初始化。三次采样中，`ticks` 从 92 增至 289，`renders` 从 435 增至 1335，`overlays` 始终为 0。CB 使用 `clientRender` 回调，单看 `overlays=0` 无法判断 HUD 是否正常。
 
-## CheatBreaker 诊断
+当晚更新属性键和背包逻辑后，新版 JAR 仅复测了冷启动（`premain`），结果通过。两次测试均未进入世界，无法凭回调计数确认实际绘制效果。
 
-在 CheatBreaker 目标游戏 JVM 的系统属性中加入 `-Daac.cbprobe=true`，即可开启 CB 字段诊断。探测会在桥接安装阶段、桥接初始化完成后各运行一次，并在玩家对象可用后的首次 tick 再运行一次；如果 tick 时玩家仍不可用，会等到后续 tick，且每个桥接实例只执行一次 tick 探测。结果写入 AAC 日志，可用于核对客户端构建变化后的字段绑定。诊断完成后应移除该属性，避免每次启动都输出探测日志。
+- **画面与目标信息**　CB 已能读取盔甲和药水数据。HUD、ClickGUI 和世界 3D 绘制效果，以及准星目标信息，仍需进入游戏世界验证。
+- **聊天**　聊天发送入口已插桩，尚未在游戏聊天栏验证本地命令的完整流程。CB 未接入 `packetSend`、`packetCancel` 和 `packetReceive` 回调。
+- **背包**　`auto_armor` 和 `armor_switch` 只处理玩家自己的物品栏，且依赖相关字段和方法成功绑定。每次检查最多执行一次 Shift + 左键单击。`refill` 尚未实现自动补货。
 
-## CheatBreaker 更新后重建类名表
+### CB 更新后的诊断
 
-CheatBreaker 的混淆类名会随构建变化，旧构建的类名表不能直接视为新构建的准确结果。先阅读 [CheatBreaker 调研与实测](CB_FINDINGS.md)，确认新安装中的 patch 文件位置和要核实的游戏类/方法，再对新 patch 运行仓库工具：
+需要诊断时，可在游戏 JVM 启动参数中临时加入 `-Daac.cbprobe=true`。桥接安装时和初始化后各探测一次，首次能取得玩家对象的 tick 再探测一次。请在 `logs/aac.log` 查看结果，诊断后移除该参数。
+
+CB 构建更新后，混淆类名可能变化。维护者可参照 [CB 更新指南](CB_UPDATE_GUIDE.md) 和 [CB 实测记录](CB_FINDINGS.md)，用新构建的 patch 重建结构表，再复核类名和方法映射。
 
 ```powershell
 python tools/cb_build_table.py --patch "<CheatBreaker 1.8.9 patch 文件路径>" --out "mapping/1.8.9"
 ```
 
-该脚本会从本地 patch JAR 重建 CB 结构表。完成后对照 `docs/CB_FINDINGS.md` 复核新构建的客户端类、tick 和渲染方法；若构建更新造成手动确认的映射变化，也要同步维护文档和相关 hook 目标。不要把旧构建的混淆名称直接沿用到新构建。
+## 开发者注意事项
+
+### 属性键去明文
+
+当前版本将 hook 分发逻辑内联到目标方法中，通过 JDK 的 `BiConsumer` 调用运行时。游戏类加载器无需加载 AAC 的 `Hooks` 类，热重转换也无需向目标类新增字段或方法。
+
+本次[更新](CHANGELOG.md)改变了 `BytecodePatcher`、`Hooks`、`GameRuntime` 和 `CoreBridge` 构造内部分发键的方式。`aac.runtime` 等键在运行时的名称和用途保持不变。依赖源码或 JAR 中完整字符串常量的测试可能失效，维护者应核对运行时分发结果。用户无需调整 JVM 参数、档案或 `hud.json`。
+
+### 仓库校验
+
+在仓库根目录运行 `python tools/check_all.py`。脚本会检查 Python 语法、运行工具回归测试，再核对预设、本地化、相对链接、文档数字和 Java 源码一致性。默认跳过 Gradle 测试，需要运行 `:aac-core:test` 时使用 `python tools/check_all.py --run-gradle`。该选项与 `--skip-gradle` 互斥。
+
+| 单独运行的命令 | 检查内容 |
+| --- | --- |
+| `python tools/test_tools.py` | 校验工具的回归测试。 |
+| `python tools/verify_profiles.py` | 仓库 `config/profiles/` 下预设的 JSON 结构、模块和设置 ID、设置值及键码。不会检查用户目录中的档案。 |
+| `python tools/check_i18n.py` | 中英文键名集合及必需的模块和设置翻译键。 |
+| `python tools/check_docs.py` | 对照 `Modules.ids()` 和 `en_us.json` 检查文档数字，默认跳过更新日志和验证记录。 |
+| `python tools/check_links.py` | README 和 `docs/*.md` 中的相对链接与图片路径。 |
+| `python tools/scan_detection.py --json` | 输出 agent JAR 的静态扫描报告。 |
+
+如果已有 `modules/aac-agent/build/libs/aac-agent.jar`，汇总脚本还会运行扫描和 `verify_agent_jar.py`。扫描成功时显示 `PASS-INFO`，报告有命中也不会因此判失败。缺少 JAR 时，汇总脚本将这两项标为 `SKIP`。详见[工具说明](../tools/README.md)。
 
 ## 回滚
 
-若新版本无法正常启动，可退出游戏，将 JVM 参数或 attach 命令中的 agent JAR 路径切回备份的旧版 JAR，再按旧版原有的启动方式运行。保留 `.aac` 用户目录和升级前的 agent JAR 备份；升级通常不会改写用户档案，因此一般无需恢复配置备份。若问题只出现在 Lunar，先清理对应的 `multiver\cache` 旧缓存后再分别验证新旧 agent；切换 agent 后若要恢复先前缓存状态，请使用升级前自行备份的缓存副本。
+退出游戏，将启动参数或热 attach 命令改回备份的旧版 JAR，并沿用原数据目录。如果新版已保存过档案或布局，需要恢复升级前的状态时，从备份中还原相应的 `profiles/<name>.json` 或 `hud.json`。使用 Lunar Genesis 时，请同时检查对应版本的缓存，必要时恢复升级前的缓存副本。
