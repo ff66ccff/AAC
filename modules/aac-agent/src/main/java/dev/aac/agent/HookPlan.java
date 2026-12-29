@@ -194,7 +194,10 @@ public final class HookPlan {
             out.add(send);
             out.add(send.withHook(Hooks.PACKET_CANCEL, send.argumentSlot));
         }
-        if (receive != null) out.add(receive);
+        if (receive != null) {
+            out.add(receive);
+            out.add(receive.withHook(Hooks.CHAT_RECEIVE, receive.argumentSlot));
+        }
         return out;
     }
 

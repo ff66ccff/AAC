@@ -40,6 +40,20 @@ class AgentCoreTest {
     }
 
     @Test
+    void chatReceiveSpecHasExpectedEntryContract() {
+        HookSpec spec = HookSpec.chatReceive("test/ChatFixture", "handleChat", "(Ljava/lang/Object;)V");
+
+        assertEquals(HookSpec.Point.ENTRY, spec.point);
+        assertEquals(Hooks.CHAT_RECEIVE, spec.hookName);
+        assertEquals("(Ljava/lang/Object;)Z", spec.hookDescriptor);
+        assertArrayEquals(new int[]{1}, spec.objectArgs);
+        assertTrue(spec.returnsBoolean);
+        assertFalse(spec.chatSend);
+        assertEquals(Hooks.CHAT_RECEIVE_KEY, spec.cancelFunctionKey);
+        assertNull(spec.notificationKey);
+    }
+
+    @Test
     void detectsEnvironmentsFromLoadedClasses() {
         List<String> lunar = Arrays.asList("net.minecraft.client.Minecraft", "com.moonsworth.lunar.client.Something");
         assertEquals(dev.aac.api.Environment.LUNAR, HookPlan.detectEnvironment(lunar));
@@ -166,7 +180,7 @@ class AgentCoreTest {
 
     private static void assertPacketTarget(List<HookPlan.Target> plan, String owner, String method,
                                            String descriptor, String hook) {
-        assertEquals(3, plan.size());
+        assertEquals(4, plan.size());
         assertTrue(plan.stream().anyMatch(t -> owner.equals(t.owner) && method.equals(t.method)
                 && descriptor.equals(t.descriptor) && hook.equals(t.hook)
                 && t.point == HookSpec.Point.ENTRY && t.argumentSlot == 1), hook);
@@ -195,6 +209,24 @@ class AgentCoreTest {
                 assertNull(s.notificationKey);
             }
             assertEquals(Arrays.asList("packetSend", "packetCancel"), order);
+        } else {
+            assertEquals("packetReceive", plan.get(2).hook);
+            assertEquals("chatReceive", plan.get(3).hook);
+            assertEquals(plan.get(2).key(), plan.get(3).key());
+            List<String> order = new ArrayList<>();
+            for (HookSpec s : specs) {
+                if (!method.equals(s.methodName) || !descriptor.equals(s.descriptor)) continue;
+                order.add(s.hookName);
+                if (!Hooks.CHAT_RECEIVE.equals(s.hookName)) continue;
+                assertEquals(HookSpec.Point.ENTRY, s.point);
+                assertArrayEquals(new int[]{1}, s.objectArgs);
+                assertTrue(s.returnsBoolean);
+                assertFalse(s.chatSend);
+                assertEquals("(Ljava/lang/Object;)Z", s.hookDescriptor);
+                assertEquals(Hooks.CHAT_RECEIVE_KEY, s.cancelFunctionKey);
+                assertNull(s.notificationKey);
+            }
+            assertEquals(Arrays.asList("packetReceive", "chatReceive"), order);
         }
     }
 
@@ -298,6 +330,50 @@ class AgentCoreTest {
         } finally {
             setHookProperty(Hooks.PACKET_SEND_KEY, oldSend);
             setHookProperty(Hooks.PACKET_CANCEL_KEY, oldCancel);
+        }
+    }
+
+    @Test
+    void chatReceiveDecisionCancelsOnlyOnBooleanTrueAndFailsOpen() throws Exception {
+        HookSpec cancel = HookSpec.chatReceive("test/Fake", "render", "(Ljava/lang/Object;)V");
+        byte[] patched = BytecodePatcher.patch(minimalRunTickClass(), Collections.singletonList(cancel));
+        assertNotNull(patched);
+        assertFalse(new String(patched, java.nio.charset.StandardCharsets.ISO_8859_1)
+                .contains("aac.chatReceive"));
+
+        Class<?> fixture = defineFake(patched);
+        Object instance = fixture.getDeclaredConstructor().newInstance();
+        Method render = fixture.getMethod("render", Object.class);
+        List<String> bodyCalls = new ArrayList<>();
+        Runnable packet = () -> bodyCalls.add("body");
+        Object previous = System.getProperties().get(Hooks.CHAT_RECEIVE_KEY);
+        try {
+            System.getProperties().remove(Hooks.CHAT_RECEIVE_KEY);
+            render.invoke(instance, packet);
+            assertEquals(Arrays.asList("body"), bodyCalls);
+
+            System.getProperties().put(Hooks.CHAT_RECEIVE_KEY,
+                    (Function<Object, Boolean>) value -> Boolean.FALSE);
+            render.invoke(instance, packet);
+            assertEquals(Arrays.asList("body", "body"), bodyCalls);
+
+            System.getProperties().put(Hooks.CHAT_RECEIVE_KEY,
+                    (Function<Object, Boolean>) value -> null);
+            render.invoke(instance, packet);
+            assertEquals(Arrays.asList("body", "body", "body"), bodyCalls);
+
+            System.getProperties().put(Hooks.CHAT_RECEIVE_KEY,
+                    (Function<Object, Boolean>) value -> { throw new AssertionError("filter unavailable"); });
+            render.invoke(instance, packet);
+            assertEquals(Arrays.asList("body", "body", "body", "body"), bodyCalls);
+
+            System.getProperties().put(Hooks.CHAT_RECEIVE_KEY,
+                    (Function<Object, Boolean>) value -> Boolean.TRUE);
+            render.invoke(instance, packet);
+            assertEquals(Arrays.asList("body", "body", "body", "body"), bodyCalls);
+        } finally {
+            if (previous == null) System.getProperties().remove(Hooks.CHAT_RECEIVE_KEY);
+            else System.getProperties().put(Hooks.CHAT_RECEIVE_KEY, previous);
         }
     }
 

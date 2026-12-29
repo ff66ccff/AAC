@@ -1,12 +1,12 @@
 # AAC 1.8.9 网络 Hook
 
-在 `NetworkManager.sendPacket(Packet)` 入口，agent 先发出 `packetSend` 通知，再同步调用 `packetCancel`。只有判定返回 `Boolean.TRUE` 才直接执行 `RETURN`，跳过原方法体。入站只通知 `NetHandlerPlayClient.handleChat(S02PacketChat)`。三个 hook 都传入局部变量槽 1 的原包对象。
+在 `NetworkManager.sendPacket(Packet)` 入口，agent 先发出 `packetSend` 通知，再同步调用 `packetCancel`。只有判定返回 `Boolean.TRUE` 才直接执行 `RETURN`，跳过原方法体。入站在 `NetHandlerPlayClient.handleChat(S02PacketChat)` 入口先发出 `packetReceive` 通知，再调用 `chatReceive` 过滤判定；后者返回 `Boolean.TRUE` 时跳过原方法体。四个网络 hook 都传入局部变量槽 1 的原包对象。
 
 ## 1.8.9 映射与选点
 
 [HookPlan.network1889][plan] 按下表生成目标，[AacAgent.buildSpecs][agent] 同时装配三套候选。匹配时检查完整的 owner、方法名和 JVM 描述符。NAMED 是 Lunar 使用 MCP 名称时的候选，实际命中取决于加载器交给 transformer 的类。
 
-| 命名空间 | `packetSend` 和 `packetCancel` 共用的目标 | `packetReceive` |
+| 命名空间 | `packetSend` 和 `packetCancel` 共用的目标 | `packetReceive` 和 `chatReceive` 共用的目标 |
 | --- | --- | --- |
 | Vanilla · OBF | `ek#a(Lff;)V` | `bcy#a(Lfy;)V` |
 | Forge · SRG | `net/minecraft/network/NetworkManager#func_179290_a(Lnet/minecraft/network/Packet;)V` | `net/minecraft/client/network/NetHandlerPlayClient#func_147251_a(Lnet/minecraft/network/play/server/S02PacketChat;)V` |
@@ -38,10 +38,17 @@ Select-String -LiteralPath $tables -CaseSensitive -Pattern $patterns |
 | `aac.packetSend` | `BiConsumer<String, Object>` | `accept("packetSend", packet)` |
 | `aac.packetCancel` | `Function<Object, Boolean>` | `apply(packet)` |
 | `aac.packetReceive` | `BiConsumer<String, Object>` | `accept("packetReceive", chatPacket)` |
+| `aac.chatReceive` | `Function<Object, Boolean>` | `apply(chatPacket)`；返回 `Boolean.TRUE` 时 `handleChat` 入口直接 `RETURN` |
 
-[BytecodePatcher][patcher] 内联分发只引用 JDK 类型。三个属性相互独立，属性键也用作类级重复插桩标记。通知失败仍会执行后续判定。判定属性缺失、类型错误、读取或回调抛出 `Throwable`，以及返回 `false`、`null` 或非布尔值时均放行。原方法自身的异常正常传播。可用 [Hooks][hooks] 的同名方法直接测试。
+[BytecodePatcher][patcher] 内联分发只引用 JDK 类型。四个属性相互独立，属性键也用作类级重复插桩标记。通知失败仍会执行后续判定。判定属性缺失、类型错误、读取或回调抛出 `Throwable`，以及返回 `false`、`null` 或非布尔值时均放行。原方法自身的异常正常传播。可用 [Hooks][hooks] 的同名方法直接测试。
 
-[CoreBridge.install][coreBridge] 在非 CheatBreaker 客户端用 `putIfAbsent` 安装这三个回调，保留已有监听器。取消函数直接调用当前 `Adapter.cancelPacketSend`，不经过 `GameRuntime`、`aac.runtime` 或 [聊天命令协议](PROTOCOL.md) 的 `aac.chat`。适配器缺失、未实现、抛出异常或包为空时默认放行。外部函数若返回 `true`，须自行处理被取消的发送。
+[CoreBridge.install][coreBridge] 在非 CheatBreaker 客户端用 `putIfAbsent` 安装四个回调，保留已有监听器。出站取消函数调用当前 `Adapter.cancelPacketSend`；入站过滤函数调用 `Adapter.filterReceivedChat`。两者都不经过 `GameRuntime`、`aac.runtime` 或 [聊天命令协议](PROTOCOL.md) 的 `aac.chat`。适配器缺失、未实现、抛出异常或包为空时默认放行。外部函数若返回 `true`，须自行处理被取消的发送或聊天包。
+
+### ChatFilterModule 接线
+
+`VanillaBridge.filterReceivedChat` 已将 `chat_filter` 的启用状态、`filterOwn()`、`matches()` 和 `apply()` 接到 `aac.chatReceive`。桥接层通过 `NameResolver` 读取 `S02PacketChat.getChatComponent()`，必要时回退到 `chatComponent` 字段，再从聊天组件读取 `getUnformattedText()` 或 `getFormattedText()`。
+
+当前只有 `HIDE` 模式可以取消入站包：匹配词语且 `apply(text)` 结果为空时返回 `true`。`CENSOR` 需要修改组件内容，而入口取消 hook 只能放行或丢弃原包，因此暂时保持原消息显示。`filter_own=false` 时整个入站过滤判定放行，因为该网络入口无法可靠区分本地玩家回显和其他玩家消息。接线覆盖 Vanilla、Forge 和 NAMED/Lunar 路径；CB 的 `network1889(CB)` 仍为空，未接聊天过滤。
 
 运行时应发布对象，不能用字符串启动参数代替。以下示例只统计方法进入次数。每个属性只容纳一个监听器，由安装方保存引用并在卸载时移除自己的实例。
 

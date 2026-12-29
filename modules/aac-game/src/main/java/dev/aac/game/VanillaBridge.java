@@ -17,6 +17,7 @@ import dev.aac.core.modules.AutoReconnectModule;
 import dev.aac.core.modules.AutoRespawnModule;
 import dev.aac.core.modules.AutoToolModule;
 import dev.aac.core.modules.BlinkModule;
+import dev.aac.core.modules.ChatFilterModule;
 import dev.aac.core.modules.BlockInModule;
 import dev.aac.core.modules.ChamsModule;
 import dev.aac.core.modules.ChestStealerModule;
@@ -818,6 +819,70 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     public void onPacketReceive(Object packet) {
         // handleChat can run twice for one chat packet. Count entries, not unique packets.
         if (packet != null) packets.record(packet.getClass().getName(), false);
+    }
+
+    @Override
+    public boolean filterReceivedChat(Object packet) {
+        if (packet == null || names == null) return false;
+        try {
+            ChatFilterModule filter = enabled(RootState.get().modules().get("chat_filter"), ChatFilterModule.class);
+            // The incoming packet hook cannot reliably distinguish a local echo from another
+            // player's message. When filter_own is disabled, leave the packet untouched.
+            if (filter == null || !filter.filterOwn()) return false;
+            Object component = chatComponent(packet);
+            String text = chatText(component);
+            if (text == null || !filter.matches(text)) return false;
+            // CENSOR needs a component mutation API, which is not safe across mappings. HIDE
+            // is represented by ChatFilterModule.apply returning the empty string.
+            return filter.apply(text).isEmpty();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private Object chatComponent(Object packet) {
+        String owner = "net/minecraft/network/play/server/S02PacketChat";
+        Method getter = findMethod(packet.getClass(), names.methodName(owner, "getChatComponent",
+                "()Lnet/minecraft/util/IChatComponent;"), new Class<?>[0]);
+        if (getter == null) getter = findMethod(packet.getClass(), "getChatComponent", new Class<?>[0]);
+        if (getter != null) {
+            try {
+                return getter.invoke(packet);
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+        Field field = findField(packet.getClass(), names.fieldName(owner, "chatComponent"));
+        if (field == null) field = findField(packet.getClass(), "chatComponent");
+        try {
+            return field == null ? null : field.get(packet);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private String chatText(Object component) {
+        if (component == null) return null;
+        String owner = "net/minecraft/util/IChatComponent";
+        Method plain = findMethod(component.getClass(), names.methodName(owner, "getUnformattedText",
+                "()Ljava/lang/String;"), new Class<?>[0]);
+        if (plain == null) plain = findMethod(component.getClass(), "getUnformattedText", new Class<?>[0]);
+        String text = invokeString(plain, component);
+        if (text != null) return text;
+        Method formatted = findMethod(component.getClass(), names.methodName(owner, "getFormattedText",
+                "()Ljava/lang/String;"), new Class<?>[0]);
+        if (formatted == null) formatted = findMethod(component.getClass(), "getFormattedText", new Class<?>[0]);
+        return invokeString(formatted, component);
+    }
+
+    private static String invokeString(Method method, Object target) {
+        if (method == null) return null;
+        try {
+            Object value = method.invoke(target);
+            return value instanceof String ? (String) value : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static final class PacketObservations {

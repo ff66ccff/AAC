@@ -23,6 +23,7 @@ public final class CoreBridge {
         default void onPacketSend(Object packet) {}
         default boolean cancelPacketSend(Object packet) { return false; }
         default void onPacketReceive(Object packet) {}
+        default boolean filterReceivedChat(Object packet) { return false; }
     }
 
     private static volatile Object adapter;
@@ -33,6 +34,7 @@ public final class CoreBridge {
     private static final String BLOCK_CANCEL_KEY = keyFromCodes(new int[]{97, 97, 99, 46, 98, 108, 111, 99, 107, 67, 97, 110, 99, 101, 108});
     private static final String PACKET_CANCEL_KEY = keyFromCodes(new int[]{97, 97, 99, 46, 112, 97, 99, 107, 101, 116, 67, 97, 110, 99, 101, 108});
     private static final String CHAT_KEY = keyFromCodes(new int[]{97, 97, 99, 46, 99, 104, 97, 116});
+    private static final String CHAT_RECEIVE_KEY = keyFromCodes(new int[]{97, 97, 99, 46, 99, 104, 97, 116, 82, 101, 99, 101, 105, 118, 101});
     private static final String PROPERTY_PREFIX = keyFromCodes(new int[]{97, 97, 99, 46});
 
     private static String keyFromCodes(int[] codes) {
@@ -79,6 +81,11 @@ public final class CoreBridge {
             try {
                 System.getProperties().putIfAbsent(PACKET_CANCEL_KEY,
                         (java.util.function.Function<Object, Boolean>) CoreBridge::cancelPacketSend);
+            } catch (Throwable ignored) {
+            }
+            try {
+                System.getProperties().putIfAbsent(CHAT_RECEIVE_KEY,
+                        (java.util.function.Function<Object, Boolean>) CoreBridge::filterReceivedChat);
             } catch (Throwable ignored) {
             }
         }
@@ -286,6 +293,16 @@ public final class CoreBridge {
 
     public static void packetReceive(Object packet) {
         notifyAdapter(packet, Adapter::onPacketReceive);
+    }
+
+    public static boolean filterReceivedChat(Object packet) {
+        Object a = adapter;
+        if (packet == null || !(a instanceof Adapter)) return false;
+        try {
+            return ((Adapter) a).filterReceivedChat(packet);
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static void notifyAdapter(Object argument, BiConsumer<Adapter, Object> callback) {

@@ -32,10 +32,12 @@ public final class BytecodePatcher {
     public static final String PACKET_SEND_KEY = Hooks.PACKET_SEND_KEY;
     public static final String PACKET_CANCEL_KEY = Hooks.PACKET_CANCEL_KEY;
     public static final String PACKET_RECEIVE_KEY = Hooks.PACKET_RECEIVE_KEY;
+    public static final String CHAT_RECEIVE_KEY = Hooks.CHAT_RECEIVE_KEY;
     private static final String BICONSUMER = "java/util/function/BiConsumer";
     private static final String FUNCTION = "java/util/function/Function";
     private static final List<String> INLINE_KEYS = Collections.unmodifiableList(Arrays.asList(
-            RUNTIME_KEY, CHAT_KEY, BLOCK_CANCEL_KEY, PACKET_SEND_KEY, PACKET_CANCEL_KEY, PACKET_RECEIVE_KEY));
+            RUNTIME_KEY, CHAT_KEY, BLOCK_CANCEL_KEY, PACKET_SEND_KEY, PACKET_CANCEL_KEY, PACKET_RECEIVE_KEY,
+            CHAT_RECEIVE_KEY));
 
     private BytecodePatcher() {}
 
@@ -44,7 +46,8 @@ public final class BytecodePatcher {
         return containsInlineKeyBuilder(bytes)
                 || containsAscii(bytes, RUNTIME_KEY) || containsAscii(bytes, CHAT_KEY)
                 || containsAscii(bytes, BLOCK_CANCEL_KEY) || containsAscii(bytes, PACKET_SEND_KEY)
-                || containsAscii(bytes, PACKET_CANCEL_KEY) || containsAscii(bytes, PACKET_RECEIVE_KEY);
+                || containsAscii(bytes, PACKET_CANCEL_KEY) || containsAscii(bytes, PACKET_RECEIVE_KEY)
+                || containsAscii(bytes, CHAT_RECEIVE_KEY);
     }
 
     private static boolean containsInlineKeyBuilder(byte[] bytes) {
