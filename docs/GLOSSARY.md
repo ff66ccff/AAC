@@ -72,3 +72,18 @@
 | 名称标签 | Name Tags | 在目标附近显示名字、生命值等信息。仓库有 `NameTagsModel`，没有默认注册的独立 Name Tags 模块；`tracers` 的渲染路径也可绘制简单的实体标签。 |
 
 相关文档：[架构](ARCHITECTURE.md) · [游戏桥接](BRIDGE.md) · [模块参考](MODULES.md) · [GUI 与 HUD](GUI.md) · [功能矩阵](FEATURE_MATRIX.md)
+
+## 补充术语
+
+| 术语 | 英文 | 解释 |
+| --- | --- | --- |
+| HUD 门控 | HUD Visibility Gating | `HudVisibilityModel` 将已注册控件映射到模块 ID，模块关闭时隐藏控件，编辑器模式则放行全部已注册控件。 |
+| HUD 控件（13 项） | HUD Widgets (13) | `HudWidgetRegistry` 注册的可拖动控件为 `watermark`、`coords`、`arraylist`、`potions`、`armor`、`target_info`、`radar`、`keystrokes`、`clock`、`compass`、`reach_display`、`duel_info` 和 `friends`。 |
+| CheatBreaker 探测开关 | CheatBreaker Probe (`aac.cbprobe`) | 以 `-Daac.cbprobe=true` 启动 CB 时启用反射探测，用于记录玩家对象字段并核对盔甲与药水数据映射。 |
+| 聊天函数属性 | Chat Function Property (`aac.chat`) | `CoreBridge.install` 安装的 `Function<String, Boolean>`；聊天发送 hook 将消息交给它，只有返回 `Boolean.TRUE` 才拦截原发送方法。 |
+| 聊天发送 hook | Chat Send Hook | 在 OBF 或 SRG 的 `EntityPlayerSP.sendChatMessage(String)` 入口检查消息，并通过 `aac.chat` 决定是否提前返回；当前支持的 AAC 点号命令会被拦截。 |
+| 方块渲染 hook | `renderBlock` Hook | `BlockRendererDispatcher#renderBlock` 的入口 hook，向运行时分发 `IBlockState`；当前已接入 Vanilla/Forge 的 OBF、SRG、NAMED 目标，绘制层过滤仍待接入。 |
+| 实体渲染 hook | `renderEntity` Hook | `RenderManager#doRenderEntity` 的入口 hook，向运行时分发 `Entity`；当前已接入 Vanilla/Forge 的 OBF、SRG、NAMED 目标，实体绘制功能仍待接入。 |
+| 目标切换滞回 | Target-Switch Hysteresis | `TargetSwitchModel` 在 `sticky_ticks` 窗口内保留当前目标，除非新目标的距离优势超过 `switch_margin`，以减少频繁切换。 |
+| 按键绑定冲突 | Keybind Conflict | 两个或更多不同模块共享同一正按键码时形成的冲突；`KeybindConflictModel` 可查询冲突，`BindManager.wouldConflict` 可预检新绑定。 |
+| CB 盔甲 / 药水映射 | CB Armor / Potion Map | CB 探测确认背包的 `ItemStack[4]` 护甲数组按靴子、护腿、胸甲、头盔排列，药水效果存于玩家相关类的 `Map<Integer, PotionEffect>`；`CbBridge` 据此填充盔甲和药水 HUD 模型。 |
