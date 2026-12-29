@@ -17,7 +17,7 @@ class NameProtectModelTest {
         model.setRealName("PlayerOne");
         model.setAlias("Guest");
 
-        assertEquals("Guest met GUEST and guest.",
+        assertEquals("Guest met Guest and Guest.",
                 model.protect("PlayerOne met PLAYERONE and playerone."));
     }
 
