@@ -1,19 +1,33 @@
 # AAC 性能与测量
 
-## 2026-12-29 17:58 客户端实测
+## 2026-12-29 客户端实测
 
-下表摘自两款 Minecraft 1.8.9 客户端的标准输出。两者均注册了 99 个模块。CheatBreaker（CB）通过 `premain` 冷启动，启用了 7 个模块。Lunar 本次日志未列出启用数量。完整摘录和当天早些时候的数据见[实测记录](VERIFICATION_LOG.md)。
+下表对照了两款 Minecraft 1.8.9 客户端在同日两轮[冒烟测试](SMOKE_TEST.md)中的累计统计。数据来自游戏标准输出的 `[AAC] started=true` 行。本次基线按采样时间标识，只列出摘录中已有的字段，未列出的计数不能按零处理。
 
-| 客户端 | 采样时的累计统计 |
-| --- | --- |
-| CheatBreaker 1.8.9（构建 2026.11.0） | `ticks=141 renders=674 overlays=0 guiInputs=0 avgTickMs=53.43` |
-| Lunar Client 1.8.9（JDK 17） | `ticks=65 renders=0 overlays=666 guiInputs=0 avgTickMs=56.28` |
+| 客户端 | 基线采样时间 | 基线累计统计 | 17:58 累计统计 |
+| --- | --- | --- | --- |
+| CheatBreaker（CB，构建 2026.11.0） | 19:28 | `ticks=36 renders=156 avgTickMs=48.75` | `ticks=141 renders=674 overlays=0 guiInputs=0 avgTickMs=53.43` |
+| Lunar Client（JDK 17） | 19:30 | `ticks=393 avgTickMs=53.71` | `ticks=65 renders=0 overlays=666 guiInputs=0 avgTickMs=56.28` |
 
-**`avgTickMs` 只能近似反映客户端主循环的 tick 节奏。** `GameRuntime` 用相邻两次 `clientTick` 入口的时间差计算累计平均值，单位为毫秒。只计入大于 0 且小于 5 秒的间隔，无有效样本时返回 0。间隔包含游戏逻辑、渲染和等待时间，无法从中分离出 AAC 单次 tick 的耗时。
+[17:58 的实测记录](VERIFICATION_LOG.md)显示，两端均注册了 99 个模块。CB 通过 `premain` 冷启动，启用了 7 个模块，Lunar 的摘录未列出启用数量。当前版本的中英文语言文件各有 441 个顶层翻译键。
 
-`ticks`、`renders`、`overlays` 分别累计 `clientTick`、`clientRender`、`guiRender` 的回调次数。CB 的 674 次回调来自主循环入口，Lunar 的 666 次回调来自 GUI 渲染入口。`GameRuntime` 在调用 `CoreBridge.overlay()` 前就已计数，因此无法据此推算 HUD 实际绘制了多少帧。
+**`avgTickMs` 反映客户端主循环的平均 tick 间隔。** `GameRuntime` 用相邻两次 `clientTick` 入口的时间差计算累计平均值，单位为毫秒。只计入大于 0 且小于 5 秒的间隔，无有效样本时返回 0。间隔包含游戏逻辑、渲染和等待时间，无法从中分离出 AAC 单次 tick 的耗时。
 
-**本次仅验证了 agent 注入、游戏桥接、渲染初始化和 tick 循环。** 两条记录覆盖的 tick 数不同，无法据此比较客户端快慢或量化优化收益。进入世界后的 3D 绘制和 CB 的准星目标信息仍待验证。
+`ticks`、`renders`、`overlays` 分别累计 `clientTick`、`clientRender`、`guiRender` 的回调次数。CB 在 19:28 记录了 156 次主循环渲染回调，Lunar 在 17:58 记录了 666 次 GUI 渲染回调。`GameRuntime` 在调用 `CoreBridge.overlay()` 前就已计数，因此无法据此推算 HUD 实际绘制了多少帧。
+
+与 17:58 相比，CB 和 Lunar 的平均 tick 间隔分别减少了 4.68 ms 和 2.57 ms。各次采样覆盖的 tick 数不同，无法据此比较客户端快慢或量化优化收益。这两组统计用于核对回调次数和 tick 间隔。agent 注入、游戏桥接和渲染初始化需结合启动日志确认。进入世界后的 3D 绘制和 CB 的准星目标信息仍待验证。
+
+### 同日核心微基准
+
+在 Windows 11 专业版、AMD Ryzen 9 8945HX、Zulu OpenJDK 21.0.11 上，以默认参数运行 [`python tools/bench_core.py`](../tools/bench_core.py)。脚本在独立 JVM 中使用模拟游戏状态，启用全部 99 个模块。预热后用 `System.nanoTime()` 对每项循环计时，按操作次数求平均。
+
+| 测试项 | `ops` | 本次 `nsPerOp` | 上次 `nsPerOp` |
+| --- | ---: | ---: | ---: |
+| `modules.tick_all_enabled` | 20000 | 542.805 | 559.885 |
+| `hud.coords_and_direction` | 100000 | 2720.763 | 2747.263 |
+| `esp.project_box` | 100000 | 440.973 | 454.726 |
+
+这里的 `nsPerOp` 只覆盖单项核心操作，不能与客户端的 `avgTickMs` 直接比较。脚本未使用 JMH，每项只计时一轮，没有多进程采样或置信区间。JIT 编译、垃圾回收和系统负载都可能影响两轮差值。预热次数、输入和复测方法见[核心微基准](BENCHMARKS.md)。
 
 ## 1. 注入路径的开销
 
