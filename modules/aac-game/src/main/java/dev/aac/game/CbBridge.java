@@ -5,12 +5,24 @@ import dev.aac.api.Namespace;
 import dev.aac.core.AacLog;
 import dev.aac.core.RootState;
 import dev.aac.core.game.GameApi;
+import dev.aac.core.modules.AntiAfkModule;
+import dev.aac.core.modules.AutoEatModule;
+import dev.aac.core.modules.AutoGapModule;
+import dev.aac.core.modules.AutoHealModule;
+import dev.aac.core.modules.AutoWeaponModule;
+import dev.aac.core.modules.NoSlowModule;
+import dev.aac.core.modules.SafeWalkModule;
+import dev.aac.core.modules.ThrowPotModule;
+import dev.aac.core.state.AacModule;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * CheatBreaker 1.8.9 game bridge. CB ships a fully obfuscated fork whose names change between
@@ -42,13 +54,22 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private TargetBinding targetBinding;
     private long nextTargetScan;
     private Field fPosX, fPosY, fPosZ, fYaw, fPitch;
-    private Field fSprinting, fHurtTime, fHealthData;
-    private Method mSetSprinting, mHealthGetter;
+    private Field fOnGround, fHurtTime, fHealthData;
+    private Method mIsSprinting, mSetSprinting, mHealthGetter, mJump, mSwing, mUsingItem;
+    private Constructor<?> boundingBox;
+    private Method mBlockCollisions, mPhysicalKey;
+    private Field fInventory, fCurrentItem, fMainInventory, fStackSize, fItem, fDamage;
+    private Method mItemId, mFoodStats, mFoodLevel, mEffects, mEffectId;
+    private Class<?> foodType;
+    private final Set<String> warnings = new HashSet<>();
+    private boolean autoSneaking;
+    private AacModule heldUse;
+    private long nextUseTick;
     // KeyBinding pressed flag and key code getter.
     private Field fPressed;
     private Method mKeyCode;
     // GameSettings key binding fields.
-    private Field fAttackKey, fUseKey, fForwardKey, fJumpKey;
+    private Field fAttackKey, fUseKey, fForwardKey, fJumpKey, fSneakKey;
     // World tracked-entity list, declared on World.
     private Field fWorldEntities;
 
@@ -96,10 +117,13 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             fPosX = field(entity, "IlIIIlIlIIlllIllIlIIIIllI");
             fPosY = field(entity, "IlllllIIllIIllIIIIIllIIIl");
             fPosZ = field(entity, "IllllIlIlIIlIIlIlllIIIIIl");
-            fYaw = field(entity, "IlIlIIIIlIIIIIllllIlIIIII");
-            fPitch = field(entity, "IlIIIlllIIlllIllllIIllIlI");
-            fSprinting = field(entity, "IlIIlIllIllllIlIIIIlIllIl");
-            mSetSprinting = methodWith(entity, "IlIIIllIlIlIlllIlIlIIllII", boolean.class);
+            // Entity.setAngles updates these fields and clamps the second to +/-90.
+            fYaw = field(entity, "IlIIlIlllIllIIIIIllIlllll");
+            fPitch = field(entity, "IllIIllIlIllIIIlIlIllIIll");
+            fOnGround = field(entity, "IlIIIIIllIlIIlIIIlIlllIlI");
+            // Flag 3, including the local player's sprint timer override.
+            mIsSprinting = method(entity, "IlllIlIIIlIIllIIllIllIllI");
+            mSetSprinting = methodWith(entity, "IlIIllllIIIIIlIIIIllIIIll", boolean.class);
             // docs/CB_WORLD_ENTITIES.md: Entity.f_() returns the display name; the older
             // IllIllllIIIIIlIIlIllllllI() is only a helper call.
             mGetEntityName = methodWith(entity, "f_", null);
@@ -108,14 +132,50 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         if (kb != null) {
             fPressed = field(kb, "IllllIIlIIIlllllIIIlIlIlI");
             mKeyCode = methodWith(kb, "IlIIIlIllIlIlIlIlIIIIIIll", null);
+            mPhysicalKey = methodWith(classFor(CB_SETTINGS), "IlIIIlIllIlIlIlIlIIIIIIll", kb);
         }
         Class<?> player = classFor(CB_PLAYER);
         if (player != null) {
             fHurtTime = field(player, "IllllIIIlIIIlIllIIIIIllIl");
             fHealthData = field(player, "IllIlllIIIIIlIIlIIIIlIlIl");
             mHealthGetter = methodWith(player, "IlIlIlIllIlIlllIllIIIlIlI", null);
+            mJump = method(player, "IlIIlIIIlIIlIllIlIlllIIII");
+            mSwing = method(player, "IlllIlllIlIlIIIllIllIlIlI");
         }
+        bindActions();
         bindKeys();
+    }
+
+    private void bindActions() {
+        Class<?> player = classFor("IlIIlllIIIIlIllllIIlIIllI");
+        mUsingItem = method(player, "IllIIIllllIIlIllIllIIllll");
+        mFoodStats = method(player, "IlIlllIIlIIlIIllIIlIlIlll");
+        if (mFoodStats != null) mFoodLevel = method(mFoodStats.getReturnType(), "IllIIlIlIlllIllIlIlllIlll");
+        // runTick writes hotbar indices 0..8 to currentItem at bytecode offset 1802.
+        fInventory = field(player, "IlIIllIlllIlIlIIIIIIllIIl");
+        if (fInventory != null) {
+            fCurrentItem = field(fInventory.getType(), "IllIIlIlIlllIllIlIlllIlll");
+            fMainInventory = field(fInventory.getType(), "IlIIllIIIIlIlIllIlIIlIlll");
+        }
+        Class<?> stack = classFor("IllllIIlIlIIIIIIIIIIIIIlI");
+        fStackSize = field(stack, "IlIlllIIIlllllllIIIIlIllI");
+        fDamage = field(stack, "IlIlllIlIlIIIIIIllIIIllll");
+        fItem = field(stack, "IllIIlIlIlllIllIlIlllIlll");
+        if (fItem != null) mItemId = methodWith(fItem.getType(), "IlIIIlIllIlIlIlIlIIIIIIll", fItem.getType());
+        foodType = classFor("IllllllIIlIlllIllIIllIIIl");
+        if (stack != null) mEffects = methodWith(classFor("IllIllIIIlIlIllIIIIllIIII"), "IllllIIlIIIlllllIIIlIlIlI", stack);
+        mEffectId = method(classFor("IlllIllIIlIlIllIIIlIIllIl"), "IlIIllIIIIlIlIllIlIIlIlll");
+
+        Class<?> box = classFor("IlllIIllIIIlIlllllllllIIl");
+        if (box != null && fWorld != null) {
+            try {
+                boundingBox = box.getConstructor(double.class, double.class, double.class,
+                        double.class, double.class, double.class);
+                mBlockCollisions = methodWith(fWorld.getType(), "IllIIlIlIlllIllIlIlllIlll", box);
+            } catch (Throwable t) {
+                warnOnce("safe_walk collision binding", t);
+            }
+        }
     }
 
     private void bindKeys() {
@@ -128,6 +188,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             fUseKey = field(gsClass, "IlIIIllIIIllIlllIlIIIIIlI");
             fForwardKey = field(gsClass, "IlIllIIIllIIlIIllIllIIIIl");
             fJumpKey = field(gsClass, "IlIIlllIIIllIlIIIllIIIlII");
+            fSneakKey = field(gsClass, "IlllIllIIIIllIlllllIIlIII");
             if (fJumpKey == null) bindMovementKeys(gs);
         } catch (Throwable t) {
             AacLog.warn("cb key bindings unavailable: " + t);
@@ -197,7 +258,306 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             probedInTick = true;
             probeFields("tick");
         }
-        RootState.get().tick();
+        try {
+            // ModuleManager already dispatches SprintModule.onTick(this) once per world tick.
+            RootState.get().tick();
+        } catch (Throwable t) {
+            warnOnce("core tick", t);
+            releaseSneak();
+            releaseUse();
+            return;
+        }
+        boolean active = inWorld() && mcField(fScreen) == null;
+        try {
+            applySafeWalk(active);
+        } catch (Throwable t) {
+            warnOnce("safe_walk", t);
+            releaseSneak();
+        }
+        try {
+            applyHotbar(active);
+        } catch (Throwable t) {
+            warnOnce("hotbar", t);
+            releaseUse();
+        }
+        if (!active) return;
+        try {
+            NoSlowModule slow = enabled("no_slow", NoSlowModule.class);
+            if (slow != null && !isSprinting()
+                    && slow.shouldKeepSprinting(useKeyDown() || usingItem(), forwardKeyDown(), this)) {
+                setSprinting(true);
+            }
+        } catch (Throwable t) {
+            warnOnce("no_slow", t);
+        }
+        try {
+            AntiAfkModule afk = enabled("anti_afk", AntiAfkModule.class);
+            if (afk != null && afk.shouldAct(System.nanoTime(), this)) {
+                if (afk.setting("rotate").asNumber() > 0) setYaw(afk.nextYaw(yaw()));
+                if (afk.setting("swing").asBool()) swing();
+                if (afk.setting("jump").asBool() && fOnGround != null && fOnGround.getBoolean(player())) jump();
+            }
+        } catch (Throwable t) {
+            warnOnce("anti_afk", t);
+        }
+        // Scaffold needs a verified placeable stack and a supporting face under the crosshair.
+        // shouldPlace() and a collision query alone cannot tell what rightClick() would use.
+    }
+
+    private <T extends AacModule> T enabled(String id, Class<T> type) {
+        AacModule module = RootState.get().modules().get(id);
+        return type.isInstance(module) && module.isEnabled() ? type.cast(module) : null;
+    }
+
+    private void warnOnce(String action, Throwable failure) {
+        if (warnings.add(action)) {
+            AacLog.warn("cb " + action + (failure == null ? " unavailable" : " failed: " + failure));
+        }
+    }
+
+    private void applySafeWalk(boolean active) throws IllegalAccessException {
+        SafeWalkModule walk = active ? enabled("safe_walk", SafeWalkModule.class) : null;
+        if (walk == null) {
+            releaseSneak();
+            return;
+        }
+        if (fOnGround == null || fPosX == null || fPosY == null || fPosZ == null || fYaw == null
+                || mBlockCollisions == null || boundingBox == null || fSneakKey == null || fPressed == null) {
+            warnOnce("safe_walk bindings", null);
+            releaseSneak();
+            return;
+        }
+        boolean sneak = walk.shouldSneak(fOnGround.getBoolean(player()), playerX(), playerY(), playerZ(),
+                yaw(), this::hasSupport, this);
+        if (!sneak) releaseSneak();
+        else if (!isSneaking()) {
+            setSneaking(true);
+            autoSneaking = isSneaking();
+        }
+    }
+
+    private boolean hasSupport(int x, int y, int z) {
+        try {
+            Object box = boundingBox.newInstance((double) x, y + 0.99, (double) z, x + 1.0, y + 1.0, z + 1.0);
+            return !((List<?>) mBlockCollisions.invoke(mcField(fWorld), box)).isEmpty();
+        } catch (Throwable t) {
+            warnOnce("safe_walk collision query", t);
+            return true; // Unknown terrain is not evidence of an edge.
+        }
+    }
+
+    private void releaseSneak() {
+        if (autoSneaking) setSneaking(false);
+        autoSneaking = false;
+    }
+
+    private void releaseUse() {
+        if (heldUse != null) setKey(fUseKey, false);
+        heldUse = null;
+    }
+
+    // The local player reads MovementInput from KeyBinding each tick. Restore a real
+    // key press on release, including a press that began while automation held it.
+    private void setKey(Field key, boolean down) {
+        try {
+            Object binding = key.get(fSettings.get(minecraft));
+            boolean physical = false;
+            if (!down && mPhysicalKey != null) {
+                try {
+                    physical = Boolean.TRUE.equals(mPhysicalKey.invoke(null, binding));
+                } catch (Throwable t) {
+                    warnOnce("physical key", t);
+                }
+            }
+            fPressed.setBoolean(binding, down || physical);
+        } catch (Throwable t) {
+            warnOnce("key state", t);
+        }
+    }
+
+    @Override public boolean isSneaking() { return pressed(fSneakKey); }
+    @Override public void setSneaking(boolean sneaking) { setKey(fSneakKey, sneaking); }
+    @Override public void swing() { playerAction(mSwing, "swing"); }
+    @Override public void jump() { playerAction(mJump, "jump"); }
+
+    private void playerAction(Method action, String name) {
+        try {
+            if (action != null) action.invoke(player());
+            else warnOnce(name, null);
+        } catch (Throwable t) {
+            warnOnce(name, t);
+        }
+    }
+
+    private boolean usingItem() throws ReflectiveOperationException {
+        return mUsingItem != null && Boolean.TRUE.equals(mUsingItem.invoke(player()));
+    }
+
+    private void applyHotbar(boolean active) throws ReflectiveOperationException {
+        if (!active) {
+            releaseUse();
+            nextUseTick = 0;
+            return;
+        }
+        if (heldUse != null) {
+            if (heldUse.isEnabled() && usingItem() && useKeyDown()) return;
+            releaseUse();
+            return;
+        }
+        AutoGapModule gap = enabled("auto_gap", AutoGapModule.class);
+        AutoHealModule heal = enabled("auto_heal", AutoHealModule.class);
+        ThrowPotModule pot = enabled("throw_pot", ThrowPotModule.class);
+        AutoEatModule eat = enabled("auto_eat", AutoEatModule.class);
+        AutoWeaponModule weapon = enabled("auto_weapon", AutoWeaponModule.class);
+        boolean consume = gap != null || heal != null || pot != null || eat != null;
+        if ((!consume && weapon == null) || tickCount() < nextUseTick || useKeyDown()) return;
+        if (fInventory == null || fMainInventory == null || fCurrentItem == null || fStackSize == null
+                || fItem == null || mItemId == null || mUsingItem == null) {
+            warnOnce("hotbar bindings", null);
+            return;
+        }
+        if (usingItem()) return;
+        Object inventory = fInventory.get(player());
+        if (inventory == null) return;
+        int current = fCurrentItem.getInt(inventory);
+        Object[] stacks = (Object[]) fMainInventory.get(inventory);
+        if (current < 0 || current > 8 || stacks == null || stacks.length < 9) return;
+        int apple = -1, potion = -1, splash = -1, food = -1;
+        int[] kinds = weapon == null ? null : new int[9];
+        double[] damage = weapon == null ? null : new double[9];
+        // Scan the selected slot first. Use registry ids, never localized or renamed stack text.
+        for (int i = 0; i < 9; i++) {
+            int slot = (current + i) % 9;
+            Object stack = stacks[slot];
+            if (stack == null || fStackSize.getInt(stack) <= 0) continue;
+            Object item = fItem.get(stack);
+            int id = (Integer) mItemId.invoke(null, item);
+            if (id == 322) {
+                if (apple < 0) apple = slot;
+            } else if (id == 373) {
+                if ((heal != null || pot != null) && isHealing(item, stack)) {
+                    if (potion < 0) potion = slot;
+                    if (splash < 0 && fDamage != null && (fDamage.getInt(stack) & 0x4000) != 0) splash = slot;
+                }
+            } else if (eat != null && food < 0 && foodType != null && foodType.isInstance(item)) {
+                food = slot;
+            } else if (weapon != null) {
+                classifyWeapon(id, slot, kinds, damage);
+            }
+        }
+
+        // A successful decision consumes its module cooldown. Stop at the first winner.
+        if (consume && (mRightClickMouse == null || fUseKey == null || fPressed == null)) {
+            warnOnce("item use bindings", null);
+        } else if (consume) {
+            float health = readHealth(player(), -1f);
+            if (!Float.isFinite(health) || health < 0) {
+                warnOnce("player health", null);
+                return;
+            }
+            if (health == 0) return;
+            int apples = apple < 0 ? 0 : fStackSize.getInt(stacks[apple]);
+            int potions = potion < 0 ? 0 : fStackSize.getInt(stacks[potion]);
+            if (gap != null && gap.shouldEat(health, apples, this)) {
+                useSlot(gap, apple);
+                return;
+            }
+            if (heal != null && heal.shouldHeal(health, potions, apples, this)) {
+                useSlot(heal, heal.setting("mode").asMode() == 0 ? potion : apple);
+                return;
+            }
+            if (pot != null && splash >= 0 && pot.shouldThrow(health, fStackSize.getInt(stacks[splash]), this)) {
+                useSlot(pot, splash);
+                return;
+            }
+            if (eat != null && food >= 0 && eat.shouldEat(foodLevel(), fStackSize.getInt(stacks[food]),
+                    current == food, this)) {
+                useSlot(eat, food);
+                return;
+            }
+        }
+        if (weapon != null) {
+            int best = weapon.bestSlot(kinds, damage, current);
+            if (weapon.shouldSwitch(best, current, this)) setSelectedSlot(best);
+        }
+    }
+
+    private boolean isHealing(Object item, Object stack) {
+        if (mEffects == null || mEffectId == null) {
+            warnOnce("potion effects", null);
+            return false;
+        }
+        try {
+            List<?> effects = (List<?>) mEffects.invoke(item, stack);
+            // Only Instant Health, including custom potions. Reject mixed effects.
+            return effects != null && effects.size() == 1 && (Integer) mEffectId.invoke(effects.get(0)) == 6;
+        } catch (Throwable t) {
+            warnOnce("potion effects", t);
+            return false;
+        }
+    }
+
+    private int foodLevel() {
+        try {
+            if (mFoodLevel != null) return (Integer) mFoodLevel.invoke(mFoodStats.invoke(player()));
+            warnOnce("food level", null);
+        } catch (Throwable t) {
+            warnOnce("food level", t);
+        }
+        return -1;
+    }
+
+    private static void classifyWeapon(int id, int slot, int[] kinds, double[] damage) {
+        // 1.8.9 base attack values, independent of display names and enchantments.
+        switch (id) {
+            case 268: case 283: kinds[slot] = 1; damage[slot] = 4; break; // wood/gold sword
+            case 272: kinds[slot] = 1; damage[slot] = 5; break; // stone
+            case 267: kinds[slot] = 1; damage[slot] = 6; break; // iron
+            case 276: kinds[slot] = 1; damage[slot] = 7; break; // diamond
+            case 271: case 286: kinds[slot] = 2; damage[slot] = 3; break; // wood/gold axe
+            case 275: kinds[slot] = 2; damage[slot] = 4; break;
+            case 258: kinds[slot] = 2; damage[slot] = 5; break;
+            case 279: kinds[slot] = 2; damage[slot] = 6; break;
+            default: break;
+        }
+    }
+
+    private void useSlot(AacModule owner, int slot) throws ReflectiveOperationException {
+        if (slot < 0 || slot > 8) return;
+        if (selectedSlot() != slot) setSelectedSlot(slot);
+        if (fCurrentItem.getInt(fInventory.get(player())) != slot) {
+            warnOnce("hotbar selection", null);
+            return;
+        }
+        rightClick();
+        // CB cancels eating/drinking on the next tick if the use key is up.
+        if (usingItem() && !useKeyDown()) {
+            heldUse = owner;
+            setKey(fUseKey, true);
+        }
+    }
+
+    @Override
+    public int selectedSlot() {
+        try {
+            if (fInventory != null && fCurrentItem != null && player() != null) {
+                Object inventory = fInventory.get(player());
+                if (inventory != null) return fCurrentItem.getInt(inventory);
+            }
+        } catch (Throwable t) {
+            warnOnce("read selected slot", t);
+        }
+        return 0;
+    }
+
+    @Override
+    public void setSelectedSlot(int slot) {
+        if (slot < 0 || slot > 8 || !inWorld()) return;
+        try {
+            if (fInventory != null && fCurrentItem != null) fCurrentItem.setInt(fInventory.get(player()), slot);
+        } catch (Throwable t) {
+            warnOnce("write selected slot", t);
+        }
     }
 
     private boolean probedInTick;
@@ -347,8 +707,9 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     public boolean isSprinting() {
         Object p = player();
         try {
-            return p != null && fSprinting != null && fSprinting.getBoolean(p);
+            return p != null && mIsSprinting != null && Boolean.TRUE.equals(mIsSprinting.invoke(p));
         } catch (Throwable t) {
+            warnOnce("sprint state", t);
             return false;
         }
     }
@@ -358,12 +719,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         Object p = player();
         if (p == null) return;
         try {
-            if (mSetSprinting != null) {
+            if (mSetSprinting != null && mIsSprinting != null) {
                 mSetSprinting.invoke(p, Boolean.valueOf(sprinting));
-            } else if (fSprinting != null) {
-                fSprinting.setBoolean(p, sprinting);
-            }
-        } catch (Throwable ignored) {
+            } else warnOnce("sprint bindings", null);
+        } catch (Throwable t) {
+            warnOnce("sprint", t);
         }
     }
 
@@ -386,8 +746,13 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     @Override
     public void rightClick() {
         try {
-            if (mRightClickMouse != null) mRightClickMouse.invoke(minecraft);
-        } catch (Throwable ignored) {
+            if (mRightClickMouse != null) {
+                // Match CB's four-tick rightClickDelayTimer, including other users of GameApi.
+                nextUseTick = tickCount() + 4;
+                mRightClickMouse.invoke(minecraft);
+            }
+        } catch (Throwable t) {
+            warnOnce("right click", t);
         }
     }
 
