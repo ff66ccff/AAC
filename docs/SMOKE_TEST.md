@@ -79,14 +79,14 @@ launcher 输出 attached to <PID> -> <agent 路径> (ok) 后，检查 agent.log 
 先清楚区分三类证据：
 
 - agent.log：确认入口和目标类改写。冷启动看 agent start (premain) 与 patched ...；热 attach 看 agent start (hot-inject)、retransformed ... class(es)，并在目标类之后加载时看 patched ...。
-- %USERPROFILE%\.aac\logs\aac.log：确认 root、bridge、overlay 初始化。root started 中当前源码的内置模块数应为 modules=98；enabled= 取决于 profile。
+- %USERPROFILE%\.aac\logs\aac.log：确认 root、bridge、overlay 初始化。root started 中当前源码的内置模块数应为 modules=99；enabled= 取决于 profile。
 - 游戏 stdout 或脚本的 --log 文件：每 5 秒左右打印一行 [AAC] started=true ticks=... renders=... overlays=... guiInputs=... avgTickMs=... mc=...。至少比较两行，确认 ticks 持续增长；overlays 只表示 guiRender hook 次数，不等于实际绘制次数。
 
 ### Vanilla、Forge、Lunar
 
 这三端由 VanillaBridge 接入，aac.log 依次关注：
 
-    root started: env=... version=1.8.9 profile=default modules=98 enabled=...
+    root started: env=... version=1.8.9 profile=default modules=99 enabled=...
     bridge installed for ... mode=... env=... player=true world=... settings=true click=true target=...
     overlay ready (mode=..., receiverMc=true, drawStringWithShadow=true, scaledResolution=true)
     world joined at tick ...
@@ -103,7 +103,7 @@ root started、bridge installed 和 overlay ready 是初始化证据；hud drawn
 
 CB 使用独立的 CbBridge 和 CB 字体、自建正交投影。aac.log 关注源码中的实际文本：
 
-    root started: env=CHEATBREAKER version=1.8.9 profile=default modules=98 enabled=...
+    root started: env=CHEATBREAKER version=1.8.9 profile=default modules=99 enabled=...
     cb bridge installed: player=... world=... screen=... click=... pos=... yaw=... keys=.../... health=... hurt=... fps=...
     cb overlay ready (font=CB FontRenderer, custom ortho)
     world joined at tick ...
@@ -118,7 +118,7 @@ cb bridge installed 中 keys= 的两个布尔值依次是攻击键字段和前�
 | --- | --- | --- | --- | --- |
 | premain 冷启动 | agent start (premain)、目标类 patched | 同左 | env=LUNAR、目标类 patched | CB 目标类 patched |
 | attach 热注入 | agent start (hot-inject)；已加载目标类时 retransformed ... | 同左 | 同左 | 同左 |
-| root 与模块 | root started，modules=98，enabled= 可读取 | 同左 | 同左 | env=CHEATBREAKER，modules=98 |
+| root 与模块 | root started，modules=99，enabled= 可读取 | 同左 | 同左 | env=CHEATBREAKER，modules=99 |
 | bridge | bridge installed for ...，检查 player/world/settings/click | 同左 | 同左 | cb bridge installed，检查 world/screen/pos/yaw/keys |
 | overlay 绑定 | overlay ready ... scaledResolution=true | 同左 | 同左 | cb overlay ready ... custom ortho |
 | HUD 实际绘制 | hud drawn first time...，画面可见 HUD | 同左 | 同左 | 同左 |
@@ -145,7 +145,7 @@ cb bridge installed 中 keys= 的两个布尔值依次是攻击键字段和前�
 本项仅适用于 Vanilla/OptiFine（OBF）和 Forge（SRG）1.8.9。当前聊天入口 hook 只注册这两种映射；CheatBreaker（CB）目前没有聊天 hook，不能用本项判定 CB 聊天命令可用。进入单人世界并等待 AAC 启动后，在聊天栏逐条输入：
 
 1. `.help`：应显示内置命令帮助。
-2. `.modules`：应显示模块列表，列表对应当前 98 个注册模块。
+2. `.modules`：应显示模块列表，列表对应当前 99 个注册模块。
 3. `.toggle sprint`：应提示 sprint 已开启/关闭；再执行一次应反向切换。
 4. `.lang zh_cn`：应反馈 `Language: zh_cn`，后续本地化界面切换为中文。
 5. `.profile <name>`：将 `<name>` 替换为本机档案目录中已有的档案名；应反馈切换成功。不存在的名称应返回 `Unknown profile: <name>`，这也应被拦截而不发给服务器。
@@ -160,11 +160,32 @@ cb bridge installed 中 keys= 的两个布尔值依次是攻击键字段和前�
 启动 CheatBreaker 1.8.9 并进入单人世界，检查 `%USERPROFILE%\.aac\logs\aac.log` 和 CB 脚本输出 `%TEMP%\cb_run.out`：
 
 - `cb bridge installed`：要求字段值为 `world=true`、`screen=true`、`keys=true/true`、`health=true`（原始日志顺序为 world、screen、keys、health，中间还会包含其他绑定字段）。keys 两项依次表示攻击键、前进键绑定。
-- `root started: env=CHEATBREAKER version=1.8.9 ... modules=98 enabled=...`。
+- `root started: env=CHEATBREAKER version=1.8.9 ... modules=99 enabled=...`。
 - 控制台/`cb_run.out` 应持续出现 `[AAC] started=true ticks=...`，至少比较两行，确认 ticks 递增；CB 的 `renders` 也应递增。进入世界后应有 `world joined at tick ...`，实际 HUD 显示时应有 `hud drawn first time ...`。
 
-**通过：**上述绑定布尔值满足要求、root 行为 CHEATBREAKER 且 modules=98、ticks 持续增长，并且进入世界后 HUD 可见。**失败：**任一绑定为 false、root 未启动/模块数不符、ticks 不增长或 HUD 不可见。`keys` 失败时核对 `CbBridge.bindKeys` 中 GameSettings/KeyBinding 字段及按键字段；world/screen 失败时对照 CB 当前版本混淆字段与 `docs/CB_WORLD_ENTITIES.md`、`docs/CB_KEYBINDING.md`；root/ticks 失败时检查 agent.log 的 CB 目标类 `patched`、CB hook 和本次进程日志；只有 HUD 失败时检查 `cb overlay ready`、字体绑定和渲染异常。CB 聊天未拦截是当前已知范围，不作为本专项失败。
+**通过：**上述绑定布尔值满足要求、root 行为 CHEATBREAKER 且 modules=99、ticks 持续增长，并且进入世界后 HUD 可见。**失败：**任一绑定为 false、root 未启动/模块数不符、ticks 不增长或 HUD 不可见。`keys` 失败时核对 `CbBridge.bindKeys` 中 GameSettings/KeyBinding 字段及按键字段；world/screen 失败时对照 CB 当前版本混淆字段与 `docs/CB_WORLD_ENTITIES.md`、`docs/CB_KEYBINDING.md`；root/ticks 失败时检查 agent.log 的 CB 目标类 `patched`、CB hook 和本次进程日志；只有 HUD 失败时检查 `cb overlay ready`、字体绑定和渲染异常。CB 聊天未拦截是当前已知范围，不作为本专项失败。
 
 ## 模块与 i18n 数量核对
 
-**通过：**启动日志 `root started` 显示 `modules=98`；`modules/aac-core/src/main/resources/assets/aac/lang/en_us.json` 和 `zh_cn.json` 各有 433 个顶层翻译键，键集合相同；`.modules` 输出与注册模块数一致。**失败：**日志仍为旧数量、命令列表明显缺项，或任一语言键数不是 433/键集合不一致。排查是否运行了旧 agent JAR，核对 `RootState.start` 注册表初始化与 `modules=modules.all().size()`，再检查两个 JSON 的解析和键集合；语言数量只统计 JSON 中直接定义的键，不把英文回退键重复计数。
+**通过：**启动日志 `root started` 显示 `modules=99`；`modules/aac-core/src/main/resources/assets/aac/lang/en_us.json` 和 `zh_cn.json` 各有 438 个顶层翻译键，键集合相同；`.modules` 输出与注册模块数一致。**失败：**日志仍为旧数量、命令列表明显缺项，或任一语言键数不是 438/键集合不一致。排查是否运行了旧 agent JAR，核对 `RootState.start` 注册表初始化与 `modules=modules.all().size()`，再检查两个 JSON 的解析和键集合；语言数量只统计 JSON 中直接定义的键，不把英文回退键重复计数。
+
+## 最近实测快照（2026-12-29）
+
+以下是 Lunar 和 CheatBreaker（CB）冷启动时的关键日志摘录。两端均注册了 99 个模块，其中 7 个已启用。
+
+### Lunar Client
+
+    root started: env=LUNAR version=1.8.9 profile=default modules=99 enabled=7
+    bridge installed for net.minecraft.client.Minecraft mode=NAMED env=LUNAR player=true world=true settings=true click=true target=true
+    overlay ready (mode=NAMED, receiverMc=true, drawStringWithShadow=true, scaledResolution=true)
+    [AAC] started=true ticks=126 renders=0 overlays=1614 guiInputs=0 avgTickMs=60.46
+
+Lunar 的 `renders=0` 只表示采样时尚未收到 `clientRender` 回调。`overlays=1614` 表示已收到 1614 次 `guiRender` 回调，无法据此判断 HUD 实际绘制了多少帧。
+
+### CheatBreaker（CB）
+
+    root started env=CHEATBREAKER modules=99 enabled=7
+    cb bridge installed: player=true world=true screen=true click=true pos=true yaw=true keys=true/true health=true hurt=true fps=true
+    [AAC] started=true ticks=54 renders=252 avgTickMs=52.66
+
+本次实测仅覆盖注入、桥接、渲染初始化和 tick/render 循环，不代表 99 个模块均已逐项测试通过。每端只摘录了一条统计记录，确认计数持续增长还需比较同次运行的多条记录。
