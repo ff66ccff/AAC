@@ -2,7 +2,7 @@
 
 ## 结论
 
-`WorldClient`（`IlIIIIllIIllIlIllllIlllll`）直接继承 `World`（`IlIlIIIIIlIllIIlllIIIIlll`）；`World` 直接继承 `java.lang.Object`。`WorldClient` 本身没有声明 `List<Entity>`，它声明了三个 `Set<Entity>`。父类有三个 `List<Entity>` 字段和一个玩家列表。
+`WorldClient`（`IlIIIIllIIllIlIllllIlllll`）直接继承 `World`（`IlIlIIIIIlIllIIlllIIIIlll`）；`World` 直接继承 `java.lang.Object`。`WorldClient` 本身没有声明 `List<Entity>`，它声明了三个 Set，其中两个是 `Set<Entity>`，另一个的元素类型是 `IlIIlIlIlIllIlIlIllIlllIl`。父类有三个 `List<Entity>` 字段和一个玩家列表。
 
 若 `CbBridge.espTargets()` 需要遍历当前世界全部已登记实体，静态证据最强的候选是父类字段 `IlIIIIIlIIlIllIIIIllIIIll`（`List<IllIllIIllllIllIIlIllllIl>`，元素类型为 Entity）。加入、移除、筛选遍历和 getter 都指向该字段。但本次没有找到足以证明游戏 tick 循环对该字段每项调用 Entity tick 的证据；因此“加载实体集合”与“本帧正在 tick 的集合”不可直接画等号。tick 专用候选 `IllIlIIIIlllIlIIllllIIllI` 的实际角色也未静态确认。**需运行时验证** tick 语义及 CbBridge 适用字段。
 
@@ -34,7 +34,7 @@ WorldClient 的无参 `IlIIIlIllIlIlIlIlIIIIIIll()` 在偏移 1 调父类同名�
 
 建议 `CbBridge.ensureWorld` 先从 Minecraft 字段 `IllIIIIIIllllIlIIIIIllIIl` 取得 WorldClient。对 `espTargets`，优先把 `IlIIIIIlIIlIllIIIIllIIIll` 作为全体已登记 Entity 候选；在确认前将其标记为静态候选。不要把玩家专用 `IlIIIllllIllIIIIlIlll`、待卸载 `IlllIlIIlIlIlIllIlIlIIlll` 或未确认的 tick 候选 `IllIlIIIIlllIlIIllllIIllI` 混为同一语义。
 
-运行时探测建议在进入世界后、主线程上以低频率（例如每秒一次）记录：上述三个 Entity List 的字段名、size、前几个元素的运行时类名、是否含本地玩家，以及各列表是否随实体出现/离开而变化。若需证明 tick 归属，再对候选循环/Entity tick 方法做临时探针，记录本帧被调用的实体 identity，并与候选列表成员比对。不要在每帧完整打印实体，以免刷屏和改变时序。桥接读取坐标字段 `IlIIIlIlIIlllIllIlIIIIllI` / `IlllllIIllIIllIIIIIllIIIl` / `IllllIlIlIIlIIlIlllIIIIIl`，读取名称时调用 `f_()`；不应把 `IllIllllIIIIIlIIlIllllllI()` 当成 getName。
+运行时探测建议在进入世界后、主线程上以低频率（例如每秒一次）记录：主实体列表、tick 候选列表、待卸载列表的字段名、size、前几个元素的运行时类名、是否含本地玩家，以及各列表是否随实体出现/离开而变化；玩家列表可单独记录。若需证明 tick 归属，再对候选循环/Entity tick 方法做临时探针，记录本帧被调用的实体 identity，并与候选列表成员比对。不要在每帧完整打印实体，以免刷屏和改变时序。桥接读取坐标字段 `IlIIIlIlIIlllIllIlIIIIllI` / `IlllllIIllIIllIIIIIllIIIl` / `IllllIlIlIIlIIlIlllIIIIIl`，读取名称时调用 `f_()`；不应把 `IllIllllIIIIIlIIlIllllllI()` 当成 getName。
 
 ## 复查命令
 
