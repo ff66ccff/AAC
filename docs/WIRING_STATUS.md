@@ -8,13 +8,13 @@
 | --- | ---: | --- |
 | 已注册模块 | 99 | `Modules.ids()` 中的 ID 数。 |
 | VanillaBridge 显式接线 | 28 | `VanillaBridge` 中 `RootState.get().modules().get("...")` 命中的不同 ID。 |
-| OverlayRenderer 显式接线 | 14 | `HudVisibilityModel` 映射 13 个 HUD 控件，`drawEsp` 单独读取 `tracers`。 |
-| 显式接线合计 | 42 | VanillaBridge 的 28 个 ID 与 OverlayRenderer 的 14 个 ID 无重复。 |
+| OverlayRenderer 显式接线 | 16 | `HudVisibilityModel` 映射 13 个 HUD 控件并按模块存在/启用状态门控；`drawEsp` 另行查找并门控 `tracers`、`player_esp`、`nametags`。 |
+| 显式接线合计 | 44 | VanillaBridge 的 28 个 ID 与 OverlayRenderer 的 16 个 ID 无重复。 |
 | 自驱动模块 | 5 | 模块自身的 `onTick` 实际调用了 `GameApi` 动作方法。 |
-| 去重后已覆盖 | 46 | 42 个显式接线模块，加上 `auto_clicker`、`w_tap`、`right_clicker` 和 `sprint`。 |
-| 待接线/纯配置或模型 | 53 | 99 个注册 ID 中尚未覆盖的部分。 |
+| 去重后已覆盖 | 48 | 44 个显式接线模块，加上 `auto_clicker`、`w_tap`、`right_clicker` 和 `sprint`。 |
+| 待接线/纯配置或模型 | 51 | 99 个注册 ID 中尚未覆盖的部分。 |
 
-只有 `aim_assist` 同时属于显式接线和自驱动模块。按 ID 去重后，`28 + 14 + 5 − 1 = 46`，连同待接线的 53 个模块共 99 个。通用的模块开关、设置、按键分发和辅助模型均不单独计数。
+只有 `aim_assist` 同时属于显式接线和自驱动模块。按 ID 去重后，`28 + 16 + 5 − 1 = 48`，连同待接线的 51 个模块共 99 个。通用的模块开关、设置、按键分发和辅助模型均不单独计数。
 
 ## 运行时入口
 
@@ -77,9 +77,9 @@
 
 目前 `VanillaBridge.wireModules()` 调用的是 `setTargetProvider()`，由 `crosshairTarget()` 返回一组 yaw 和 pitch。CB 未注入目标提供器。两端都没有调用 `setCandidateProvider()`，因此游戏侧尚未使用上述切换逻辑。
 
-### OverlayRenderer 显式接线（14）
+### OverlayRenderer 显式接线（16）
 
-`HudWidgetRegistry` 注册的 13 个控件与 `HudVisibilityModel.allMappings()` 一一对应。`drawHudInternal()` 通过 `visibleWidgets()` 创建可见性判断，按控件 ID 调用 `HudVisibilityModel.visible()`。`moduleFor()` 找不到映射时，编辑器也不显示该控件。已映射的控件在编辑模式下跳过模块开关检查，正常模式下要求模块存在且已启用。绘制内容仍取决于数据是否可用。
+`HudWidgetRegistry` 注册的 13 个控件与 `HudVisibilityModel.allMappings()` 一一对应。`drawHudInternal()` 通过 `visibleWidgets()` 创建可见性判断，按控件 ID 调用 `HudVisibilityModel.visible()`；该谓词通过映射取得模块 ID，再从 `ModuleManager` 查模块，要求模块存在且启用。编辑模式对已映射控件绕过启用检查，未知控件仍不可见。绘制内容仍取决于数据是否可用。除 13 个控件外，`drawEsp()` 通过 `enabledModule()` 单独查找并门控 `tracers`、`player_esp` 和 `nametags`。前两者参与 `espGeometry()`：符合 tracers 筛选时画方框和追踪线，否则符合 player_esp 的距离、玩家筛选且 `drawBox()` 为真时画方框。nametags 独立检查启用状态、名字和距离，并复用投影框绘制标签。
 
 `drawHudInternal()` 直接检查表中前 8 个控件。`drawExtraHudWidgets()` 检查从 `clock` 到 `friends` 的 5 个新增控件，再交给 `drawHudLines()` 绘制。其中时钟、攻击距离、决斗信息和好友列表通过 `widgetModule()` 按同一映射取模块实例，指南针直接读取游戏视角。
 
@@ -98,7 +98,9 @@
 | `reach_display` | `reach_display` | `reach.line(System.nanoTime())` 读取攻击距离，无测量值时显示 `Reach --`。 |
 | `duel_info` | `duel_info` | `duel.lines()` 读取双方信息，未开始决斗时显示 `No duel`。 |
 | `friends` | `friends` | 取 `friends.friends()` 的前 8 个名字，空列表仅在编辑时显示 `Friends: --`。 |
-| `tracers` | — | `drawEsp()` 单独检查模块类型和启用状态，绘制二维方框、追踪线和标签。 |
+| `tracers` | — | `enabledModule()` 检查类型和启用状态；通过 `shouldDraw()` 后由 `espGeometry()` 选择二维方框与追踪线。 |
+| `player_esp` | — | `enabledModule()` 检查类型和启用状态；按玩家/距离筛选，且 `drawBox()` 为真时绘制二维方框。若 tracers 对该目标通过筛选，则采用 tracers 几何。 |
+| `nametags` | — | 独立按启用状态、非空名称和正距离筛选；共用 ESP 投影框，在标签颜色有效时显示名称与可用生命值。 |
 
 `reach_display` 和 `duel_info` 已有绘制入口，游戏数据仍有缺口。`ModuleManager` 分发攻击事件时调用 `onAttack(GameApi)`，没有把距离和时间传给 `ReachDisplayModule.onAttack(double, long)`。游戏侧也未调用 `DuelInfoModule.begin()` 和 `setHealth()` 更新双方名称与生命值。
 
@@ -119,9 +121,9 @@
 
 `pollTextInput()` 录入按键时直接调用 `setKeybind()`，没有查询冲突或阻止重复绑定。ClickGUI 关闭时，`pollModuleBinds()` 按 `bindings()` 轮询，跳过右 Shift 和 Esc。`onKeyDown()` 在松键前只触发一次，`onKey()` 按注册顺序切换同键的所有模块，`onKeyUp()` 清除按下状态。
 
-## C. 纯配置/模型/待接线（53）
+## C. 纯配置/模型/待接线（51）
 
-以下 53 个注册模块没有 A、B 两节所列的调用入口。表中按模块职责列出游戏侧仍缺少的数据或动作。
+以下 51 个注册模块没有 A、B 两节所列的调用入口。表中按模块职责列出游戏侧仍缺少的数据或动作。
 
 | id | 分类 | 当前缺口 |
 | --- | --- | --- |
@@ -144,12 +146,10 @@
 | `bed_plates` | 世界渲染模型 | 缺床方块位置与世界绘制 hook。 |
 | `trajectories` | 世界渲染模型 | 缺投掷物状态采样入口与世界绘制 hook。 |
 | `freelook` | 视角模型 | 缺按键/鼠标事件接线及视角恢复调用。 |
-| `nametags` | 世界渲染模型 | 缺实体标签绘制 hook。 |
 | `clear_water` | 渲染配置模型 | 缺水雾/水体渲染参数应用 hook。 |
 | `block_overlay` | 世界渲染模型 | 缺选中方块轮廓绘制接线。 |
 | `hit_color` | 渲染配置模型 | 缺受击实体颜色应用 hook。 |
 | `inventory_blur` | GUI 渲染模型 | 缺界面背景模糊绘制 hook。 |
-| `player_esp` | 世界渲染模型 | 缺玩家枚举/筛选调用与世界绘制 hook。 |
 | `block_esp` | 世界渲染模型 | 缺方块扫描/缓存与世界绘制 hook。 |
 | `cape` | 外观配置模型 | 缺披风纹理加载及玩家渲染接线。 |
 | `search` | 世界渲染模型 | 缺方块/实体匹配数据入口与标记绘制 hook。 |
@@ -179,6 +179,20 @@
 | `macros` | HUD/命令模型 | 支持存储宏、按键查询和文本展开，尚未接入按键事件和聊天发送。 |
 | `no_click_delay` | HUD 模型 | 游戏侧没有调用该模块的 `canClick()` 或 `onClick()`。`leftClick()` 查的是 `no_hit_delay`。 |
 
+## Vanilla（VanillaBridge.java）能力表
+
+`VanillaBridge.install()` 通过 `NameResolver` 绑定运行时成员，安装 `GameApi`、`HudSource` 和 `OverlayRenderer`，启动核心并调用 `wireModules()`。成员查找按 OBF、SRG、具名命名空间处理；具体能力取决于当前客户端成员是否成功绑定。
+
+| 能力 | 当前源码行为 |
+| --- | --- |
+| 游戏/世界与基础状态 | 反射绑定 Minecraft 玩家、世界、屏幕、设置和 FPS；读取玩家坐标、朝向、受伤时间、生命、坠落距离及运动量。 |
+| 输入与动作 | 读取攻击、使用、前进、跳跃、后退和潜行键；支持左右键点击、挥手、跳跃、潜行状态及快捷栏槽位读写。 |
+| 攻击门控 | `leftClick()` 先经 `attackAllowed()` 检查 `hit_select`；执行成功后分发攻击事件，并应用 `sprint_reset`。 |
+| 聊天与通知 | 通过玩家 `sendChatMessage` 发送文本；聊天命令反馈可用。 |
+| 世界时间与天气 | 支持世界时间读写；在可绑定时应用 timer、time_changer、weather_changer。 |
+| HUD/实体数据 | 提供护甲、药水、目标名称/生命和目标状态；实体渲染回调缓存每 tick 最多 128 个不同实体，方块回调计数。当前两个渲染回调未调用世界效果模块。 |
+| 模块专用逻辑 | `wireModules()` 为 `aim_assist` 安装基于准星目标的目标提供器；其余表 A 中模块在 VanillaBridge 内按 tick 或点击路径查找和应用。 |
+
 ## CheatBreaker（CbBridge.java）能力表
 
 `CbBridge.install()` 把自身注册为 `GameApi`，同时作为 `HudSource` 传给 `OverlayRenderer`。`tick()` 调用 `RootState.tick()`，没有运行 A 表中的 Vanilla 专用逻辑。进入世界后，`OverlayRenderer.updateHudModels()` 调用 `fillArmor()` 和 `fillPotions()` 更新模型。以下结论基于反射绑定和回退分支，具体字段能否匹配取决于客户端版本。
@@ -199,6 +213,8 @@
 | 目标 HUD | `targetName()`、`targetHealth()`、`hasTarget()` 固定返回 `null`、`-1.0`、`false`。普通 HUD 不显示目标面板。 |
 | 实体列表与 ESP | `ensureWorld()` 优先绑定 `IlIIIIIlIIlIllIIIIllIIIll`，否则查找首个元素带位置字段的非空 `List`。`espTargets()` 跳过自身和空对象，读取坐标与名称，计算距离并按类继承关系判断玩家。宽、高和生命值固定为 `0.6`、`1.8` 和 `20.0`。 |
 | 相机 | `eyeX/Z()` 使用玩家坐标，`eyeY()` 为玩家 Y 加 `1.62`。`cameraYaw/Pitch()` 使用玩家角度，`fovDegrees()` 固定为 `70`。 |
+
+> 本文数量及接线结论来自对当前源码的静态检索（grep/Python）和逐处核对；未做游戏内运行验证。
 
 ## 下一步建议
 
