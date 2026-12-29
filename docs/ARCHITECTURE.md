@@ -122,7 +122,7 @@ public final class WorldNoticeModule extends AacModule {
 - 1.8.9 之外没有真实集成实测；API 枚举里有某个客户端名称，并不表示已接入。
 - CheatBreaker 的混淆类名随构建变化。更新时先核对本地补丁（见 [CB_FINDINGS.md][cb-findings]），再更新 `HookPlan` 中的 CB 常量与 `mapping/1.8.9/cb_names.tsv`。CB 当前只验证了 `clientTick` / `clientRender` hook，尚未为 CB 提供 `VanillaBridge` 的玩家/世界字段桥接。
 - Lunar 更新可能重新随机化类名（包括自定义 loader），也可能改变运行时成员。每次更新都应重测 `premain` 和桥接绑定。
-- `VanillaBridge` 仍有输入查询等占位实现。hook 已命中、模块拥有单测，都不代表 GUI/HUD 或完整游戏功能可用。
+- `VanillaBridge` 已通过 `NameResolver` 覆盖 1.8.9 的 OBF（Vanilla/OptiFine）、SRG（Forge）与 NAMED（Lunar）命名，能解析玩家、世界、GameSettings 按键与点击方法；但仍缺少 GUI/HUD 渲染层、攻击/受伤的字节码级 hook（目前靠每 tick 的状态边沿推断）以及 CB 的玩家/世界字段桥接。hook 已命中、模块拥有单测，都不代表 GUI/HUD 或完整游戏功能可用。
 
 [readme]: ../README.md
 [agent]: ../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java

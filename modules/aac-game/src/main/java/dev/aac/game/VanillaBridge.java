@@ -1,49 +1,65 @@
 package dev.aac.game;
 
 import dev.aac.api.Environment;
-import dev.aac.api.McVersion;
 import dev.aac.api.Namespace;
 import dev.aac.core.AacLog;
 import dev.aac.core.RootState;
 import dev.aac.core.game.GameApi;
-import dev.aac.mapping.MappingTable;
-import dev.aac.mapping.Mappings;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 /**
  * 1.8.9 bridge between the raw {@code Minecraft} object received from the hook and the
- * version independent core. All member access goes through reflection with names resolved
- * from the bundled mapping table, so one bridge class serves vanilla (obfuscated),
- * Forge (SRG), OptiFine and Lunar (official names) alike.
+ * version independent core. Member names are resolved through {@link NameResolver}, so one
+ * bridge serves vanilla (obfuscated), Forge (SRG), OptiFine (obfuscated + optifine loader)
+ * and Lunar (official names) alike. All lookups happen once (Minecraft members on install,
+ * player members on first sight of the player object); per-tick work is plain field and
+ * method invocation through cached handles.
  */
 public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
-    /** Namespace the running Minecraft class uses. Set by the detector before install. */
+    private static final String MC = "net/minecraft/client/Minecraft";
+    private static final String ENTITY = "net/minecraft/entity/Entity";
+    private static final String LIVING = "net/minecraft/entity/EntityLivingBase";
+    private static final String GAME_SETTINGS = "net/minecraft/client/settings/GameSettings";
+    private static final String KEY_BINDING = "net/minecraft/client/settings/KeyBinding";
+
     private static volatile Namespace namespace = Namespace.OBF;
 
     private Object minecraft;
     private Class<?> mcClass;
-    private MappingTable table;
+    private ClassLoader loader;
+    private NameResolver names;
 
-    private Field fPlayer, fWorld, fCurrentScreen, fGameSettings, fObjectMouseOver;
-    private Field fTimer, fLeftClickCounter, fRightClickDelayTimer, fInGameHasFocus;
-    private Method mDisplayGuiScreen, mIsSingleplayer, mClickMouse, mRightClickMouse;
-    private Method mGetSession, mGetCurrentServerData, mSetSprinting, mIsSprinting;
+    private Field fPlayer, fWorld, fCurrentScreen, fGameSettings, fFpsCounter;
+    private Field fLeftClickCounter, fRightClickDelayTimer;
+    private Method mClickMouse, mRightClickMouse;
 
-    public static void setNamespace(Namespace ns) {
-        if (ns != null) namespace = ns;
-    }
+    // Key bindings, bound on first use (gameSettings may be created after the bridge installs).
+    private boolean keysBound;
+    private Field fKeyPressed;
+    private Object kbAttack, kbUse, kbForward, kbJump;
+
+    // Player members, bound when the player object is first seen.
+    private Class<?> playerClass;
+    private Field fPosX, fPosY, fPosZ, fYaw, fPitch, fHurtTime, fHealth, fOnGround, fFallDistance;
+    private Field fMotionX, fMotionY, fMotionZ;
+    private Method mIsSprinting, mSetSprinting, mGetHealth;
+
+    // Chat helpers, bound on first use.
+    private boolean chatBound;
+    private Constructor<?> ctChatText;
+    private Method mAddChatMessage;
 
     public static Namespace namespace() {
         return namespace;
     }
 
-    /** Detects the namespace from the runtime class name: obfuscated ({@code ave}) vs official. */
+    /** Namespace of the given Minecraft object, derived from its runtime class name. */
     public static Namespace detectNamespace(Object minecraft) {
         if (minecraft == null) return namespace;
-        String n = minecraft.getClass().getName();
-        return n.equals("net.minecraft.client.Minecraft") ? Namespace.SRG : Namespace.OBF;
+        return NameResolver.forClass(minecraft.getClass()).namespace();
     }
 
     @Override
@@ -51,70 +67,100 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
         try {
             this.minecraft = minecraft;
             this.mcClass = minecraft.getClass();
-            this.namespace = detectNamespace(minecraft);
-            VanillaBridge.namespace = this.namespace;
-            this.table = this.namespace == Namespace.SRG ? Mappings.forSrg("1.8.9") : Mappings.forObf("1.8.9");
-            bind();
-            RootState.get().setEnvironment(namespace == Namespace.SRG ? Environment.FORGE : Environment.OPTIFINE);
+            this.loader = mcClass.getClassLoader() != null ? mcClass.getClassLoader() : VanillaBridge.class.getClassLoader();
+            this.names = NameResolver.forClass(mcClass);
+            this.namespace = names.namespace();
+            bindMinecraft();
+            Environment env = detectEnvironment();
+            RootState.get().setEnvironment(env);
             RootState.get().setGameApi(this);
             RootState.get().start();
-            AacLog.info("bridge installed for " + mcClass.getName() + " (" + namespace + ")");
+            AacLog.info("bridge installed for " + mcClass.getName() + " mode=" + names.mode() + " env=" + env
+                    + " player=" + (fPlayer != null) + " world=" + (fWorld != null)
+                    + " settings=" + (fGameSettings != null) + " click=" + (mClickMouse != null));
         } catch (Throwable t) {
             AacLog.error("bridge install failed", t);
         }
     }
 
-    private void bind() {
-        fPlayer = field("thePlayer");
-        fWorld = field("theWorld");
-        fCurrentScreen = field("currentScreen");
-        fGameSettings = field("gameSettings");
-        fObjectMouseOver = field("objectMouseOver");
-        fTimer = field("timer");
-        fLeftClickCounter = field("leftClickCounter");
-        fRightClickDelayTimer = field("rightClickDelayTimer");
-        fInGameHasFocus = field("inGameHasFocus");
-        mDisplayGuiScreen = method("displayGuiScreen", "(Lnet/minecraft/client/gui/GuiScreen;)V");
-        mIsSingleplayer = method("isSingleplayer", "()Z");
+    private Environment detectEnvironment() {
+        switch (names.mode()) {
+            case SRG: return Environment.FORGE;
+            case CB: return Environment.CHEATBREAKER;
+            case NAMED:
+                return loader != null && loader.getClass().getName().startsWith("com.moonsworth")
+                        ? Environment.LUNAR : Environment.VANILLA;
+            default:
+                return classExists("optifine.OptiFineClassTransformer") ? Environment.OPTIFINE : Environment.VANILLA;
+        }
     }
 
-    private Field field(String mcpName) {
-        String runtime = table.fieldName("net/minecraft/client/Minecraft", mcpName);
+    private void bindMinecraft() {
+        fPlayer = mcField("thePlayer");
+        fWorld = mcField("theWorld");
+        fCurrentScreen = mcField("currentScreen");
+        fGameSettings = mcField("gameSettings");
+        fFpsCounter = mcField("fpsCounter");
+        fLeftClickCounter = mcField("leftClickCounter");
+        fRightClickDelayTimer = mcField("rightClickDelayTimer");
+        mClickMouse = mcMethod("clickMouse", "()V");
+        mRightClickMouse = mcMethod("rightClickMouse", "()V");
+    }
+
+    private Field mcField(String mcpName) {
+        String runtime = names.fieldName(MC, mcpName);
+        return runtime == null ? null : findField(mcClass, runtime);
+    }
+
+    private Method mcMethod(String mcpName, String mcpDesc) {
+        String runtime = names.methodName(MC, mcpName, mcpDesc);
+        return runtime == null ? null : findMethod(mcClass, runtime, paramTypes(mcpDesc));
+    }
+
+    private boolean classExists(String name) {
+        try {
+            Class.forName(name, false, loader);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private Class<?> runtimeClass(String mcpInternalName) {
+        switch (mcpInternalName) {
+            case "Z": return boolean.class;
+            case "B": return byte.class;
+            case "S": return short.class;
+            case "C": return char.class;
+            case "I": return int.class;
+            case "J": return long.class;
+            case "F": return float.class;
+            case "D": return double.class;
+            default: break;
+        }
+        String runtime = names.className(mcpInternalName);
         if (runtime == null) return null;
         try {
-            Field f = mcClass.getDeclaredField(runtime);
-            f.setAccessible(true);
-            return f;
+            return Class.forName(runtime.replace('/', '.'), false, loader);
         } catch (Throwable t) {
             return null;
         }
     }
 
-    private Method method(String mcpName, String namedDesc) {
-        String runtime = table.methodName("net/minecraft/client/Minecraft", mcpName, namedDesc);
-        if (runtime == null) return null;
-        String[] params = descriptorToClassNames(namedDesc);
-        try {
-            Class<?>[] types = new Class<?>[params.length];
-            for (int i = 0; i < params.length; i++) {
-                types[i] = classFor(params[i]);
-            }
-            Method m = mcClass.getDeclaredMethod(runtime, types);
-            m.setAccessible(true);
-            return m;
-        } catch (Throwable t) {
-            return null;
+    /** Resolves the parameter types of a descriptor whose object types are MCP class names. */
+    private Class<?>[] paramTypes(String desc) {
+        String[] names = descriptorToClassNames(desc);
+        Class<?>[] out = new Class<?>[names.length];
+        for (int i = 0; i < names.length; i++) {
+            out[i] = runtimeClass(names[i]);
+            if (out[i] == null) return null;
         }
+        return out;
     }
 
-    private Class<?> classFor(String named) throws ClassNotFoundException {
-        // named class names are already runtime names for both obf/SPRG (classes keep their names)
-        return Class.forName(named.replace('/', '.'), false, mcClass.getClassLoader());
-    }
-
-    /** Only supports primitives and object types used by the bridge (no arrays). */
+    /** Only supports primitives and object types (no arrays), which covers the bridge surface. */
     static String[] descriptorToClassNames(String desc) {
-        java.util.List<String> out = new java.util.ArrayList<>();
+        java.util.List<String> out = new java.util.ArrayList<String>();
         int i = 1;
         while (desc.charAt(i) != ')') {
             char c = desc.charAt(i);
@@ -130,33 +176,159 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
         return out.toArray(new String[0]);
     }
 
+    static Field findField(Class<?> start, String name) {
+        if (start == null || name == null) return null;
+        for (Class<?> c = start; c != null; c = c.getSuperclass()) {
+            try {
+                Field f = c.getDeclaredField(name);
+                f.setAccessible(true);
+                return f;
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    static Method findMethod(Class<?> start, String name, Class<?>[] params) {
+        if (start == null || name == null || params == null) return null;
+        for (Class<?> c = start; c != null; c = c.getSuperclass()) {
+            try {
+                Method m = c.getDeclaredMethod(name, params);
+                m.setAccessible(true);
+                return m;
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
     @Override
     public void tick(Object minecraft) {
         RootState.get().tick();
     }
 
-    // ---- GameApi ---------------------------------------------------------
+    // ---- reflection helpers ------------------------------------------------
 
-    private Object player() { return get(fPlayer, null); }
-    private Object world() { return get(fWorld, null); }
-
-    private Object get(Field f, Object onPlayerFallback) {
+    private Object player() {
+        if (fPlayer == null) return null;
         try {
-            return f == null ? null : f.get(minecraft);
+            return fPlayer.get(minecraft);
         } catch (Throwable t) {
             return null;
         }
     }
 
-    @Override
-    public boolean inGame() {
-        return minecraft != null && mcClass != null && !isShuttingDown();
+    private Object world() {
+        if (fWorld == null) return null;
+        try {
+            return fWorld.get(minecraft);
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
-    private boolean isShuttingDown() {
-        // A world-less, screen-less client at startup still counts as "in game"; the core
-        // decides what to draw.
-        return false;
+    private void ensurePlayer(Object player) {
+        if (player == null || player.getClass() == playerClass) return;
+        playerClass = player.getClass();
+        fPosX = pf(ENTITY, "posX");
+        fPosY = pf(ENTITY, "posY");
+        fPosZ = pf(ENTITY, "posZ");
+        fYaw = pf(ENTITY, "rotationYaw");
+        fPitch = pf(ENTITY, "rotationPitch");
+        fMotionX = pf(ENTITY, "motionX");
+        fMotionY = pf(ENTITY, "motionY");
+        fMotionZ = pf(ENTITY, "motionZ");
+        fOnGround = pf(ENTITY, "onGround");
+        fFallDistance = pf(ENTITY, "fallDistance");
+        fHurtTime = pf(LIVING, "hurtTime");
+        fHealth = pf(LIVING, "health");
+        mIsSprinting = pm(ENTITY, "isSprinting", "()Z");
+        mSetSprinting = pm(ENTITY, "setSprinting", "(Z)V");
+        mGetHealth = pm(LIVING, "getHealth", "()F");
+    }
+
+    private Field pf(String mcpOwner, String mcpField) {
+        String runtime = names.fieldName(mcpOwner, mcpField);
+        return runtime == null ? null : findField(playerClass, runtime);
+    }
+
+    private Method pm(String mcpOwner, String mcpName, String mcpDesc) {
+        String runtime = names.methodName(mcpOwner, mcpName, mcpDesc);
+        return runtime == null ? null : findMethod(playerClass, runtime, paramTypes(mcpDesc));
+    }
+
+    private static boolean getBool(Field f, Object on) {
+        try {
+            return f != null && f.getBoolean(on);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static float getFloat(Field f, Object on) {
+        try {
+            return f == null ? 0f : f.getFloat(on);
+        } catch (Throwable t) {
+            return 0f;
+        }
+    }
+
+    private static double getDouble(Field f, Object on) {
+        try {
+            return f == null ? 0.0 : f.getDouble(on);
+        } catch (Throwable t) {
+            return 0.0;
+        }
+    }
+
+    private static void setFloat(Field f, Object on, float v) {
+        try {
+            if (f != null) f.setFloat(on, v);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void ensureKeys() {
+        if (keysBound || fGameSettings == null) return;
+        try {
+            Object gs = fGameSettings.get(minecraft);
+            if (gs == null) return;
+            kbAttack = gsField(gs, "keyBindAttack");
+            kbUse = gsField(gs, "keyBindUseItem");
+            kbForward = gsField(gs, "keyBindForward");
+            kbJump = gsField(gs, "keyBindJump");
+            Object any = kbAttack != null ? kbAttack : (kbForward != null ? kbForward : kbUse);
+            if (any != null) {
+                String pressed = names.fieldName(KEY_BINDING, "pressed");
+                if (pressed != null) fKeyPressed = findField(any.getClass(), pressed);
+            }
+            keysBound = true;
+        } catch (Throwable t) {
+            keysBound = true;
+        }
+    }
+
+    private Object gsField(Object gs, String mcpField) {
+        String runtime = names.fieldName(GAME_SETTINGS, mcpField);
+        if (runtime == null) return null;
+        try {
+            Field f = findField(gs.getClass(), runtime);
+            return f == null ? null : f.get(gs);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private boolean keyDown(Object kb) {
+        ensureKeys();
+        return kb != null && fKeyPressed != null && getBool(fKeyPressed, kb);
+    }
+
+    // ---- GameApi -----------------------------------------------------------
+
+    @Override
+    public boolean inGame() {
+        return minecraft != null && mcClass != null;
     }
 
     @Override
@@ -165,73 +337,76 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
     }
 
     @Override
-    public double playerX() { return playerDouble("posX"); }
-    @Override
-    public double playerY() { return playerDouble("posY"); }
-    @Override
-    public double playerZ() { return playerDouble("posZ"); }
-
-    private double playerDouble(String mcpField) {
+    public double playerX() {
         Object p = player();
-        if (p == null) return 0.0;
-        try {
-            Field f = p.getClass().getField(mcpField); // Entity defines posX/posY/posZ with official names in Lunar & 1.8.9 obf? fallback below
-            return f.getDouble(p);
-        } catch (Throwable t) {
-            return 0.0;
-        }
+        ensurePlayer(p);
+        return getDouble(fPosX, p);
     }
 
     @Override
-    public float yaw() { return playerFloat("rotationYaw"); }
+    public double playerY() {
+        Object p = player();
+        ensurePlayer(p);
+        return getDouble(fPosY, p);
+    }
+
     @Override
-    public float pitch() { return playerFloat("rotationPitch"); }
+    public double playerZ() {
+        Object p = player();
+        ensurePlayer(p);
+        return getDouble(fPosZ, p);
+    }
+
+    @Override
+    public float yaw() {
+        Object p = player();
+        ensurePlayer(p);
+        return getFloat(fYaw, p);
+    }
+
+    @Override
+    public float pitch() {
+        Object p = player();
+        ensurePlayer(p);
+        return getFloat(fPitch, p);
+    }
+
     @Override
     public void setYaw(float yaw) {
         Object p = player();
-        if (p != null) setFloat(p, "rotationYaw", yaw);
+        ensurePlayer(p);
+        setFloat(fYaw, p, yaw);
     }
+
     @Override
     public void setPitch(float pitch) {
         Object p = player();
-        if (p != null) setFloat(p, "rotationPitch", pitch);
-    }
-
-    private float playerFloat(String name) {
-        Object p = player();
-        if (p == null) return 0f;
-        try {
-            return p.getClass().getField(name).getFloat(p);
-        } catch (Throwable t) {
-            return 0f;
-        }
-    }
-
-    private void setFloat(Object p, String name, float v) {
-        try {
-            p.getClass().getField(name).setFloat(p, v);
-        } catch (Throwable ignored) {
-        }
+        ensurePlayer(p);
+        setFloat(fPitch, p, pitch);
     }
 
     @Override
     public float playerHealth() {
         Object p = player();
         if (p == null) return 0f;
+        ensurePlayer(p);
         try {
-            return p.getClass().getMethod("getHealth").invoke(p) instanceof Number
-                    ? ((Number) p.getClass().getMethod("getHealth").invoke(p)).floatValue() : 0f;
-        } catch (Throwable t) {
-            return 0f;
+            if (mGetHealth != null) {
+                Object v = mGetHealth.invoke(p);
+                if (v instanceof Number) return ((Number) v).floatValue();
+            }
+        } catch (Throwable ignored) {
         }
+        return getFloat(fHealth, p);
     }
 
     @Override
     public int playerHurtTime() {
         Object p = player();
         if (p == null) return 0;
+        ensurePlayer(p);
         try {
-            return p.getClass().getField("hurtTime").getInt(p);
+            return fHurtTime == null ? 0 : fHurtTime.getInt(p);
         } catch (Throwable t) {
             return 0;
         }
@@ -241,8 +416,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
     public boolean isSprinting() {
         Object p = player();
         if (p == null) return false;
+        ensurePlayer(p);
         try {
-            return p.getClass().getMethod("isSprinting").invoke(p) == Boolean.TRUE;
+            return mIsSprinting != null && mIsSprinting.invoke(p) == Boolean.TRUE;
         } catch (Throwable t) {
             return false;
         }
@@ -252,21 +428,34 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
     public void setSprinting(boolean sprinting) {
         Object p = player();
         if (p == null) return;
+        ensurePlayer(p);
         try {
-            p.getClass().getMethod("setSprinting", boolean.class).invoke(p, sprinting);
+            if (mSetSprinting != null) mSetSprinting.invoke(p, Boolean.valueOf(sprinting));
         } catch (Throwable ignored) {
         }
     }
 
-    @Override public boolean attackKeyDown() { return false; }
-    @Override public boolean useKeyDown() { return false; }
-    @Override public boolean forwardKeyDown() { return false; }
-    @Override public boolean jumpKeyDown() { return false; }
+    @Override
+    public boolean attackKeyDown() { return keyDown(kbAttack); }
+
+    @Override
+    public boolean useKeyDown() { return keyDown(kbUse); }
+
+    @Override
+    public boolean forwardKeyDown() { return keyDown(kbForward); }
+
+    @Override
+    public boolean jumpKeyDown() { return keyDown(kbJump); }
 
     @Override
     public void leftClick() {
         try {
-            if (mClickMouse != null) mClickMouse.invoke(minecraft);
+            if (mClickMouse != null) {
+                // clickMouse only fires when the vanilla hit cooldown (leftClickCounter) is 0; the
+                // auto clicker's own humanized rate limiter decides when a click happens.
+                if (fLeftClickCounter != null) fLeftClickCounter.setInt(minecraft, 0);
+                mClickMouse.invoke(minecraft);
+            }
         } catch (Throwable ignored) {
         }
     }
@@ -274,7 +463,10 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
     @Override
     public void rightClick() {
         try {
-            if (mRightClickMouse != null) mRightClickMouse.invoke(minecraft);
+            if (mRightClickMouse != null) {
+                if (fRightClickDelayTimer != null) fRightClickDelayTimer.setInt(minecraft, 0);
+                mRightClickMouse.invoke(minecraft);
+            }
         } catch (Throwable ignored) {
         }
     }
@@ -282,9 +474,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
     @Override
     public int fps() {
         try {
-            Field f = mcClass.getDeclaredField(table.fieldName("net/minecraft/client/Minecraft", "fpsCounter"));
-            f.setAccessible(true);
-            return f.getInt(minecraft);
+            return fFpsCounter == null ? 0 : fFpsCounter.getInt(minecraft);
         } catch (Throwable t) {
             return 0;
         }
@@ -297,24 +487,58 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
 
     @Override
     public void chat(String text) {
+        if (text == null) return;
         try {
             Object p = player();
             if (p == null) return;
-            p.getClass().getMethod("addChatMessage", Class.forName("net.minecraft.util.IChatComponent", false, mcClass.getClassLoader()))
-                    .invoke(p, Class.forName("net.minecraft.util.ChatComponentText", false, mcClass.getClassLoader())
-                            .getConstructor(String.class).newInstance(text));
+            ensureChat(p);
+            if (ctChatText != null && mAddChatMessage != null) {
+                mAddChatMessage.invoke(p, ctChatText.newInstance(text));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void ensureChat(Object player) {
+        if (chatBound) return;
+        chatBound = true;
+        try {
+            String component = names.className("net/minecraft/util/IChatComponent");
+            String text = names.className("net/minecraft/util/ChatComponentText");
+            if (component == null || text == null) return;
+            Class<?> cComponent = Class.forName(component.replace('/', '.'), false, loader);
+            Class<?> cText = Class.forName(text.replace('/', '.'), false, loader);
+            ctChatText = cText.getConstructor(String.class);
+            String method = names.methodName("net/minecraft/entity/player/EntityPlayer", "addChatMessage",
+                    "(Lnet/minecraft/util/IChatComponent;)V");
+            if (method == null) method = names.methodName(ENTITY, "addChatMessage", "(Lnet/minecraft/util/IChatComponent;)V");
+            if (method != null) mAddChatMessage = findMethod(player.getClass(), method, new Class<?>[]{cComponent});
         } catch (Throwable ignored) {
         }
     }
 
     @Override
     public void notify(String text) {
-        try {
-            mDisplayGuiScreen = mDisplayGuiScreen; // no-op reminder: notifications are rendered by the HUD
-        } catch (Throwable ignored) {
-        }
+        // Rendered by the HUD layer; chat is the fallback channel for now.
+        chat(text);
     }
 
     public Object minecraft() { return minecraft; }
-    public Object currentScreen() { return get(fCurrentScreen, null); }
+
+    public Object currentScreen() {
+        try {
+            return fCurrentScreen == null ? null : fCurrentScreen.get(minecraft);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Display name of the resolved namespace mode, for diagnostics. */
+    public String describe() {
+        return "mode=" + (names == null ? "?" : names.mode().toString())
+                + " player=" + (fPlayer != null) + " world=" + (fWorld != null)
+                + " settings=" + (fGameSettings != null) + " click=" + (mClickMouse != null)
+                + " keys=" + (kbAttack != null) + " sprint=" + (mSetSprinting != null)
+                + " hurt=" + (fHurtTime != null) + " chat=" + (ctChatText != null);
+    }
 }

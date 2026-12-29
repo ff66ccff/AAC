@@ -35,6 +35,9 @@ public final class RootState {
     private volatile long ticks;
     private ProfileStore profiles;
     private volatile String activeProfile = "default";
+    private boolean wasInWorld;
+    private int lastHurtTime;
+    private boolean lastAttackDown;
 
     private RootState() {}
 
@@ -59,7 +62,14 @@ public final class RootState {
     public synchronized void start() {
         if (running) return;
         running = true;
+        try {
+            AacLog.setFile(new java.io.File(AacPaths.logsDir(), "aac.log"));
+        } catch (Throwable ignored) {
+        }
         I18n.get();
+        if (modules.all().isEmpty()) {
+            dev.aac.core.modules.Modules.register(modules);
+        }
         ProfileStore store = new ProfileStore(AacPaths.profilesDir().toPath());
         this.profiles = store;
         if (!store.list().contains(activeProfile)) {
@@ -72,7 +82,7 @@ public final class RootState {
         Profile p = store.loadOrDefault(activeProfile);
         modules.loadState(p.state());
         AacLog.info("root started: env=" + environment + " version=" + version + " profile=" + activeProfile
-                + " modules=" + modules.all().size());
+                + " modules=" + modules.all().size() + " enabled=" + modules.enabled().size());
     }
 
     /** Driven by the bridge on every client tick. */
@@ -80,6 +90,33 @@ public final class RootState {
         ticks++;
         GameApi api = game;
         if (api == null) return;
+        boolean inWorld = false;
+        try {
+            inWorld = api.inGame() && api.inWorld();
+        } catch (RuntimeException ignored) {
+        }
+        if (inWorld != wasInWorld) {
+            wasInWorld = inWorld;
+            if (inWorld) {
+                modules.dispatchWorldJoin(api);
+            } else {
+                modules.dispatchWorldLeave(api);
+            }
+        }
+        if (inWorld) {
+            try {
+                int hurt = api.playerHurtTime();
+                if (hurt > lastHurtTime) modules.dispatchDamage(api);
+                lastHurtTime = hurt;
+                boolean attack = api.attackKeyDown();
+                if (attack && !lastAttackDown) modules.dispatchAttack(api);
+                lastAttackDown = attack;
+            } catch (RuntimeException ignored) {
+            }
+        } else {
+            lastHurtTime = 0;
+            lastAttackDown = false;
+        }
         modules.tick(api);
     }
 
