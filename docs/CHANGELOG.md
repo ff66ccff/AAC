@@ -1,3 +1,12 @@
+## 最新一期 · ESP 分项显示、Radar 设置与文档校验
+
+- ESP 按模块分别控制显示。符合 `tracers` 条件的目标会显示方框和追踪线，其余目标可由 `player_esp` 在 `BOX` 或 `BOTH` 模式下单独绘制方框。`nametags` 可独立显示名称，血量大于零时附上血量值。同一目标只需投影一次。
+- `NametagScaleModel` 根据距离计算标签的缩放比例和透明度。`OverlayRenderer` 目前只使用透明度，标签在 32 到 64 格之间逐渐淡出。
+- Radar 读取模块设置，可切换圆形或方形（`mode`）、调整大小（`scale`）和探测范围（`range`），并分别控制玩家（`players`）和其他生物（`mobs`）的显示。
+- 新增三个模型。`KeyChordModel` 支持匹配和格式化最多四个键的组合。`PotionColorModel` 按药水效果 ID 提供显示颜色。`BlockFaceModel` 根据法向量识别方块面，并计算该面的中心点和相邻方块的放置坐标。
+- 新增 [`tools/check_docs.py`](../tools/check_docs.py)，对照 `Modules.ids()` 和 `en_us.json` 校验文档中的模块总数和翻译键数，默认跳过更新日志和验证记录。
+- 新增[使用示例](EXAMPLES.md)，介绍档案切换、HUD 布局和按键绑定。[故障排查](TROUBLESHOOTING.md) 按症状列出注入失败、HUD 不显示和配置校验失败等问题的排查步骤。
+
 ## 最新一期 · 四项模型、注册测试与实测记录
 
 - 新增并测试 `TabListModel`（`modules/aac-core/src/main/java/dev/aac/core/modules/hud/TabListModel.java`）、`ChatMessageSplitModel`（`modules/aac-core/src/main/java/dev/aac/core/modules/hud/ChatMessageSplitModel.java`）、`ArmorSwapSelectorModel`（`modules/aac-core/src/main/java/dev/aac/core/modules/inventory/ArmorSwapSelectorModel.java`）和 `AimSmoothingModel`（`modules/aac-core/src/main/java/dev/aac/core/modules/AimSmoothingModel.java`），覆盖对应的清理、分段、选择与平滑边界。
