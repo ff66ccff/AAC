@@ -107,6 +107,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     // World.playerEntities list, bound on first search for an aim assist fallback target.
     private Field fPlayerEntities;
     private boolean playerEntitiesBound;
+    private Field fLoadedEntities, fLoadedTileEntities;
 
     // Key bindings, bound on first use (gameSettings may be created after the bridge installs).
     private boolean keysBound;
@@ -3544,6 +3545,162 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             // A changing world can interrupt iteration. Still filter the snapshots already collected.
         }
         return players == null ? out : filterBotTargets(antiBot, this, players);
+    }
+
+    @Override
+    public List<EspTarget> itemTargets() {
+        try {
+            Object w = world();
+            if (w == null) return new ArrayList<>();
+            if (fLoadedEntities == null) {
+                String field = names.fieldName(WORLD, "loadedEntityList");
+                fLoadedEntities = field == null ? null : findField(w.getClass(), field);
+            }
+            Object raw = fLoadedEntities == null ? null : fLoadedEntities.get(w);
+            return itemTargetsFrom(raw, names);
+        } catch (Throwable ignored) {
+            return new ArrayList<>();
+        }
+    }
+
+    @Override
+    public List<EspTarget> storageTargets() {
+        try {
+            Object w = world();
+            if (w == null) return new ArrayList<>();
+            if (fLoadedTileEntities == null) {
+                String field = names.fieldName(WORLD, "loadedTileEntityList");
+                fLoadedTileEntities = field == null ? null : findField(w.getClass(), field);
+            }
+            Object raw = fLoadedTileEntities == null ? null : fLoadedTileEntities.get(w);
+            return storageTargetsFrom(raw, names);
+        } catch (Throwable ignored) {
+            return new ArrayList<>();
+        }
+    }
+
+    static List<EspTarget> itemTargetsFrom(Object raw, NameResolver names) {
+        List<EspTarget> out = new ArrayList<>();
+        if (!(raw instanceof Iterable) || names == null) return out;
+        try {
+            int inspected = 0;
+            for (Object entity : (Iterable<?>) raw) {
+                if (++inspected > 256) break;
+                if (entity == null || !isEntityItem(entity.getClass(), names)) continue;
+                Class<?> type = entity.getClass();
+                double x = reflectedNumber(entity, type, names, ENTITY, "posX");
+                double y = reflectedNumber(entity, type, names, ENTITY, "posY");
+                double z = reflectedNumber(entity, type, names, ENTITY, "posZ");
+                String label = null;
+                try {
+                    String method = names.methodName("net/minecraft/entity/item/EntityItem", "getEntityItem",
+                            "()Lnet/minecraft/item/ItemStack;");
+                    Method getter = findMethod(type, method, new Class<?>[0]);
+                    Object stack = getter == null ? null : getter.invoke(entity);
+                    if (stack != null) {
+                        String display = names.methodName(STACK, "getDisplayName", "()Ljava/lang/String;");
+                        Method displayName = findMethod(stack.getClass(), display, new Class<?>[0]);
+                        Object value = displayName == null ? null : displayName.invoke(stack);
+                        if (value instanceof String) label = (String) value;
+                    }
+                } catch (Throwable ignored) { }
+                if (label == null || label.isEmpty()) label = "Item";
+                out.add(new EspTarget(x, y, z, 0.25, 0.25, label, 0.0, false, 0.0));
+            }
+        } catch (Throwable ignored) {
+            return new ArrayList<>();
+        }
+        return out;
+    }
+
+    static List<EspTarget> storageTargetsFrom(Object raw, NameResolver names) {
+        List<EspTarget> out = new ArrayList<>();
+        if (!(raw instanceof Iterable) || names == null) return out;
+        try {
+            int inspected = 0;
+            for (Object tile : (Iterable<?>) raw) {
+                if (++inspected > 256) break;
+                if (tile == null) continue;
+                String typeName = storageType(tile.getClass(), names);
+                if (typeName == null) continue;
+                double[] pos = tilePosition(tile, names);
+                if (pos == null) continue;
+                out.add(new EspTarget(pos[0] + 0.5, pos[1] + 0.5, pos[2] + 0.5,
+                        1.0, 1.0, typeName, 0.0, false, 0.0));
+            }
+        } catch (Throwable ignored) {
+            return new ArrayList<>();
+        }
+        return out;
+    }
+
+    private static boolean isEntityItem(Class<?> type, NameResolver names) {
+        String mapped = names.className("net/minecraft/entity/item/EntityItem");
+        for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+            if (c.getSimpleName().contains("EntityItem") || c.getName().replace('.', '/').equals(mapped)) return true;
+        }
+        return false;
+    }
+
+    private static String storageType(Class<?> type, NameResolver names) {
+        for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+            String name = c.getSimpleName();
+            String runtimeName = c.getName().replace('.', '/');
+            if (matchesTileClass(runtimeName, name, names, "TileEntityEnderChest")) return "Ender Chest";
+            if (matchesTileClass(runtimeName, name, names, "TileEntityChest")) return "Chest";
+            if (matchesTileClass(runtimeName, name, names, "TileEntityFurnace")) return "Furnace";
+            if (matchesTileClass(runtimeName, name, names, "TileEntityHopper")) return "Hopper";
+            if (matchesTileClass(runtimeName, name, names, "TileEntityDispenser")) return "Dispenser";
+            if (matchesTileClass(runtimeName, name, names, "TileEntityDropper")) return "Dropper";
+            if (matchesTileClass(runtimeName, name, names, "TileEntityBrewingStand")) return "Brewing Stand";
+        }
+        return null;
+    }
+
+    private static boolean matchesTileClass(String runtimeName, String simpleName,
+                                            NameResolver names, String mcpSimpleName) {
+        if (simpleName.contains(mcpSimpleName)) return true;
+        String owner = "net/minecraft/tileentity/" + mcpSimpleName;
+        String mapped = names.className(owner);
+        return mapped != null && runtimeName.equals(mapped);
+    }
+
+    private static double[] tilePosition(Object tile, NameResolver names) {
+        try {
+            Class<?> type = tile.getClass();
+            String posName = names.fieldName("net/minecraft/tileentity/TileEntity", "pos");
+            Field posField = posName == null ? null : findField(type, posName);
+            Object pos = posField == null ? null : posField.get(tile);
+            if (pos != null) {
+                String owner = "net/minecraft/util/Vec3i";
+                Method mx = findMethod(pos.getClass(), names.methodName(owner, "getX", "()I"), new Class<?>[0]);
+                Method my = findMethod(pos.getClass(), names.methodName(owner, "getY", "()I"), new Class<?>[0]);
+                Method mz = findMethod(pos.getClass(), names.methodName(owner, "getZ", "()I"), new Class<?>[0]);
+                if (mx != null && my != null && mz != null) {
+                    return new double[]{((Number) mx.invoke(pos)).doubleValue(),
+                            ((Number) my.invoke(pos)).doubleValue(), ((Number) mz.invoke(pos)).doubleValue()};
+                }
+            }
+            Field fx = findField(type, names.fieldName("net/minecraft/tileentity/TileEntity", "xCoord"));
+            Field fy = findField(type, names.fieldName("net/minecraft/tileentity/TileEntity", "yCoord"));
+            Field fz = findField(type, names.fieldName("net/minecraft/tileentity/TileEntity", "zCoord"));
+            if (fx == null) fx = findField(type, "xCoord");
+            if (fy == null) fy = findField(type, "yCoord");
+            if (fz == null) fz = findField(type, "zCoord");
+            if (fx == null || fy == null || fz == null) return null;
+            return new double[]{((Number) fx.get(tile)).doubleValue(), ((Number) fy.get(tile)).doubleValue(),
+                    ((Number) fz.get(tile)).doubleValue()};
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static double reflectedNumber(Object target, Class<?> type, NameResolver names,
+                                          String owner, String fieldName) {
+        try {
+            Field field = findField(type, names.fieldName(owner, fieldName));
+            return field == null ? 0.0 : ((Number) field.get(target)).doubleValue();
+        } catch (Throwable ignored) { return 0.0; }
     }
 
     @Override

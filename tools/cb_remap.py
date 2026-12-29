@@ -261,6 +261,42 @@ def member_score(old_member, new_member, pairs, kind):
     return 0.55 * desc + 0.25 * max(0.0, size) + 0.10 * length + 0.10 * access
 
 
+def aligned_members(old_items, new_items, pairs, kind):
+    """Align declaration-order members, retaining duplicate primitive shapes."""
+    gap = -0.72 if kind == 'field' else -0.58
+    n, m = len(old_items), len(new_items)
+    dp = [[0.0] * (m + 1) for _ in range(n + 1)]
+    back = [[None] * (m + 1) for _ in range(n + 1)]
+    for i in range(1, n + 1):
+        dp[i][0] = dp[i - 1][0] + gap; back[i][0] = 'up'
+    for j in range(1, m + 1):
+        dp[0][j] = dp[0][j - 1] + gap; back[0][j] = 'left'
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            a, b = old_items[i - 1], new_items[j - 1]
+            sim = member_score(a, b, pairs, kind)
+            if descriptor_shape(a['desc'], pairs) == descriptor_shape(b['desc'], pairs):
+                sim += 0.55
+            if kind == 'method' and a['code_size'] == b['code_size']:
+                sim += 0.35
+            choices = [(dp[i - 1][j - 1] + sim, 'diag'),
+                       (dp[i - 1][j] + gap, 'up'),
+                       (dp[i][j - 1] + gap, 'left')]
+            dp[i][j], back[i][j] = max(choices, key=lambda x: x[0])
+    pairs_out = {}
+    i, j = n, m
+    while i or j:
+        move = back[i][j]
+        if move == 'diag':
+            pairs_out[old_items[i - 1]['name'], old_items[i - 1]['desc']] = new_items[j - 1]
+            i -= 1; j -= 1
+        elif move == 'up':
+            i -= 1
+        else:
+            j -= 1
+    return pairs_out
+
+
 def source_literals(paths):
     values = set()
     for path in paths:
@@ -294,6 +330,9 @@ def build_member_report(old_classes, new_classes, pairs, names):
                              'kind': kind, 'old_desc': old_member['desc'],
                              'status': 'new-owner-unresolved', 'candidates': []})
                 continue
+            aligned = aligned_members(old_classes[owner]['fields' if kind == 'field' else 'methods'],
+                                     target_cls[kind], pairs, kind)
+            aligned_member = aligned.get((old_member['name'], old_member['desc']))
             candidates = sorted(
                 ((member_score(old_member, candidate, pairs, kind), candidate)
                  for candidate in target_cls[kind]), reverse=True,
@@ -302,6 +341,9 @@ def build_member_report(old_classes, new_classes, pairs, names):
                 'old_owner': owner, 'new_owner': new_owner, 'old_member': member_name,
                 'kind': kind, 'old_desc': old_member['desc'],
                 'old_code_size': old_member['code_size'],
+                'aligned': ({'name': aligned_member['name'], 'desc': aligned_member['desc'],
+                             'code_size': aligned_member['code_size']}
+                            if aligned_member else None),
                 'candidates': [{'name': c['name'], 'desc': c['desc'],
                                 'code_size': c['code_size'], 'score': round(s, 6)}
                                for s, c in candidates[:8]],
@@ -380,18 +422,20 @@ def main():
                                           source_literals(args.source))
         members_out = args.members_out or os.path.splitext(args.out)[0] + '_members.tsv'
         with open(members_out, 'w', encoding='utf-8', newline='') as f:
-            f.write('# oldOwner\tnewOwner\tkind\toldMember\toldDesc\toldCodeSize\tcandidateNewMember\tcandidateDesc\tcandidateCodeSize\tscore\trank\n')
+            f.write('# oldOwner\tnewOwner\tkind\toldMember\toldDesc\toldCodeSize\talignedNewMember\talignedDesc\talignedCodeSize\tcandidateNewMember\tcandidateDesc\tcandidateCodeSize\tscore\trank\n')
             for row in member_rows:
                 if not row.get('candidates'):
-                    f.write('%s\t%s\t%s\t%s\t%s\t%s\t\t\t\t\t%s\n' %
+                    f.write('%s\t%s\t%s\t%s\t%s\t%s\t\t\t\t\t\t\t\t%s\n' %
                             (row['old_owner'], row.get('new_owner', ''), row['kind'],
                              row['old_member'], row['old_desc'], row.get('old_code_size', ''),
                              row.get('status', 'unresolved')))
                     continue
                 for rank, candidate in enumerate(row['candidates'], 1):
-                    f.write('%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%.6f\t%d\n' %
+                    aligned = row.get('aligned') or {}
+                    f.write('%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%.6f\t%d\n' %
                             (row['old_owner'], row['new_owner'], row['kind'], row['old_member'],
-                             row['old_desc'], row['old_code_size'], candidate['name'],
+                             row['old_desc'], row['old_code_size'], aligned.get('name', ''),
+                             aligned.get('desc', ''), aligned.get('code_size', ''), candidate['name'],
                              candidate['desc'], candidate['code_size'], candidate['score'], rank))
         print('wrote:', members_out, 'rows:', len(member_rows))
     with open(json_out, 'w', encoding='utf-8') as f:

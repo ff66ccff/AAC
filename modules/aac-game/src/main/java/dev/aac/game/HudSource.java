@@ -27,6 +27,16 @@ interface HudSource {
     /** Nearby entities for the ESP/tracer overlay; empty when unsupported or not in world. */
     java.util.List<EspTarget> espTargets();
 
+    /** Dropped item stacks for Item ESP; unsupported clients return no item targets. */
+    default java.util.List<EspTarget> itemTargets() {
+        return java.util.Collections.emptyList();
+    }
+
+    /** Loaded storage tile entities for Storage ESP; unsupported clients return no targets. */
+    default java.util.List<EspTarget> storageTargets() {
+        return java.util.Collections.emptyList();
+    }
+
     /** Recent block render records, oldest first. Unsupported clients have no records. */
     default java.util.List<VanillaBridge.BlockRecord> blockRecords() {
         return java.util.Collections.emptyList();

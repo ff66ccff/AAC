@@ -71,6 +71,18 @@ class AgentCoreTest {
     }
 
     @Test
+    void environmentDetectionUsesClientPriorityAndHandlesEmptyInput() {
+        assertEquals(dev.aac.api.Environment.LUNAR, HookPlan.detectEnvironment(Arrays.asList(
+                "optifine.OptiFineClassTransformer", "net.minecraftforge.Loader",
+                "com.cheatbreaker.Client", "com.moonsworth.lunar.Client")));
+        assertEquals(dev.aac.api.Environment.CHEATBREAKER, HookPlan.detectEnvironment(Arrays.asList(
+                "optifine.OptiFineClassTransformer", "net.minecraftforge.Loader", "Start")));
+        assertEquals(dev.aac.api.Environment.FORGE, HookPlan.detectEnvironment(Arrays.asList(
+                "optifine.OptiFineClassTransformer", "net.minecraftforge.Loader")));
+        assertEquals(dev.aac.api.Environment.VANILLA, HookPlan.detectEnvironment(Collections.emptyList()));
+    }
+
+    @Test
     void overlayPlanCoversAllNamespaces() {
         List<HookPlan.Target> obf = HookPlan.overlay1889(dev.aac.api.Namespace.OBF);
         assertEquals(1, obf.size());

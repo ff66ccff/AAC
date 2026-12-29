@@ -30,6 +30,20 @@ class HookPipelineTest extends BridgeTestFixture {
     }
 
     @Test
+    void runtimeSummaryReportsNullClientAndHookCounters() throws Exception {
+        GameRuntime runtime = attachFreshRuntime();
+        assertEquals("started=false ticks=0 renders=0 overlays=0 guiInputs=0 avgTickMs=0.00 mc=null",
+                runtime.summary());
+
+        runtime.onHook("clientRender", new Object());
+        runtime.onHook("guiRender", new Object());
+        runtime.onHook("guiInput", new Object());
+
+        assertTrue(runtime.summary().contains("started=false ticks=0 renders=1 overlays=1 guiInputs=1"));
+        assertTrue(runtime.summary().endsWith("mc=null"));
+    }
+
+    @Test
     void firstTickInstallsOnceAndOnlyRenderHooksForwardToOverlay() throws Exception {
         GameRuntime runtime = attachFreshRuntime();
         List<Object> installs = new ArrayList<>(), ticks = new ArrayList<>(), overlays = new ArrayList<>();

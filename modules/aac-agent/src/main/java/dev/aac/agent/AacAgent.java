@@ -5,7 +5,7 @@ import dev.aac.api.Namespace;
 
 import java.lang.instrument.Instrumentation;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +19,7 @@ public final class AacAgent {
     private static volatile Instrumentation instrumentation;
     private static volatile GameTransformer transformer;
     private static volatile boolean lunarHost;
+    private static volatile Map<String, List<HookSpec>> nativeSpecs;
 
     private AacAgent() {}
 
@@ -119,6 +120,61 @@ public final class AacAgent {
 
     public static GameTransformer transformer() {
         return transformer;
+    }
+
+    /**
+     * Native JVMTI entry point used when the Attach API is disabled. The native helper loads
+     * this jar on the bootstrap search path, calls this method, and then routes
+     * ClassFileLoadHook bytes through {@link #nativeTransform(String, byte[])}.
+     */
+    public static synchronized boolean nativeAttach(String[] loadedClassNames) {
+        if (installed) {
+            AgentLog.warn("native attach skipped: AAC agent is already installed");
+            return false;
+        }
+        installed = true;
+        nativeSpecs = buildSpecs();
+        lunarHost = detectLunarHost();
+        List<String> loaded = loadedClassNames == null
+                ? new ArrayList<String>()
+                : Arrays.asList(loadedClassNames);
+        Environment env = HookPlan.detectEnvironment(loaded);
+        if (lunarHost) env = Environment.LUNAR;
+        AgentLog.start("native-inject");
+        try {
+            AgentLog.info("detected environment: " + env + " (java " + System.getProperty("java.version") + ")");
+            if (nativeSpecs.isEmpty()) AgentLog.warn("no hook plan");
+            AgentLog.info("plan: " + describe(nativeSpecs));
+            dev.aac.game.GameBootstrap.attachToAgent();
+            AgentLog.info("AAC agent installed (native-inject), JVMTI ClassFileLoadHook bridge ready");
+            return true;
+        } catch (Throwable t) {
+            AgentLog.error("native agent install failed", t);
+            return false;
+        }
+    }
+
+    /** Returns the class owners that the native side should retransform immediately. */
+    public static String[] nativeTargets() {
+        Map<String, List<HookSpec>> specs = nativeSpecs;
+        if (specs == null || specs.isEmpty()) return new String[0];
+        return specs.keySet().toArray(new String[0]);
+    }
+
+    /** Applies the existing AAC patcher to bytes supplied by JVMTI ClassFileLoadHook. */
+    public static byte[] nativeTransform(String owner, byte[] bytes) {
+        Map<String, List<HookSpec>> specs = nativeSpecs;
+        if (owner == null || bytes == null || specs == null) return null;
+        List<HookSpec> mine = specs.get(owner);
+        if (mine == null || mine.isEmpty()) return null;
+        try {
+            byte[] out = BytecodePatcher.patch(bytes, mine);
+            if (out != null) AgentLog.info("patched " + owner + " (native JVMTI, " + mine.size() + " hook spec(s))");
+            return out;
+        } catch (Throwable t) {
+            AgentLog.error("native transform failed for " + owner, t);
+            return null;
+        }
     }
 
     static synchronized void install(Instrumentation inst, String args, String mode) {

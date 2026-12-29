@@ -68,6 +68,24 @@ class CbBridgeInventoryTest {
         assertNull(armorStats(bridge, helmet, 318, 3));
     }
 
+    @Test
+    void armorStatsClampsBrokenDurabilityAndUsesSafeDefaults() throws Exception {
+        CbBridge bridge = new CbBridge();
+
+        Object unknownDurability = armorStats(bridge, new FakeStack(0, 99, null), 298, 3);
+        assertNotNull(unknownDurability);
+        assertEquals("", stat(unknownDurability, "name"));
+        assertEquals(1, stat(unknownDurability, "durability"));
+        assertEquals(1, stat(unknownDurability, "maxDurability"));
+        assertEquals(100, stat(unknownDurability, "percent"));
+
+        Object overDamaged = armorStats(bridge, new FakeStack(100, 150, "Broken Cap"), 298, 3);
+        assertNotNull(overDamaged);
+        assertEquals(0, stat(overDamaged, "durability"));
+        assertEquals(100, stat(overDamaged, "maxDurability"));
+        assertEquals(0, stat(overDamaged, "percent"));
+    }
+
     private static boolean matchesItem(String name, String keyword) throws Exception {
         Method method = CbBridge.class.getDeclaredMethod("matchesItem", String.class, String.class);
         method.setAccessible(true);
