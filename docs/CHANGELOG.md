@@ -1,6 +1,6 @@
 # AAC 更新日志
 
-本文按阶段记录截至 `4a0d1a6` 的变更，模块清单和文档索引以该提交为准。
+本文按阶段记录截至 `123610d` 的变更，模块清单和文档索引以该提交为准。
 
 ## M0 · 工程骨架
 
@@ -41,17 +41,19 @@
 - **ClickGUI**（`c70f1bd`、`c0362fb`）支持按分类浏览、搜索和开关模块，切换中英文、轮换已保存的档案及设置模块按键绑定。标题主菜单也可打开面板。
 - **HUD 编辑器**（`b9c8d4c`）支持拖动组件调整位置、右键重置布局，并通过 `hud.json` 保存和恢复布局。
 
-## 内置模块 · 24 个
+## 内置模块 · 39 个
 
-首批注册了 6 个模块（`3233ff2`），随后扩充至 10 个（`c70f1bd`）、14 个（`381a967`）和 24 个（`4a0d1a6`）。下表按 [`Modules.createAll()`](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的顺序列出模块 ID，分类取自各模块的 `category()`。
+首批注册了 6 个模块（`3233ff2`），随后扩充至 10 个（`c70f1bd`）、14 个（`381a967`）和 24 个（`4a0d1a6`）。`123610d` 又注册了 15 个模块，合计 39 个。
+
+下表按 [`Modules.createAll()`](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的顺序列出模块 ID，分类取自各模块的 `category()`。
 
 | 分类 | 数量 | 模块 ID |
 | --- | ---: | --- |
-| 战斗 | 10 | `aim_assist`、`auto_clicker`、`hit_select`、`w_tap`、`velocity`、`no_hit_delay`、`reach`、`right_clicker`、`triggerbot`、`anti_bot` |
-| 移动 | 6 | `sprint`、`strafe`、`no_jump_delay`、`fake_lag`、`bridge_assist`、`scaffold` |
-| 渲染 | 2 | `fullbright`、`tracers` |
-| 物品栏 | 5 | `auto_armor`、`auto_tool`、`throw_pot`、`auto_heal`、`auto_totem` |
-| 世界 | 1 | `chat_spammer` |
+| 战斗 | 11 | `aim_assist`、`auto_clicker`、`hit_select`、`w_tap`、`velocity`、`no_hit_delay`、`reach`、`right_clicker`、`triggerbot`、`anti_bot`、`anti_fireball` |
+| 移动 | 10 | `sprint`、`strafe`、`no_jump_delay`、`fake_lag`、`bridge_assist`、`scaffold`、`anti_afk`、`auto_pearl`、`block_in`、`timer` |
+| 渲染 | 3 | `fullbright`、`tracers`、`hitboxes` |
+| 物品栏 | 8 | `auto_armor`、`auto_tool`、`throw_pot`、`auto_heal`、`auto_totem`、`auto_eat`、`chest_stealer`、`refill` |
+| 世界 | 7 | `chat_spammer`、`fast_place`、`fastbreak`、`time_changer`、`weather_changer`、`auto_respawn`、`auto_reconnect` |
 
 ## 工具脚本与文档
 
@@ -63,6 +65,7 @@
 ### 文档索引
 
 - **项目概览** · [README](../README.md)、[路线图](ROADMAP.md)、[功能矩阵](FEATURE_MATRIX.md)
-- **架构与兼容性** · [架构](ARCHITECTURE.md)、[CheatBreaker 调研与实测](CB_FINDINGS.md)、[反检测与性能说明](ANTI_DETECTION.md)
-- **使用指南** · [模块参考](MODULES.md)、[GUI 与 HUD](GUI.md)、[配置与档案](CONFIGURATION.md)
+- **架构与兼容性** · [架构](ARCHITECTURE.md)、[游戏桥接](BRIDGE.md)、[兼容性矩阵](COMPATIBILITY.md)、[CheatBreaker 调研与实测](CB_FINDINGS.md)
+- **使用指南** · [模块参考](MODULES.md)、[GUI 与 HUD](GUI.md)、[按键指南](KEYBINDS.md)、[配置与档案](CONFIGURATION.md)、[常见问题](FAQ.md)
+- **开发与性能** · [开发指南](DEVELOPMENT.md)、[核心 API](API.md)、[反检测与性能说明](ANTI_DETECTION.md)、[性能与测量](PERFORMANCE.md)
 - **启动与验证** · [Launcher](LAUNCHER.md)、[工具说明](../tools/README.md)、[测试与集成验证](TESTING.md)

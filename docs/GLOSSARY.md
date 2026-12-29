@@ -1,0 +1,74 @@
+# AAC 中英术语表 / Glossary
+
+本表按 AAC 仓库中的用法解释术语。模块名尽量沿用界面英文；反引号中的标识可用于查找源码和配置。默认注册以 [`Modules.java`](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 为准。默认注册、存在核心模型、接入游戏桥接和通过真实客户端验证是不同的状态。
+
+## 模块、界面与配置
+
+| 术语 | 英文 | 解释 |
+| --- | --- | --- |
+| 模块 | Module | 可独立启停的功能单元，继承 `AacModule`，有稳定 ID、分类和可选设置。模块管理器向已启用的模块分发相应事件。 |
+| 模块分类 | Module Category | ClickGUI 的顶层分组。`Category` 按顺序定义战斗（Combat）、移动（Movement）、渲染（Render）、世界（World）、物品栏（Inventory）和 HUD。 |
+| 设置 | Setting | 模块的可配置参数，例如开关、数值和模式。`Setting` 定义类型和默认值，数值设置还可定义范围和步长。 |
+| 按键绑定 | Key Binding / Keybind | 将某个键关联到一个动作。AAC 的模块 `keybind` 用于切换模块；Minecraft 的 `KeyBinding` 则对应攻击、使用物品等游戏动作。 |
+| 档案 / 预设 | Profile / Preset | 档案是有名称的配置快照，可保存模块启停、设置和按键绑定；预设是预先配好的一组值，例如 `legit.json` 和 `balanced.json`。 |
+| 抬头显示（HUD） | Heads-Up Display (HUD) | 叠加在游戏画面上的信息层，可显示坐标、已启用模块、按键等；盔甲、药水和准星目标等组件还需要桥接提供数据。 |
+| 点击界面（ClickGUI） | ClickGUI | 游戏内可用鼠标操作的配置面板，用于按分类浏览或搜索模块、切换模块、修改设置和绑定按键。 |
+| HUD 编辑器 | HUD Editor | 调整 HUD 布局的界面。游戏内可拖动组件、重置位置；布局保存在独立的 `hud.json` 中。 |
+
+## 架构与运行时
+
+| 术语 | 英文 | 解释 |
+| --- | --- | --- |
+| 命名空间 | Namespace | 运行中 JVM 使用的一套类名和成员名。相同游戏符号在 OBF、SRG、NAMED 和 CB 环境中可能有不同名称。 |
+| 混淆命名（OBF） | Obfuscated Names (OBF) | 原版或独立 OptiFine 1.8.9 JAR 使用的混淆名称；AAC 通过映射表将 MCP 键换成运行时符号。 |
+| SRG 命名 | SRG Names | Forge 1.8.9 的运行时命名。AAC 的桥接保留 MCP 类名，把字段和方法解析成 `field_*`、`func_*` 等名称。 |
+| 具名命名（NAMED） | Named / MCP Names | 游戏运行时保留可读的 MCP 类名与成员名；解析器原样使用这些名称。仓库以 Lunar 1.8.9 为例。 |
+| CheatBreaker 命名（CB） | CheatBreaker Names (CB) | CheatBreaker 自有的混淆命名，可能随构建变化。当前通用 CB 映射表只覆盖类名，部分成员由专用桥接处理。 |
+| 映射表 | Mapping Table | 将 MCP 类、字段、方法查找键对应到运行时符号的数据表。AAC 使用按版本组织的 TSV；方法查找还使用描述符区分签名。 |
+| 钩子（hook） | Hook | 在游戏执行到某个位置时交出事件的接入点。AAC 的 tick 和渲染 hook 会把事件转交给运行时，再由桥接分发。 |
+| 启动时入口（premain） | `premain` | JVM 加载启动时指定的 Java agent 后、应用主入口运行前调用的入口。 |
+| 热附加（热 attach） | Hot Attach / Dynamic Attach | 在游戏 JVM 已运行时加载 agent 的方式；JVM 调用 `agentmain`，无需重启游戏。 |
+| Java 代理（agent） | Java Agent | 加载到目标 JVM 中、可使用 Java Instrumentation 的组件。`aac-agent` 负责安装字节码转换器和 hook。 |
+| 字节码改写 | Bytecode Transformation | 在类加载或重转换时修改 JVM 字节码。AAC 使用 ASM 在匹配的方法中插入事件分发代码。 |
+| 重转换 | Class Retransformation | 让已加载且允许修改的类重新经过转换器；热附加时可用它处理已经加载的目标类。 |
+| 注入 | Injection | 本仓库中指把 AAC 加载进游戏 JVM 并接入游戏运行流程，涵盖启动时加载和热附加。字节码改写是安装 hook 的一个环节。 |
+| 游戏桥接 / 游戏接口 | Game Bridge / `GameApi` | `GameApi` 是核心用来读取游戏状态或请求操作的接口；`VanillaBridge`、`CbBridge` 等适配器负责对接具体游戏客户端。 |
+| 游戏刻 | Tick | 游戏逻辑的一次更新，与渲染一帧是不同的事件。AAC 在 tick 中采样状态并驱动模块回调。 |
+| 事件边沿检测 | Event Edge Detection | 比较相邻 tick 的状态来推断事件，例如攻击键由未按到按下、受伤计时上升、世界状态切换。攻击键上升沿不代表实际命中。 |
+| 拟真层 | Humanization Layer | `aac-core` 中的 `human` 数学模型，用于描述点击节奏、视角轨迹和抖动等行为变化。模型本身不代表通过反作弊验证。 |
+| 每秒点击数（CPS） | Clicks Per Second (CPS) | 点击频率的单位。Auto Clicker 有目标 CPS，并可按最近一秒发出的点击请求估算 CPS；请求数不等于命中数。 |
+
+## 功能与模块
+
+| 术语 | 英文 | 解释 |
+| --- | --- | --- |
+| 攻击距离 | Reach | 衡量可攻击目标的距离。`reach` 在通用桥接的左击路径中检查准星已有目标的距离，不延长准星射线。 |
+| 击退控制 | Velocity | `velocity` 在受伤计时上升时按配置调整水平与垂直速度分量，从而改变所受击退。 |
+| 疾跑重置 | W-Tap | `w_tap` 在收到攻击事件后按条件取消一次疾跑，通过疾跑状态模拟重置，不实际松开再按下 W。 |
+| 命中选择 | Hit Select | `hit_select` 根据模式和受伤后的时间窗口决定是否放行桥接左击，不拦截所有手动攻击，也不确认命中。 |
+| 自动点击 | Auto Clicker | `auto_clicker` 在游戏 tick 中按配置节奏请求左键点击，可要求按住攻击键才工作。 |
+| 瞄准辅助 | Aim Assist | `aim_assist` 根据目标提供者返回的角度逐步调整视角。 |
+| 准星触发攻击 | Triggerbot | `triggerbot` 在准星指向符合条件的实体时请求左键攻击。 |
+| 反假人 | Anti Bot | `anti_bot` 从候选目标中筛除疑似假人；模块提供过滤判断，不删除游戏实体。 |
+| 取消攻击间隔 | No Hit Delay | `no_hit_delay` 按模式和 tick 间隔判断是否放行桥接左击，不等于移除目标的受伤无敌时间。 |
+| 自动右键 | Right Clicker | `right_clicker` 按配置请求右键动作，例如使用手中物品。 |
+| 疾跑 | Sprint | `sprint` 在条件满足且玩家尚未疾跑时请求开启疾跑。 |
+| 空中转向 | Strafe | `strafe` 的核心模型调整前后和横向输入分量；模型输出与游戏内写回是两个环节。 |
+| 取消跳跃间隔 | No Jump Delay | `no_jump_delay` 处理连续跳跃之间的等待。 |
+| 全亮 | Fullbright | `fullbright` 提高昏暗区域的可见度；通用桥接调整 gamma，并在禁用时恢复此前保存的亮度。 |
+| 追踪线 / 实体连线 | Tracers | `tracers` 为选定实体绘制指示线；AAC 也用此模块开关控制同一渲染路径上的方框与标签。 |
+| 实体标记（ESP） | Entity ESP | 用方框、连线或标签突出显示实体的渲染方式。AAC 的实体投影绘制依赖 `HudSource`，并由 `tracers` 驱动；没有默认注册的独立 ESP 模块。 |
+| 搭路 | Scaffold | 移动时自动在脚下铺方块的功能。`scaffold` 已注册，核心提供脚下方块位置计算和放置条件判断。 |
+| 搭桥辅助 | Bridge Assist | `bridge_assist` 为手动搭桥提供辅助，例如在满足条件时请求潜行；与以自动铺路为目标的 Scaffold 不同。 |
+| 模拟延迟 | Fake Lag | 指暂缓发送移动更新的功能。`fake_lag` 已注册，核心提供延迟判定与时长；这不代表已接入网络发送。 |
+| 游戏刻速率调节 | Timer | 通过倍率调整客户端 tick 速率。`timer` 默认注册；通用桥接在成功绑定计时器字段后写入倍率。 |
+| 自动穿甲 | Auto Armor | 按防御、耐久等条件选出更合适的盔甲。`auto_armor` 的核心提供评分和换装判断。 |
+| 自动选工具 | Auto Tool | 根据挖掘场景选择工具。`auto_tool` 的核心提供快捷栏槽位评估和切换判断。 |
+| 自动投药 | Throw Potion / Throw Pot | `throw_pot` 根据生命值、药水数量等条件判断是否尝试投药。`VanillaBridge` 按快捷栏中的药水类别选择物品，不细分药水效果。 |
+| 自动治疗 | Auto Heal | `auto_heal` 判断何时尝试用药水或金苹果恢复生命值；`VanillaBridge` 按模式在快捷栏中查找对应类别。 |
+| 自动不死图腾 | Auto Totem | `auto_totem` 判断何时把不死图腾装备到副手；实际装备依赖有相应物品和副手的游戏版本及桥接。 |
+| 聊天刷屏 | Chat Spammer | `chat_spammer` 按配置间隔重复发送设定文本；实际发送依赖客户端桥接。 |
+| 雷达 | Radar | 用二维标记显示附近实体相对玩家的位置。HUD 雷达使用 `RadarModel` 计算标记，依赖 `HudSource` 提供目标数据；它不是独立注册的模块。 |
+| 名称标签 | Name Tags | 在目标附近显示名字、生命值等信息。仓库有 `NameTagsModel`，没有默认注册的独立 Name Tags 模块；`tracers` 的渲染路径也可绘制简单的实体标签。 |
+
+相关文档：[架构](ARCHITECTURE.md) · [游戏桥接](BRIDGE.md) · [模块参考](MODULES.md) · [GUI 与 HUD](GUI.md) · [功能矩阵](FEATURE_MATRIX.md)

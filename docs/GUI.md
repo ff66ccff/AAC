@@ -149,3 +149,56 @@ mouseY = (int) (sh - my * sh / (float) dh - 1);
 - `hudEditor` 仍只是模型状态，游戏内没有 HUD 拖拽编辑；拖拽和吸附只在网页设计稿提供。
 - CheatBreaker（CB）没有实现 `HudSource`，因此盔甲、药水和准星目标组件缺少桥接数据；已有的 tick/render hook 实测不代表这些数据已可用。
 - 搜索框只接受 `OverlayRenderer` 中的有限键码映射（字母、数字、空格和连字符），没有通用文本输入或鼠标滚轮滚动。模块与设置列从列表开头画到窗口边界，不使用 `ClickGuiState` 的滚动偏移。
+
+## 8. 游戏内 HUD 编辑器
+
+> 第 7 节中关于游戏内尚无 HUD 拖拽编辑的两条说明已过时。当前版本支持拖动和重置，网页设计稿中的吸附功能尚未接入游戏。
+
+在 ClickGUI 头部左键点击搜索框与档案按钮之间的 **HUD** 按钮，进入编辑模式。`drawHudEditor` 清空命中表，调用 `drawHudInternal(w, h, true)` 重绘 HUD，并在屏幕底部居中叠加提示 `HUD editor: drag widgets  |  RMB reset  |  RSHIFT close`。
+
+- **左键拖动。** `widgetOutline` 给控件画 1 像素宽的强调色外框，并登记 `HIT_HUD` 命中区。按住左键拖动框内的控件，鼠标与控件左上角的偏移保持不变。多个控件重叠时，优先选中最后登记的控件。松开左键时，`handleHudEditorMouse` 结束拖动并调用 `saveLayout()`。
+- **右键重置。** 在编辑器任意位置按下右键，立即取消拖动、清除所有控件的自定义位置并保存空布局 `{}`。
+- **退出。** 按 `RSHIFT` 或 `Esc` 关闭 ClickGUI，同时退出编辑模式。
+
+布局默认保存在 `~/.aac/hud.json`。设置 `-Daac.home=...` 后，文件位于指定目录下。文件使用 UTF-8，结构为 `{"id":{"x":int,"y":int}}`，只记录自定义的左上角坐标，例如 `{"watermark":{"x":12,"y":34}}`。首次执行 `drawHudInternal` 时，`loadLayout()` 尝试读取一次。缺少数值型 `x` 或 `y` 的条目会跳过，未保存位置的控件由 `posOr` 取默认值。
+
+拖动时，`HudEditorState.place` 按拖动开始时的命中区宽高 `widgetW`、`widgetH` 和屏幕宽高 `w`、`h` 分别限制两轴坐标：
+
+- `x ∈ [0, max(0, w - max(8, widgetW))]`
+- `y ∈ [0, max(0, h - max(8, widgetH))]`
+
+每轴至少预留 8 像素。控件在某一轴上比屏幕大时，该轴坐标固定为 0。例如 `HudEditorStateTest` 中，在 `400 × 240` 的屏幕上把 `40 × 20` 的控件放到 `(390, 230)`，实际位置为 `(360, 220)`。加载布局时直接将数值转为整数，屏幕尺寸变化时也不会自动重新限幅。
+
+## 9. HUD 控件与默认位置
+
+`HudEditorState` 定义了 8 个控件 ID。下表列出 `drawHudInternal` 及其绘制方法使用的默认左上角坐标，单位为逻辑像素。只有当前已登记命中区的控件才能拖动。
+
+| 控件 | ID | 默认位置 | 显示与编辑条件 |
+| --- | --- | --- | --- |
+| 水印 | `watermark` | 左上 `(4, 4)` | 显示 `AAC`，宽为文字宽加 16，高为 14。 |
+| 坐标与朝向 | `coords` | 左上 `(4, 20)` | 仅当游戏接口可用且 `inWorld()` 为真时绘制。 |
+| 药水效果 | `potions` | 左上 `(4, 36)` | 逐行显示药水效果和剩余时间。 |
+| 盔甲状态 | `armor` | 右上 `(w - armorMaxW, 20)` | `armorMaxW` 为最宽装备行的文字宽加 8。 |
+| 启用模块列表 | `arraylist` | 右上 `(w - listMaxW, 4)` | `listMaxW` 为最宽模块名的文字宽加 12，各行右对齐。 |
+| 目标信息 | `target_info` | 顶部居中 `((w - boxW) / 2, 4)` | `boxW` 为最宽文字行的宽度加 14。需要 `HudSource`，普通模式下须有目标，编辑模式下无目标时显示 `No target`。 |
+| 按键与点击数 | `keystrokes` | 左下 `(4, h - 80)` | 编辑命中区为 `56 × 74`。 |
+| 雷达 | `radar` | 右下 `(w - 68, h - 68)` | 面板为 `64 × 64`，距右边和下边各 4 像素。 |
+
+药水、盔甲和模块列表每行高 12 像素，纵向步长为 13 像素。编辑时，命中区宽度至少为 40，高度为 `max(12, 行数 × 13)`。空列表的内容宽度为 0，因此空的盔甲或模块列表在默认位置的命中区从 `x = w` 开始，向屏幕右侧延伸。
+
+## 10. ESP 与 Tracers 渲染
+
+`drawEsp(w, h)` 需要有效的 `HudSource`、正的屏幕宽高和已启用的 `tracers` 模块。它从 `source.espTargets()` 读取候选目标，按以下步骤绘制：
+
+1. `CameraMath.viewMatrix` 用相机眼位、偏航角和俯仰角构造视图矩阵。`CameraMath.perspective` 用视场角、宽高比 `w / h`、近裁剪面 `0.05` 和远裁剪面 `1000` 构造投影矩阵。
+2. `shouldDraw(t.distance, t.player, true)` 默认仅接受距离在 `(0, 64]` 格内的玩家。距离上限和仅玩家选项可配置。此处视线参数固定为 `true`，未检查遮挡。
+3. `EspModel.projectBox` 根据目标脚底中心、宽度和高度构造包围盒，将可见角点投影为屏幕矩形。跳过无效矩形，用四条线描边，再从屏幕底边中点 `(w / 2, h)` 向矩形中心画一条 tracer 线。
+4. 边框和连线共用模块颜色。`EspModel.colorForDistance(t.distance, base, base & 0x00FFFFFF, 64.0)` 的远近两色只有透明度不同，绘制前又恢复了 `base` 的透明度，因此最终颜色不随距离变化。
+5. 名字非空时，在矩形顶边上方 10 像素处居中显示名字。血量大于 0 时追加空格、`HudFormats.formatHealth` 格式化的一位小数和 `hp`，例如 `Alex 17.5hp`。
+
+## 11. Radar 雷达
+
+`drawRadar` 先绘制半透明底板、1 像素边框和中心的 `2 × 2` 自身标记，再独立读取 `source.espTargets()`，无需开启 Tracers。没有数据源或目标时仍保留面板和自身标记。
+
+- **范围与方向。** `RadarModel.blip` 以相机眼位为原点，用目标的水平偏移计算 `d = sqrt(dx² + dz²)`。半径为 **32 格**，包含边界，高度差不计入距离。相对角度为 `degrees(atan2(dx, dz)) - cameraYaw`，归一化到 `(-180°, 180°]`。
+- **落点与颜色。** `RadarModel.blipPosition` 将 `d / 32` 映射到半径为 `64 / 2 - 4 = 28` 像素的圆内。相对角度为 0° 时，目标点沿中心向上排列。每个目标画成 `3 × 3` 的方点，玩家用 `C_ON`，其他目标用 `C_MUTED`。
