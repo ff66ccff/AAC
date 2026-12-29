@@ -339,3 +339,11 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 已知失败/待验证 | `run_lunar_1889.py` 离线 multiver 当前启动即因 Lunar 缓存 Mixin 目标缺失崩溃（`@Mixin target net.kyori.adventure.text.AbstractComponent was not found`，与 AAC 无关），未用于本轮原生注入验证；**Lunar Home 官方启动器**与 **CB 官方启动器** 实机路径待 Phase 5 手测。注入伴随 JVM 警告 `Sharing is only supported for boot loader classes because bootstrap classpath has been appended`（见反检测审计）。 |
 | 文档 | 新增 `docs/NATIVE_INJECTION.md`（架构、坑、用法、验证记录）。 |
 
+## 2026-12-30（UTC+8）Item/Storage ESP Overlay 与 3D 渲染实现（待进世界实测）
+
+| 项目 | 结果 |
+| --- | --- |
+| Item/Storage ESP 2D Overlay | `OverlayRenderer.itemStorageMarkers` 已接入 `item_esp`/`storage_esp`；`EspTarget` 新增 `id`，`VanillaBridge.itemTargetsFrom` 通过 Item 注册表取 id（失败回退 `ItemEspModel.key(显示名)`），`storageTargetsFrom` 生成 `minecraft:*` 方块 id；`ItemEspModel.shouldShow` 兼容裸 id 与 `minecraft:` 前缀。新增 `OverlayRendererTest`、`ItemEspModelTest`、`ItemEspModuleTest`、`EspTargetCollectionTest` 用例全绿。**实机画面未验证** |
+| worldRender 3D 通道 | `HookPlan.worldRender1889` 新增 `EntityRenderer#renderWorldPass(IFJ)V`（OBF/SRG/NAMED，`Hooks.WORLD_RENDER` → `GameRuntime` → `CoreBridge.worldRender` → `VanillaBridge.onWorldRender`）；`WorldGl` 反射 GL11 保存/恢复状态并绘制相机相对坐标；实现 Storage/Item ESP 3D AABB、Hitboxes AABB、Trajectories 折线/点、BedPlates 投影标签（`OverlayRenderer.bedMarkers`）。`AgentCoreTest` 新增 HookPlan 目标断言（worldRender 目标数 5→6），`OverlayRendererTest` 新增 BedPlates 用例，单测全绿。**进世界 GL 画面/深度/坐标偏移未实测** |
+| 已知风险 | 世界通道中相机相对坐标假设（1.8.9 `renderWorldPass` modelview 仅旋转不含平移）、深度测试关闭后的透视次序、`only_while_holding` 的物品判定、Lunar/Forge 命名空间下的映射与自定义加载器行为均需实机确认；CB 无 worldRender 3D。 |
+

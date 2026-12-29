@@ -20,6 +20,8 @@ public final class CoreBridge {
         default void onRenderBlockPos(Object blockPos) {}
         default void onRenderEntity(Object entity) {}
         default void onRenderEntityReturn(Object entity) {}
+        /** Called from EntityRenderer#renderWorldPass inside the 3D world pass. */
+        default void onWorldRender(Object renderer) {}
         default void onPacketSend(Object packet) {}
         default boolean cancelPacketSend(Object packet) { return false; }
         default void onPacketReceive(Object packet) {}
@@ -267,6 +269,11 @@ public final class CoreBridge {
             ((Adapter) a).onRenderBlockPos(blockPos);
         } catch (Throwable ignored) {
         }
+    }
+
+    /** Forwards the world render pass hook to the adapter. */
+    public static void worldRender(Object renderer) {
+        notifyAdapter(renderer, Adapter::onWorldRender);
     }
 
     public static void renderEntity(Object entity) {

@@ -56,3 +56,7 @@
 ## Item/Storage ESP Overlay（2026-12-30）
 
 `OverlayRenderer.itemStorageMarkers` 已接入 `item_esp` / `storage_esp` 的 2D 投影、标签与 tracer；`ItemEspModel.shouldShow` 现同时接受 `minecraft:diamond` 与 `diamond`（`ItemEspModel.key`）。**进世界画面实测未完成**；3D 方框与 BedPlates/Trajectories/Hitboxes 的世界 3D 绘制仍待实现。
+
+## worldRender 3D 通道（2026-12-30）
+
+`renderWorldPass` hook 与 `WorldGl` 已实现 Storage/Item ESP 3D、Hitboxes、Trajectories 的 3D 绘制及 BedPlates 投影标签，单测覆盖 HookPlan 目标与 BedPlates/ESP 投影逻辑；**进世界 GL 画面、区块重建后的 Xray、Chams 实际着色均未实机验证**，Offscreen/透视深度与坐标偏移需实机确认。

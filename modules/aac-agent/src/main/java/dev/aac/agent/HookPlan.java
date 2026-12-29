@@ -188,6 +188,13 @@ public final class HookPlan {
             out.add(entity);
             out.add(entity.beforeReturn(Hooks.RENDER_ENTITY_RETURN));
         }
+        // 3D world pass: receiver slot 0 (EntityRenderer instance); partialTicks is read via the bridge.
+        Target world = entryTarget(namespace, "net/minecraft/client/renderer/EntityRenderer", "renderWorldPass",
+                "(IFJ)V", "(IFJ)V", Hooks.WORLD_RENDER);
+        if (world != null) {
+            out.add(new Target(world.owner, world.method, world.descriptor,
+                    HookSpec.Point.ENTRY, Hooks.WORLD_RENDER));
+        }
         return out;
     }
 

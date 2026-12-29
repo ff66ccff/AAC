@@ -126,6 +126,29 @@ class AgentCoreTest {
     }
 
     @Test
+    void worldRenderPlanIncludesEntityRendererPassForAllNamespaces() {
+        List<HookPlan.Target> named = HookPlan.worldRender1889(dev.aac.api.Namespace.NAMED);
+        HookPlan.Target pass = null;
+        for (HookPlan.Target t : named) {
+            if (Hooks.WORLD_RENDER.equals(t.hook)) pass = t;
+        }
+        assertNotNull(pass);
+        assertEquals("net/minecraft/client/renderer/EntityRenderer", pass.owner);
+        assertEquals("renderWorldPass", pass.method);
+        assertEquals("(IFJ)V", pass.descriptor);
+        assertEquals(0, pass.argumentSlot);
+        List<HookPlan.Target> obf = HookPlan.worldRender1889(dev.aac.api.Namespace.OBF);
+        HookPlan.Target obfPass = null;
+        for (HookPlan.Target t : obf) {
+            if (Hooks.WORLD_RENDER.equals(t.hook)) obfPass = t;
+        }
+        assertNotNull(obfPass);
+        assertEquals("bfk", obfPass.owner);
+        assertEquals("a", obfPass.method);
+        assertEquals("(IFJ)V", obfPass.descriptor);
+    }
+
+    @Test
     void vanillaPlanUsesObfNamesAndForgeUsesSrg() {
         List<HookPlan.Target> obf = HookPlan.vanilla1889(dev.aac.api.Namespace.OBF);
         assertEquals(1, obf.size());
@@ -551,7 +574,7 @@ class AgentCoreTest {
     }
 
     private static void assertWorldTargets(List<HookPlan.Target> targets) {
-        assertEquals(5, targets.size());
+        assertEquals(6, targets.size());
         HookPlan.Target state = targets.get(0);
         HookPlan.Target pos = targets.get(1);
         HookPlan.Target cancel = targets.get(2);

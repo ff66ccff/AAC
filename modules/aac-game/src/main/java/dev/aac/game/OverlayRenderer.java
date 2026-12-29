@@ -3,6 +3,7 @@ package dev.aac.game;
 import dev.aac.core.AacLog;
 import dev.aac.core.RootState;
 import dev.aac.core.i18n.I18n;
+import dev.aac.core.modules.BedPlatesModule;
 import dev.aac.core.modules.BlockEspModule;
 import dev.aac.core.modules.ClockModule;
 import dev.aac.core.modules.DuelInfoModule;
@@ -1246,6 +1247,52 @@ final class OverlayRenderer {
         }
     }
 
+    /** Projects bed blocks from recent render records for the Bed Plates overlay. */
+    static List<EspMarker> bedMarkers(HudSource source, ModuleManager modules, int w, int h) {
+        if (source == null || modules == null || w <= 0 || h <= 0) return Collections.emptyList();
+        BedPlatesModule bed = enabledModule(modules, "bed_plates", BedPlatesModule.class);
+        if (bed == null) return Collections.emptyList();
+        double eyeX, eyeY, eyeZ;
+        float[] view, proj;
+        List<VanillaBridge.BlockRecord> records;
+        try {
+            eyeX = source.eyeX();
+            eyeY = source.eyeY();
+            eyeZ = source.eyeZ();
+            view = CameraMath.viewMatrix(eyeX, eyeY, eyeZ, source.cameraYaw(), source.cameraPitch());
+            proj = CameraMath.perspective(source.fovDegrees(), (float) w / h, ESP_NEAR, 1000f);
+            records = source.blockRecords();
+        } catch (Throwable ignored) {
+            return Collections.emptyList();
+        }
+        if (records == null || records.isEmpty()) return Collections.emptyList();
+        String label = bed.showText() ? "Bed" : "";
+        int color = 0xFF55FFFF;
+        EspModel.Viewport viewport = new EspModel.Viewport(w, h);
+        List<EspMarker> markers = new ArrayList<>();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (int i = records.size() - 1; i >= 0; i--) {
+            VanillaBridge.BlockRecord record = records.get(i);
+            if (record == null || record.state == null) continue;
+            String state = record.state.toLowerCase(java.util.Locale.ROOT);
+            int bracket = state.indexOf('[');
+            String base = bracket >= 0 ? state.substring(0, bracket) : state;
+            if (!base.endsWith(":bed") && !base.equals("bed")) continue;
+            String key = record.x + ":" + record.y + ":" + record.z;
+            if (!seen.add(key)) continue;
+            double x = record.x + 0.5, y = record.y + 1.0, z = record.z + 0.5;
+            double dx = x - eyeX, dy = y - eyeY, dz = z - eyeZ;
+            if (!espVisible(view, dx, dy, dz)) continue;
+            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (!bed.shouldShow(distance)) continue;
+            RenderMath.Projected point = RenderMath.project(new RenderMath.Vec3(x, y, z), view, proj, 0, 0, w, h);
+            if (!point.visible || !viewport.contains(point.screenX, point.screenY)) continue;
+            markers.add(new EspMarker(new EspModel.ScreenRect(point.screenX, point.screenY, 0f, 0f, true),
+                    color, label, false, false, false));
+        }
+        return markers;
+    }
+
     /** One projected item/storage marker for the 2D ESP overlay. */
     static final class EspMarker {
         final float x, y, width, height;
@@ -1348,7 +1395,8 @@ final class OverlayRenderer {
         NametagsModule tags = enabledModule(modules, "nametags", NametagsModule.class);
         ItemEspModule itemEsp = enabledModule(modules, "item_esp", ItemEspModule.class);
         StorageEspModule storageEsp = enabledModule(modules, "storage_esp", StorageEspModule.class);
-        if (tracers == null && players == null && tags == null && itemEsp == null && storageEsp == null) return;
+        BedPlatesModule beds = enabledModule(modules, "bed_plates", BedPlatesModule.class);
+        if (tracers == null && players == null && tags == null && itemEsp == null && storageEsp == null && beds == null) return;
         NameProtectModule protection = enabledModule(modules, "name_protect", NameProtectModule.class);
         FriendsModule friends = enabledModule(modules, "friends", FriendsModule.class);
         List<EspTarget> targets = null;
@@ -1394,7 +1442,9 @@ final class OverlayRenderer {
                 }
             }
         }
-        for (EspMarker m : itemStorageMarkers(source, modules, w, h)) {
+        List<EspMarker> markers = new ArrayList<>(itemStorageMarkers(source, modules, w, h));
+        if (beds != null) markers.addAll(bedMarkers(source, modules, w, h));
+        for (EspMarker m : markers) {
             int color = m.color;
             if (m.fill) rect(m.x, m.y, m.width, m.height, (color & 0x00FFFFFF) | 0x40000000);
             if (m.outline) {

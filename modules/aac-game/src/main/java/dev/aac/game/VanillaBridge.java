@@ -2661,6 +2661,107 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         blockRenderCalls.set(0);
     }
 
+    private WorldGl worldGl;
+    private final AtomicBoolean worldGlFailed = new AtomicBoolean();
+
+    @Override
+    public void onWorldRender(Object renderer) {
+        if (worldGlFailed.get()) return;
+        try {
+            dev.aac.core.state.ModuleManager modules = RootState.get().modules();
+            dev.aac.core.modules.ItemEspModule itemEsp =
+                    enabled(modules.get("item_esp"), dev.aac.core.modules.ItemEspModule.class);
+            dev.aac.core.modules.StorageEspModule storageEsp =
+                    enabled(modules.get("storage_esp"), dev.aac.core.modules.StorageEspModule.class);
+            dev.aac.core.modules.HitboxesModule hitboxes =
+                    enabled(modules.get("hitboxes"), dev.aac.core.modules.HitboxesModule.class);
+            dev.aac.core.modules.TrajectoriesModule trajectories =
+                    enabled(modules.get("trajectories"), dev.aac.core.modules.TrajectoriesModule.class);
+            if (itemEsp == null && storageEsp == null && hitboxes == null && trajectories == null) return;
+            if (worldGl == null) worldGl = new WorldGl(loader);
+            if (!worldGl.begin()) return;
+            try {
+                double camX = eyeX(), camY = eyeY(), camZ = eyeZ();
+                if (storageEsp != null) {
+                    for (EspTarget t : storageTargets()) {
+                        if (t == null) continue;
+                        double dx = t.x - camX, dy = t.y - camY, dz = t.z - camZ;
+                        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                        String id = t.id.isEmpty() ? t.name : t.id;
+                        if (!storageEsp.shouldDraw(id, distance)) continue;
+                        double half = (t.width <= 0 ? 1.0 : t.width) / 2.0;
+                        double halfH = (t.height <= 0 ? 1.0 : t.height) / 2.0;
+                        worldGl.box(t.x - camX - half, t.y - camY - halfH, t.z - camZ - half,
+                                t.x - camX + half, t.y - camY + halfH, t.z - camZ + half,
+                                storageEsp.colorFor(id), storageEsp.drawOutline(), storageEsp.drawFill(), 2f);
+                    }
+                }
+                if (itemEsp != null) {
+                    for (EspTarget t : itemTargets()) {
+                        if (t == null) continue;
+                        double dx = t.x - camX, dy = t.y - camY, dz = t.z - camZ;
+                        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                        String id = t.id.isEmpty() ? dev.aac.core.modules.render.ItemEspModel.key(t.name) : t.id;
+                        if (!itemEsp.shouldShow(id, distance)) continue;
+                        double half = (t.width <= 0 ? 0.25 : t.width) / 2.0;
+                        double height = t.height <= 0 ? 0.25 : t.height;
+                        worldGl.box(t.x - camX - half, t.y - camY, t.z - camZ - half,
+                                t.x - camX + half, t.y - camY + height, t.z - camZ + half,
+                                itemEsp.color(), true, false, 2f);
+                    }
+                }
+                if (hitboxes != null) {
+                    float expand = hitboxes.expandAmount();
+                    for (EspTarget t : espTargets()) {
+                        if (t == null || !hitboxes.shouldDraw(t.player, true)) continue;
+                        double half = t.width / 2.0 + expand;
+                        worldGl.box(t.x - camX - half, t.y - camY - expand, t.z - camZ - half,
+                                t.x - camX + half, t.y - camY + t.height + expand, t.z - camZ + half,
+                                hitboxes.color(), true, false, 2f);
+                    }
+                }
+                if (trajectories != null) {
+                    boolean holding = true;
+                    if (trajectories.setting("only_while_holding").asBool()) {
+                        holding = false;
+                        Object p = player();
+                        if (p != null) {
+                            ensurePlayer(p);
+                            ensureExtras();
+                            Object[] inv = mainInventory();
+                            int slot = selectedSlot();
+                            holding = inv != null && slot >= 0 && slot < inv.length && inv[slot] != null;
+                        }
+                    }
+                    if (holding) {
+                        double[] look = dev.aac.core.modules.render.CameraMath.lookVector(yaw(), pitch());
+                        double[] points = trajectories.sample(playerX(), playerY() + 1.52, playerZ(),
+                                look[0] * 1.5, look[1] * 1.5, look[2] * 1.5, 0.03);
+                        if (points.length >= 6) {
+                            double[] relative = new double[points.length];
+                            for (int i = 0; i < points.length; i += 3) {
+                                relative[i] = points[i] - camX;
+                                relative[i + 1] = points[i + 1] - camY;
+                                relative[i + 2] = points[i + 2] - camZ;
+                            }
+                            int color = 0xFF66CCFF;
+                            if (trajectories.drawLine()) worldGl.polyline(relative, color, 2f);
+                            if (trajectories.drawDots()) worldGl.points(relative, color, 3f);
+                        }
+                    }
+                }
+            } finally {
+                worldGl.end();
+            }
+        } catch (Throwable failure) {
+            if (worldGlFailed.compareAndSet(false, true)) {
+                Throwable cause = failure instanceof java.lang.reflect.InvocationTargetException
+                        && failure.getCause() != null ? failure.getCause() : failure;
+                AacLog.warn("3D world render disabled for this bridge: " + cause);
+            }
+        }
+    }
+
     @Override
     public void onRenderEntity(Object entity) {
         if (entity == null) return;

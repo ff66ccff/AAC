@@ -33,6 +33,11 @@ public final class HitboxesModule extends AacModule {
         return (float) expand.asNumber();
     }
 
+    /** Returns the configured ARGB hitbox color. */
+    public int color() {
+        return color.asColor();
+    }
+
     /** Returns whether an entity should be included in the overlay. */
     public boolean shouldDraw(boolean isPlayer, boolean hasLineOfSight) {
         if (!isEnabled()) {

@@ -143,3 +143,15 @@ Agent 已为 Vanilla/Forge 的 OBF、SRG、NAMED 目标注册 `renderBlock`、`r
 ## 2026-12-30：Item/Storage ESP Overlay 已接线
 
 `OverlayRenderer.itemStorageMarkers()` 从 `HudSource.itemTargets()/storageTargets()` 取数据并投影为 2D 屏幕框/标签/tracer；`VanillaBridge.itemTargetsFrom()` 通过 Item 注册表补充物品 id（回退为显示名归一化），`storageTargetsFrom()` 补充 `minecraft:*` 方块 id。Item ESP 按 `item_esp` 的 mode/distance/color/tracers 过滤；Storage ESP 按 `storage_esp` 的 BOX/OUTLINE/BOTH、distance/chance、颜色与 tracers 绘制。`OverlayRendererTest` 覆盖投影、过滤与容错；进世界画面实测仍待 Phase 5。
+
+## 2026-12-30：worldRender 3D 渲染通道
+
+- Hook：`HookPlan.worldRender1889` 新增 `EntityRenderer#renderWorldPass(IFJ)V`（OBF `bfk#a(IFJ)V`、SRG `func_175068_a(IFJ)V`、NAMED `renderWorldPass(IFJ)V`），参数槽 0（`this`）作为 Object 传入，hook 名 `worldRender`；CB 未接入。
+- 分发：`Hooks.worldRender` → `GameRuntime.onHook("worldRender")` → `CoreBridge.worldRender` → `Adapter.onWorldRender`。
+- 绘制：`VanillaBridge.onWorldRender` 经新增 `WorldGl`（反射 GL11，保存/恢复 texture/blend/depth/lineWidth/pointSize，关闭深度测试以便透视）绘制相机相对坐标：
+  - **Storage ESP 3D**：方块中心 ±0.5 的 AABB，`storage_esp` 的 BOX/OUTLINE/BOTH 决定填充/轮廓，颜色按 `StorageEspModel.tracerColor`；
+  - **Item ESP 3D**：掉落物 0.25 方框，颜色 `item_esp.color()`，按 mode/distance 过滤；
+  - **Hitboxes**：`espTargets()` 按 `HitboxesModule.shouldDraw(player, true)` 与 `expandAmount()` 绘制实体 AABB（`HitboxesModule.color()` 新增读取）；
+  - **Trajectories**：`only_while_holding` 检查主手非空后，按 `CameraMath.lookVector(yaw,pitch)*1.5`、重力 0.03 调用 `TrajectoriesModule.sample`，按 LINE/DOTS/LINE_DOTS 绘制折线/点；
+  - **BedPlates**：`OverlayRenderer.bedMarkers` 从近期 `blockRecords` 中识别 `minecraft:bed[...]`，按 `bed_plates` 的 text/distance 投影显示 "Bed" 标签（2D 屏幕投影）。
+- 失败隔离：`worldGlFailed` 首次异常后记录一次 `3D world render disabled for this bridge: ...` 并停用，不再逐帧报错。世界通道的 GL 状态假设与进世界画面**尚未实机验证**（见 `VERIFICATION_LOG.md`）。

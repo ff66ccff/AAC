@@ -140,7 +140,7 @@ python tools\attach_agent.py --pid 12345 --jar .\modules\aac-agent\build\libs\aa
 | Vanilla / Forge 本地聊天命令 | OBF / SRG 目标、获准聊天环境。 | 输入 `.help`、`.modules`、`.toggle sprint` 两次，再发普通聊天；可用 `.lang zh_cn` 验证语言切换并还原。 | 可识别点号命令本地消费，普通文本放行；检查开关和命令日志。 | 查本轮聊天类改写及[聊天命令 Hook](COMMAND_HOOKS.md)。Lunar 无 NAMED 聊天目标，不套用此结果。 |
 | FPS 基线 | 固定客户端、画质、分辨率、视距、站位、朝向、FPS 上限和场景。 | 模块关闭、单开、再关闭各测多轮，同样时长（例如每轮 60 秒）。 | 记录 FPS 区间及可取得的中位数、最低值或卡顿，只有可复现的差异才写入结果。 | 排除后台负载、区块重建、垂直同步和场景变化；性能数据不代表功能通过。 |
 
-- **已接线待实机：** Item/Storage ESP 的 2D Overlay 绘制已接线（`OverlayRenderer.itemStorageMarkers`），仍待进世界实测；**未实现游戏内绘制：** Storage/Item ESP 的 3D 方框、Bed Plates（BedPlates）、Trajectories、Hitboxes 的世界 3D 绘制尚未接通；Block ESP / Search / Spawner Finder 目前只走屏幕 2D。注册、设置、纯逻辑模型或世界渲染回调存在，不等于已经有绘制结果。见 [渲染 Hook 记录](RENDER_HOOKS.md)。
+- **已接线待实机：** Item/Storage ESP 的 2D Overlay（`OverlayRenderer.itemStorageMarkers`）、3D 世界通道（`renderWorldPass` → `WorldGl`：Storage/Item ESP 3D、Hitboxes、Trajectories）与 BedPlates 投影标签（`OverlayRenderer.bedMarkers`）均已实现，进世界画面尚未实测；Block ESP / Search / Spawner Finder 目前只走屏幕 2D。注册、设置、纯逻辑模型或世界渲染回调存在，不等于已经有绘制结果。见 [渲染 Hook 记录](RENDER_HOOKS.md)。
 - **局部未实现：** Xray 自动重建区块、Chams 遮挡色双通道、NameProtect 原版聊天/Tab 接线与真实名自动填充、Friends 名单自动填充、ChatFilter 的 CENSOR 组件改写和 CB Refill 动作。CB `auto_armor`/`armor_switch` 已有源码动作路径，但实际槽位绑定和游戏内更换结果仍待验证；CB 没有 `chatReceive` hook。Reach Display 的实际命中距离和 Duel Info 的对决数据也尚无游戏侧供数。CB 未接通用网络及上述世界渲染 hook；不从其他客户端的结果外推。
 - 1.7.10、Fabric 和其它未列客户端或版本不纳入本轮计划。
 

@@ -1,5 +1,6 @@
 package dev.aac.game;
 
+import dev.aac.core.modules.BedPlatesModule;
 import dev.aac.core.modules.BlockEspModule;
 import dev.aac.core.modules.ClockModule;
 import dev.aac.core.modules.CoordsFpsModule;
@@ -290,6 +291,32 @@ class OverlayRendererTest {
         assertTrue(OverlayRenderer.itemStorageMarkers(broken, modules, 800, 600).isEmpty());
         assertTrue(OverlayRenderer.itemStorageMarkers(null, modules, 800, 600).isEmpty());
         assertTrue(OverlayRenderer.itemStorageMarkers(broken, modules, 0, 600).isEmpty());
+    }
+
+    @Test
+    void bedPlatesProjectBedRecordsAndRespectTextAndDistance() {
+        ModuleManager modules = new ModuleManager();
+        BedPlatesModule beds = new BedPlatesModule();
+        modules.register(beds);
+        BlockScene scene = new BlockScene();
+        scene.add("minecraft:stone", 0, 0, 8);
+        scene.add("minecraft:bed[part=foot]", 0, 0, 9);
+        scene.add("minecraft:bedrock", 0, 0, 7);
+        assertTrue(OverlayRenderer.bedMarkers(scene.source, modules, 800, 600).isEmpty());
+
+        beds.setEnabled(true);
+        List<EspMarker> markers = OverlayRenderer.bedMarkers(scene.source, modules, 800, 600);
+        assertEquals(1, markers.size());
+        assertEquals("Bed", markers.get(0).label);
+        assertEquals(0xFF55FFFF, markers.get(0).color);
+        assertFalse(markers.get(0).outline);
+        assertFalse(markers.get(0).fill);
+        beds.setting("text").setBool(false);
+        assertEquals("", OverlayRenderer.bedMarkers(scene.source, modules, 800, 600).get(0).label);
+        beds.setting("distance").setNumber(8);
+        assertTrue(OverlayRenderer.bedMarkers(scene.source, modules, 800, 600).isEmpty());
+        assertTrue(OverlayRenderer.bedMarkers(null, modules, 800, 600).isEmpty());
+        assertTrue(OverlayRenderer.bedMarkers(scene.source, modules, 0, 600).isEmpty());
     }
 
     private static final class BlockScene {

@@ -29,6 +29,7 @@ public final class Hooks {
     public static final String RENDER_BLOCK_CANCEL = "renderBlockCancel";
     public static final String RENDER_ENTITY = "renderEntity";
     public static final String RENDER_ENTITY_RETURN = "renderEntityReturn";
+    public static final String WORLD_RENDER = "worldRender";
     public static final String PACKET_SEND = "packetSend";
     public static final String PACKET_CANCEL = "packetCancel";
     public static final String PACKET_RECEIVE = "packetReceive";
@@ -163,6 +164,11 @@ public final class Hooks {
     /** Dispatches the Entity argument before each normal return from RenderManager#doRenderEntity. */
     public static void renderEntityReturn(Object entity) {
         dispatch(RENDER_ENTITY_RETURN, entity);
+    }
+
+    /** Entry dispatch from EntityRenderer#renderWorldPass(IFJ)V with the renderer instance. */
+    public static void worldRender(Object renderer) {
+        dispatch(WORLD_RENDER, renderer);
     }
 
     @SuppressWarnings("unchecked")

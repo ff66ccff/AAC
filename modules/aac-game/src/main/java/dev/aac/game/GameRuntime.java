@@ -88,6 +88,8 @@ public final class GameRuntime implements java.util.function.BiConsumer<String, 
             guiInputs++;
         } else if ("guiRender".equals(name)) {
             onGuiRender(arg);
+        } else if ("worldRender".equals(name)) {
+            CoreBridge.worldRender(arg);
         }
     }
 
