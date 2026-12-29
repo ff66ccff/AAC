@@ -436,5 +436,8 @@
   "setting.max_clicks": "Max Clicks",
   "setting.min_clicks": "Min Clicks",
   "setting.sticky_ticks": "Sticky Ticks",
-  "setting.switch_margin": "Switch Margin"
+  "setting.switch_margin": "Switch Margin",
+  "setting.jitter_mode": "Jitter Mode",
+  "setting.max_step": "Max Step",
+  "setting.smooth_speed": "Smooth Speed"
 }

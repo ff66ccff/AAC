@@ -436,5 +436,8 @@
   "setting.max_clicks": "Max Clicks",
   "setting.min_clicks": "Min Clicks",
   "setting.sticky_ticks": "粘性帧数",
-  "setting.switch_margin": "切换余量"
+  "setting.switch_margin": "切换余量",
+  "setting.jitter_mode": "抖动模式",
+  "setting.max_step": "最大步进",
+  "setting.smooth_speed": "平滑速度"
 }

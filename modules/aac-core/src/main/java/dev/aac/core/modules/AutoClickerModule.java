@@ -15,12 +15,13 @@ import java.util.function.LongSupplier;
  * threads or sleeps are used and at most three clicks are emitted per tick.
  *
  * <p>{@code HUMAN} mode draws intervals from {@link ClickTiming} (optional micro-pause bursts
- * and hesitation after pressing the key). {@code LINEAR} mode uses the bare base interval with
- * uniform jitter only.</p>
+ * and hesitation after pressing the key). Both modes apply the selected bounded jitter model.</p>
  */
 public final class AutoClickerModule extends AacModule {
     private static final int HUMANIZE_HUMAN = 0;
     private static final int HUMANIZE_LINEAR = 1;
+    private static final int JITTER_UNIFORM = 0;
+    private static final int JITTER_GAUSSIAN = 1;
     private static final int MAX_CLICKS_PER_TICK = 3;
     private static final long MIN_DELAY_NANOS = ClickTiming.MIN_DELAY_NANOS;
     private static final long CPS_WINDOW_NANOS = 1_000_000_000L;
@@ -29,7 +30,9 @@ public final class AutoClickerModule extends AacModule {
     private static final int HISTORY_SIZE = 64;
 
     private final Setting cps = add(Setting.number("cps", 12.0, 1.0, 30.0, 0.5));
-    private final Setting jitter = add(Setting.number("jitter", 0.18, 0.0, 0.6, 0.01));
+    private final Setting jitter = add(Setting.number("jitter", 10.0, 0.0, 50.0, 1.0));
+    private final Setting jitterMode = add(Setting.mode("jitter_mode", JITTER_UNIFORM,
+            "UNIFORM", "GAUSSIAN"));
     private final Setting onlyWhileHolding = add(Setting.bool("only_while_holding", true));
     private final Setting humanize = add(Setting.mode("humanize", HUMANIZE_HUMAN, "HUMAN", "LINEAR"));
     private final Setting burst = add(Setting.bool("burst", true)
@@ -99,7 +102,11 @@ public final class AutoClickerModule extends AacModule {
 
     @Override
     public void onTick(GameApi game) {
-        if (!isEnabled() || !game.inWorld()) {
+        if (!isEnabled()) {
+            return;
+        }
+        if (!game.inWorld()) {
+            resetState();
             return;
         }
         long now = nanoClock.getAsLong();
@@ -136,22 +143,40 @@ public final class AutoClickerModule extends AacModule {
 
     private long drawInterval() {
         double rate = cps.asNumber();
-        double jit = jitter.asNumber();
+        double jit = jitter.asNumber() / 100.0;
+        long base = Math.max(MIN_DELAY_NANOS, (long) (1.0e9 / rate));
         if (humanize.asMode() == HUMANIZE_LINEAR) {
-            long base = (long) (1.0e9 / rate);
-            long offset = Math.round(rng.range(-1.0, 1.0) * jit * base);
-            return Math.max(MIN_DELAY_NANOS, base + offset);
+            return applyJitter(base, base, jit);
         }
         if (burst.asBool()) {
             if (burstIndex >= burstDelays.length) {
-                long base = (long) (1.0e9 / rate);
-                burstDelays = ClickTiming.burst(rng, base, jit, rng.rangeInt(3, 6));
+                burstDelays = ClickTiming.burst(rng, base, 0.0, rng.rangeInt(3, 6));
                 burstIndex = 0;
             }
-            return burstDelays[burstIndex++];
+            return applyJitter(burstDelays[burstIndex++], base, jit);
         }
-        ClickTiming.CpsDistribution dist = new ClickTiming.CpsDistribution(rate, jit);
-        return dist.nextIntervalNanos(rng);
+        ClickTiming.CpsDistribution distribution = new ClickTiming.CpsDistribution(rate, 0.0);
+        long humanDelay = distribution.nextIntervalNanos(rng);
+        return applyJitter(humanDelay, base, jit);
+    }
+
+    private long applyJitter(long interval, long base, double fraction) {
+        if (fraction <= 0.0) {
+            return Math.max(MIN_DELAY_NANOS, interval);
+        }
+        double offset;
+        if (jitterMode.asMode() == JITTER_GAUSSIAN) {
+            offset = rng.truncatedGaussian(0.0, fraction / 3.0, -fraction, fraction);
+        } else {
+            offset = rng.range(-fraction, fraction);
+        }
+        long adjusted = interval + Math.round(base * offset);
+        return Math.max(MIN_DELAY_NANOS, adjusted);
+    }
+
+    @Override
+    public void onWorldLeave(GameApi game) {
+        resetState();
     }
 
     private void recordClick(long now) {

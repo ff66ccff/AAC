@@ -192,4 +192,139 @@ class AutoClickerModuleTest {
         assertEquals(0, m.clickCount());
         assertTrue(before > 0);
     }
+
+}
+
+class AutoClickerJitterTest {
+    private static AutoClickerModule enabled(FakeGame g, long seed) {
+        AutoClickerModule m = new AutoClickerModule();
+        m.setNanoClock(() -> g.nanoTime);
+        m.setRngForTests(new Rng(seed));
+        m.setEnabled(true);
+        return m;
+    }
+
+    @Test
+    void zeroJitterKeepsLinearBaseInterval() {
+        FakeGame g = new FakeGame();
+        AutoClickerModule m = enabled(g, 31L);
+        m.setting("humanize").setMode("LINEAR");
+        m.setting("cps").setNumber(20.0);
+        m.setting("jitter").setNumber(0.0);
+        g.attackKey = true;
+        runAtOneMillisecondSteps(g, m, 300);
+        assertTrue(g.clickTimes.size() > 3);
+        for (int i = 2; i < g.clickTimes.size(); i++) {
+            assertEquals(50_000_000L, g.clickTimes.get(i).longValue()
+                    - g.clickTimes.get(i - 1).longValue());
+        }
+    }
+
+    @Test
+    void uniformFiftyPercentJitterStaysWithinBounds() {
+        FakeGame g = new FakeGame();
+        AutoClickerModule m = enabled(g, 44L);
+        m.setting("humanize").setMode("LINEAR");
+        m.setting("cps").setNumber(20.0);
+        m.setting("jitter").setNumber(50.0);
+        g.attackKey = true;
+        runAtOneMillisecondSteps(g, m, 1500);
+        assertTrue(g.clickTimes.size() > 15);
+        for (int i = 2; i < g.clickTimes.size(); i++) {
+            long delta = g.clickTimes.get(i).longValue() - g.clickTimes.get(i - 1).longValue();
+            assertTrue(delta >= 25_000_000L && delta <= 75_000_000L,
+                    "interval outside +/-50%: " + delta);
+        }
+    }
+
+    @Test
+    void jitterSettingClampsNegativeValuesToZero() {
+        AutoClickerModule m = new AutoClickerModule();
+        m.setting("jitter").setNumber(-8.0);
+        assertEquals(0.0, m.setting("jitter").asNumber());
+    }
+
+    @Test
+    void gaussianJitterHasReasonableMean() {
+        FakeGame g = new FakeGame();
+        AutoClickerModule m = enabled(g, 45L);
+        m.setting("humanize").setMode("LINEAR");
+        m.setting("jitter_mode").setMode("GAUSSIAN");
+        m.setting("jitter").setNumber(30.0);
+        m.setting("cps").setNumber(20.0);
+        g.attackKey = true;
+        runAtOneMillisecondSteps(g, m, 30000);
+        long total = 0L;
+        int count = 0;
+        for (int i = 2; i < g.clickTimes.size(); i++) {
+            total += g.clickTimes.get(i).longValue() - g.clickTimes.get(i - 1).longValue();
+            count++;
+        }
+        assertTrue(count > 300);
+        double meanMillis = total / (double) count / 1_000_000.0;
+        assertTrue(meanMillis >= 48.0 && meanMillis <= 52.0,
+                "Gaussian jitter mean was " + meanMillis + " ms");
+    }
+
+    @Test
+    void zeroJitterWithoutBurstKeepsCompensatedHumanMean() {
+        FakeGame g = new FakeGame();
+        AutoClickerModule m = enabled(g, 46L);
+        m.setting("burst").setBool(false);
+        m.setting("jitter").setNumber(0.0);
+        m.setting("cps").setNumber(20.0);
+        g.attackKey = true;
+        runAtOneMillisecondSteps(g, m, 30000);
+        long total = 0L;
+        int count = 0;
+        for (int i = 2; i < g.clickTimes.size(); i++) {
+            total += g.clickTimes.get(i).longValue() - g.clickTimes.get(i - 1).longValue();
+            count++;
+        }
+        assertTrue(count > 300);
+        double meanMillis = total / (double) count / 1_000_000.0;
+        assertTrue(meanMillis >= 48.0 && meanMillis <= 52.0,
+                "zero-jitter human mean was " + meanMillis + " ms");
+    }
+
+    @Test
+    void fixedSeedProducesIdenticalJitterSequence() {
+        assertEquals(linearClickTimes(9876L), linearClickTimes(9876L));
+    }
+
+    @Test
+    void worldLeaveClearsPendingIntervalState() {
+        FakeGame g = new FakeGame();
+        AutoClickerModule m = enabled(g, 52L);
+        m.setting("humanize").setMode("LINEAR");
+        m.setting("jitter").setNumber(0.0);
+        g.attackKey = true;
+        runAtOneMillisecondSteps(g, m, 120);
+        long before = m.clickCount();
+        g.inWorld = false;
+        m.onTick(g);
+        m.onWorldLeave(g);
+        g.nanoTime += 100_000_000L;
+        g.inWorld = true;
+        m.onTick(g);
+        assertEquals(before, m.clickCount(), "world return should begin with hesitation");
+    }
+
+    private static java.util.List<Long> linearClickTimes(long seed) {
+        FakeGame g = new FakeGame();
+        AutoClickerModule m = enabled(g, seed);
+        m.setting("humanize").setMode("LINEAR");
+        m.setting("jitter").setNumber(50.0);
+        g.attackKey = true;
+        runAtOneMillisecondSteps(g, m, 5000);
+        return new java.util.ArrayList<Long>(g.clickTimes);
+    }
+
+    private static void runAtOneMillisecondSteps(FakeGame game, AutoClickerModule module, int count) {
+        for (int i = 0; i < count; i++) {
+            game.nanoTime += 1_000_000L;
+            game.ticks++;
+            module.onTick(game);
+        }
+    }
 }
