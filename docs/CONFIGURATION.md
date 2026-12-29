@@ -82,7 +82,13 @@ AAC 的运行 home 默认是 `~/.aac`；在 Windows 上通常对应 `%USERPROFIL
 | `fullbright.gamma` | 未写入 | 未写入 | 未写入 | 8 | 8 |
 | `tracers.distance` | 未写入 | 未写入 | 未写入 | 96 | 96 |
 
-五个预设的描述和启用模块也保存在各自 JSON 的 `description` 与 `moduleState.enabled` 中。 `legit` 额外包含基础 HUD、指南针和计分板；`balanced` 包含目标指示、雷达、搜索高亮和减益处理；`rage` 包含 Silent Aura、Backtrack、Scaffold、容器与物品自动化；`skywars` 和 `bedwars` 都包含自动换装、工具切换、补给、反火球和按键 HUD，`bedwars` 另启用了 `bridge_assist`，并将 `scaffold.rotation` 设为 `STATIC`、`scaffold.tower` 设为 `true`。
+五个预设的最新描述和启用模块保存在各自 JSON 的 `description` 与 `moduleState.enabled` 中：
+
+- `legit`（19 个模块）：轻度基础辅助，包含基础 HUD、指南针、计分板、后视和好友提示。
+- `balanced`（29 个模块）：中等强度战斗、探索与补给，包含目标指示、雷达、搜索高亮、减益处理、投射物和刷怪笼标记，以及聊天过滤和名称保护。
+- `rage`（34 个模块）：高强度战斗与自动化，包含 Silent Aura、Backtrack、Scaffold、容器与物品自动化、后视和 Blink。
+- `skywars`（21 个模块）：空岛战争预设，包含近战、自动换装、工具切换、药水与金苹果处理、投射物、反火球、按键 HUD 和好友功能。
+- `bedwars`（25 个模块）：起床战争预设，包含近战、搭桥、自动换装、工具切换、补给、药水投掷、反火球和按键 HUD；它还启用了 `bridge_assist`，并将 `scaffold.rotation` 设为 `STATIC`、`scaffold.tower` 设为 `true`。
 
 追踪线颜色在相关预设中是 `-16711936`，即 ARGB `0xFF00FF00`。 `skywars` 与 `bedwars` 的瞄准辅助绑定键码都是 `33`。
 
@@ -97,7 +103,7 @@ AAC 的运行 home 默认是 `~/.aac`；在 Windows 上通常对应 `%USERPROFIL
 }
 ```
 
-格式为 `{"id":{"x":int,"y":int}}`。当前布局控件 ID 包括 `watermark`、`coords`、`potions`、`armor`、`arraylist`、`keystrokes`、`target_info` 和 `radar`；无效或缺少 `x`、`y` 的条目会跳过，未保存位置的控件使用渲染器默认位置。
+格式为 `{"id":{"x":int,"y":int}}`。当前布局控件 ID 包括 `watermark`、`coords`、`potions`、`armor`、`arraylist`、`keystrokes`、`target_info`、`radar`、`clock`、`compass`、`reach_display`、`duel_info` 和 `friends`。其中后五个是新增的可编辑控件，也会按相同格式保存到 `hud.json`；无效或缺少 `x`、`y` 的条目会跳过，未保存位置的控件使用渲染器默认位置。
 
 HUD 首次绘制时调用 `loadLayout()`，从 home 下的 `hud.json` 加载一次；文件不存在或解析失败时继续使用默认位置。进入 HUD 编辑器后，拖动控件并在松开鼠标时调用 `saveLayout()`；在编辑器中点击右键重置全部控件后也会立即保存。因此，布局保存时机是“拖动结束”和“右键重置”两种情况。
 
@@ -112,14 +118,16 @@ Copy-Item .\config\profiles\balanced.json "$HOME\.aac\profiles\balanced.json"
 
 把 `balanced.json` 换成 `legit.json`、`rage.json`、`skywars.json` 或 `bedwars.json` 即可安装其它预设。启动后在 ClickGUI 的档案按钮中循环切换；切换前会保存当前活动档案。关闭 ClickGUI 时游戏端也会保存当前活动档案。
 
-## 校验预设
+## 校验配置与本地化
 
-使用仓库提供的工具检查 `config/profiles/*.json` 中的模块 ID 和设置 ID 是否与 Java 模块源码一致：
+可以分别运行以下工具：
 
 ```powershell
 python tools/verify_profiles.py
+python tools/check_i18n.py
+python tools/check_all.py
 ```
 
-工具会逐个输出档案结果；所有档案通过时返回退出码 `0`，发现未知模块、未知设置或 JSON 错误时返回非零退出码。
+`verify_profiles.py` 会检查 `config/profiles/*.json` 中的模块 ID 和设置 ID 是否与 Java 模块源码一致，逐个输出档案结果；所有档案通过时返回退出码 `0`，发现未知模块、未知设置或 JSON 错误时返回非零退出码。`check_i18n.py` 会检查两种语言的键集合、99 个模块对应的 198 个模块键和 131 个设置键。`check_all.py` 会依次执行预设校验、本地化校验和轻量 Java 源码静态检查，默认跳过 Gradle；需要时可运行 `python tools/check_all.py --run-gradle`，附加 `:aac-core:test`。
 
 
