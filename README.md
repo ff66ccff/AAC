@@ -23,7 +23,7 @@ AAC 是面向 Java 版 Minecraft 的跨版本热注入层，以 ghost client 风
 
 | 客户端 | 1.8.9 | 其他版本 |
 | --- | --- | --- |
-| Lunar Client | ✅ `premain` | 规划，未实测 |
+| Lunar Client | ✅ `premain`、热 attach | 规划，未实测 |
 | Forge + OptiFine | ✅ `premain`、热 attach | 规划，未实测 |
 | Vanilla（官方） | ✅ `premain`、热 attach | 规划，未实测 |
 | CheatBreaker | ✅ `premain`、热 attach（2026.11.0 构建，见 docs/CB_FINDINGS.md） | 规划，未实测 |
@@ -181,7 +181,7 @@ The M0 foundation is complete. Mapping, localization, module state and profiles,
 
 | Client | Minecraft 1.8.9 | Other versions |
 | --- | --- | --- |
-| Lunar Client | ✅ Tested with `premain` | Planned, untested |
+| Lunar Client | ✅ Tested with `premain` and hot attach | Planned, untested |
 | Forge + OptiFine | ✅ Tested with `premain` and hot attach | Planned, untested |
 | Vanilla | ✅ Tested with `premain` and hot attach | Planned, untested |
 | CheatBreaker | ✅ Tested with `premain` and hot attach (build 2026.11.0, see docs/CB_FINDINGS.md) | Planned, untested |
