@@ -139,3 +139,7 @@ Agent 已为 Vanilla/Forge 的 OBF、SRG、NAMED 目标注册 `renderBlock`、`r
 `renderEntity` 和 `renderEntityReturn` 都通过 `aac.runtime` 到达 `GameRuntime`，再由 `CoreBridge` 转发给 VanillaBridge。VanillaBridge 在入口收集实体并按 `ChamsModule.shouldRender` 决定是否应用单次可见 pass；使用模块颜色与渲染类型控制颜色、纹理和多边形模式。返回通知按实体和嵌套层级恢复保存的颜色、纹理启用状态及多边形模式，并同步游戏的 `GlStateManager` 缓存。通知只发生在正常返回点；异常退出不会触发 `BEFORE_RETURN`，桥接层会在后续清理点尝试清空遗留帧。当前实现没有遮挡色第二次绘制，且 Chams 反射/GL 操作失败后会停用该 bridge 实例上的 Chams。
 
 `renderEntityReturn` 的回调描述符为 `(Ljava/lang/Object;)V`，参数仍是局部槽 1 的 `Entity`。返回布尔值留在操作数栈中，由原始 `IRETURN` 返回。异常离开 `doRenderEntity` 时不会发出该通知。
+
+## 2026-12-30：Item/Storage ESP Overlay 已接线
+
+`OverlayRenderer.itemStorageMarkers()` 从 `HudSource.itemTargets()/storageTargets()` 取数据并投影为 2D 屏幕框/标签/tracer；`VanillaBridge.itemTargetsFrom()` 通过 Item 注册表补充物品 id（回退为显示名归一化），`storageTargetsFrom()` 补充 `minecraft:*` 方块 id。Item ESP 按 `item_esp` 的 mode/distance/color/tracers 过滤；Storage ESP 按 `storage_esp` 的 BOX/OUTLINE/BOTH、distance/chance、颜色与 tracers 绘制。`OverlayRendererTest` 覆盖投影、过滤与容错；进世界画面实测仍待 Phase 5。

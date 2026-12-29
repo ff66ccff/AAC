@@ -52,4 +52,19 @@ public final class StorageEspModule extends AacModule {
     public int colorFor(String blockId) {
         return StorageEspModel.tracerColor(blockId);
     }
+
+    /** Returns whether the selected mode draws box outlines. */
+    public boolean drawOutline() {
+        return mode.asMode() == MODE_OUTLINE || mode.asMode() == MODE_BOTH;
+    }
+
+    /** Returns whether the selected mode fills the box. */
+    public boolean drawFill() {
+        return mode.asMode() == MODE_BOX || mode.asMode() == MODE_BOTH;
+    }
+
+    /** Returns whether a tracer line is drawn from the screen bottom to each storage block. */
+    public boolean tracers() {
+        return tracers.asBool();
+    }
 }

@@ -28,6 +28,7 @@ class EspTargetCollectionTest {
         assertEquals(0.25, target.width);
         assertEquals(0.0, target.health);
         assertFalse(target.player);
+        assertEquals("diamond", target.id);
     }
 
     @Test
@@ -60,6 +61,8 @@ class EspTargetCollectionTest {
         assertEquals(1.0, targets.get(0).width);
         assertEquals(0.0, targets.get(0).health);
         assertFalse(targets.get(0).player);
+        assertEquals("minecraft:chest", targets.get(0).id);
+        assertEquals("minecraft:furnace", targets.get(1).id);
     }
 
     @Test

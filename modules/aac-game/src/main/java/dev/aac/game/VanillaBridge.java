@@ -3592,11 +3592,12 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 double y = reflectedNumber(entity, type, names, ENTITY, "posY");
                 double z = reflectedNumber(entity, type, names, ENTITY, "posZ");
                 String label = null;
+                Object stack = null;
                 try {
                     String method = names.methodName("net/minecraft/entity/item/EntityItem", "getEntityItem",
                             "()Lnet/minecraft/item/ItemStack;");
                     Method getter = findMethod(type, method, new Class<?>[0]);
-                    Object stack = getter == null ? null : getter.invoke(entity);
+                    stack = getter == null ? null : getter.invoke(entity);
                     if (stack != null) {
                         String display = names.methodName(STACK, "getDisplayName", "()Ljava/lang/String;");
                         Method displayName = findMethod(stack.getClass(), display, new Class<?>[0]);
@@ -3605,7 +3606,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                     }
                 } catch (Throwable ignored) { }
                 if (label == null || label.isEmpty()) label = "Item";
-                out.add(new EspTarget(x, y, z, 0.25, 0.25, label, 0.0, false, 0.0));
+                String itemId = itemRegistryId(stack, names);
+                if (itemId.isEmpty()) itemId = dev.aac.core.modules.render.ItemEspModel.key(label);
+                out.add(new EspTarget(x, y, z, 0.25, 0.25, label, 0.0, false, 0.0, itemId));
             }
         } catch (Throwable ignored) {
             return new ArrayList<>();
@@ -3625,13 +3628,37 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 if (typeName == null) continue;
                 double[] pos = tilePosition(tile, names);
                 if (pos == null) continue;
+                String blockId = "minecraft:" + typeName.toLowerCase(Locale.ROOT).replace(' ', '_');
                 out.add(new EspTarget(pos[0] + 0.5, pos[1] + 0.5, pos[2] + 0.5,
-                        1.0, 1.0, typeName, 0.0, false, 0.0));
+                        1.0, 1.0, typeName, 0.0, false, 0.0, blockId));
             }
         } catch (Throwable ignored) {
             return new ArrayList<>();
         }
         return out;
+    }
+
+    /** Registry id (bare, e.g. {@code diamond}) of an ItemStack; empty when unavailable. */
+    private static String itemRegistryId(Object stack, NameResolver names) {
+        if (stack == null || names == null) return "";
+        try {
+            String itemField = names.fieldName(STACK, "item");
+            Field f = itemField == null ? null : findField(stack.getClass(), itemField);
+            Object item = f == null ? null : f.get(stack);
+            if (item == null) return "";
+            String registryField = names.fieldName("net/minecraft/item/Item", "itemRegistry");
+            Field registry = registryField == null ? null : findField(item.getClass(), registryField);
+            if (registry == null) return "";
+            String methodName = names.methodName("net/minecraft/util/RegistryNamespaced", "getNameForObject",
+                    "(Ljava/lang/Object;)Ljava/lang/Object;");
+            Method key = methodName == null ? null
+                    : findMethod(registry.getType(), methodName, new Class<?>[]{Object.class});
+            if (key == null) return "";
+            Object value = key.invoke(registry.get(null), item);
+            return value == null ? "" : normalizeItem(value.toString());
+        } catch (Throwable ignored) {
+            return "";
+        }
     }
 
     private static boolean isEntityItem(Class<?> type, NameResolver names) {

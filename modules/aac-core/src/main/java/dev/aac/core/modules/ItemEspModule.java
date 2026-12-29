@@ -38,4 +38,14 @@ public final class ItemEspModule extends AacModule {
     public int color() {
         return color.asColor();
     }
+
+    /** Returns whether a tracer line is drawn from the screen bottom to each item. */
+    public boolean tracers() {
+        return tracers.asBool();
+    }
+
+    /** Returns the configured maximum distance. */
+    public double distance() {
+        return distance.asNumber();
+    }
 }

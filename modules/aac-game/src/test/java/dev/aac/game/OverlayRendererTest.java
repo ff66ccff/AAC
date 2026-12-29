@@ -6,6 +6,8 @@ import dev.aac.core.modules.CoordsFpsModule;
 import dev.aac.core.modules.DuelInfoModule;
 import dev.aac.core.modules.EspTracersModule;
 import dev.aac.core.modules.FriendsModule;
+import dev.aac.core.modules.ItemEspModule;
+import dev.aac.core.modules.StorageEspModule;
 import dev.aac.core.modules.NameProtectModule;
 import dev.aac.core.modules.NametagsModule;
 import dev.aac.core.modules.PlayerEspModule;
@@ -20,6 +22,7 @@ import dev.aac.core.state.ModuleManager;
 import dev.aac.core.ui.HudEditorState;
 import dev.aac.game.OverlayRenderer.BlockMarker;
 import dev.aac.game.OverlayRenderer.EspGeometry;
+import dev.aac.game.OverlayRenderer.EspMarker;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -164,6 +167,129 @@ class OverlayRendererTest {
         assertEquals(8.0 / 128.0,
                 OverlayRenderer.radarBlip(radar, true, mob, 0, 0, 0, 0).normalizedDistance);
         assertFalse(radar.isEnabled());
+    }
+
+    private static HudSource espSource(final double eyeX, final double eyeY, final double eyeZ,
+                                       final List<EspTarget> items, final List<EspTarget> storages) {
+        return (HudSource) Proxy.newProxyInstance(HudSource.class.getClassLoader(),
+                new Class<?>[]{HudSource.class}, (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "itemTargets": return items;
+                        case "storageTargets": return storages;
+                        case "eyeX": return eyeX;
+                        case "eyeY": return eyeY;
+                        case "eyeZ": return eyeZ;
+                        case "cameraYaw":
+                        case "cameraPitch": return 0f;
+                        case "fovDegrees": return 90f;
+                        default: throw new IllegalStateException(method.getName());
+                    }
+                });
+    }
+
+    @Test
+    void itemEspProjectsFilteredItemsWithColorLabelAndTracer() {
+        ModuleManager modules = new ModuleManager();
+        ItemEspModule item = new ItemEspModule();
+        modules.register(item);
+        List<EspTarget> items = new ArrayList<>();
+        items.add(new EspTarget(0.5, 0.5, 8.5, 0.25, 0.25, "Diamond", 0, false, 0, "diamond"));
+        items.add(new EspTarget(0.5, 0.5, 8.5, 0.25, 0.25, "Dirt", 0, false, 0, "dirt"));
+        items.add(new EspTarget(0.5, 0.5, 90.5, 0.25, 0.25, "Diamond", 0, false, 0, "diamond"));
+        items.add(new EspTarget(0.5, 0.5, -5.5, 0.25, 0.25, "Diamond", 0, false, 0, "diamond"));
+        HudSource source = espSource(0.5, 0.5, 0.5, items, Collections.emptyList());
+        assertTrue(OverlayRenderer.itemStorageMarkers(source, modules, 800, 600).isEmpty());
+
+        item.setEnabled(true);
+        item.setting("tracers").setBool(true);
+        item.setting("color").setColor(0xFF112233);
+        List<EspMarker> markers = OverlayRenderer.itemStorageMarkers(source, modules, 800, 600);
+        assertEquals(1, markers.size());
+        EspMarker marker = markers.get(0);
+        assertEquals(0xFF112233, marker.color);
+        assertEquals("Diamond", marker.label);
+        assertTrue(marker.outline);
+        assertFalse(marker.fill);
+        assertTrue(marker.tracer);
+        assertEquals(400f, marker.centerX(), 1.5f);
+        assertEquals(300f, marker.centerY(), 8f);
+
+        item.setting("mode").setMode("ALL");
+        assertEquals(2, OverlayRenderer.itemStorageMarkers(source, modules, 800, 600).size());
+        item.setting("distance").setNumber(4);
+        assertTrue(OverlayRenderer.itemStorageMarkers(source, modules, 800, 600).isEmpty());
+        item.setting("distance").setNumber(32);
+        item.setting("mode").setMode("VALUABLE");
+        items.clear();
+        items.add(new EspTarget(0.5, 0.5, 8.5, 0.25, 0.25, "Golden Apple", 0, false, 0, ""));
+        List<EspMarker> fallbackId = OverlayRenderer.itemStorageMarkers(source, modules, 800, 600);
+        assertEquals(1, fallbackId.size());
+        item.setEnabled(false);
+        assertTrue(OverlayRenderer.itemStorageMarkers(source, modules, 800, 600).isEmpty());
+    }
+
+    @Test
+    void storageEspProjectsBlockBoxesWithModeColorAndDistance() {
+        ModuleManager modules = new ModuleManager();
+        StorageEspModule storage = new StorageEspModule();
+        modules.register(storage);
+        List<EspTarget> storages = new ArrayList<>();
+        storages.add(new EspTarget(0.5, 65.5, 8.5, 1.0, 1.0, "Chest", 0, false, 0, "minecraft:chest"));
+        storages.add(new EspTarget(0.5, 65.5, 10.5, 1.0, 1.0, "Ender Chest", 0, false, 0, "minecraft:ender_chest"));
+        storages.add(new EspTarget(0.5, 65.5, 80.5, 1.0, 1.0, "Furnace", 0, false, 0, "minecraft:furnace"));
+        HudSource source = espSource(0.5, 64.5, 0.5, Collections.emptyList(), storages);
+        assertTrue(OverlayRenderer.itemStorageMarkers(source, modules, 800, 600).isEmpty());
+
+        storage.setEnabled(true);
+        storage.setting("mode").setMode("BOX");
+        List<EspMarker> markers = OverlayRenderer.itemStorageMarkers(source, modules, 800, 600);
+        assertEquals(2, markers.size());
+        assertEquals(0xFFFFAA00, markers.get(0).color);
+        assertEquals(0xFF00CCCC, markers.get(1).color);
+        assertEquals("Chest", markers.get(0).label);
+        assertTrue(markers.get(0).fill);
+        assertFalse(markers.get(0).outline);
+        assertFalse(markers.get(0).tracer);
+
+        storage.setting("mode").setMode("OUTLINE");
+        storage.setting("tracers").setBool(true);
+        markers = OverlayRenderer.itemStorageMarkers(source, modules, 800, 600);
+        assertTrue(markers.get(0).outline);
+        assertFalse(markers.get(0).fill);
+        assertTrue(markers.get(0).tracer);
+        storage.setting("mode").setMode("BOTH");
+        markers = OverlayRenderer.itemStorageMarkers(source, modules, 800, 600);
+        assertTrue(markers.get(0).outline);
+        assertTrue(markers.get(0).fill);
+
+        storage.setting("distance").setNumber(16);
+        assertEquals(2, OverlayRenderer.itemStorageMarkers(source, modules, 800, 600).size());
+        storage.setting("distance").setNumber(8);
+        assertTrue(OverlayRenderer.itemStorageMarkers(source, modules, 800, 600).isEmpty());
+        storage.setting("distance").setNumber(48);
+        storage.setting("chance").setNumber(0);
+        assertTrue(OverlayRenderer.itemStorageMarkers(source, modules, 800, 600).isEmpty());
+        storage.setting("chance").setNumber(100);
+        storage.setEnabled(false);
+        assertTrue(OverlayRenderer.itemStorageMarkers(source, modules, 800, 600).isEmpty());
+    }
+
+    @Test
+    void itemStorageMarkersTolerateMissingSourcesAndCameraFailures() {
+        ModuleManager modules = new ModuleManager();
+        ItemEspModule item = new ItemEspModule();
+        item.setEnabled(true);
+        modules.register(item);
+        HudSource broken = (HudSource) Proxy.newProxyInstance(HudSource.class.getClassLoader(),
+                new Class<?>[]{HudSource.class}, (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "itemTargets": return null;
+                        default: throw new IllegalStateException("no camera");
+                    }
+                });
+        assertTrue(OverlayRenderer.itemStorageMarkers(broken, modules, 800, 600).isEmpty());
+        assertTrue(OverlayRenderer.itemStorageMarkers(null, modules, 800, 600).isEmpty());
+        assertTrue(OverlayRenderer.itemStorageMarkers(broken, modules, 0, 600).isEmpty());
     }
 
     private static final class BlockScene {

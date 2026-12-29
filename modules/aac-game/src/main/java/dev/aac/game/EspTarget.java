@@ -8,9 +8,16 @@ final class EspTarget {
     final double health;
     final boolean player;
     final double distance;
+    /** Item or block identifier for item/storage ESP (empty when unknown). */
+    final String id;
 
     EspTarget(double x, double y, double z, double width, double height, String name, double health,
               boolean player, double distance) {
+        this(x, y, z, width, height, name, health, player, distance, "");
+    }
+
+    EspTarget(double x, double y, double z, double width, double height, String name, double health,
+              boolean player, double distance, String id) {
         this.x = x;
         this.y = y;
         this.z = z;
@@ -20,5 +27,6 @@ final class EspTarget {
         this.health = health;
         this.player = player;
         this.distance = distance;
+        this.id = id == null ? "" : id;
     }
 }

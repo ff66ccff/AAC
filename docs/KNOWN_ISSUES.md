@@ -52,3 +52,7 @@
 - `tools/native_inject.py` / `tools/native_injector/` 已实现 JNI+JVMTI 原生注入（`AacAgent.nativeAttach/nativeWarmup/nativeTransform`），在 `-XX:+DisableAttachMechanism` 最小 JVM 与真实 CB 2026.12.3（Java 25，离线脚本进程）验证通过；`attach_agent.py` 在 Attach 被拒绝时自动回退。
 - 尚待验证：Lunar Home 官方启动器（Java 17 + Genesis 自定义加载器）与 CB 官方启动器进程实机；离线 `run_lunar_1889.py` 当前因 Lunar 缓存 Mixin 目标缺失无法启动（非 AAC 问题）。
 - 可观察痕迹：追加 bootstrap 会触发 JVM 的 `Sharing is only supported for boot loader classes...` 警告，DLL 常驻目标进程。详见 [NATIVE_INJECTION.md](NATIVE_INJECTION.md)。
+
+## Item/Storage ESP Overlay（2026-12-30）
+
+`OverlayRenderer.itemStorageMarkers` 已接入 `item_esp` / `storage_esp` 的 2D 投影、标签与 tracer；`ItemEspModel.shouldShow` 现同时接受 `minecraft:diamond` 与 `diamond`（`ItemEspModel.key`）。**进世界画面实测未完成**；3D 方框与 BedPlates/Trajectories/Hitboxes 的世界 3D 绘制仍待实现。

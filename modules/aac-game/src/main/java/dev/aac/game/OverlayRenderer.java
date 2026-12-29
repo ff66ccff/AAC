@@ -8,6 +8,8 @@ import dev.aac.core.modules.ClockModule;
 import dev.aac.core.modules.DuelInfoModule;
 import dev.aac.core.modules.EspTracersModule;
 import dev.aac.core.modules.FriendsModule;
+import dev.aac.core.modules.ItemEspModule;
+import dev.aac.core.modules.StorageEspModule;
 import dev.aac.core.modules.NameProtectModule;
 import dev.aac.core.modules.NametagsModule;
 import dev.aac.core.modules.PanicModule;
@@ -1244,20 +1246,122 @@ final class OverlayRenderer {
         }
     }
 
+    /** One projected item/storage marker for the 2D ESP overlay. */
+    static final class EspMarker {
+        final float x, y, width, height;
+        final int color;
+        final String label;
+        final boolean outline, fill, tracer;
+
+        EspMarker(EspModel.ScreenRect rect, int color, String label,
+                  boolean outline, boolean fill, boolean tracer) {
+            this.x = rect.x;
+            this.y = rect.y;
+            this.width = rect.width;
+            this.height = rect.height;
+            this.color = color;
+            this.label = label == null ? "" : label;
+            this.outline = outline;
+            this.fill = fill;
+            this.tracer = tracer;
+        }
+
+        float centerX() { return x + width / 2.0f; }
+        float centerY() { return y + height / 2.0f; }
+    }
+
+    /** Projects dropped items and storage tile entities; shared by the overlay and tests. */
+    static List<EspMarker> itemStorageMarkers(HudSource source, ModuleManager modules, int w, int h) {
+        if (source == null || modules == null || w <= 0 || h <= 0) return Collections.emptyList();
+        ItemEspModule itemEsp = enabledModule(modules, "item_esp", ItemEspModule.class);
+        StorageEspModule storageEsp = enabledModule(modules, "storage_esp", StorageEspModule.class);
+        if (itemEsp == null && storageEsp == null) return Collections.emptyList();
+        double eyeX, eyeY, eyeZ;
+        float[] view, proj;
+        try {
+            eyeX = source.eyeX();
+            eyeY = source.eyeY();
+            eyeZ = source.eyeZ();
+            view = CameraMath.viewMatrix(eyeX, eyeY, eyeZ, source.cameraYaw(), source.cameraPitch());
+            proj = CameraMath.perspective(source.fovDegrees(), (float) w / h, ESP_NEAR, 1000f);
+        } catch (Throwable ignored) {
+            return Collections.emptyList();
+        }
+        List<EspMarker> markers = new ArrayList<>();
+        if (itemEsp != null) {
+            List<EspTarget> items;
+            try {
+                items = source.itemTargets();
+            } catch (Throwable ignored) {
+                items = null;
+            }
+            if (items != null) {
+                for (int i = 0; i < items.size(); i++) {
+                    EspTarget t = items.get(i);
+                    if (t == null) continue;
+                    double dx = t.x - eyeX, dy = t.y - eyeY, dz = t.z - eyeZ;
+                    if (!espVisible(view, dx, dy, dz)) continue;
+                    double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                    String id = t.id.isEmpty() ? dev.aac.core.modules.render.ItemEspModel.key(t.name) : t.id;
+                    if (!itemEsp.shouldShow(id, distance)) continue;
+                    EspModel.ScreenRect r = EspModel.projectBox(t.x, t.y, t.z,
+                            t.width <= 0 ? 0.25 : t.width, t.height <= 0 ? 0.25 : t.height, view, proj, w, h);
+                    if (!r.valid) continue;
+                    String label = t.name == null || t.name.isEmpty() ? "Item" : t.name;
+                    markers.add(new EspMarker(r, itemEsp.color(), label, true, false, itemEsp.tracers()));
+                }
+            }
+        }
+        if (storageEsp != null) {
+            List<EspTarget> storages;
+            try {
+                storages = source.storageTargets();
+            } catch (Throwable ignored) {
+                storages = null;
+            }
+            if (storages != null) {
+                for (int i = 0; i < storages.size(); i++) {
+                    EspTarget t = storages.get(i);
+                    if (t == null) continue;
+                    double dx = t.x - eyeX, dy = t.y - eyeY, dz = t.z - eyeZ;
+                    if (!espVisible(view, dx, dy, dz)) continue;
+                    double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                    String id = t.id.isEmpty() ? t.name : t.id;
+                    if (!storageEsp.shouldDraw(id, distance)) continue;
+                    double bw = t.width <= 0 ? 1.0 : t.width;
+                    double bh = t.height <= 0 ? 1.0 : t.height;
+                    // Storage targets sit at the block centre; project from the block bottom.
+                    EspModel.ScreenRect r = EspModel.projectBox(t.x, t.y - bh / 2.0, t.z, bw, bh, view, proj, w, h);
+                    if (!r.valid) continue;
+                    markers.add(new EspMarker(r, storageEsp.colorFor(id), t.name,
+                            storageEsp.drawOutline(), storageEsp.drawFill(), storageEsp.tracers()));
+                }
+            }
+        }
+        return markers;
+    }
+
     void drawEsp(ModuleManager modules, int w, int h) {
         if (source == null || w <= 0 || h <= 0) return;
         EspTracersModule tracers = enabledModule(modules, "tracers", EspTracersModule.class);
         PlayerEspModule players = enabledModule(modules, "player_esp", PlayerEspModule.class);
         NametagsModule tags = enabledModule(modules, "nametags", NametagsModule.class);
-        if (tracers == null && players == null && tags == null) return;
+        ItemEspModule itemEsp = enabledModule(modules, "item_esp", ItemEspModule.class);
+        StorageEspModule storageEsp = enabledModule(modules, "storage_esp", StorageEspModule.class);
+        if (tracers == null && players == null && tags == null && itemEsp == null && storageEsp == null) return;
         NameProtectModule protection = enabledModule(modules, "name_protect", NameProtectModule.class);
         FriendsModule friends = enabledModule(modules, "friends", FriendsModule.class);
-        List<EspTarget> targets;
+        List<EspTarget> targets = null;
+        if (tracers != null || players != null || tags != null) {
+            try {
+                targets = source.espTargets();
+            } catch (Throwable ignored) {
+                targets = null;
+            }
+        }
         double eyeX, eyeY, eyeZ;
         float[] view, proj;
         try {
-            targets = source.espTargets();
-            if (targets == null || targets.isEmpty()) return;
             eyeX = source.eyeX();
             eyeY = source.eyeY();
             eyeZ = source.eyeZ();
@@ -1266,26 +1370,43 @@ final class OverlayRenderer {
         } catch (Throwable ignored) {
             return;
         }
-        for (int i = 0; i < targets.size(); i++) {
-            EspTarget t = targets.get(i);
-            if (t == null || !espVisible(view, t.x - eyeX, t.y - eyeY, t.z - eyeZ)) continue;
-            EspGeometry geometry = espGeometry(tracers, players, t);
-            int tagColor = nametagColor(tags, t, friends);
-            if (geometry == EspGeometry.NONE && tagColor == 0) continue;
-            EspModel.ScreenRect r = EspModel.projectBox(t.x, t.y, t.z, t.width, t.height, view, proj, w, h);
-            if (!r.valid) continue;
-            if (geometry != EspGeometry.NONE) {
-                boolean trace = geometry == EspGeometry.BOX_AND_TRACER;
-                int color = trace ? tracers.color() : players.color();
-                line(r.x, r.y, r.right(), r.y, color);
-                line(r.right(), r.y, r.right(), r.bottom(), color);
-                line(r.right(), r.bottom(), r.x, r.bottom(), color);
-                line(r.x, r.bottom(), r.x, r.y, color);
-                if (trace) line(w * 0.5f, h, r.centerX(), r.centerY(), color);
+        if (targets != null) {
+            for (int i = 0; i < targets.size(); i++) {
+                EspTarget t = targets.get(i);
+                if (t == null || !espVisible(view, t.x - eyeX, t.y - eyeY, t.z - eyeZ)) continue;
+                EspGeometry geometry = espGeometry(tracers, players, t);
+                int tagColor = nametagColor(tags, t, friends);
+                if (geometry == EspGeometry.NONE && tagColor == 0) continue;
+                EspModel.ScreenRect r = EspModel.projectBox(t.x, t.y, t.z, t.width, t.height, view, proj, w, h);
+                if (!r.valid) continue;
+                if (geometry != EspGeometry.NONE) {
+                    boolean trace = geometry == EspGeometry.BOX_AND_TRACER;
+                    int color = trace ? tracers.color() : players.color();
+                    line(r.x, r.y, r.right(), r.y, color);
+                    line(r.right(), r.y, r.right(), r.bottom(), color);
+                    line(r.right(), r.bottom(), r.x, r.bottom(), color);
+                    line(r.x, r.bottom(), r.x, r.y, color);
+                    if (trace) line(w * 0.5f, h, r.centerX(), r.centerY(), color);
+                }
+                if (tagColor != 0) {
+                    String label = nametagLabel(protection, t);
+                    text(label, r.centerX() - textWidth(label) * 0.5f, r.y - 10, tagColor);
+                }
             }
-            if (tagColor != 0) {
-                String label = nametagLabel(protection, t);
-                text(label, r.centerX() - textWidth(label) * 0.5f, r.y - 10, tagColor);
+        }
+        for (EspMarker m : itemStorageMarkers(source, modules, w, h)) {
+            int color = m.color;
+            if (m.fill) rect(m.x, m.y, m.width, m.height, (color & 0x00FFFFFF) | 0x40000000);
+            if (m.outline) {
+                float right = m.x + m.width, bottom = m.y + m.height;
+                line(m.x, m.y, right, m.y, color);
+                line(right, m.y, right, bottom, color);
+                line(right, bottom, m.x, bottom, color);
+                line(m.x, bottom, m.x, m.y, color);
+            }
+            if (m.tracer) line(w * 0.5f, h, m.centerX(), m.centerY(), color);
+            if (!m.label.isEmpty()) {
+                text(m.label, m.centerX() - textWidth(m.label) * 0.5f, m.y - 10, color);
             }
         }
     }

@@ -49,4 +49,14 @@ final class ItemEspModelTest {
                 () -> ItemEspModel.VALUABLE.remove("minecraft:diamond"));
         assertEquals(Collections.unmodifiableSet(ItemEspModel.VALUABLE), ItemEspModel.VALUABLE);
     }
+
+    @Test
+    void valuableMatchingAcceptsBareAndPrefixedIdentifiers() {
+        assertTrue(ItemEspModel.shouldShow("diamond", false, true));
+        assertTrue(ItemEspModel.shouldShow(" Golden Apple ", false, true));
+        assertFalse(ItemEspModel.shouldShow("dirt", false, true));
+        assertEquals("diamond", ItemEspModel.key("minecraft:diamond"));
+        assertEquals("golden_apple", ItemEspModel.key(" GOLDEN APPLE "));
+        assertEquals("", ItemEspModel.key(null));
+    }
 }

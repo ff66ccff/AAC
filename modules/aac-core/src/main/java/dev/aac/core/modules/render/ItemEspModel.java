@@ -30,9 +30,24 @@ public final class ItemEspModel {
             return itemId != null;
         }
         if (onlyValuable) {
-            return VALUABLE.contains(normalize(itemId));
+            String key = key(itemId);
+            if (key.isEmpty()) {
+                return false;
+            }
+            for (String valuable : VALUABLE) {
+                if (key(valuable).equals(key)) {
+                    return true;
+                }
+            }
+            return false;
         }
         return false;
+    }
+
+    /** Normalized id without the optional {@code minecraft:} namespace (e.g. {@code diamond}). */
+    public static String key(String itemId) {
+        String normalized = normalize(itemId);
+        return normalized.startsWith("minecraft:") ? normalized.substring("minecraft:".length()) : normalized;
     }
 
     /** Normalizes an item identifier for case-insensitive matching. */

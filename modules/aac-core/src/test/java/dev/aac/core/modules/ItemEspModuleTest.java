@@ -60,4 +60,17 @@ final class ItemEspModuleTest {
         module.setEnabled(false);
         assertFalse(module.shouldShow("minecraft:diamond", 1.0));
     }
+
+    @Test
+    void valuableModeAcceptsBareRegistryIdsFromTheGameBridge() {
+        ItemEspModule module = new ItemEspModule();
+        module.setEnabled(true);
+        assertTrue(module.shouldShow("diamond", 8.0));
+        assertTrue(module.shouldShow("ender_pearl", 8.0));
+        assertFalse(module.shouldShow("dirt", 8.0));
+        assertEquals(32.0, module.distance());
+        assertFalse(module.tracers());
+        module.setting("tracers").setBool(true);
+        assertTrue(module.tracers());
+    }
 }
