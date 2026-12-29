@@ -1,0 +1,70 @@
+package dev.aac.core.modules;
+
+import dev.aac.core.state.AacModule;
+import dev.aac.core.state.Category;
+import dev.aac.core.state.Setting;
+
+import java.util.Locale;
+
+/** Provides inventory sorting settings and identifies junk items for dropping. */
+public final class InventoryManagerModule extends AacModule {
+    private static final String[] JUNK = {
+        "dirt", "cobblestone", "rotten_flesh", "seeds", "feather", "gravel",
+        "sand", "flint", "string", "spider_eye", "poisonous_potato", "wheat_seeds"
+    };
+    private static final String[] BLOCK_KEYWORDS = {
+        "block", "stone", "dirt", "cobblestone", "wood", "log", "plank", "ore",
+        "sand", "gravel", "brick", "glass"
+    };
+
+    private final Setting mode = add(Setting.mode("mode", 0, "LEGIT", "STATIC"));
+    private final Setting sort = add(Setting.bool("sort", true));
+    private final Setting dropJunk = add(Setting.bool("drop_junk", true));
+    private final Setting keepBlocks = add(Setting.bool("keep_blocks", true));
+    private final Setting delay = add(Setting.number("delay", 2, 0, 20, 1));
+
+    @Override
+    public String id() {
+        return "inventory_manager";
+    }
+
+    @Override
+    public Category category() {
+        return Category.INVENTORY;
+    }
+
+    /** Returns whether the module should sort the inventory. */
+    public boolean shouldSort() {
+        return isEnabled() && sort.asBool();
+    }
+
+    /** Returns whether an item matches the junk rules and is safe to drop. */
+    public boolean shouldDrop(String itemName, int count, double durabilityPercent) {
+        if (!isEnabled() || !dropJunk.asBool() || itemName == null || count <= 0) {
+            return false;
+        }
+        if (durabilityPercent >= 0.0 && durabilityPercent < 10.0) {
+            return false;
+        }
+
+        String name = itemName.toLowerCase(Locale.ROOT);
+        if (keepBlocks.asBool() && containsAny(name, BLOCK_KEYWORDS)) {
+            return false;
+        }
+        return containsAny(name, JUNK);
+    }
+
+    @Override
+    protected void onDisable() {
+        // No transient inventory state is retained between enable sessions.
+    }
+
+    private static boolean containsAny(String name, String[] keywords) {
+        for (String keyword : keywords) {
+            if (name.contains(keyword)) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
