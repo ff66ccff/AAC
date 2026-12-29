@@ -1,0 +1,68 @@
+# AAC 更新日志
+
+本文按阶段记录截至 `4a0d1a6` 的变更，模块清单和文档索引以该提交为准。
+
+## M0 · 工程骨架
+
+- 建立 Gradle 多模块工程，统一使用 Gradle Wrapper，配置基于 JDK 21 的 GitHub Actions 持续集成。
+- 拆分六个子项目。`aac-api` 定义平台契约，`aac-mapping` 加载符号映射，`aac-core` 管理模块、设置、档案和语言资源，`aac-game` 适配游戏客户端，`aac-agent` 负责注入与字节码改写，`aac-launcher` 负责查找和附加 JVM。
+
+## Minecraft 1.8.9 · 注入实测与兼容性修复
+
+| 客户端 | 冷启动 · `premain` | 热 attach · `agentmain` |
+| --- | --- | --- |
+| Vanilla（官方原版） | 已实测 | 已实测 |
+| Forge + OptiFine | 已实测 | 已实测 |
+| Lunar Client（Genesis） | 已实测 | 已实测 |
+| CheatBreaker（2026.11.0） | 已实测 | 已实测 |
+
+实测范围为两种注入路径。各模块的可用性仍取决于对应客户端的桥接实现。
+
+- **热 attach 修复**（`6365d26`）将仅依赖 JDK 的 hook 分发逻辑内联到目标方法中，通过 `BiConsumer` 调用运行时，解决了 `retransformClasses` 因向已加载的类新增方法而报错的问题。
+- **Lunar 缓存修复**（`84906dd`、`6365d26`）在冷启动时不再把 agent JAR 加入 `java.class.path`，热 attach 时也不再将它暴露给游戏类加载器，避免 Genesis 的 `bake.zip` 缓存复用旧版 AAC 类。
+- **CheatBreaker 实测**（`0193795`）接入 `runTick` 和 `runGameLoop`。冷启动与热 attach 后均观察到 tick 和渲染计数持续增长，详见[实测记录](CB_FINDINGS.md)。
+
+## 1.8.9 游戏桥接
+
+### NameResolver 与 VanillaBridge
+
+- `NameResolver` 识别 OBF、SRG、NAMED 和 CB 命名模式。`VanillaBridge` 通过前三种模式解析并缓存类、字段和方法，供 Vanilla、Forge + OptiFine 和 Lunar 共用（`3305279`）。
+- 将 `GameApi` 接入 `RootState`，提供位置、视角、按键、点击和疾跑等读写能力。接入准星目标和 Hit Select 攻击判定，Aim Assist 在准星无目标时可回退到附近玩家（`6d6a85f`、`2967fbd`）。
+
+### CbBridge
+
+- 针对 CheatBreaker 2026.11.0 单独绑定玩家、世界、当前界面及按键，接入坐标、视角、左右键点击和疾跑控制（`c70f1bd`、`381a967`）。
+- 使用 CB 自带的 `FontRenderer` 和自定义正交投影绘制 HUD 与 ClickGUI。当前 `CbBridge` 未向渲染器提供 `HudSource`，药水、盔甲、目标信息和 ESP 缺少对应数据。
+
+## OverlayRenderer · HUD 与 ClickGUI
+
+- **HUD 模型**（`898aa23`、`2967fbd`、`c70f1bd`）接入已启用模块列表、Keystrokes 按键与鼠标状态、坐标和朝向。通过 `HudSource` 更新药水效果、盔甲耐久和目标信息。
+- **ESP 投影**（`381a967`）启用 `tracers` 后，使用 `CameraMath` 和 `EspModel` 将附近玩家的包围盒投影到屏幕，绘制二维方框和追踪线。
+- **ClickGUI**（`c70f1bd`、`c0362fb`）支持按分类浏览、搜索和开关模块，切换中英文、轮换已保存的档案及设置模块按键绑定。标题主菜单也可打开面板。
+- **HUD 编辑器**（`b9c8d4c`）支持拖动组件调整位置、右键重置布局，并通过 `hud.json` 保存和恢复布局。
+
+## 内置模块 · 24 个
+
+首批注册了 6 个模块（`3233ff2`），随后扩充至 10 个（`c70f1bd`）、14 个（`381a967`）和 24 个（`4a0d1a6`）。下表按 [`Modules.createAll()`](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的顺序列出模块 ID，分类取自各模块的 `category()`。
+
+| 分类 | 数量 | 模块 ID |
+| --- | ---: | --- |
+| 战斗 | 10 | `aim_assist`、`auto_clicker`、`hit_select`、`w_tap`、`velocity`、`no_hit_delay`、`reach`、`right_clicker`、`triggerbot`、`anti_bot` |
+| 移动 | 6 | `sprint`、`strafe`、`no_jump_delay`、`fake_lag`、`bridge_assist`、`scaffold` |
+| 渲染 | 2 | `fullbright`、`tracers` |
+| 物品栏 | 5 | `auto_armor`、`auto_tool`、`throw_pot`、`auto_heal`、`auto_totem` |
+| 世界 | 1 | `chat_spammer` |
+
+## 工具脚本与文档
+
+### 1.8.9 启动脚本
+
+- [run_lunar_1889.py](../tools/run_lunar_1889.py) 通过 Genesis 启动本机 Lunar 离线缓存，支持冷启动测试，也可保留游戏进程供热 attach。
+- [run_cb_1889.py](../tools/run_cb_1889.py) 从本机 CheatBreaker 安装文件重建类路径，使用其自带的 Java 25 运行时启动游戏，供两种注入方式测试。
+
+### 文档索引
+
+- **项目概览** · [README](../README.md)、[路线图](ROADMAP.md)、[功能矩阵](FEATURE_MATRIX.md)
+- **架构与兼容性** · [架构](ARCHITECTURE.md)、[CheatBreaker 调研与实测](CB_FINDINGS.md)、[反检测与性能说明](ANTI_DETECTION.md)
+- **使用指南** · [模块参考](MODULES.md)、[GUI 与 HUD](GUI.md)、[配置与档案](CONFIGURATION.md)
+- **启动与验证** · [Launcher](LAUNCHER.md)、[工具说明](../tools/README.md)、[测试与集成验证](TESTING.md)

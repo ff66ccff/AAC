@@ -53,6 +53,12 @@ public final class BridgeAssistModule extends AacModule {
         return isEnabled() && sneak.asBool() && game != null && game.inWorld();
     }
 
+    @Override
+    protected void onDisable() {
+        hasSneakTick = false;
+        lastSneakTick = 0L;
+    }
+
     private boolean coolingDown(long tick) {
         return hasSneakTick && tick - lastSneakTick < delay.asInt();
     }

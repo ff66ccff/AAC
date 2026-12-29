@@ -17,11 +17,18 @@ import java.util.Set;
 class ModulesTest {
     private static final String[] ORDER = {
             "aim_assist", "auto_clicker", "hit_select", "w_tap", "velocity", "no_hit_delay",
-            "reach", "right_clicker", "triggerbot", "anti_bot",
+            "reach", "right_clicker", "triggerbot", "anti_bot", "anti_fireball",
             "sprint", "strafe", "no_jump_delay", "fake_lag", "bridge_assist", "scaffold",
-            "fullbright", "tracers",
-            "auto_armor", "auto_tool", "throw_pot", "auto_heal", "auto_totem", "chat_spammer"
+            "anti_afk", "auto_pearl", "block_in", "timer",
+            "fullbright", "tracers", "hitboxes",
+            "auto_armor", "auto_tool", "throw_pot", "auto_heal", "auto_totem", "auto_eat",
+            "chest_stealer", "refill",
+            "chat_spammer", "fast_place", "fastbreak", "time_changer", "weather_changer",
+            "auto_respawn", "auto_reconnect"
     };
+    private static final int COMBAT = 11;
+    private static final int MOVEMENT = 10;
+    private static final int RENDER = 3;
 
     @Test
     void createAllReturnsModulesInStableOrder() {
@@ -42,12 +49,12 @@ class ModulesTest {
     @Test
     void categoriesMatchModuleKinds() {
         List<AacModule> all = Modules.createAll();
-        for (int i = 0; i < 10; i++) assertEquals(Category.COMBAT, all.get(i).category());
-        for (int i = 10; i < 16; i++) assertEquals(Category.MOVEMENT, all.get(i).category());
-        assertEquals(Category.RENDER, all.get(16).category());
-        assertEquals(Category.RENDER, all.get(17).category());
-        for (int i = 18; i < 23; i++) assertEquals(Category.INVENTORY, all.get(i).category());
-        assertEquals(Category.WORLD, all.get(23).category());
+        int i = 0;
+        for (int k = 0; k < COMBAT; k++, i++) assertEquals(Category.COMBAT, all.get(i).category(), all.get(i).id());
+        for (int k = 0; k < MOVEMENT; k++, i++) assertEquals(Category.MOVEMENT, all.get(i).category(), all.get(i).id());
+        for (int k = 0; k < RENDER; k++, i++) assertEquals(Category.RENDER, all.get(i).category(), all.get(i).id());
+        for (int k = 0; k < 8; k++, i++) assertEquals(Category.INVENTORY, all.get(i).category(), all.get(i).id());
+        for (; i < all.size(); i++) assertEquals(Category.WORLD, all.get(i).category(), all.get(i).id());
     }
 
     @Test
@@ -63,20 +70,26 @@ class ModulesTest {
         assertTrue(all.get(7) instanceof RightClickerModule);
         assertTrue(all.get(8) instanceof TriggerBotModule);
         assertTrue(all.get(9) instanceof AntiBotModule);
-        assertTrue(all.get(10) instanceof SprintModule);
-        assertTrue(all.get(11) instanceof StrafeModule);
-        assertTrue(all.get(12) instanceof NoJumpDelayModule);
-        assertTrue(all.get(13) instanceof FakeLagModule);
-        assertTrue(all.get(14) instanceof BridgeAssistModule);
-        assertTrue(all.get(15) instanceof ScaffoldModule);
-        assertTrue(all.get(16) instanceof FullbrightModule);
-        assertTrue(all.get(17) instanceof EspTracersModule);
-        assertTrue(all.get(18) instanceof AutoArmorModule);
-        assertTrue(all.get(19) instanceof AutoToolModule);
-        assertTrue(all.get(20) instanceof ThrowPotModule);
-        assertTrue(all.get(21) instanceof AutoHealModule);
-        assertTrue(all.get(22) instanceof AutoTotemModule);
-        assertTrue(all.get(23) instanceof ChatSpammerModule);
+        assertTrue(all.get(10) instanceof AntiFireballModule);
+        assertTrue(all.get(11) instanceof SprintModule);
+        assertTrue(all.get(17) instanceof AntiAfkModule);
+        assertTrue(all.get(18) instanceof AutoPearlModule);
+        assertTrue(all.get(19) instanceof BlockInModule);
+        assertTrue(all.get(20) instanceof TimerModule);
+        assertTrue(all.get(21) instanceof FullbrightModule);
+        assertTrue(all.get(22) instanceof EspTracersModule);
+        assertTrue(all.get(23) instanceof HitboxesModule);
+        assertTrue(all.get(24) instanceof AutoArmorModule);
+        assertTrue(all.get(29) instanceof AutoEatModule);
+        assertTrue(all.get(30) instanceof ChestStealerModule);
+        assertTrue(all.get(31) instanceof RefillModule);
+        assertTrue(all.get(32) instanceof ChatSpammerModule);
+        assertTrue(all.get(33) instanceof FastPlaceModule);
+        assertTrue(all.get(34) instanceof FastBreakModule);
+        assertTrue(all.get(35) instanceof TimeChangerModule);
+        assertTrue(all.get(36) instanceof WeatherChangerModule);
+        assertTrue(all.get(37) instanceof AutoRespawnModule);
+        assertTrue(all.get(38) instanceof AutoReconnectModule);
         for (AacModule m : all) {
             assertEquals("module." + m.id() + ".name", m.nameKey());
             assertEquals("module." + m.id() + ".desc", m.descKey());
@@ -93,11 +106,9 @@ class ModulesTest {
         for (AacModule m : registered) {
             assertSame(m, manager.get(m.id()));
         }
-        assertEquals(10, manager.byCategory(Category.COMBAT).size());
-        assertEquals(6, manager.byCategory(Category.MOVEMENT).size());
-        assertEquals(2, manager.byCategory(Category.RENDER).size());
-        assertEquals(5, manager.byCategory(Category.INVENTORY).size());
-        assertEquals(1, manager.byCategory(Category.WORLD).size());
+        assertEquals(COMBAT, manager.byCategory(Category.COMBAT).size());
+        assertEquals(MOVEMENT, manager.byCategory(Category.MOVEMENT).size());
+        assertEquals(RENDER, manager.byCategory(Category.RENDER).size());
     }
 
     @Test

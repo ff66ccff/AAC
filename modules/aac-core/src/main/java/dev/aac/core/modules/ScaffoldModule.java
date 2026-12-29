@@ -100,6 +100,12 @@ public final class ScaffoldModule extends AacModule {
         return true;
     }
 
+    @Override
+    protected void onDisable() {
+        hasPlaceTick = false;
+        lastPlaceTick = 0L;
+    }
+
     private static boolean isOnGround(GameApi game) {
         double y = game.playerY();
         return !Double.isNaN(y) && !Double.isInfinite(y)

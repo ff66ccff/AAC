@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * Factory and registry entry point for AAC's built-in assist modules. Modules are listed in a
- * stable order: combat modules first, then movement modules.
+ * stable order: combat first, then movement, render, inventory and world modules.
  */
 public final class Modules {
     private Modules() {
@@ -19,6 +19,7 @@ public final class Modules {
     /** Creates fresh instances of every built-in module in stable display order. */
     public static List<AacModule> createAll() {
         List<AacModule> list = new ArrayList<AacModule>();
+        // Combat
         list.add(new AimAssistModule());
         list.add(new AutoClickerModule());
         list.add(new HitSelectModule());
@@ -29,20 +30,39 @@ public final class Modules {
         list.add(new RightClickerModule());
         list.add(new TriggerBotModule());
         list.add(new AntiBotModule());
+        list.add(new AntiFireballModule());
+        // Movement
         list.add(new SprintModule());
         list.add(new StrafeModule());
         list.add(new NoJumpDelayModule());
         list.add(new FakeLagModule());
         list.add(new BridgeAssistModule());
         list.add(new ScaffoldModule());
+        list.add(new AntiAfkModule());
+        list.add(new AutoPearlModule());
+        list.add(new BlockInModule());
+        list.add(new TimerModule());
+        // Render
         list.add(new FullbrightModule());
         list.add(new EspTracersModule());
+        list.add(new HitboxesModule());
+        // Inventory
         list.add(new AutoArmorModule());
         list.add(new AutoToolModule());
         list.add(new ThrowPotModule());
         list.add(new AutoHealModule());
         list.add(new AutoTotemModule());
+        list.add(new AutoEatModule());
+        list.add(new ChestStealerModule());
+        list.add(new RefillModule());
+        // World
         list.add(new ChatSpammerModule());
+        list.add(new FastPlaceModule());
+        list.add(new FastBreakModule());
+        list.add(new TimeChangerModule());
+        list.add(new WeatherChangerModule());
+        list.add(new AutoRespawnModule());
+        list.add(new AutoReconnectModule());
         return Collections.unmodifiableList(list);
     }
 
@@ -62,9 +82,13 @@ public final class Modules {
     public static List<String> ids() {
         return Collections.unmodifiableList(Arrays.asList(
                 "aim_assist", "auto_clicker", "hit_select", "w_tap", "velocity", "no_hit_delay",
-                "reach", "right_clicker", "triggerbot", "anti_bot",
+                "reach", "right_clicker", "triggerbot", "anti_bot", "anti_fireball",
                 "sprint", "strafe", "no_jump_delay", "fake_lag", "bridge_assist", "scaffold",
-                "fullbright", "tracers",
-                "auto_armor", "auto_tool", "throw_pot", "auto_heal", "auto_totem", "chat_spammer"));
+                "anti_afk", "auto_pearl", "block_in", "timer",
+                "fullbright", "tracers", "hitboxes",
+                "auto_armor", "auto_tool", "throw_pot", "auto_heal", "auto_totem", "auto_eat",
+                "chest_stealer", "refill",
+                "chat_spammer", "fast_place", "fastbreak", "time_changer", "weather_changer",
+                "auto_respawn", "auto_reconnect"));
     }
 }

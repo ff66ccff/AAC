@@ -88,3 +88,52 @@ java -jar aac-launcher.jar attach <PID> --jar <path-to-aac-agent.jar> --agent-ar
 ```
 
 也可以先运行 `java -jar aac-launcher.jar list` 查找 Minecraft PID，或使用 `java -jar aac-launcher.jar auto` 自动注入唯一的候选进程。launcher 需要完整 JDK 提供的 Attach API。
+
+## 快速命令速查
+
+生成 1.8.9 映射（`--mcp` 指向含 `methods.csv` 和 `fields.csv` 的目录）：
+
+```text
+python tools/build_mappings.py --mcp <mcp-dir> --srg <joined.srg> --jar <1.8.9.jar> --out mapping/1.8.9
+```
+
+启动 Vanilla 或 Forge 1.8.9，并在启动时加载 AAC agent。`--seconds 0` 会打印 PID 后返回，游戏继续运行：
+
+```text
+python tools/run_vanilla_1889.py --cp <cp.txt> --assets <assets> --game-dir <game-dir> --natives <natives> --jvm-arg='-javaagent:<path-to-aac-agent.jar>' --seconds 0
+python tools/run_forge_1889.py --cp <cp.txt> --assets <assets> --game-dir <game-dir> --natives <natives> --jvm-arg='-javaagent:<path-to-aac-agent.jar>' --seconds 0
+```
+
+启动 Lunar 1.8.9 离线缓存：
+
+```text
+$env:JAVA_HOME = 'D:\jdk17'
+python tools/run_lunar_1889.py --jvm-arg='-javaagent:<path-to-aac-agent.jar>' --seconds 0
+```
+
+默认缓存目录是 `%USERPROFILE%\.lunarclient\offline\multiver`。Genesis 会把 classpath 类烘焙进缓存；不要扩展 Lunar 的 classpath 来加入 agent，使用 `-javaagent` 参数即可。更新后若仍加载旧类，可删除对应的 `multiver\cache\...` 缓存再启动。
+
+启动 CheatBreaker 1.8.9 直连（`--seconds 0` 打印 PID 后让游戏继续运行）：
+
+```text
+python tools/run_cb_1889.py --jvm-arg=-javaagent:<path-to-aac-agent.jar> --seconds 0
+```
+
+脚本直接启动游戏 JVM，不经过 Electron 界面；它会清除环境变量 `ELECTRON_RUN_AS_NODE`，并从 CheatBreaker `settings.json` 读取 `installation_id` 传为 `--installationID`（设置缺失时使用脚本内的测试默认值）。
+
+对已运行的游戏进程热 attach：
+
+```text
+java -jar modules/aac-launcher/build/libs/aac-launcher-0.1.0-SNAPSHOT.jar attach <pid> --jar <path-to-aac-agent.jar> --agent-args aac.agent
+```
+
+执行 launcher 的 Java 必须来自完整 JDK，以提供 Attach API。
+
+查看运行日志与启动状态：
+
+```text
+%USERPROFILE%\.aac\logs\agent.log
+%USERPROFILE%\.aac\logs\aac.log
+```
+
+前两项分别是 agent 和 AAC 日志；游戏 stdout 中出现 `[AAC] started=true ticks=...` 表示 AAC 已启动且 tick 计数在增长。各启动脚本也会把进程 stdout 写入自身 `--log` 指定的文件（CheatBreaker 和 Lunar 默认写入临时目录）。
