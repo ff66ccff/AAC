@@ -43,7 +43,23 @@
 13. `radar` 在小地图上显示附近实体。
 14. `keystrokes` 显示键盘与鼠标按键状态。
 
-上述 14 项绘制步骤包括 13 个注册控件和独立的 ESP 绘制。ESP 由 `tracers` 模块控制，使用 `EspModel` 和 `CameraMath`；它不属于 `HudWidgetRegistry`，不在 `HudVisibilityModel.allMappings()` 中，也无法在编辑器中拖动。`drawEsp` 先用 `tracers.shouldDraw(...)` 筛选目标，再通过 `espVisible` 调用 `RenderCullingModel`，剔除超出 64 格范围或位于相机后方、近裁剪面以内的目标，最后由 `EspModel.projectBox(...)` 检查投影结果。随后绘制的雷达和按键控件可能覆盖部分 ESP 内容。
+这 14 步包括 13 个注册控件和独立绘制的 ESP。后绘制的雷达和按键控件可能覆盖部分 ESP 内容。
+
+## ESP 实体框、连线与名称标签
+
+ESP 不在 `HudWidgetRegistry` 和 `HudVisibilityModel.allMappings()` 中，无法拖动。即使在编辑器中，`OverlayRenderer.drawEsp` 也只使用已启用的模块。`tracers`、`player_esp` 和 `nametags` 全部关闭时，渲染器跳过整个 ESP 步骤。
+
+`drawEsp` 用 `CameraMath` 构建视图和投影矩阵，再由 `espVisible` 调用 `RenderCullingModel`，只保留距视点不超过 64 格、在相机前方且达到近裁剪距离（0.05 格）的目标。对每个目标，`espGeometry` 按以下优先级决定是否画框和连线，`nametagColor` 独立决定是否显示标签。三者共用一次 `EspModel.projectBox(...)` 的投影结果，投影无效时全部跳过。
+
+1. **`tracers` 优先绘制实体框和连线。** 若 `tracers.shouldDraw(t.distance, t.player, true)` 通过，就用 `tracers.color()` 画框，并从屏幕底边中点连到框中心。筛选会检查 `distance` 和 `players_only`，视线参数固定为 `true`。
+2. **`player_esp` 可单独绘制实体框。** 若 `tracers` 未启用或未选中该目标，且 `players.shouldDraw(t.player, t.distance)` 和 `players.drawBox()` 均通过，就用 `players.color()` 画框。该分支按自身的 `distance` 和 `players_only` 筛选，仅在 `BOX` 或 `BOTH` 模式下画框。`OUTLINE` 模式没有单独的绘制逻辑，模块内的 `tracers` 设置也不会触发连线。
+
+**`nametags` 可以单独显示名称标签。** 目标名称非空且距离大于 0 时，渲染器在投影框上方居中显示名称，生命值大于 0 时追加血量和 `hp`。这里直接拼接文本，没有调用 `NametagsModule.lines(...)` 或 `NameTagsModel`，因此 `show_health` 和 `show_distance` 不影响这行文字。顶部的 `target_info` 控件另用 `TargetInfoModel`。
+
+`NametagScaleModel` 分别提供距离缩放和淡出。**当前渲染器只应用淡出，字号不随距离变化。**
+
+- `scale(distance)` 默认在 4 格以内返回 1.5 倍，4 到 32 格之间线性降至 0.5 倍，之后保持 0.5 倍。`drawEsp` 未调用此方法，也未读取 `nametags` 的 `scale` 设置。
+- `nametagColor` 调用 `NAMETAG_SCALE.alpha(t.distance, ESP_RANGE / 2, ESP_RANGE)`。淡出系数在 32 格以内为 255，随后线性降至 64 格处的 0。渲染器将 `tags.color()` 的原始 Alpha 值与淡出系数相乘后除以 255 并四舍五入，保留原有 RGB。结果小于 4 时跳过标签，避免字体渲染器将其当作不透明文字。
 
 ## 控件清单
 
@@ -57,7 +73,7 @@
 | `potions` (`POTIONS`) | `(4, 36)`，左上 | `80×12` | `PotionStatusModel`；实际边界由效果行数和最长文本决定 | `potion_status` 门控；渲染器更新模型并调用 `lines(true)` | `hud.widget.potions`（资源未定义）；`module.potion_status.name` / `.desc` |
 | `armor` (`ARMOR`) | `(0, 20)` 相对右上 | `80×12` | `ArmorStatusModel`；实际边界由盔甲行数和文字宽度决定 | `armor_status` 门控；渲染器从游戏桥接填充模型，再调用 `lines(true, true)` | `hud.widget.armor`（资源未定义）；`module.armor_status.name` / `.desc` |
 | `target_info` (`TARGET_INFO`) | `(0, 4)`，登记为上方居中；渲染器动态水平居中 | `120×28` | `TargetInfoModel`；框宽为最长行宽加 14，高为行数乘 10 再加 8 | `target_indicator` 门控；无目标时游戏内不画内容，编辑器仍绕过模块门控 | `hud.widget.target_info`（资源未定义）；`module.target_indicator.name` / `.desc` |
-| `radar` (`RADAR`) | `(-4, -68)` 相对右下 | `64×64` | `RadarModel` 的 `blip` / `blipPosition` 静态几何方法 | `radar` 门控 | `hud.widget.radar`（资源未定义）；`module.radar.name` / `.desc` |
+| `radar` (`RADAR`) | `(-4, -68)` 相对右下 | `64×64` | `RadarModule.blip(...)` 筛选目标，`RadarModel.blipPosition(...)` 计算标记位置 | `radar`（`RadarModule`）控制开关、形状、探测范围、目标类型和尺寸 | `hud.widget.radar`（资源未定义）；`module.radar.name` / `.desc` |
 | `keystrokes` (`KEYSTROKES`) | `(4, -80)` 相对左下 | `56×74` | `KeystrokesModel`；显示 WASD、空格、鼠标按键及 CPS | `keystrokes` 门控；这里使用渲染器自己的 `KeystrokesModel` 实例 | `hud.widget.keystrokes`（资源未定义）；`module.keystrokes.name` / `.desc` |
 | `clock` (`CLOCK`) | `(140, 20)`，左上 `TOP_LEFT` | `48×12` | `OverlayRenderer.clockText(...)` 创建 `HudClockModel`，按 `ClockModule.mode` 设置格式并调用 `format(epochMillis)`：`24H` 为 `HH:mm:ss`，`12H` 为带秒及 AM/PM 的 12 小时制，`INTERVAL` 为 `HH:mm`；渲染器将系统默认时区在该时刻的 UTC 偏移传给模型 | `clock`（`ClockModule`）控制开关并提供格式模式；渲染器不调用 `ClockModule.line`，也不采用模块的 `timezone` 设置 | `hud.widget.clock`、`module.clock.name` / `.desc` |
 | `compass` (`COMPASS`) | `(4, 52)`，左上 `TOP_LEFT` | `64×12` | `HudFormats.direction(game.yaw())` 将玩家偏航角转换为八个方位之一 | `compass`（`CompassModule`）控制开关，渲染器未调用 `header` 或 `marker` | `hud.widget.compass`、`module.compass.name` / `.desc` |
@@ -69,7 +85,15 @@
 
 `HudWidgetRegistry.Widget.translationKey` 统一由 `"hud.widget." + id` 生成。目前 `zh_cn.json` 与 `en_us.json` 没有 `hud.widget.*` 项；编辑器显示名若需本地化，应补齐两份资源。上表模块键是对应模块的真实 `module.<id>.name` / `.desc` 键，且模块启用状态确实控制对应控件的游戏内显示。
 
-`nametags` 模块的 `NameTagsModel` 用于实体名称标签。表中的 `target_info` 使用独立的 `TargetInfoModel`。
+### 雷达（`radar`）
+
+`drawRadar` 从 `source.espTargets()` 取得候选目标，显示与否由 `RadarModule` 控制，无需开启 ESP 模块。雷达的探测范围以格为单位，控件尺寸和标记半径以 GUI 像素为单位。
+
+- **探测范围与目标类型**由 `range`、`players` 和 `mobs` 控制。模块启用时，`radarBlip` 调用 `RadarModule.blip(...)`，默认显示玩家、隐藏非玩家实体。`RadarModel.blip(...)` 按 XZ 平面的水平距离筛选目标，包含范围边界。`range` 默认为 32 格，可设为 8–128 格。开启 `mobs` 也只能显示数据源提供的非玩家实体，`VanillaBridge.espTargets()` 只返回其他玩家。
+- **控件尺寸**由 `radarSize` 读取 `radar.setting("scale").asNumber()` 后计算。边长为 `(int) Math.round(RADAR_BASE_SIZE * scale)`，其中 `RADAR_BASE_SIZE` 取注册表默认宽度 64，`scale` 默认为 1.0，可设为 0.5–2.0。编辑器的拖动区域随边长变化。未保存位置时，左上角为 `(W - size - 4, H - size - 4)`。
+- **外形和标记位置**由 `drawRadar` 分别计算。`radar.circle()` 根据 `mode` 选择圆形（默认 `CIRCLE`）或方形（`SQUARE`）。圆形背景半径为 `size / 2f`。两种外形都用 `RadarModel.blipPosition(...)` 将相对相机朝向的方位角和归一化距离映射到屏幕，标记的最大半径为 `size / 2f - 4f`，默认 28 像素。
+
+编辑器预览已关闭的雷达时，`radarBlip` 仍通过 `setting("players")` 或 `setting("mobs")` 筛选目标，并将 `setting("range").asNumber()` 传给 `RadarModel.blip(...)`，无需临时开启模块。若找不到模块，预览使用边长 64 像素的方形背景和默认 32 格范围，跳过类型筛选。
 
 ## 编辑器与 `hud.json`
 
@@ -122,7 +146,7 @@
 - `HudSnapModel` 是静态吸附辅助类，默认阈值 `THRESHOLD` 为 6。`snap(value, target, threshold)` 在阈值内返回目标；`snapX`、`snapY` 先把坐标限制在屏幕可见范围，再对齐相应轴的两侧边缘或中心；`position` 同时处理两轴，返回 `{x, y}`。这些方法返回单元素数组（或双元素位置数组），便于调用方取值。
 - `HudDragModel` 保存一次拖动的控件 ID、起点和鼠标相对偏移。`begin(widgetId, widgetX, widgetY, mouseX, mouseY)` 开始拖动；`drag(mouseX, mouseY, widgetW, widgetH, screenW, screenH, snapThreshold)` 保留抓取偏移、限制在屏幕内并执行边缘/中心吸附，返回含 `x`、`y` 和 `moved` 的 `Result`；空闲时返回 `(0, 0, false)`。`end()` 结束拖动，`activeId()` 与 `dragging()` 查询状态。`HudSnapModel` 和 `HudDragModel` 是独立逻辑类；当前 OverlayRenderer 的交互仍由自身代码处理。
 - `PotionTimingModel` 以 `(效果名, amplifier)` 为键，用毫秒绝对过期时间追踪最多 16 种效果。`add(name, amplifier, nowMillis, durationTicks)` 添加或延长效果（非正时长会移除该键）；`remainingTicks(...)` 返回向上取整的剩余 tick 数，缺失或过期时为 0；`lines(nowMillis, showDuration)` 清理过期项并按名称/等级排序生成文本行；`formatDuration(remainingMillis)` 格式化为 `分:秒`；另有按名称移除的 `remove`、`clear` 和 `size`。它是独立的计时/格式化模型。
-- `NametagScaleModel` 根据实体距离计算名称标签比例和透明度。默认比例范围为 0.5–1.5、距离范围为 4–32；`setRange` 与 `setDistances` 会限制并排序端点，`scale(distance)` 在距离范围内线性插值（近处取最大比例，远处取最小比例），`alpha(distance, farFadeStart, farFadeEnd)` 返回 0–255 的远距离淡出透明度。
+- `NametagScaleModel` 的 `setRange` 和 `setDistances` 分别限制并排序缩放比例和距离的端点。ESP 绘制名称标签时只使用 `alpha(...)` 计算淡出系数。
 - `HudSnapshot` 是可变的 HUD 数据快照，公开坐标、朝向、FPS、生命值、目标信息，以及启用模块、盔甲和药水文本列表。`setPosition` 更新坐标；`coordsLine`、`directionLine`、`fpsLine` 使用 `HudFormats` 格式化单项；`toLines(includeCoords, includeFps)` 按选项生成不可修改的显示行列表。它提供数据整理能力，不代表 OverlayRenderer 当前通过该类绘制所有控件。
 - `HudVisibilityModel` 以不可修改的映射表维护 13 个 HUD 控件 ID 与门控模块 ID 的对应关系，并提供 `moduleFor`、`visible` 和 `allMappings` 查询。`OverlayRenderer.visibleWidgets` 使用 `visible` 统一生成控件可见性判断；游戏内模块关闭时隐藏对应控件，编辑器模式放行映射表中全部已知控件。映射表之外的未知控件在任何模式下均不可见。
 - `HudClockModel` 可设置 12 小时制或 24 小时制、是否显示秒数，以及固定 UTC 偏移。`OverlayRenderer.clockText` 根据 `ClockModule` 的 `mode` 设置格式选项，并传入系统默认时区在该时刻的 UTC 偏移；`24H` 为 `HH:mm:ss`，`12H` 为带秒及 AM/PM 的 12 小时格式，`INTERVAL` 为 `HH:mm`。`ClockModule` 自身的 `timezone` 文本设置目前没有被渲染器采用。
