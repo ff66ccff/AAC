@@ -18,7 +18,7 @@ HookSpec.chatSend("IlllIIIIlllIIIllllIIlIllI", "IllIIIIllIIlIIIllIIllIlll")
 
 旧文档查询的 `IlIIIlIlIIlllIIlIllllIlIlI` 多了一个小写 `l`。正确的运行时类名 `IlIIIlIlIIlllIIlIlllIlIlI` 长 25 个字符，解包目录和补丁中都有。它直接继承上述 `owner`，自身没有声明 `(Ljava/lang/String;)V` 方法。此前检查的 `IllIIllIlIllllllllIlIlIlI` 在继承链更上层。
 
-**当前尚未接入 CB 聊天 hook。** `AacAgent.buildSpecs()` 目前只对 OBF、SRG 调用 `addChat`，`HookPlan.cheatbreaker1889()` 仅列出 tick 和游戏循环。本次未修改 agent，未启动 CB 验证。
+**已接入 CB 聊天 hook（2026-12-29）：** AacAgent.buildSpecs() 已加入 HookPlan.cheatbreakerChat1889()（owner IlllIIIIlllIIIllllIIlIllI，method IllIIIIllIIlIIIllIIllIlll，descriptor (Ljava/lang/String;)V，argumentSlot 1，ENTRY，chatSend）；CB 1.8.9 实测 agent.log 显示 patched IlllIIIIlllIIIllllIIlIllI (1 hook spec(s))。发送 .help 等本地命令时由 aac.chat Function 拦截并阻止聊天包；普通聊天放行。 `AacAgent.buildSpecs()` 目前只对 OBF、SRG 调用 `addChat`，`HookPlan.cheatbreaker1889()` 仅列出 tick 和游戏循环。本次未修改 agent，未启动 CB 验证。
 
 ## 从键盘到玩家的证据
 

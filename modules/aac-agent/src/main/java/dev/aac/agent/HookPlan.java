@@ -197,6 +197,18 @@ public final class HookPlan {
         return out;
     }
 
+    /**
+     * Chat send entry for CheatBreaker 1.8.9: EntityPlayer's direct parent declares
+     * {@code IllIIIIllIIlIIIllIIllIlll(String)V}, called by the chat GUI on Enter and
+     * forwarding to the chat packet (see docs/CB_CHAT_HOOK.md).
+     */
+    public static List<Target> cheatbreakerChat1889() {
+        List<Target> out = new ArrayList<>();
+        out.add(new Target("IlllIIIIlllIIIllllIIlIllI", "IllIIIIllIIlIIIllIIllIlll",
+                "(Ljava/lang/String;)V", HookSpec.Point.ENTRY, "chatSend"));
+        return out;
+    }
+
     /** Builds a single target for an MCP class/method in OBF, SRG or NAMED namespace. */
     private static List<Target> named1889(Namespace namespace, String mcpOwner, String mcpMethod, String desc, String hook) {
         List<Target> out = new ArrayList<>();
