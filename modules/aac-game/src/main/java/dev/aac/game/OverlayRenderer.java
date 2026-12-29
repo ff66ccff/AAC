@@ -766,7 +766,8 @@ final class OverlayRenderer {
         layoutScreenW = w;
         layoutScreenH = h;
         RootState state = RootState.get();
-        // Watermark.
+        // Watermark (hidden when its module is disabled, except in the HUD editor).
+        if (hudVisible(state, "watermark", editor)) {
         String title = "AAC";
         int tw = textWidth(title);
         int[] wp = posOr(dev.aac.core.ui.HudEditorState.WATERMARK, 4, 4);
@@ -774,10 +775,11 @@ final class OverlayRenderer {
         rect(wp[0], wp[1], tw + 16, 14, C_BG_DIM);
         rect(wp[0], wp[1], 2, 14, C_ACCENT);
         text(title, wp[0] + 6, wp[1] + 3, C_ACCENT);
+        }
         // Coordinates + facing direction under the watermark.
         try {
             dev.aac.core.game.GameApi g = state.game();
-            if (g != null && g.inWorld()) {
+            if (hudVisible(state, "coords_fps", editor) && g != null && g.inWorld()) {
                 String coords = HudFormats.formatCoords(g.playerX(), g.playerY(), g.playerZ())
                         + " " + HudFormats.direction(g.yaw());
                 int cw = textWidth(coords);
@@ -790,14 +792,18 @@ final class OverlayRenderer {
         }
         // Enabled module array list (right side, vertically stacked) built through TextGuiModel.
         List<dev.aac.core.modules.hud.TextGuiModel.ModuleView> views = new ArrayList<dev.aac.core.modules.hud.TextGuiModel.ModuleView>();
-        for (AacModule m : state.modules().enabled()) {
-            views.add(new dev.aac.core.modules.hud.TextGuiModel.ModuleView(
-                    m.id(), I18n.get().tr(m.nameKey()), I18n.get().tr(m.category().labelKey()), C_ACCENT));
+        List<dev.aac.core.modules.hud.TextGuiModel.Entry> entries;
+        int[] lp = posOr(dev.aac.core.ui.HudEditorState.ARRAYLIST, w - 120, 4);
+        if (hudVisible(state, "text_gui", editor)) {
+            for (AacModule m : state.modules().enabled()) {
+                views.add(new dev.aac.core.modules.hud.TextGuiModel.ModuleView(
+                        m.id(), I18n.get().tr(m.nameKey()), I18n.get().tr(m.category().labelKey()), C_ACCENT));
+            }
         }
-        List<dev.aac.core.modules.hud.TextGuiModel.Entry> entries = textGui.entries(views);
+        entries = textGui.entries(views);
         int listMaxW = 0;
         for (int i = 0; i < entries.size(); i++) listMaxW = Math.max(listMaxW, textWidth(entries.get(i).name) + 12);
-        int[] lp = posOr(dev.aac.core.ui.HudEditorState.ARRAYLIST, w - listMaxW, 4);
+        lp = posOr(dev.aac.core.ui.HudEditorState.ARRAYLIST, w - listMaxW, 4);
         if (editor) widgetOutline(true, dev.aac.core.ui.HudEditorState.ARRAYLIST, lp[0], lp[1], Math.max(listMaxW, 40), Math.max(12, entries.size() * 13));
         float y = lp[1];
         for (int i = 0; i < entries.size(); i++) {
@@ -809,7 +815,7 @@ final class OverlayRenderer {
             y += 13;
         }
         // Potion effects.
-        List<String> potionLines = potions.lines(true);
+        List<String> potionLines = hudVisible(state, "potion_status", editor) ? potions.lines(true) : new ArrayList<String>();
         int potMaxW = 0;
         for (int i = 0; i < potionLines.size(); i++) potMaxW = Math.max(potMaxW, textWidth(potionLines.get(i)) + 8);
         int[] pp = posOr(dev.aac.core.ui.HudEditorState.POTIONS, 4, 36);
@@ -823,7 +829,7 @@ final class OverlayRenderer {
             py += 13;
         }
         // Armor status.
-        List<String> armorLines = armor.lines(true, true);
+        List<String> armorLines = hudVisible(state, "armor_status", editor) ? armor.lines(true, true) : new ArrayList<String>();
         int armorMaxW = 0;
         for (int i = 0; i < armorLines.size(); i++) armorMaxW = Math.max(armorMaxW, textWidth(armorLines.get(i)) + 8);
         int[] ap = posOr(dev.aac.core.ui.HudEditorState.ARMOR, w - armorMaxW, 20);
@@ -836,13 +842,20 @@ final class OverlayRenderer {
             ay += 13;
         }
         // Target info (top center).
-        drawTargetInfo(w, editor);
+        if (hudVisible(state, "target_indicator", editor)) drawTargetInfo(w, editor);
         // ESP boxes + tracers for nearby players (bottom layer of the HUD, still under the panel).
         drawEsp(w, h);
         // Radar widget (bottom right).
-        drawRadar(w, h, editor);
+        if (hudVisible(state, "radar", editor)) drawRadar(w, h, editor);
         // Keystrokes widget.
-        drawKeystrokes(h, editor);
+        if (hudVisible(state, "keystrokes", editor)) drawKeystrokes(h, editor);
+    }
+
+    /** Returns whether a HUD widget backed by the given module should render. */
+    private static boolean hudVisible(RootState state, String moduleId, boolean editor) {
+        if (editor) return true;
+        AacModule m = state.modules().get(moduleId);
+        return m != null && m.isEnabled();
     }
 
     /** Compact radar built on RadarModel: nearby players inside a 32 block radius. */
