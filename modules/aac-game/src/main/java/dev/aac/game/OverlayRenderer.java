@@ -104,6 +104,7 @@ final class OverlayRenderer {
     private float dragX, dragW;
     private final KeystrokesModel keys = new KeystrokesModel();
     private boolean prevLmb, prevRmb;
+    private dev.aac.core.state.BindManager binds;
 
     OverlayRenderer(Object minecraft, Class<?> mcClass, ClassLoader loader, NameResolver names) {
         this.mc = minecraft;
@@ -261,6 +262,24 @@ final class OverlayRenderer {
         else if (!rmb) keys.release(KeystrokesModel.Key.RMB);
         prevLmb = lmb;
         prevRmb = rmb;
+        pollModuleBinds();
+    }
+
+    /** Toggles modules whose keybind is pressed; ignored while the ClickGUI is open. */
+    private void pollModuleBinds() {
+        if (gui.isOpen()) return;
+        try {
+            if (binds == null) binds = new dev.aac.core.state.BindManager(RootState.get().modules());
+            java.util.Map<Integer, java.util.List<String>> map = binds.bindings();
+            if (map.isEmpty()) return;
+            for (Integer code : map.keySet()) {
+                int k = code.intValue();
+                if (k == KEY_RSHIFT || k == KEY_ESCAPE) continue;
+                if (keyDown(k)) binds.onKeyDown(k);
+                else binds.onKeyUp(k);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private void setOpen(boolean open) {
