@@ -1,6 +1,7 @@
 package dev.aac.game;
 
 import java.lang.reflect.Method;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Bridge between the game runtime and the version independent core. The 1.8.9 game bridge
@@ -24,6 +25,10 @@ public final class CoreBridge {
     private static volatile Method tickMethod;
     private static volatile Method overlayMethod;
     private static volatile boolean installed;
+    private static final String BLOCK_CANCEL_KEY = "aac.blockCancel";
+    private static final ConcurrentHashMap<Class<?>, Method> BLOCK_METHODS = new ConcurrentHashMap<Class<?>, Method>();
+    private static final ConcurrentHashMap<Class<?>, Method> REGISTRY_METHODS = new ConcurrentHashMap<Class<?>, Method>();
+    private static final ConcurrentHashMap<Class<?>, Method> UNLOCALIZED_METHODS = new ConcurrentHashMap<Class<?>, Method>();
 
     private CoreBridge() {}
 
@@ -52,6 +57,15 @@ public final class CoreBridge {
     public static void install(Object minecraft) {
         if (installed) return;
         installed = true;
+        boolean cbClient = minecraft != null
+                && "IlIIIlIlIllIllIllIIllIlIl".equals(minecraft.getClass().getName());
+        try {
+            if (!cbClient && System.getProperties().get(BLOCK_CANCEL_KEY) == null) {
+                System.getProperties().put(BLOCK_CANCEL_KEY,
+                        (java.util.function.Function<Object, Boolean>) CoreBridge::shouldCancelBlockRender);
+            }
+        } catch (Throwable ignored) {
+        }
         // Local chat commands: the agent hook calls this Function<String, Boolean>; true cancels
         // the outgoing chat packet. Installed before the adapter so early chat is still handled.
         try {
@@ -88,6 +102,90 @@ public final class CoreBridge {
             } catch (Throwable ignored) {
             }
         }
+    }
+
+    /** Returns true when an enabled in-world Xray module excludes this block state. */
+    public static boolean shouldCancelBlockRender(Object state) {
+        if (state == null) return false;
+        try {
+            dev.aac.core.RootState root = dev.aac.core.RootState.get();
+            Object raw = root.modules().get("xray");
+            if (!(raw instanceof dev.aac.core.modules.XrayModule)) return false;
+            dev.aac.core.modules.XrayModule xray = (dev.aac.core.modules.XrayModule) raw;
+            dev.aac.core.game.GameApi game = root.game();
+            if (!xray.isEnabled() || game == null || !game.inWorld()) return false;
+
+            Object block = invokeCached(state, BLOCK_METHODS, "getBlock");
+            if (block == null) return false;
+            String id = registryId(block);
+            if (id == null || id.isEmpty()) {
+                Object legacy = invokeCached(block, UNLOCALIZED_METHODS, "getUnlocalizedName");
+                id = legacyId(legacy == null ? null : String.valueOf(legacy));
+            }
+            if (id == null) return false;
+            return !xray.shouldShow(id, true);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static String registryId(Object block) {
+        Object value = invokeCached(block, REGISTRY_METHODS, "getRegistryName");
+        if (value == null) return null;
+        String id = String.valueOf(value);
+        return id.indexOf(':') >= 0 ? dev.aac.core.modules.render.XrayModel.normalizeId(id) : null;
+    }
+
+    private static String legacyId(String name) {
+        if (name == null) return null;
+        String n = name;
+        if (n.startsWith("tile.")) n = n.substring(5);
+        if (n.startsWith("minecraft:")) return dev.aac.core.modules.render.XrayModel.normalizeId(n);
+        String[] ores = {"diamond", "iron", "gold", "coal", "emerald", "redstone", "lapis"};
+        for (String ore : ores) {
+            if (("ore" + Character.toUpperCase(ore.charAt(0)) + ore.substring(1)).equals(n)) {
+                return "minecraft:" + ore + "_ore";
+            }
+        }
+        if (n.indexOf(':') >= 0) return dev.aac.core.modules.render.XrayModel.normalizeId(n);
+        return n.isEmpty() ? null : dev.aac.core.modules.render.XrayModel.normalizeId("minecraft:" + n);
+    }
+
+    private static Object invokeCached(Object target, ConcurrentHashMap<Class<?>, Method> cache, String name) {
+        if (target == null) return null;
+        Class<?> type = target.getClass();
+        Method method = cache.get(type);
+        if (method == null) {
+            method = findNoArg(type, name);
+            if (method != null) cache.putIfAbsent(type, method);
+        }
+        if (method == null) return null;
+        try { return method.invoke(target); } catch (Throwable ignored) { return null; }
+    }
+
+    private static Method findNoArg(Class<?> type, String name) {
+        String owner = "getBlock".equals(name) ? "net/minecraft/block/state/IBlockState" : "net/minecraft/block/Block";
+        String descriptor = "getBlock".equals(name)
+                ? "()Lnet/minecraft/block/Block;" : "getRegistryName".equals(name)
+                ? "()Lnet/minecraft/util/ResourceLocation;" : "()Ljava/lang/String;";
+        java.util.LinkedHashSet<String> candidates = new java.util.LinkedHashSet<String>();
+        candidates.add(name);
+        try {
+            String srg = dev.aac.mapping.Mappings.forSrg("1.8.9").methodName(owner, name, descriptor);
+            String obf = dev.aac.mapping.Mappings.forObf("1.8.9").methodName(owner, name, descriptor);
+            if (srg != null) candidates.add(srg);
+            if (obf != null) candidates.add(obf);
+        } catch (Throwable ignored) { }
+        for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+            for (String candidate : candidates) {
+                try {
+                    Method m = c.getDeclaredMethod(candidate);
+                    m.setAccessible(true);
+                    return m;
+                } catch (Throwable ignored) { }
+            }
+        }
+        return null;
     }
 
     public static void tick(Object minecraft) {
