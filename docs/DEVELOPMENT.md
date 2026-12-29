@@ -18,16 +18,18 @@
 .\gradlew.bat :aac-agent:shadowJar
 ```
 
-Linux/macOS 可将命令中的 `.\gradlew.bat` 换为 `./gradlew`。按当前 `modules/*/src/test/java` 的文件统计，共有 220 个 `*Test.java` 测试类：`aac-core` 206 个、`aac-game` 9 个、`aac-agent` 1 个、`aac-launcher` 3 个、`aac-mapping` 1 个。第一条命令覆盖其中的 core、game、agent 三个模块；完整统计和测试类范围见 [TESTING.md](TESTING.md)。`Modules.createAll()` 当前注册 99 个模块；`en_us.json` 和 `zh_cn.json` 各有 438 个顶层本地化键。
+Linux/macOS 可将命令中的 `.\gradlew.bat` 换为 `./gradlew`。按当前 `modules/*/src/test/java` 的文件统计，共有 216 个 `*Test.java` 测试类：`aac-core` 206 个、`aac-game` 9 个、`aac-agent` 1 个。映射和 launcher 测试通过第二条命令单独运行；各模块测试类统计见 [TESTING.md](TESTING.md)。第一条命令覆盖其中的 core、game、agent 三个模块；完整统计和测试类范围见 [TESTING.md](TESTING.md)。`Modules.createAll()` 当前注册 99 个模块；`en_us.json` 和 `zh_cn.json` 各有 438 个顶层本地化键。
 
-日常提交前先运行轻量检查：
+日常提交前按以下顺序运行校验：
 
 ```powershell
+python tools/verify_profiles.py
+python tools/check_i18n.py
+python tools/check_docs.py
 python tools/check_all.py
-python tools/check_all.py --run-gradle
 ```
 
-不带参数或使用 `--skip-gradle` 时，`check_all.py` 依次运行 `verify_profiles.py`、`check_i18n.py` 和 Java 源码/模块注册静态检查，不运行 Gradle。静态检查会报告 core 源码中的非 ASCII 行（警告）、检查模块 ID 是否重复，并按 `ModulesTest.SPEC` 核对 `createAll()`、`ids()` 和模块分类。`--skip-gradle` 与 `--run-gradle` 互斥；`--run-gradle` 会在这些检查之后查找 PATH 中的 `gradle`（或使用 `GRADLE` 环境变量）执行 `:aac-core:test`。它不替代上面的完整 Gradle 测试命令。
+需要连跑 core 测试时，可用 `python tools/check_all.py --run-gradle` 替代普通的 `check_all.py` 命令。`check_all.py` 会再次运行 `verify_profiles.py` 和 `check_i18n.py`，然后执行 Java 源码/模块注册静态检查；不带参数或使用 `--skip-gradle` 时不运行 Gradle。静态检查会报告 core 源码中的非 ASCII 行（警告）、检查模块 ID 是否重复，并按 `ModulesTest.SPEC` 核对 `createAll()`、`ids()` 和模块分类。`--skip-gradle` 与 `--run-gradle` 互斥；`--run-gradle` 会在这些检查之后查找 PATH 中的 `gradle`（或使用 `GRADLE` 环境变量）执行 `:aac-core:test`。它不替代上面的完整 Gradle 测试命令。
 
 ## 目录结构速览
 
@@ -63,7 +65,7 @@ core 源码按职责分布在 `game/`、`modules/`、`state/`、`hud/`、`invent
 模块实现位于 `modules/` 包，游戏契约位于 `game/`，运行状态位于 `state/`；新增模块时应优先复用这些模型和契约，避免把客户端反射代码放进 core 模块。
 
 
-当前源码中的 60 个 `*Model.java` 文件按相对目录列出如下。路径相对于 `modules/aac-core/src/main/java/dev/aac/core/`；例如 `TabListModel` 的实际路径是 `modules/hud/TabListModel.java`，`KeybindConflictModel` 的实际路径是 `state/KeybindConflictModel.java`。
+当前源码中的 66 个 `*Model.java` 文件按相对目录列出如下。路径相对于 `modules/aac-core/src/main/java/dev/aac/core/`；例如 `TabListModel` 的实际路径是 `modules/hud/TabListModel.java`，`KeybindConflictModel` 的实际路径是 `state/KeybindConflictModel.java`。
 
 ```text
 command/
@@ -73,6 +75,7 @@ hud/
 modules/
   AimSmoothingModel.java
   AntiBotModel.java
+  CooldownTrackerModel.java
   FreeLookModel.java
   SafeWalkModel.java
 modules/combat/
@@ -94,6 +97,7 @@ modules/hud/
   NametagScaleModel.java
   NameTagsModel.java
   NotificationsModel.java
+  PotionColorModel.java
   PotionStatusModel.java
   PotionTimingModel.java
   RadarModel.java
@@ -116,9 +120,11 @@ modules/render/
   BedPlatesModel.java
   BlockEspCollectModel.java
   BlockEspModel.java
+  BlockFaceModel.java
   BoxOutlineModel.java
   ChamsModel.java
   EspModel.java
+  EntityFilterModel.java
   ItemEspModel.java
   LookVectorModel.java
   RenderCullingModel.java
@@ -131,8 +137,10 @@ modules/world/
   DeathScreenModel.java
 render/
   ProjectileModel.java
+  RayTraceModel.java
 state/
   FriendsModel.java
+  KeyChordModel.java
   KeybindConflictModel.java
 ui/
   HudDragModel.java
@@ -140,7 +148,7 @@ ui/
   HudVisibilityModel.java
 ```
 
-其中 `command/`、`hud/`、`render/`、`state/` 和 `ui/` 是 core 的通用模型目录；`modules/` 及其子目录中的模型服务于对应模块的决策或数据处理。当前较常用的模型包括 `modules/hud/ChatMessageSplitModel`、`modules/hud/HudClockModel`、`modules/hud/ScoreboardParserModel`、`modules/hud/TabListModel`、`modules/inventory/ArmorSwapSelectorModel`、`modules/inventory/HotbarSelectionModel`、`modules/combat/AimSmoothingModel`、`modules/combat/TargetSwitchModel`、`modules/combat/ClickDelayModel`、`modules/render/RenderCullingModel`、`modules/render/BlockEspCollectModel`、`modules/render/LookVectorModel`、`command/CommandSuggestionModel`、`ui/HudVisibilityModel`、`ui/HudSnapModel`、`ui/HudDragModel` 和 `state/KeybindConflictModel`。新增模型应放在职责最接近的目录，并在相应的 `src/test/java` 下添加独立测试；模型本身不会因为文件位于 `modules/` 目录就自动注册为模块。
+其中 `command/`、`hud/`、`render/`、`state/` 和 `ui/` 是 core 的通用模型目录；`modules/` 及其子目录中的模型服务于对应模块的决策或数据处理。当前较常用的模型包括 `modules/hud/ChatMessageSplitModel`、`modules/hud/HudClockModel`、`modules/hud/ScoreboardParserModel`、`modules/hud/TabListModel`、`modules/hud/PotionColorModel`、`modules/CooldownTrackerModel`、`modules/inventory/ArmorSwapSelectorModel`、`modules/inventory/HotbarSelectionModel`、`modules/combat/AimSmoothingModel`、`modules/combat/TargetSwitchModel`、`modules/combat/ClickDelayModel`、`modules/render/RenderCullingModel`、`modules/render/BlockEspCollectModel`、`modules/render/LookVectorModel`、`modules/render/BlockFaceModel`、`modules/render/EntityFilterModel`、`modules/render/RayTraceModel`、`command/CommandSuggestionModel`、`ui/HudVisibilityModel`、`ui/HudSnapModel`、`ui/HudDragModel`、`state/KeybindConflictModel` 和 `state/KeyChordModel`。新增模型应放在职责最接近的目录，并在相应的 `src/test/java` 下添加独立测试；模型本身不会因为文件位于 `modules/` 目录就自动注册为模块。
 
 ## 模块注册
 
@@ -231,6 +239,7 @@ python tools/run_cb_1889.py --seconds 40 --jvm-arg=-javaagent:E:\AAC\modules\aac
 
 | 路径 | 用途 |
 | --- | --- |
+| `tools/check_docs.py` | 核对开发文档中的模块注册数和 i18n 顶层键数。 |
 | `tools/check_all.py` | 运行 profile、i18n 和 Java 源码/模块注册静态检查；默认不跑 Gradle，`--run-gradle` 会加跑 core 测试。 |
 | `tools/verify_profiles.py` | 校验 `config/profiles/*.json` 中的模块 ID、设置 ID 和结构。 |
 | `tools/check_i18n.py` | 检查中英文资源覆盖、模块文案和设置翻译键。 |
@@ -285,4 +294,3 @@ python tools/run_cb_1889.py --seconds 40 --jvm-arg=-javaagent:E:\AAC\modules\aac
 | [ROADMAP.md](ROADMAP.md) | 描述项目里程碑、验收条件和后续方向。 |
 | [TESTING.md](TESTING.md) | 说明单元测试、字节码验证、真实客户端集成和日志判定方法。 |
 | [UPGRADING.md](UPGRADING.md) | 说明升级前备份、注入缓存和用户数据迁移注意事项。
-

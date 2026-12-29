@@ -18,7 +18,7 @@
 
 下列是可按需组合的建议，不要求一次全部开启。战斗类和自动化模块是否可用、是否符合服务器规则，取决于具体环境；多人服务器请遵守其规则。
 
-HUD 控件由对应模块控制，可按需要组合：基础状态可用 `watermark`、`coords_fps`、`clock`、`compass`；战斗信息可用 `target_indicator`、`reach_display`、`duel_info`；状态与操作可用 `potion_status`、`armor_status`、`keystrokes`；界面和周边信息可用 `text_gui`、`radar`、`friends`。这 13 个模块分别控制同名或对应的 HUD 控件，具体门控关系见 `docs/HUD_WIDGETS.md`。其中 `duel_info` 需要有决斗数据才会显示双方信息，`friends` 需要先有好友名单；启用模块本身不会生成这些数据。
+游戏内 HUD 控件必须启用对应模块才会显示（HUD 编辑器中已知控件可预览）；可按需要组合：基础状态可用 `watermark`、`coords_fps`、`clock`、`compass`；战斗信息可用 `target_indicator`、`reach_display`、`duel_info`；状态与操作可用 `potion_status`、`armor_status`、`keystrokes`；界面和周边信息可用 `text_gui`、`radar`、`friends`。这 13 个模块分别控制同名或对应的 HUD 控件，具体门控关系见 `docs/HUD_WIDGETS.md`。其中 `duel_info` 需要有决斗数据才会显示双方信息，`friends` 需要先有好友名单；启用模块本身不会生成这些数据。
 
 ### 空岛战争（SkyWars）
 
@@ -56,7 +56,7 @@ HUD 控件由对应模块控制，可按需要组合：基础状态可用 `water
 
 ## 场景参数建议
 
-这些值直接取自对应 JSON 中存在的设置项；某档案没有为某模块写入设置时，使用模块默认值，不在这里臆造参数。
+这些值直接取自对应 JSON 中存在的设置项；某档案没有为某模块写入设置时，使用模块默认值，不在这里臆造参数。AimAssist 现有 `sticky_ticks` 和 `switch_margin` 也可在档案 `settings.aim_assist` 中覆盖；它们分别控制目标黏着时长和切换余量，省略时使用默认值 8 和 1.0。例如：`{"aim_assist":{"sticky_ticks":8,"switch_margin":1.0}}`。
 
 | 场景 | 参考参数 |
 | --- | --- |

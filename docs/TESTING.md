@@ -12,6 +12,15 @@
 
 ## 运行测试
 
+在仓库根目录运行轻量检查。第一条命令检查配置档案、翻译、文档中的统计数字和 Java 源码，默认跳过 Gradle。只想核对文档中的模块总数和语言键总数时，单独运行第二条即可。
+
+```sh
+python tools/check_all.py
+python tools/check_docs.py
+```
+
+这两条命令都不会统计测试类。更新下方清单时，需按包重新清点测试源码。
+
 项目使用 JDK 21 工具链，编译目标为 Java 8。在仓库根目录用 Gradle Wrapper 运行三个模块的单元测试。
 
 Windows（PowerShell）
@@ -29,8 +38,10 @@ Linux / macOS
 只想复查最近的改动时，可以用 `--tests` 指定测试类。以下命令适用于 PowerShell。在 Linux 或 macOS 上，将 `.\gradlew.bat` 换成 `./gradlew` 即可。
 
 ```powershell
+.\gradlew.bat :aac-core:test --tests '*KeyChordModelTest' --tests '*PotionColorModelTest' --tests '*BlockFaceModelTest' --tests '*LookVectorModelTest'
+.\gradlew.bat :aac-game:test --tests '*OverlayRendererTest'
 .\gradlew.bat :aac-core:test --tests '*TabListModelTest' --tests '*ChatMessageSplitModelTest' --tests '*ArmorSwapSelectorModelTest'
-.\gradlew.bat :aac-core:test --tests '*AimSmoothingModelTest' --tests '*TargetSwitchModelTest' --tests '*LookVectorModelTest'
+.\gradlew.bat :aac-core:test --tests '*AimSmoothingModelTest' --tests '*TargetSwitchModelTest'
 .\gradlew.bat :aac-core:test --tests '*BuiltinCommandsTest' --tests '*ModulesTest' --tests '*I18nCoverageTest'
 ```
 
@@ -43,7 +54,7 @@ Linux / macOS
 
 ## 测试类清单
 
-三个模块的 19 个包共有 **216 个测试类**，其中 `aac-core` 206 个，`aac-game` 9 个，`aac-agent` 1 个。
+三个模块的 19 个包共有 **222 个测试类**，其中 `aac-core` 212 个，`aac-game` 9 个，`aac-agent` 1 个。
 
 统计范围为各模块的 `src/test/java` 目录。每个 `*Test.java` 文件计为一个测试类，按源码中的 `package` 声明分组。父包的数量不含子包，`FakeGame.java` 等辅助源码不计入总数。
 
@@ -57,26 +68,26 @@ Linux / macOS
 | aac-core | `dev.aac.core.human` | 9 |
 | aac-core | `dev.aac.core.i18n` | 4 |
 | aac-core | `dev.aac.core.inventory` | 1 |
-| aac-core | `dev.aac.core.modules` | 107 |
+| aac-core | `dev.aac.core.modules` | 108 |
 | aac-core | `dev.aac.core.modules.combat` | 2 |
-| aac-core | `dev.aac.core.modules.hud` | 28 |
+| aac-core | `dev.aac.core.modules.hud` | 29 |
 | aac-core | `dev.aac.core.modules.inventory` | 6 |
 | aac-core | `dev.aac.core.modules.movement` | 1 |
-| aac-core | `dev.aac.core.modules.render` | 17 |
+| aac-core | `dev.aac.core.modules.render` | 20 |
 | aac-core | `dev.aac.core.modules.world` | 1 |
 | aac-core | `dev.aac.core.render` | 1 |
-| aac-core | `dev.aac.core.state` | 10 |
+| aac-core | `dev.aac.core.state` | 11 |
 | aac-core | `dev.aac.core.ui` | 8 |
 | aac-core | `dev.aac.core.util` | 2 |
-| **aac-core 小计** | | **206** |
+| **aac-core 小计** | | **212** |
 | aac-game | `dev.aac.game` | 9 |
 | **aac-game 小计** | | **9** |
 | aac-agent | `dev.aac.agent` | 1 |
 | **aac-agent 小计** | | **1** |
-| **合计** | | **216** |
+| **合计** | | **222** |
 
 <details>
-<summary>展开全部 216 个测试文件的路径</summary>
+<summary>展开全部 222 个测试文件的路径</summary>
 
 每行以模块名开头，后面是相对于该模块 `src/test/java/` 的路径。
 
@@ -145,6 +156,7 @@ aac-core/dev/aac/core/modules/ClockModuleTest.java
 aac-core/dev/aac/core/modules/combat/ClickDelayModelTest.java
 aac-core/dev/aac/core/modules/combat/TargetSwitchModelTest.java
 aac-core/dev/aac/core/modules/CompassModuleTest.java
+aac-core/dev/aac/core/modules/CooldownTrackerModelTest.java
 aac-core/dev/aac/core/modules/CoordsFpsModuleTest.java
 aac-core/dev/aac/core/modules/DuelInfoModuleTest.java
 aac-core/dev/aac/core/modules/EspTracersModuleTest.java
@@ -177,6 +189,7 @@ aac-core/dev/aac/core/modules/hud/NameProtectModelTest.java
 aac-core/dev/aac/core/modules/hud/NametagScaleModelTest.java
 aac-core/dev/aac/core/modules/hud/NameTagsModelTest.java
 aac-core/dev/aac/core/modules/hud/NotificationsModelTest.java
+aac-core/dev/aac/core/modules/hud/PotionColorModelTest.java
 aac-core/dev/aac/core/modules/hud/PotionStatusModelTest.java
 aac-core/dev/aac/core/modules/hud/PotionTimingModelTest.java
 aac-core/dev/aac/core/modules/hud/RadarModelTest.java
@@ -226,13 +239,16 @@ aac-core/dev/aac/core/modules/RefillModuleTest.java
 aac-core/dev/aac/core/modules/render/BedPlatesModelTest.java
 aac-core/dev/aac/core/modules/render/BlockEspCollectModelTest.java
 aac-core/dev/aac/core/modules/render/BlockEspModelTest.java
+aac-core/dev/aac/core/modules/render/BlockFaceModelTest.java
 aac-core/dev/aac/core/modules/render/BoxOutlineModelTest.java
 aac-core/dev/aac/core/modules/render/CameraMathTest.java
 aac-core/dev/aac/core/modules/render/ChamsModelTest.java
+aac-core/dev/aac/core/modules/render/EntityFilterModelTest.java
 aac-core/dev/aac/core/modules/render/EspModelTest.java
 aac-core/dev/aac/core/modules/render/EspRenderTest.java
 aac-core/dev/aac/core/modules/render/ItemEspModelTest.java
 aac-core/dev/aac/core/modules/render/LookVectorModelTest.java
+aac-core/dev/aac/core/modules/render/RayTraceModelTest.java
 aac-core/dev/aac/core/modules/render/RenderCullingModelTest.java
 aac-core/dev/aac/core/modules/render/RenderMathTest.java
 aac-core/dev/aac/core/modules/render/SilentAuraModelTest.java
@@ -272,6 +288,7 @@ aac-core/dev/aac/core/state/CategoryTest.java
 aac-core/dev/aac/core/state/FriendsModelTest.java
 aac-core/dev/aac/core/state/JsonTest.java
 aac-core/dev/aac/core/state/KeybindConflictModelTest.java
+aac-core/dev/aac/core/state/KeyChordModelTest.java
 aac-core/dev/aac/core/state/KeyNamesTest.java
 aac-core/dev/aac/core/state/ModuleManagerTest.java
 aac-core/dev/aac/core/state/ProfileStoreTest.java
@@ -307,20 +324,45 @@ aac-agent/dev/aac/agent/AgentCoreTest.java
 
 | 测试类 | 覆盖内容 |
 | --- | --- |
+| `KeyChordModelTest` | 组合键最多保留 4 个不同的正键码。检查移除、清空和同时按下所有按键的判定。匹配时忽略顺序和重复键。标签按添加顺序显示，`format` 按键码排序，缺少键名时回退到 `KEY_29` 等名称。 |
+| `PotionColorModelTest` | 核对常用药水效果的颜色和未知 ID 的默认色 `#9A9AA0`，检查 ID 1 至 27 的颜色均不透明。验证十六进制格式为大写 `#RRGGBB`，调整透明度时将值限制在 0 至 255，保持 RGB 不变。 |
+| `BlockFaceModelTest` | 逐面核对方块六个面的偏移量、中心坐标、相邻放置位置和相对面。按法向量中绝对值最大的分量选面，并列时依次优先选 X、Y、Z 轴。另检查零向量和无效面编号。 |
+| `LookVectorModelTest` | 核对四个水平方向和俯仰角为 ±90° 时的单位向量，验证向量加法、负数缩放、`null` 参数和欧氏距离。站立和潜行时的视点分别比脚下坐标高 1.62 和 1.54 格。 |
+| `CooldownTrackerModelTest` | 检查冷却到期的临界 tick、剩余时间、单项重置和全部清空，覆盖无效键、非正冷却时间、时钟回退和时间差溢出。 |
+| `EntityFilterModelTest` | 按距离和玩家身份筛选目标，检查等距时保持原顺序、关闭排序后保留输入顺序，以及空条目、距离上下限、玩家计数和最近距离。 |
+| `RayTraceModelTest` | 核对六个方向的射线进入方块时命中的面和沿轴命中的距离。另检查起点在实心方块内、超过距离或步数上限，以及方向向量无效或缺少方块查询函数的情况。 |
 | `TabListModelTest` | 清理颜色码和空行，限制玩家列表长度，检查返回列表不可修改。统计人数时忽略大小写去重，清理页脚时合并连续空白。 |
 | `ChatMessageSplitModelTest` | 优先在空格处分段，合并多余空格。消息恰好达到长度上限时保持完整，单词过长时按上限切分并保留后续文字。另检查空输入、无效长度、默认上限和分段数。 |
 | `ArmorSwapSelectorModelTest` | 按护甲类型和最低耐久筛选，优先保留符合条件的当前槽位。否则依次比较防护值和耐久，两者相同时选索引较小的槽位。另检查空候选列表和耐久比例对评分的影响。 |
 | `AimSmoothingModelTest` | 验证跨越 ±180° 时沿最短路径转动，恰好相差半圈时取正方向。另检查大角度归一化、速度和单步转角限制、俯仰角范围及到达目标的容差边界。 |
 | `TargetSwitchModelTest` | 检查目标保留窗口的到期与重置、等距时的选择顺序和当前目标消失后的处理。排除负数、无穷大和 `NaN` 距离，没有可用候选时保留当前 ID。 |
-| `LookVectorModelTest` | 验证四个水平方向和垂直视角对应的单位向量，检查向量加法、缩放、距离及站立和潜行时的视点高度。 |
 | `GameApiDefaultsTest` | 用最小实现检查 `GameApi` 的默认返回值，验证切换快捷栏、跳跃和调用 `sendChat(null)` 等操作不会抛出异常。 |
 | `ModuleSettingsSanityTest` | 遍历内置模块，检查模块 ID 格式和唯一性、分类、翻译键及模块内设置 ID 的唯一性，验证数值范围、步长和默认值，以及模式默认选项是否有效。 |
 | `HotbarSelectionModelTest` | 验证 `HotbarSelectionModel` 优先保留当前匹配的槽位，按剩余耐久比例选取物品，比例相同时选索引较小的槽位。另检查无可用物品和查找首个空槽的情况。 |
+
+### 纯模型测试审计（t-516）
+
+以下测试类已列在原清单中，按功能列出审计涉及的边界用例。
+
+- `CompassModelTest` 和 `HudFormatsTest` 检查八个方位的分界、角度归一化和时区回退。`HudLayoutTest` 和 `TextGuiModelTest` 检查锚点定位、堆叠方向、像素对齐、分类顺序和空列表宽度。
+- `ArmorEvaluatorTest` 检查耐久边界、各护甲槽位的最佳装备和升级顺序。`InventoryCleanerModelTest` 检查同名物品分组、保留上限和空条目，并确认分析过程保留原始输入。
+- `ChatFilterModelTest` 检查过滤词去重、忽略大小写的匹配与替换，以及空消息和空词表。`FreeLookModelTest` 检查视角保存与恢复、偏航角归一化和俯仰角限制。`SafeWalkModelTest` 检查方块边界、负坐标取整和腾空时跳过方块查询的行为。
 
 ### 已有测试类的扩展
 
 - `BuiltinCommandsTest` 检查命令别名、空输入、连续空白和带引号的参数。当前解析器仍按空白分词，`.profile "my profile"` 会得到两个参数。测试还验证 `.to` 只建议 `.toggle`，传入空上下文会被拒绝，上下文抛出异常时命令会返回失败提示，帮助命令仍可用。
 - `ModulesTest` 逐项比对 `Modules.ids()`、`createAll()` 和注册结果的顺序，核对分类数量和设置 ID 的唯一性。测试还检查列表不可修改、拒绝空管理器，以及两次注册产生独立实例。在一个管理器中注销模块不会影响另一个管理器。
+
+`aac-game` 的 `OverlayRendererTest` 覆盖了 HUD 预览、时钟、雷达、ESP 和名称标签。
+
+| 场景 | 检查内容 |
+| --- | --- |
+| HUD 与时钟 | 组件可见性随模块开关变化，编辑器在缺少模块时仍能预览已知组件。核对本地时间、12 小时制、24 小时制和 `INTERVAL` 模式下的显示格式。 |
+| 雷达 | 检查缩放后的像素取整和 32 至 128 像素的尺寸限制。雷达按水平距离和方位定位目标，探测范围限制在 8 至 128 格。模块未启用时，编辑器预览仍按范围和玩家、生物筛选设置显示目标。 |
+| ESP | 检查方框和追踪线各自的显示条件、三维距离上限、相机朝向与近裁剪面，确认计算相对坐标时只扣除一次相机位移。另检查数据源缺失或相机读取失败时的处理。 |
+| 名称标签 | 目标没有名称时隐藏标签。标签随距离淡出时保留 RGB，透明度降到 3 时隐藏，避免字体渲染器将其显示为不透明。 |
+
+这些用例验证渲染前的计算和显示条件。确认 HUD 和 ClickGUI 是否实际绘制时，请按[客户端实测记录](VERIFICATION_LOG.md)中的说明对照首帧日志和游戏画面。
 
 ### 快捷键冲突与 AimAssist 滞回
 
@@ -340,7 +382,6 @@ aac-agent/dev/aac/agent/AgentCoreTest.java
 | aac-core | `RenderCullingModelTest.java` | 检查视图空间坐标转换、距离边界和近裁剪面，验证只有在范围内且位于相机前方的目标才可见。 |
 | aac-core | `BlockEspCollectModelTest.java` | 按白名单和距离筛选方块，限制返回数量，并验证距离相同时按坐标和方块 ID 排序。 |
 | aac-core | `HudVisibilityModelTest.java` | 检查 HUD 组件与模块的对应关系，验证编辑器显示所有已注册组件，正常游戏时则按模块开关决定是否显示。 |
-| aac-game | `OverlayRendererTest.java` | 验证时钟按本地时区以 24 小时制显示小时和分钟。 |
 | aac-game | `RenderHookWiringTest.java` | 验证渲染 hook 将原始实体和方块状态传给适配器，并检查空参数、缺少适配器、未知 hook 和回调异常的处理。 |
 | aac-game | `WorldRenderCollectionTest.java` | 验证同一实体只记录一次且保留渲染顺序，确认 tick 清空缓存后旧快照不变，并检查多线程下的方块计数与重置。 |
 
