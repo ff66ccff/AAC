@@ -53,7 +53,7 @@ CB 桥接已绑定玩家、世界和当前界面等字段。`keys=true/true` 依
 | --- | --- |
 | 世界 3D 渲染 | 世界渲染 hook 已接入，`VanillaBridge` 已能收集方块和实体回调。实际的 3D 绘制仍未完成。 |
 | CB 准星目标信息 | 仍需进入世界确认 `hitResult` 字段。实体列表字段已绑定，列表内容也待实测。 |
-| CB 聊天命令 hook | CB 尚未接入聊天 hook，本地聊天命令未验证。 |
+| CB 聊天命令 hook | CB 聊天发送目标已由 hook 插桩；游戏内聊天命令输入和端到端处理仍未验证。 |
 | Minecraft 1.7.10+ 的其他版本 | 目前仅有 1.8.9 的实测记录，1.7.10 及其余版本均未实测。 |
 | Fabric | 尚未验证。 |
 
@@ -92,3 +92,38 @@ overlay ready (mode=NAMED, receiverMc=true, drawStringWithShadow=true, scaledRes
 | `python tools/check_docs.py` | **PASS**。检查 42 份文档，0 个问题；源码中的 99 个模块和 438 个语言键与文档校验结果一致。 |
 | `python tools/verify_profiles.py` | **PASS**。5 个预设档案的结构、模块 ID 和设置 ID 均通过校验。 |
 | `python tools/check_i18n.py` | **PASS**。中英文语言文件各有 438 个键；99 个模块的 198 个名称和说明键、133 个设置键均无缺失。 |
+
+## 2026-12-29 19:28–19:31 最新 JAR 实测
+
+本次使用最新 `aac-agent.jar` 冷启动 CB 与 Lunar。CB 运行日志和 `agent.log` 表明 CB 聊天发送目标已插桩；该结果不代表已在游戏里输入并验证聊天命令。
+
+### CheatBreaker 1.8.9（premain）
+
+```text
+root started: env=CHEATBREAKER version=1.8.9 profile=default modules=99
+cb bridge installed: ... keys=true/true health=true hurt=true fps=true
+cb overlay ready
+[AAC] started=true ticks=52 renders=241 avgTickMs=52.37
+agent.log: patched IlllIIIIlllIIIllllIIlIllI (1 hook spec(s))
+```
+
+`HookPlan.cheatbreakerChat1889()` 将 `IlllIIIIlllIIIllllIIlIllI.IllIIIIllIIlIIIllIIllIlll(String)` 注册为 `chatSend`；上述 `patched` 行证明最新 agent 对该类应用了 hook spec。桥接字段与 overlay 初始化成功，ticks 和 renders 均有增长。
+
+### Lunar Client 1.8.9（JDK 17，40 秒采样窗口）
+
+```text
+root started: env=LUNAR version=1.8.9 profile=default modules=99
+bridge installed ... player=true world=true settings=true click=true target=true
+overlay ready
+[AAC] started=true ticks=393 avgTickMs=53.71
+```
+
+Lunar 启动较慢；上述数据来自 40 秒窗口。bridge 与 overlay 初始化成功，tick 持续运行。
+
+### JAR 与核心基准
+
+`python tools/verify_agent_jar.py`：**PASS**（JAR 1,267,263 bytes，455 entries）。`bench_core` 结果见[性能基准记录](BENCHMARKS.md)。客户端启动与采样步骤见[冒烟测试](SMOKE_TEST.md)。
+
+### 仍未验证
+
+进入世界后实际绘制 3D 方块、CB 准星目标信息，以及在游戏聊天栏实机输入聊天命令，均尚未验证。CB 聊天类已被 hook 插桩不等于命令端到端可用。
