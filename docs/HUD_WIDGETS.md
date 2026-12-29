@@ -1,10 +1,10 @@
 # HUD 控件与布局
 
-本文记录 HUD 控件、编辑器布局和相关纯逻辑模型的当前实现。位置和尺寸使用缩放后的 GUI 像素；注册表尺寸是默认/编辑器元数据，文字控件的实际渲染边界会随内容变化。
+`HudWidgetRegistry` 共注册了 13 个可拖动的 HUD 控件。位置和尺寸以缩放后的 GUI 像素为单位。注册表记录默认尺寸，文字控件的实际绘制范围和编辑器拖动区域会随内容变化。
 
 ## 模块门控
 
-游戏内 HUD 控件由 `OverlayRenderer.hudVisible` 按下表对应的模块启用状态控制。进入 HUD 编辑器时会绕过模块开关，因此控件不会因所属模块关闭而被隐藏；仍有部分内容受数据源或游戏状态影响，例如坐标需要处于游戏世界，目标信息需要渲染器数据源，编辑器边框则按控件绘制路径显示。
+正常游戏中，`OverlayRenderer.hudVisible` 只允许绘制对应模块已启用的控件。进入 HUD 编辑器后，`hudVisible` 放行所有控件，但预览内容仍取决于数据源和游戏状态。例如，坐标需要玩家处于游戏世界中，目标信息需要渲染器提供目标数据。
 
 | HUD 控件 ID | 门控模块 ID |
 | --- | --- |
@@ -16,30 +16,40 @@
 | `target_info` | `target_indicator` |
 | `radar` | `radar` |
 | `keystrokes` | `keystrokes` |
+| `clock` | `clock` |
+| `compass` | `compass` |
+| `reach_display` | `reach_display` |
+| `duel_info` | `duel_info` |
+| `friends` | `friends` |
 
-当默认模块状态或当前档案未启用这些 HUD 模块时，正常游戏画面中的这组 HUD 控件为空；启用某个对应模块后才会绘制该控件。编辑器预览绕过这些模块开关。ESP 是独立路径，由 `tracers` 模块控制，不属于上述可拖动 HUD 控件。
+开启模块后，显示内容取决于模块已收到的数据。没有有效攻击距离时，`reach_display` 显示 `Reach --`。没有进行中的决斗时，`duel_info` 显示 `No duel`。好友列表为空时，`friends` 不绘制任何文字。
 
 ## 渲染管线
 
-`OverlayRenderer.drawHudInternal(w, h, editor)` 的实际绘制顺序如下：
+`OverlayRenderer.drawHudInternal(w, h, editor)` 在坐标之后、启用模块列表之前调用 `drawExtraHudWidgets`，依次绘制第 3 至 7 项。完整绘制顺序如下。
 
-1. `watermark`：固定绘制 `AAC`。
-2. `coords`：坐标与朝向（处于游戏世界时）。
-3. `arraylist`：启用模块列表，由 `TextGuiModel` 生成条目。
-4. `potions`：药水效果列表。
-5. `armor`：盔甲与耐久信息。
-6. `target_info`：目标信息框。
-7. `esp`：由 tracers 模块控制的实体框、连线和标签。
-8. `radar`：附近实体小地图。
-9. `keystrokes`：键盘与鼠标按键状态。
+1. `watermark` 固定绘制 `AAC`。
+2. `coords` 在玩家处于游戏世界时显示坐标与朝向。
+3. `clock` 显示本地时间。
+4. `compass` 显示玩家朝向。
+5. `reach_display` 显示最近一次记录的攻击距离。
+6. `duel_info` 显示模块记录的决斗信息。
+7. `friends` 列出最多 8 名好友。
+8. `arraylist` 显示由 `TextGuiModel` 生成的启用模块列表。
+9. `potions` 列出药水效果。
+10. `armor` 显示盔甲与耐久信息。
+11. `target_info` 绘制目标信息框。
+12. `esp` 绘制实体框、连线和标签。
+13. `radar` 在小地图上显示附近实体。
+14. `keystrokes` 显示键盘与鼠标按键状态。
 
-需求中列出的顺序把 `radar`、`keystrokes` 放在 `esp` 前面；当前源码调用顺序则是 `target_info → esp → radar → keystrokes`。ESP 会先画，后续雷达和按键控件可能覆盖其部分像素。ESP 没有 `HudEditorState` 控件 ID，也不在 `HudWidgetRegistry` 中，因此不可通过 HUD 编辑器拖动。
+这 14 个绘制步骤中，ESP 由 `tracers` 模块独立控制，使用 `EspModel` 和 `CameraMath`。它不计入注册表的 13 个控件，也无法在编辑器中拖动。随后绘制的雷达和按键控件可能覆盖部分 ESP 内容。
 
 ## 控件清单
 
-下表的默认位置以左上角坐标表示。锚点换算规则由注册元数据与 `HudWidgetLayout.resolve` 实现：右锚点的 x 是 `屏幕宽 - 控件宽 + defaultX`，底锚点的 y 是 `屏幕高 - 控件高 + defaultY`。当前解析器只把 `arraylist`、`armor`、`radar` 识别为右锚点，只把 `keystrokes` 识别为底锚点；`target_info` 虽登记为 `TOP_CENTER`，渲染器以当前内容宽度动态居中。
+下表列出 `HudWidgetRegistry` 中的默认偏移、锚点和尺寸。左上锚点（`TOP_LEFT`）的偏移就是控件左上角的默认坐标。其他锚点的实际位置由渲染器根据屏幕和内容尺寸计算。
 
-| ID（常量） | 默认位置 / 锚点 | 注册表尺寸 | 模型及实际内容 | 相关模块（源码关系） | 翻译键 |
+| ID（常量） | 默认位置 / 锚点 | 注册表尺寸 | 数据源与显示内容 | 相关模块（源码关系） | 翻译键 |
 | --- | --- | ---: | --- | --- | --- |
 | `watermark` (`WATERMARK`) | `(4, 4)`，左上 | `40×14` | 当前渲染器直接绘制 `AAC`，没有调用 `WatermarkModel` | `watermark` | 控件名：`hud.widget.watermark`（注册表生成；当前语言资源未定义）；模块：`module.watermark.name` / `.desc` |
 | `coords` (`COORDS`) | `(4, 20)`，左上 | `120×12` | `HudFormats` 格式化坐标和朝向；运行时宽度随文字变化 | `coords_fps` 门控；此路径显示坐标和朝向，不显示 FPS | `hud.widget.coords`（资源未定义）；`module.coords_fps.name` / `.desc` |
@@ -49,14 +59,41 @@
 | `target_info` (`TARGET_INFO`) | `(0, 4)`，登记为上方居中；渲染器动态水平居中 | `120×28` | `TargetInfoModel`；框宽为最长行宽加 14，高为行数乘 10 再加 8 | `target_indicator` 门控；无目标时游戏内不画内容，编辑器仍绕过模块门控 | `hud.widget.target_info`（资源未定义）；`module.target_indicator.name` / `.desc` |
 | `radar` (`RADAR`) | `(-4, -68)` 相对右下 | `64×64` | `RadarModel` 的 `blip` / `blipPosition` 静态几何方法 | `radar` 门控 | `hud.widget.radar`（资源未定义）；`module.radar.name` / `.desc` |
 | `keystrokes` (`KEYSTROKES`) | `(4, -80)` 相对左下 | `56×74` | `KeystrokesModel`；显示 WASD、空格、鼠标按键及 CPS | `keystrokes` 门控；这里使用渲染器自己的 `KeystrokesModel` 实例 | `hud.widget.keystrokes`（资源未定义）；`module.keystrokes.name` / `.desc` |
+| `clock` (`CLOCK`) | `(140, 20)`，左上 `TOP_LEFT` | `48×12` | `clockText(System.currentTimeMillis())` 通过 `HudFormats.formatClock` 按系统默认时区显示 `HH:mm` | `clock`（`ClockModule`）控制开关，渲染器未调用 `ClockModule.line` | `hud.widget.clock`、`module.clock.name` / `.desc` |
+| `compass` (`COMPASS`) | `(4, 52)`，左上 `TOP_LEFT` | `64×12` | `HudFormats.direction(game.yaw())` 将玩家偏航角转换为八个方位之一 | `compass`（`CompassModule`）控制开关，渲染器未调用 `header` 或 `marker` | `hud.widget.compass`、`module.compass.name` / `.desc` |
+| `reach_display` (`REACH_DISPLAY`) | `(140, 36)`，左上 `TOP_LEFT` | `72×12` | `ReachDisplayModule.line(System.nanoTime())` 读取 `onAttack` 记录的最近攻击距离，可附带距今秒数 | `reach_display`（`ReachDisplayModule`） | `hud.widget.reach_display`、`module.reach_display.name` / `.desc` |
+| `duel_info` (`DUEL_INFO`) | `(140, 52)`，左上 `TOP_LEFT` | `120×38` | `DuelInfoModule.lines()` 读取 `DuelInfoModel` 中的双方名称，按 `show_health` 设置显示双方血量 | `duel_info`（`DuelInfoModule`） | `hud.widget.duel_info`、`module.duel_info.name` / `.desc` |
+| `friends` (`FRIENDS`) | `(140, 96)`，左上 `TOP_LEFT` | `100×104` | `FriendsModule.friends()` 按添加顺序返回好友名单，渲染器取前 8 个名字，每行一个 | `friends`（`FriendsModule`） | `hud.widget.friends`、`module.friends.name` / `.desc` |
+
+`ModuleManager` 分发攻击事件时调用 `onAttack(GameApi)`。`ReachDisplayModule` 记录距离和时间用的是另一个重载 `onAttack(double, long)`。当前游戏代码尚未调用这个重载，也未调用 `DuelInfoModule.begin` 和 `setHealth` 更新决斗信息，或调用 `FriendsModule.addFriend` 填充好友名单。因此，仅开启这三个模块不会自动产生相应数据。
 
 `HudWidgetRegistry.Widget.translationKey` 统一由 `"hud.widget." + id` 生成。目前 `zh_cn.json` 与 `en_us.json` 没有 `hud.widget.*` 项；编辑器显示名若需本地化，应补齐两份资源。上表模块键是对应模块的真实 `module.<id>.name` / `.desc` 键，且模块启用状态确实控制对应控件的游戏内显示。
 
-额外关联：`clock` 模块格式化时间，但 `drawHudInternal` 当前没有绘制时钟；`nametags` 的 `NameTagsModel` 用于实体名称标签路径，并非此处的 `target_info`；ESP 使用 `EspModel` 与 `CameraMath`，并受 `tracers` 模块启用状态控制。以上均不是当前注册的可拖动 HUD 控件。
+`nametags` 模块的 `NameTagsModel` 用于实体名称标签。表中的 `target_info` 使用独立的 `TargetInfoModel`。
 
 ## 编辑器与 `hud.json`
 
-`HudEditorState` 保存控件 ID 到整数坐标的映射，坐标是控件左上角。主要方法：
+### 新增控件的预览与拖动
+
+五个新增控件都以屏幕左上角为锚点。指南针默认位于左列的 `(4, 52)`。时钟、攻击距离、决斗信息和好友列表排在第二列（`x = 140`），纵坐标依次为 20、36、52 和 96。各控件的起点固定。例如，第二行药水效果从 `y = 49` 开始，可能遮住指南针。重叠时，`hitAt` 优先选中后绘制的控件，可以先拖开药水列表再移动指南针。
+
+编辑器优先显示可用内容。`drawExtraHudWidgets` 在内容为空时补上以下文字，让五个控件始终有可拖动的预览框。
+
+| 控件 | 使用占位文字的条件 | 占位文字 |
+| --- | --- | --- |
+| `clock` | 时钟模块缺失或未启用 | `00:00` |
+| `compass` | 无法取得 `GameApi`。只要能读取朝向，模块关闭时也会预览实际方位 | `S` |
+| `reach_display` | 模块缺失或 `line(...)` 返回空字符串 | `Reach --` |
+| `duel_info` | 模块缺失或 `lines()` 返回空列表 | `No duel` |
+| `friends` | 模块缺失或好友列表为空。模块关闭时仍可预览已有好友 | `Friends: --` |
+
+`drawHudLines` 按内容计算边框和鼠标命中区域。宽度取最长一行的文字宽度加 8 像素与最小宽度中的较大值。时钟、指南针和攻击距离的最小宽度均为 12 像素，决斗信息为 120 像素，好友列表为 100 像素。高度为 `max(12, 行数 × 13)`，因此单行预览高 13 像素，三行决斗信息高 39 像素。
+
+`widgetOutline` 绘制边框并登记 `HIT_HUD` 命中区域。在框内按住鼠标左键拖动，松开后保存到 `hud.json`。单击右键会重置**所有控件**的位置并立即保存。当前拖动使用 `HudEditorState`，没有接入 `HudDragModel` 和 `HudSnapModel` 的吸附逻辑。
+
+### 布局状态与持久化
+
+`HudEditorState` 按控件 ID 保存左上角的整数坐标，主要方法如下。
 
 - `position(id)` 返回坐标副本；没有自定义位置时返回 `null`。
 - `place(...)` 写入位置，并限制坐标使控件至少有一部分留在屏幕内。
@@ -64,7 +101,21 @@
 - `reset()` 清除自定义位置并结束拖动；`isEmpty()`、`isDragging()`、`dragging()` 查询状态。
 - `toMap()` 序列化位置；`load(map)` 清空旧位置，加载包含数值 `x`、`y` 的有效项并跳过无效项；`snapshot()` 返回不可修改的坐标快照。
 
-`HudWidgetLayout.resolve(...)` 优先采用并裁剪已保存位置，没有保存时按锚点和默认偏移计算；`HudWidgetLayout.resolveStored(...)` 只解析并裁剪保存值。`HudRenderLayout` 提供不可变矩形 `Slot`，以及 `textLine`（文字行加水平留白）、`centeredTop`（顶部居中）、`bottomRight`（右下角留边）和 `listAboveBottomLeft`（从左下基准向上堆叠）等纯几何辅助方法。
+`OverlayRenderer.loadLayout()` 首次调用时从 `AacPaths.home()/hud.json` 读取 UTF-8 JSON，并交给 `HudEditorState.load`。`layoutLoaded` 保证只读取一次。`saveLayout()` 将 `layoutState.toMap()` 通过 `Json.stringify(..., true)` 写回同一路径。下面的示例保存了水印、时钟和雷达的位置。
+
+```json
+{
+  "watermark": { "x": 4, "y": 4 },
+  "clock": { "x": 160, "y": 20 },
+  "radar": { "x": 900, "y": 500 }
+}
+```
+
+拖动时，`HudEditorState.place` 根据控件大小和屏幕尺寸限制坐标。绘制时，`OverlayRenderer.posOr` 直接使用已保存的 `x`、`y`，缺少对应 ID 时才采用默认位置。屏幕尺寸变化后，`posOr` 不会重新裁剪保存值。
+
+独立的布局辅助方法 `HudWidgetLayout.resolveStored(...)` 只解析并裁剪保存值。`resolve(...)` 优先采用该结果。没有保存值时，它对 `arraylist`、`armor`、`radar` 按 `屏幕宽 - 控件宽 + defaultX` 计算横坐标，仅对 `keystrokes` 按 `屏幕高 - 控件高 + defaultY` 计算纵坐标，其余坐标直接取默认值，最后统一裁剪。实际绘制使用前述 `posOr`，因此底部控件的位置以文末示意图下的说明为准。
+
+`HudRenderLayout` 提供不可变矩形 `Slot`，以及 `textLine`（文字行加水平留白）、`centeredTop`（顶部居中）、`bottomRight`（右下角留边）和 `listAboveBottomLeft`（从左下基准向上堆叠）等纯几何辅助方法。
 
 ### 新增纯逻辑模型
 
@@ -73,17 +124,6 @@
 - `PotionTimingModel` 以 `(效果名, amplifier)` 为键，用毫秒绝对过期时间追踪最多 16 种效果。`add(name, amplifier, nowMillis, durationTicks)` 添加或延长效果（非正时长会移除该键）；`remainingTicks(...)` 返回向上取整的剩余 tick 数，缺失或过期时为 0；`lines(nowMillis, showDuration)` 清理过期项并按名称/等级排序生成文本行；`formatDuration(remainingMillis)` 格式化为 `分:秒`；另有按名称移除的 `remove`、`clear` 和 `size`。它是独立的计时/格式化模型。
 - `NametagScaleModel` 根据实体距离计算名称标签比例和透明度。默认比例范围为 0.5–1.5、距离范围为 4–32；`setRange` 与 `setDistances` 会限制并排序端点，`scale(distance)` 在距离范围内线性插值（近处取最大比例，远处取最小比例），`alpha(distance, farFadeStart, farFadeEnd)` 返回 0–255 的远距离淡出透明度。
 - `HudSnapshot` 是可变的 HUD 数据快照，公开坐标、朝向、FPS、生命值、目标信息，以及启用模块、盔甲和药水文本列表。`setPosition` 更新坐标；`coordsLine`、`directionLine`、`fpsLine` 使用 `HudFormats` 格式化单项；`toLines(includeCoords, includeFps)` 按选项生成不可修改的显示行列表。它提供数据整理能力，不代表 OverlayRenderer 当前通过该类绘制所有控件。
-
-`OverlayRenderer.loadLayout()` 首次调用时从 `AacPaths.home()/hud.json` 读取 UTF-8 JSON，并交给 `HudEditorState.load`；`layoutLoaded` 让该读取只发生一次。`saveLayout()` 将 `layoutState.toMap()` 通过 `Json.stringify(..., true)` 写回同一路径。持久化形状为：
-
-```json
-{
-  "watermark": { "x": 4, "y": 4 },
-  "radar": { "x": 900, "y": 500 }
-}
-```
-
-根对象的键是控件 ID，每个值包含整数 `x`、`y`。未列出的控件继续使用默认位置。保存位置会在布局解析时按当前屏幕与控件大小裁剪。
 
 ## 新增 HUD 控件
 
@@ -98,16 +138,15 @@
 ```text
 (0,0) 屏幕左上                                      屏幕右上 (W,0)
 ┌──────────────────────────────────────────────────────────────┐
-│ [watermark]                                      [arraylist]  │
-│ [coords]                                            [armor]  │
+│ [watermark]              [target_info]           [arraylist] │
+│ [coords]      [clock]                                [armor] │
+│ [potions]     [reach_display]                                │
+│ [compass]     [duel_info]                                    │
+│               [friends]                                      │
 │                                                              │
-│                       [target_info]                          │
-│                                                              │
-│                                                              │
-│                                                              │
-│ [keystrokes]                                      [radar]     │
+│ [keystrokes]                                         [radar] │
 └──────────────────────────────────────────────────────────────┘
 (0,H) 屏幕左下                                      屏幕右下 (W,H)
 ```
 
-图示是默认摆放意图；`arraylist`、`armor`、`radar` 按右边缘定位，`keystrokes` 按下边缘定位，其他控件按源码中给出的初始坐标或动态居中定位。保存的自定义坐标优先于默认值。
+图示仅表示默认相对位置。`arraylist` 和 `armor` 按内容宽度靠右对齐，`target_info` 在顶部水平居中。`radar` 距右边和下边各 4 像素，`keystrokes` 的左上角位于 `(4, H - 80)`。保存的自定义坐标优先于默认值。
