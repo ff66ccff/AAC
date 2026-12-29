@@ -2,10 +2,26 @@
 
 ## 1. 从 hook 到游戏接口
 
-`GameRuntime` 以 `aac.runtime` 为键注册到 `System.getProperties()`，跨类加载器接收 `BiConsumer.accept(name, receiver)` 调用。`onHook` 按事件名分发。
+[GameRuntime](../modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java) 通过 `System.getProperties()` 中的 `aac.runtime` 接收 `BiConsumer<String, Object>.accept(name, arg)` 调用。`onHook` 按名称分发。下表中的计数只表示收到了回调。
 
-- 首次 `clientTick` 用传入的 `Minecraft` 实例调用 `CoreBridge.install`。从这一次开始，每个 `clientTick` 都调用 `CoreBridge.tick`。
-- `guiRender` 和 `clientRender` 分别累加 `overlays` 和 `renders`，都转交 `CoreBridge.overlay`。`guiInput` 只累加 `guiInputs`。这些计数反映回调次数，实际绘制条件见第 4 节。
+| hook | `arg` | 计数与转发 |
+| --- | --- | --- |
+| `clientTick` | `Minecraft` 实例 | `onClientTick` 保存实例，首次调用 `CoreBridge.install(mc)`。包括首次在内，每次都递增 `ticks` 并调用 `CoreBridge.tick(mc)`。 |
+| `clientRender` | `Minecraft` 实例 | 递增 `renders`，调用 `CoreBridge.overlay(arg)`。CB 从此入口绘制。 |
+| `guiRender` | `GuiIngame` 或 `GuiScreen` 实例 | `onGuiRender` 递增 `overlays`，调用 `CoreBridge.overlay(arg)`。 |
+| `guiInput` | GUI 接收者 | 只递增 `guiInputs`。ClickGUI 在渲染回调中轮询输入。 |
+| `renderBlock` | 槽位 1 的 `IBlockState` | `CoreBridge.renderBlock(arg)` → `Adapter.onRenderBlock`。Vanilla 累加 `blockRenderCalls`，没有方块坐标。 |
+| `renderEntity` | 槽位 1 的 `Entity` | `CoreBridge.renderEntity(arg)` → `Adapter.onRenderEntity`。Vanilla 按对象身份去重，依渲染顺序保留最多 128 个实体，下次 tick 开始时清空。 |
+
+两个世界渲染回调遇到空参数或适配器未实现 `Adapter` 时直接返回。`CoreBridge` 直接调用接口，`CbBridge` 沿用空实现。Vanilla 的 `renderedEntitiesSnapshot()` 与 HUD 的 `espTargets()` 各有数据来源，后者仍从世界列表取数。
+
+### CoreBridge.install 与本地聊天命令
+
+[CoreBridge.install](../modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java) 首次进入就设置 `installed`，后续调用直接返回。它在安装适配器前检查 `System.getProperties().get("aac.chat")`，仅在槽位为空时写入 `Function<String, Boolean>`。已有值保留。`installed()` 为真只表示已尝试安装。
+
+- `apply(message)` 调用 [RootState.handleChatMessage](../modules/aac-core/src/main/java/dev/aac/core/RootState.java)，异常时返回 `Boolean.FALSE`。去掉首尾空白后，消息须以 `.` 开头且长度至少为 2。单独的 `.`、重入调用或命令分发器未就绪时均放行。
+- 聊天 hook 独立于 `aac.runtime`。只有回调返回 `Boolean.TRUE` 才提前返回并取消发送原消息。回调缺失、返回 `false` 或抛异常时继续原方法。`AacAgent.buildSpecs()` 仅为 OBF、SRG 的 `EntityPlayerSP.sendChatMessage(String)` 注册聊天入口，CB 没有专用入口。
+- 命令反馈的可见范围**待验证**。当前非空反馈走 `GameApi.sendChat`，Vanilla 会调用游戏的发送方法，不能保证反馈只在本地显示。
 
 在没有预先调用 `setAdapter` 的情况下，`CoreBridge` 按 `minecraft.getClass().getName()` 选择适配器，用自身的类加载器加载并缓存 `install`、`tick`、`renderOverlay` 三个方法。
 
@@ -14,7 +30,24 @@
 | `IlIIIlIlIllIllIllIIllIlIl` | `CbBridge` | `Mode.CB`，`Environment.CHEATBREAKER` |
 | 其余类名 | `VanillaBridge` | 通常为 `OBF`、`SRG` 或 `NAMED`，由 `NameResolver.forClass` 细分 |
 
-两种适配器都实现 `CoreBridge.Adapter` 和 [GameApi](../modules/aac-core/src/main/java/dev/aac/core/game/GameApi.java)。安装时向 `RootState` 注册环境和游戏接口并调用 `start()`。核心模块通过 `GameApi` 读写玩家状态、查询按键和请求点击。渲染器另从可选的 `HudSource` 取数。
+### VanillaBridge 与 CbBridge 的能力对照
+
+[VanillaBridge](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 与 [CbBridge](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 都实现 `CoreBridge.Adapter`、[GameApi](../modules/aac-core/src/main/java/dev/aac/core/game/GameApi.java) 和 [HudSource](../modules/aac-game/src/main/java/dev/aac/game/HudSource.java)。两者都向 `RootState` 注册环境和游戏接口、调用 `start()`，并将自身作为 `HudSource` 传给 `OverlayRenderer`。下表的“已接”表示源码已有读取或写入路径，实际绑定结果取决于客户端构建。
+
+| 接口与能力 | VanillaBridge | CbBridge |
+| --- | --- | --- |
+| `GameApi` 客户端与世界 | `inGame()` 检查实例和类，`inWorld()` 检查世界和玩家 | `inGame()` 检查实例，`world` 和 `player` 已接，二者非空时 `inWorld()` 为真 |
+| 界面与设置（桥接内部） | 绑定 `currentScreen`、`gameSettings` | `screen`、`GameSettings` 已接，渲染器另有界面字段，见第 4 节 |
+| 坐标、朝向与疾跑 | 读位置，读写 yaw、pitch 和疾跑状态 | 同左，疾跑 setter 缺失时写布尔字段 |
+| 生命与受伤 | `playerHealth()` 先调 getter，再读字段。`playerHurtTime()` 读倒计时 | health、hurt 已接。无玩家时生命为 `0f`，有玩家但 getter 失败时为 `20f`，受伤计时读取失败为 `0` |
+| 帧数与 tick | `fps()` 读 `fpsCounter`，失败为 `0`。`tickCount()` 取 `RootState` 的 ticks | 同左，fps 已接 |
+| 按键与点击 | 攻击、使用、前进、跳跃、后退均可查询，点击有门控和计时器处理 | 前四个按键已接，`backKeyDown()` 默认 `false`。直接调用左右键方法，左击正常返回后分发攻击事件 |
+| 可选操作 | 实现潜行、快捷栏切换、挥手、跳跃和世界时间读写 | 沿用默认实现，潜行为 `false`，槽位为 `0`，时间为 `-1L`，写入和动作无效果。两端 `playerLevel()` 均默认 `0` |
+| 聊天与通知 | `chat()`、`notify()` 本地显示，`sendChat()` 调用 `sendChatMessage` | `chat()` 为空，`notify()` 和默认 `sendChat()` 均委托给它 |
+| `HudSource` 盔甲与药水 | `fillArmor()` 读四个盔甲槽，`fillPotions()` 读活动效果 | 两者先清空，再尝试读取装备和效果。无玩家或集合不可用时模型为空 |
+| 准星目标 | 读取 `objectMouseOver.entityHit`，提供名称与生命值 | 目标为空。`hasTarget()` 为 `false`，`targetName()` 为 `null`，`targetHealth()` 为 `-1.0` |
+| `espTargets()` | `World.playerEntities`，每项标记为玩家 | 实体列表已接，优先读 `World.IlIIIIIlIIlIllIIIIllIIIll`，名称取 `f_()`，可包含非玩家实体 |
+| 眼位、朝向与视场角 | 取玩家眼高、朝向和设置中的 FOV | 朝向取玩家值，眼高固定 `1.62`，FOV 固定 `70°` |
 
 ### NameResolver 的四种 Mode
 
@@ -62,12 +95,12 @@
 | `Entity` | `width`、`height`、`getEyeHeight()`、`getName()` | 目标包围盒、眼位和显示名 |
 | `Entity` | `onGround`、`fallDistance` | 已缓存，当前 `GameApi` 未暴露 |
 
-`ensureKeys()` 等到 `gameSettings` 可用后缓存四个 `KeyBinding` 对象。各查询读取同一个布尔字段 `KeyBinding.pressed`，绑定缺失或读取失败返回 `false`。
+`ensureKeys()` 在 `gameSettings` 可用时缓存六个 `KeyBinding` 对象。按键查询读取 `KeyBinding.pressed`，绑定缺失或读取失败返回 `false`。潜行状态另由 `isSneaking()` 查询。
 
-| 动作 | 攻击 | 使用物品 | 前进 | 跳跃 |
-| --- | --- | --- | --- | --- |
-| `GameSettings` 字段 | `keyBindAttack` | `keyBindUseItem` | `keyBindForward` | `keyBindJump` |
-| `GameApi` 查询 | `attackKeyDown()` | `useKeyDown()` | `forwardKeyDown()` | `jumpKeyDown()` |
+| 动作 | 攻击 | 使用物品 | 前进 | 跳跃 | 后退 | 潜行 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `GameSettings` 字段 | `keyBindAttack` | `keyBindUseItem` | `keyBindForward` | `keyBindJump` | `keyBindBack` | `keyBindSneak` |
+| `GameApi` 按键查询 | `attackKeyDown()` | `useKeyDown()` | `forwardKeyDown()` | `jumpKeyDown()` | `backKeyDown()` | 无 |
 
 ### HudSource 数据流
 
@@ -85,51 +118,82 @@
 
 ### 每个 tick 的执行顺序与点击门控
 
+`tick()` 先清空上轮的 `renderedEntities`，再依次执行以下处理。
+
 1. `applyFullbright()` 首次成功读取 `GameSettings.gammaSetting` 时保存 `originalGamma`。启用 `fullbright` 后每 tick 写入 `gammaToApply(originalGamma)`。禁用期间若当前值不同，写回首次保存的值。
 2. `RootState.tick()` 增加计数，检测进出世界、受伤和攻击键上升沿，随后驱动模块的 `onTick`。
 3. `applyTriggerBot()` 调用 `triggerbot.onTarget`，传入有无准星实体、眼位到目标中心的距离和当前 tick。无目标时距离为 `0`。模块启用且 `shouldAttack(this)` 通过时自动调用 `leftClick()`。
 4. `applyVelocity()` 比较本次和上次的 `hurtTime`。只有计时上升且大于 `0`、`velocity` 已启用且 `shouldModify(this)` 通过时，才缩放并写回三个速度分量。`modify` 的传参和返回顺序均为 `motionX`、`motionZ`、`motionY`。玩家消失时清零上次计时。
+5. 后续依次调用 `applyWorldTweaks`、`applyBridgeAssist`、`applyAntiAfk`、`applyNoJumpDelay`、`applyJumpReset`、`applyBacktrack`、`applyPitchLock`、`applyNoSlow`、`applyNoFall`、`applyAntiVoid`、`applyAutoWeapon`、`applyAutoBlock`、`applyConsumables`、`applyChatSpammer`。各方法自行检查执行条件。
 
-**桥接左击**依次检查 `hit_select.shouldAttack`、`no_hit_delay.canAttack`，最后在 `reach` 已启用且准星有实体时检查 `reach.canReach`。任一检查拒绝就返回。`reach` 检查已有目标的距离，不改变准星射线。
+**桥接左击**依次检查 `hit_select.shouldAttack`、`no_hit_delay.canAttack`。准星有实体时再按启用状态检查 `reach.canReach` 与 `lag_range.canHit`。任一检查拒绝就返回。距离检查只针对已有目标。
 
-`clickMouse()` 已绑定时，`leftClick()` 先将可用的 `leftClickCounter` 清零，再调用 `clickMouse()`。调用正常返回后执行 `dispatchAttack(this)`。攻击键上升沿也可独立触发该事件，两条路径都不能证明实际命中。`rightClick()` 在右键方法已绑定时清零可用的 `rightClickDelayTimer`，再调用 `rightClickMouse()`。
+`clickMouse()` 已绑定时，`leftClick()` 先将可用的 `leftClickCounter` 清零，再调用 `clickMouse()`。调用正常返回后依次执行 `dispatchAttack(this)` 和 `applySprintReset()`。攻击键上升沿也可独立触发该事件，两条路径都不能证明实际命中。`rightClick()` 在右键方法已绑定时清零可用的 `rightClickDelayTimer`，再调用 `rightClickMouse()`。
 
 ## 3. CbBridge
 
-以下名称对应 CheatBreaker 1.8.9 构建 `2026.11.0`。不同构建可能重新混淆。[CB_FINDINGS.md](CB_FINDINGS.md) 记录了主循环、冷启动和热 attach 的 hook 实测，以及部分候选类。下表按 [CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 的实际查找参数列出，绑定结果仍需在目标构建核实。
+### CB 字段与方法表
 
-| 角色 | 代码查找的类、字段或方法 | 用途 |
+以下为 CheatBreaker 1.8.9 构建 `2026.11.0` 的源码查找名。混淆名区分大写 `I` 和小写 `l`。`bind()` 从运行时类开始沿父类查找成员，`bindKeys()` 解析按键，`ensureWorld()` 延迟绑定实体列表。不同构建的对应关系待验证。字段依据见 [世界与界面](CB_FIELDS_WORLD.md)、[按键](CB_KEYBINDING.md) 和 [生命值、受伤与帧计数](CB_FIELDS_MORE.md)。
+
+| 类别 | 类名 |
+| --- | --- |
+| `CB_MC` | `IlIIIlIlIllIllIllIIllIlIl` |
+| `CB_ENTITY` | `IllIllIIllllIllIIlIllllIl` |
+| `CB_PLAYER` | `IllIIllIlIllllllllIlIlIlI` |
+| `CB_SETTINGS` | `IllIlIlIlIllIlllIIIlIlIll` |
+| `CB_KEYBIND` | `IlIlIIlllIlIIllIlIllIIlII` |
+
+| 语义 | 源码查找名 | 桥接缓存 | 用途 |
+| --- | --- | --- | --- |
+| `Minecraft.player` | `IlllllIIlIIIlllIIIllIIIII` | `fPlayer` | 本地玩家 |
+| `Minecraft.world` | `IllIIIIIIllllIlIIIIIllIIl` | `fWorld` | WorldClient，供世界检查和实体遍历使用 |
+| `Minecraft.screen` | `IllIIlIIllIIlIlIIllIlIIll` | `fScreen` | 当前界面，仅在桥接中缓存 |
+| `Minecraft.gameSettings` | `IlIIIllIIIlllIllIlIIIIlIl` | `fSettings` | 按实际设置对象的类型绑定按键 |
+| `Minecraft.fpsCounter` | `IlIllIIlllllIlIlIlIllIlll` | `fFpsCounter` | 直接读帧计数 |
+| `Minecraft.clickMouse` | `IlllllIIlIIIlllIIIllIIIII()` | `mClickMouse` | 左击，与玩家字段同名 |
+| `Minecraft.rightClickMouse` | `IlllIlIIIlIIllIIllIllIllI()` | `mRightClickMouse` | 右击 |
+| `GameSettings.keyBindAttack` | `IlIIIlIlIIlllIllIlIIIIllI` | `fAttackKey` | 攻击 |
+| `GameSettings.keyBindUseItem` | `IlIIIllIIIllIlllIlIIIIIlI` | `fUseKey` | 使用物品 |
+| `GameSettings.keyBindForward` | `IlIllIIIllIIlIIllIllIIIIl` | `fForwardKey` | 前进 |
+| `GameSettings.keyBindJump` | `IlIIlllIIIllIlIIIllIIIlII` | `fJumpKey` | 跳跃 |
+| `KeyBinding.pressed` | `IllllIIlIIIlllllIIIlIlIlI` | `fPressed` | 按下状态 |
+| `KeyBinding.getKeyCode` | `IlIIIlIllIlIlIlIlIIIIIIll()` | `mKeyCode` | 移动键回退查找 |
+| `Entity.posX` | `IlIIIlIlIIlllIllIlIIIIllI` | `fPosX` | X 坐标 |
+| `Entity.posY` | `IlllllIIllIIllIIIIIllIIIl` | `fPosY` | Y 坐标 |
+| `Entity.posZ` | `IllllIlIlIIlIIlIlllIIIIIl` | `fPosZ` | Z 坐标 |
+| `Entity.yaw` | `IlIlIIIIlIIIIIllllIlIIIII` | `fYaw` | 水平朝向 |
+| `Entity.pitch` | `IlIIIlllIIlllIllllIIllIlI` | `fPitch` | 俯仰角 |
+| `Entity.sprinting` | `IlIIlIllIllllIlIIIIlIllIl` | `fSprinting` | 疾跑状态 |
+| `Entity.setSprinting` | `IlIIIllIlIlIlllIlIlIIllII(boolean)` | `mSetSprinting` | 设置疾跑 |
+| `Entity.getName` | `f_()` | `mGetEntityName` | 读取实体显示名 |
+| `CB_PLAYER.getHealth` | `IlIlIlIllIlIlllIllIIIlIlI()` | `mHealthGetter` | 读取本地玩家生命值 |
+| `CB_PLAYER.dataWatcher` | `IllIlllIIIIIlIIlIIIIlIlIl` | `fHealthData` | 已绑定，`playerHealth()` 未直接读取 |
+| `CB_PLAYER.hurtTime` | `IllllIIIlIIIlIllIIIIIllIl` | `fHurtTime` | 读取受伤倒计时 |
+| `World.loadedEntityList` | `IlIIIIIlIIlIllIIIIllIIIll` | `fWorldEntities` | 优先绑定的实体列表 |
+
+**按键回退**仅在 `fJumpKey == null` 时触发。`bindMovementKeys()` 尝试用键码 17（W）和 57（空格）补缺失的前进和跳跃字段。`keyCodeOf()` 优先调用 getter，失败再扫描整数成员。只缺前进键时不会触发扫描。改键后的回退结果待验证。四个状态查询都读 `fPressed`，读取失败返回 `false`。
+
+### 实体快照与准星目标
+
+1. `espTargets()` 要求本地玩家存在。`ensureWorld()` 优先沿 `WorldClient` 的继承链查找 `World` 的 `IlIIIIIlIIlIllIIIIllIIIll`，并检查声明类型能否赋给 `List`。找不到合适字段时，选择首个非空且首元素具有 `posX` 字段的列表。未找到时保留空缓存，下次调用可重试。
+2. 从当前世界读取该字段，跳过空项和自身。每项记录位置、三维距离和 `Entity.f_()` 返回的名称，取名失败保留 `null`。包围盒宽高固定为 `0.6 × 1.8`，快照生命值固定为 `20.0`。本地玩家的 `playerHealth()` 另走真实 getter。
+3. `player` 标记依据实体继承链是否包含 `CB_PLAYER`。该判断能否准确区分玩家与其他生物、回退列表是否完整，均**待验证**。参见 [CB_WORLD_ENTITIES.md](CB_WORLD_ENTITIES.md)。ESP 和雷达可以读取这些快照，准星目标仍为空。
+
+### 盔甲与药水
+
+`1978e53` 之前的 `fillArmor()`、`fillPotions()` 只清空模型。该提交增加了以下反射读取。两者仍先清空模型，缺少玩家或找不到对应容器时直接返回。
+
+| 数据 | 字段或无参方法（按调用顺序） | 处理 |
 | --- | --- | --- |
-| `Minecraft` | `IlIIIlIlIllIllIllIIllIlIl` | 路由和 hook 的目标类 |
-| `Minecraft.player` | `IlllllIIlIIIlllIIIllIIIII` | 本地玩家 |
-| `Minecraft.world` | `IllIIlIIllIIlIlIIllIlIIll` | 与玩家共同判断 `inWorld()` |
-| `Minecraft.screen` | `IllIllIllIIllllIIlIIIIIlI` | 桥接缓存 `fScreen` |
-| `Minecraft.clickMouse()` | `IlllllIIlIIIlllIIIllIIIII()` | 与 `player` 字段同名，按无参方法查找 |
-| `Minecraft.rightClick()` | `IlllIlIIIlIIllIIllIllIllI()` | 右键动作 |
-| `Minecraft.settings` | `IlIIIllIIIlllIllIlIIIIlIl` | 取得设置对象，按实例类型查找按键 |
-| `KeyBinding` | `IlIlIIlllIlIIllIlIllIIlII` | 按键绑定类 |
-| `KeyBinding.pressed` | `IllllIIlIIIlllllIIIlIlIlI` | 读取按下状态 |
-| `GameSettings.keyBindAttack` | `IlIIIlIlIIlllIllIlIIIIllI` | 攻击键 |
-| `GameSettings.keyBindUseItem` | `IlllIIllIlIllIlIllIIllIIl` | 使用键 |
-| `Entity` | `IllIllIIllllIllIIlIllllIl` | 绑定玩家继承的实体成员 |
-| `Entity.posX` | `IlIIIlIlIIlllIllIlIIIIllI` | 读取 X |
-| `Entity.posY` | `IlllllIIllIIllIIIIIllIIIl` | 读取 Y |
-| `Entity.posZ` | `IllllIlIlIIlIIlIlllIIIIIl` | 读取 Z |
-| `Entity.yaw` | `IlIlIIIIlIIIIIllllIlIIIII` | 读写水平朝向 |
-| `Entity.pitch` | `IlIIIlllIIlllIllllIIllIlI` | 读写俯仰角 |
-| `Entity.sprint` | `IlIIlIllIllllIlIIIIlIllIl` | 读取疾跑布尔值 |
-| `Entity.setSprinting(boolean)` | `IlIIIllIlIlIlllIlIlIIllII(boolean)` | 优先调用方法，方法缺失时直接写布尔字段 |
+| 玩家背包 → 盔甲数组 | `IlIIllIlllIlIlIIIIIIllIIl` → `IlIIIIlIIlIlIlIllllIlIllI` | 最多四槽，依次为靴子、护腿、胸甲、头盔，跳过空槽 |
+| 物品名称、最大耐久、损伤 | `IlIlIllllIIIllIlIIlIllI()`、`IlIIllIIIIlIlIllIlIIlIlll()`、`IlIlIlIIlIIllIIIlllIIlIII()` | 名称缺失时用空串，最大耐久非正时用 `1/1` |
+| 活动药水效果 | `IlIIIllIIIIIIIIllIIllIllI` | 遍历 `Map.values()`，跳过空项 |
+| 效果 ID、持续时间、等级增量 | `IlIIllIIIIlIlIllIlIIlIlll()`、`IlIIllllIIIIIlIIIIllIIIll()`、`IlIlIllllIIIllIlIlIIlIllI()` | 跳过持续时间非正的效果，等级增量最低为 0，`ambient` 固定为 `false` |
 
-**两处拼写差异。** [MODULES.md](MODULES.md) 的字段表将 `Minecraft.settings` 记为 `IlIIIllIlIlllIllIlIIIIlIl`，将 `Entity.posZ` 记为 `IllllIlIlIIlIlIlllIIIIIl`。当前 `bind()` 只查上表中的拼写。若设置对象缺失，四个按键查询都返回 `false`。若 Z 坐标字段缺失，`playerZ()` 返回 `0.0`。
+**待验证**的项目包括实际装备名称、损耗后的耐久，以及药水等级和剩余时间与游戏界面的对应关系。`CbBridge.tick()` 可在 `aac.cbprobe` 开启时执行一次字段探测，常规更新调用 `RootState.tick()`。
 
-### 按键与能力边界
-
-- 安装时 `bindKeys()` 按固定字段名取攻击和使用键。`bindMovementKeys()` 遍历 `GameSettings` 及父类中的 `KeyBinding` 字段，扫描每个绑定对象的 `int` 字段。`keyCodeOf()` 返回首个匹配 `17/57/30/31/32` 的值，桥接只保留首个 `17`（W，前进）和 `57`（空格，跳跃）。改键或多个整数匹配时可能误判。四个查询都读取 `pressed` 布尔值。
-- `playerHealth()`、`playerHurtTime()`、`fps()` 尚未定位真实成员，固定返回 `20f`、`0`、`0`。`chat()` 和委托给它的 `notify()` 无输出。
-- `CbBridge` 没有实现 `HudSource`。传给渲染器的 `source` 为 `null`，盔甲和药水模型为空，准星目标信息与 ESP 绘制被跳过。类内的 `espTargets()` 返回空列表，固定眼高偏移 `1.62` 和 `70°` 视场角也未接入渲染器。
-- `tick()` 只调用 `RootState.tick()`。`aim_assist` 的目标提供器固定返回 `null`。左右键直接调用对应方法，左键调用正常返回后仍会 `dispatchAttack(this)`。
-
-## 4. 三个通用桥接客户端与 CheatBreaker 的一致性对照
+## 4. OverlayRenderer 的入口与 HUD 门控
 
 下表按 [HookPlan](../modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java)、`AacAgent.buildSpecs()` 和 [OverlayRenderer](../modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java) 的代码路径比较。各列描述绑定成功后的能力。独立 OptiFine 走 `OBF`，与 Forge 一起运行时按 Forge 的 `SRG` 列查看。
 
@@ -137,20 +201,45 @@
 | --- | --- | --- | --- | --- |
 | 桥接与模式 | `VanillaBridge` / `OBF` | `VanillaBridge` / `SRG` | `VanillaBridge` / `NAMED` | `CbBridge` / `CB` |
 | tick hook → `clientTick` | `ave.s()V` | `Minecraft.func_71407_l()V` | `Minecraft.runTick()V` | `IlIIlIllIlIIIlIlIlllllIlI()V` |
-| 渲染 hook | `avo.a(F)V`、`axu.a(IIF)V` | `GuiIngame.func_175180_a`、`GuiScreen.func_73863_a` | `GuiIngame.renderGameOverlay`、`GuiScreen.drawScreen` | `IlIIlIIIllIIIlIllIIllIIlI()V`（`runGameLoop`） |
+| 覆盖层 hook | `avo.a(F)V`、`axu.a(IIF)V` | `GuiIngame.func_175180_a`、`GuiScreen.func_73863_a` | `GuiIngame.renderGameOverlay`、`GuiScreen.drawScreen` | `IlIIlIIIllIIIlIllIIllIIlI()V`（`runGameLoop`） |
 | 渲染分发 | `guiRender` | `guiRender` | `guiRender` | `clientRender` |
 | 字体 | 游戏 `FontRenderer` | 游戏 `FontRenderer` | 游戏 `FontRenderer` | CB 自带 `FontRenderer`，按字段类型和方法签名绑定 |
 | HUD 绘制 | `ScaledResolution` + GL11 | `ScaledResolution` + GL11 | `ScaledResolution` + GL11 | `Display` 宽高各减半，自建 GL11 正交投影 |
-| HUD 数据 | 基础组件、盔甲、药水、目标、ESP | 同 Vanilla | 同 Vanilla | 基础组件（水印、坐标与朝向、模块列表、按键） |
 | ClickGUI | 右 Shift 切换，Esc 关闭 | 同 Vanilla | 同 Vanilla | 同一套输入和面板，缺少界面阻挡判断 |
-| 按键与点击 | 四个具名绑定，点击前清计时器 | 同 Vanilla | 同 Vanilla | 攻击与使用按字段，移动按键码扫描，直接点击 |
-| `hit_select` / `no_hit_delay` / `reach` | 左击门控 | 同 Vanilla | 同 Vanilla | 左击路径未接入 |
+| `hit_select` / `no_hit_delay` / `reach` / `lag_range` | 左击门控 | 同 Vanilla | 同 Vanilla | 左击路径未接入 |
 | `fullbright` / `velocity` | 写回亮度与受伤速度 | 同 Vanilla | 同 Vanilla | 无对应字段写入 |
 | `triggerbot` / `aim_assist` | 准星目标驱动，辅助瞄准另可搜索附近玩家 | 同 Vanilla | 同 Vanilla | 未提供目标 |
 
 前三列的两个渲染入口依次对应 `GuiIngame.renderGameOverlay(float)` 与 `GuiScreen.drawScreen(int,int,float)`。`VanillaBridge.renderOverlay` 忽略 `null` 和客户端自身，避免再从 `Minecraft` 接收者绘制。CB 直接转交客户端渲染回调，`overlays=0` 时应查看 `renders` 是否增长。
 
 **界面与输入。** `OverlayRenderer` 在渲染回调中轮询 LWJGL 键鼠。常规 HUD 要求 `inGame()`、`inWorld()` 且 `currentScreen() == null`。ClickGUI 打开时画在 HUD 上方，也可单独绘制。通用路径遇到非空界面会阻止打开并关闭已有面板，简单类名恰为 `GuiMainMenu` 时例外。CB 的 `bindCheatBreaker()` 没有绑定渲染器自己的 `fScreen`，因此其 `currentScreen()` 始终返回 `null`，即使 `CbBridge` 已找到 `screen` 字段。
+
+### hudVisible 映射
+
+`render()` 在游戏内且已进入世界时先调用 `updateHudModels()`，再检查绘制条件。`drawHudInternal()` 通过 `hudVisible(state, moduleId, editor)` 控制各组件。常规模式要求 `state.modules().get(moduleId)` 返回非空且已启用的模块。编辑模式直接返回 `true`，但数据条件仍然生效，例如坐标要求已进入世界，目标信息要求模型有可显示的行。
+
+| `moduleId` | `HudEditorState` 布局键 | 内容与额外条件 |
+| --- | --- | --- |
+| `watermark` | `watermark` | AAC 水印 |
+| `coords_fps` | `coords` | 坐标和朝向，当前绘制代码没有拼接 FPS |
+| `text_gui` | `arraylist` | 已启用模块的名称列表 |
+| `potion_status` | `potions` | 药水效果行 |
+| `armor_status` | `armor` | 盔甲状态行 |
+| `target_indicator` | `target_info` | 准星目标信息，常规模式要求 `source.hasTarget()` |
+| `radar` | `radar` | 雷达框和中心点，附近点取自 `espTargets()` |
+| `keystrokes` | `keystrokes` | LWJGL 轮询的 WASD、空格、鼠标左右键与 CPS |
+
+若所用版本包含 `drawExtraHudWidgets()`，下列五项还会经 `drawHudLines()` 复用同一门控。它们的模块 ID 与布局键相同。
+
+| `moduleId` / 布局键 | 内容 |
+| --- | --- |
+| `clock` | 系统本地时间 |
+| `compass` | 根据 yaw 计算的朝向 |
+| `reach_display` | 距离显示行 |
+| `duel_info` | 对决信息 |
+| `friends` | 最多八个好友名称 |
+
+`drawEsp()` 独立检查 `tracers` 是否为已启用的 `EspTracersModule`，还要求数据源、有效屏幕尺寸和非空快照。编辑模式也不会绕过这些检查。雷达与 ESP 分别调用 `espTargets()`，彼此的开关互不依赖。
 
 ## 5. 新增客户端检查清单
 
@@ -160,56 +249,3 @@
 - [ ] 逐项验证玩家、世界、界面、按键、点击和疾跑绑定。记录成员缺失时的默认值。确认模块的目标来源、点击门控、攻击事件、亮度恢复和受伤计时上升沿。
 - [ ] 选择 GUI 或客户端渲染入口，核对字体、投影、鼠标坐标与焦点恢复。按可用数据接入 `HudSource`，分别检查进出世界、打开菜单、切换 ClickGUI 和缺失数据时的显示。
 - [ ] 补充 `NameResolverTest` 和 `HookPipelineTest` 的覆盖。参照 [TESTING.md](TESTING.md) 分别核验冷启动与热 attach，检查 `ticks` 和对应渲染计数持续增长，再对照 `overlay ready`、`hud drawn first time`、`clickgui drawn first time` 日志与实际画面，记录构建和验证范围。
-
-## CB 最新字段研究（2026.11.0）
-
-第 3 节中“尚未定位真实成员”的说法已过时。[CB_FIELDS_MORE.md](CB_FIELDS_MORE.md) 已定位生命值、受击计时和帧计数的读取路径，`CbBridge` 仍返回占位值。混淆名区分大写 `I` 和小写 `l`。
-
-- `health` 通过 `IlIlIlIllIlIlllIllIIIlIlI()` 读取 `DataWatcher` 的 id `6`，返回 `float`。
-- `hurtTime` 的候选名为 `IllIIllIlIllllllllIlIlIlI.lllllIIIlIIIlIllIIIIIllIl`（`int`）。字节码记录的字段名以大写 `I` 开头，即 `IllllIIIlIIIlIllIIIIIllIl`。可按每 tick 递减至 0 的行为核对。
-- `maxHurtTime` 是同一类的 `IllIlIlIlllIIlIIlIIIlIIIl`（`int`）。受击时两个计时字段都置为 10，只有 `hurtTime` 逐 tick 递减。
-- `fpsCounter` 为 `IlIIIlIlIllIllIllIIllIlIl.IlIllIIlllllIlIlIlIllIlll`（`int`），每帧加 1，约每秒发布结果并清零。
-- `KeyBinding` 的键码 getter 为 `IlIIIlIllIlIlIlIlIIIIIIll()`，返回当前键码（`int`）。
-- `KeyBinding` 的按下状态 getter 候选名为 `IlIlIllllIIIllIlIIlIllI()`，字节码记录为 `IlIlIllllIIIllIlIlIIlIllI()`。接入前核对无参、返回 `boolean` 且读取 `fPressed` 所指字段的方法。
-
-### CbBridge 接入对照
-
-“已接”表示 [CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 已有绑定逻辑，运行时结果仍需验证。四个按键目前都通过 `pressed()` 读取 `fPressed`。
-
-| 项 | 当前 CbBridge 状态（已接/待接） | 来源 |
-| --- | --- | --- |
-| `player` | 已接 | `player()` 通过 `fPlayer` 读取本地玩家 |
-| `world` | 已接 | `inWorld()` 检查 `fWorld` 和本地玩家 |
-| `screen` | 已接 | `bind()` 缓存 `fScreen`，渲染器尚未使用 |
-| `click` | 已接 | `leftClick()` 调用 `mClickMouse` |
-| `rightClick` | 已接 | `rightClick()` 调用 `mRightClickMouse` |
-| `pos` | 已接 | `playerX/Y/Z()` 读取 `fPosX`、`fPosY`、`fPosZ` |
-| `yaw` | 已接 | `yaw()` 和 `setYaw()` 读写 `fYaw` |
-| `pitch` | 已接 | `pitch()` 和 `setPitch()` 读写 `fPitch` |
-| `sprint` | 已接 | 读取 `fSprinting`，写入时优先调用 `mSetSprinting` |
-| `attackKey` | 已接 | `bindKeys()` 按字段名绑定 `fAttackKey` |
-| `useKey` | 已接 | `bindKeys()` 按字段名绑定 `fUseKey` |
-| `forwardKey` | 已接 | `bindMovementKeys()` 按键码 17（W）绑定 `fForwardKey` |
-| `jumpKey` | 已接 | `bindMovementKeys()` 按键码 57（空格）绑定 `fJumpKey` |
-| `health` | 待接 | 玩家 `DataWatcher` 的 id `6`，`playerHealth()` 现返回 `20f` |
-| `hurtTime` | 待接 | 玩家受击倒计时，`playerHurtTime()` 现返回 `0` |
-| `fps` | 待接 | `Minecraft.fpsCounter`，`fps()` 现返回 `0` |
-| `espTargets` | 待接 | 世界玩家列表尚未定位，`espTargets()` 现返回空列表 |
-| `armor` | 待接 | 玩家物品栏的盔甲槽，参照 `VanillaBridge.fillArmor()` |
-| `potions` | 待接 | 玩家当前药水效果集合，参照 `VanillaBridge.fillPotions()` |
-
-**按键复核。** 交换 W 和空格后，按键码识别前进和跳跃可能把动作认反。改用 getter 时，应先按 `GameSettings` 的动作字段定位绑定，再读取当前键码。`pressed()` 应先尝试状态 getter，即使 `fPressed` 缺失也要允许调用。正常返回 `false` 表示松开，仅在方法缺失或调用失败时回退到字段。
-
-### 待接项的接入方案
-
-按 [CB_WIRING_PLAN.md](CB_WIRING_PLAN.md) 在 `bind()` 中缓存反射成员，每次读取时获取当前玩家和世界。生命值和受击计时从玩家继承链上的 `IllIIllIlIllllllllIlIlIlI` 开始查找，从其父类 `CB_ENTITY` 起查会漏掉这些成员。
-
-- `health` 在 `playerHealth()` 中读取玩家的 `DataWatcher`，调用 `IlIlIlIIlIIllIIIlllIIlIII(6)`，用上列生命值 getter 交叉验证。读取失败时返回 `20f`。
-- `hurtTime` 在 `playerHurtTime()` 中读取核实后的倒计时字段，失败时返回 `0`。`maxHurtTime` 仅用于核对受击时长。
-- `fps` 在 `fps()` 中读取 `minecraft` 实例的 `fpsCounter`，失败时返回 `0`。显示值会随本轮累计帧数周期性回落。
-
-以下三项共用 `HudSource`。参照 [VanillaBridge.java](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java)，让 `CbBridge` 实现该接口，补齐准星目标方法，并在创建 `OverlayRenderer` 时将 `this` 作为数据源传入。
-
-- `espTargets` 先核对 `fWorld` 的实际类型，在该类及父类中按玩家进出时的列表变化定位 `playerEntities`。`espTargets()` 跳过空项和本地玩家，为其余玩家生成 `EspTarget`。未进入世界或绑定失败时返回空列表。
-- `armor` 定位物品栏、四个盔甲槽和耐久字段。`fillArmor()` 先清空模型，再按靴子、护腿、胸甲、头盔的顺序填入装备和剩余耐久。
-- `potions` 定位 `activePotionsMap` 对应的效果集合。`fillPotions()` 先清空模型，再逐项读取效果类型、等级、剩余时间和环境标记。退出世界时清空盔甲和药水模型。
