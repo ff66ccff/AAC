@@ -181,6 +181,13 @@ public final class AacAgent {
         add(specs, HookPlan.vanilla1889(Namespace.SRG));
         // Lunar: official names (runTick) and GuiScreen#handleInput
         add(specs, HookPlan.lunar1889());
+        // HUD overlay: GuiIngame#renderGameOverlay(float) and GuiScreen#drawScreen(int,int,float)
+        add(specs, HookPlan.overlay1889(Namespace.OBF));
+        add(specs, HookPlan.overlay1889(Namespace.SRG));
+        add(specs, HookPlan.overlay1889(Namespace.NAMED));
+        add(specs, HookPlan.guiScreenDraw1889(Namespace.OBF));
+        add(specs, HookPlan.guiScreenDraw1889(Namespace.SRG));
+        add(specs, HookPlan.guiScreenDraw1889(Namespace.NAMED));
         // CheatBreaker: fully obfuscated names resolved from the shipped patch jar.
         add(specs, HookPlan.cheatbreaker1889());
         return specs;

@@ -93,6 +93,44 @@ public final class HookPlan {
     public static final String CB_MC_RUN_GAME_LOOP = "IlIIlIIIllIIIlIllIIllIIlI";
 
     /**
+     * 1.8.9 HUD overlay hook: {@code GuiIngame#renderGameOverlay(float)}. The hook receives the
+     * GuiIngame instance (whose {@code mc} field leads back to Minecraft). Works for every
+     * namespace: OBF (avo#a), SRG (func_175180_a) and NAMED (Lunar, renderGameOverlay).
+     */
+    public static List<Target> overlay1889(Namespace namespace) {
+        List<Target> out = new ArrayList<>();
+        String owner;
+        String method;
+        if (namespace == Namespace.NAMED) {
+            owner = "net/minecraft/client/gui/GuiIngame";
+            method = "renderGameOverlay";
+        } else if (namespace == Namespace.SRG) {
+            // Forge deobfuscates class names but renames members to SRG.
+            MappingTable t = Mappings.forSrg("1.8.9");
+            owner = "net/minecraft/client/gui/GuiIngame";
+            method = t.methodName("net/minecraft/client/gui/GuiIngame", "renderGameOverlay", "(F)V");
+        } else {
+            MappingTable t = Mappings.forObf("1.8.9");
+            owner = t.className("net/minecraft/client/gui/GuiIngame");
+            method = t.methodName("net/minecraft/client/gui/GuiIngame", "renderGameOverlay", "(F)V");
+        }
+        if (owner != null && method != null) {
+            out.add(new Target(owner, method, "(F)V", HookSpec.Point.ENTRY, Hooks.GUI_RENDER));
+        }
+        return out;
+    }
+
+    /**
+     * 1.8.9 GUI screen draw hook: {@code GuiScreen#drawScreen(int, int, float)}. Used by the
+     * overlay renderer to resolve its GL/font handles and draw the HUD over menu screens; the
+     * receiver is any GuiScreen subclass (GuiMainMenu, inventory, chat, ...). The hook reads
+     * the screen's {@code mc} field by type, so it does not depend on which screen it is.
+     */
+    public static List<Target> guiScreenDraw1889(Namespace namespace) {
+        return named1889(namespace, "net/minecraft/client/gui/GuiScreen", "drawScreen", "(IIF)V", Hooks.GUI_RENDER);
+    }
+
+    /**
      * 1.8.9 hooks for CheatBreaker. CB runs a fully obfuscated Minecraft fork; class and method
      * names were identified from the shipped patch jar (see {@code docs/CB_FINDINGS.md}) and can
      * change between CB builds, so they are kept as constants here rather than hardcoded in the
@@ -102,6 +140,29 @@ public final class HookPlan {
         List<Target> out = new ArrayList<>();
         out.add(new Target(CB_MC_CLASS, CB_MC_RUN_TICK, "()V", HookSpec.Point.ENTRY, Hooks.CLIENT_TICK));
         out.add(new Target(CB_MC_CLASS, CB_MC_RUN_GAME_LOOP, "()V", HookSpec.Point.ENTRY, Hooks.CLIENT_RENDER));
+        return out;
+    }
+
+    /** Builds a single target for an MCP class/method in OBF, SRG or NAMED namespace. */
+    private static List<Target> named1889(Namespace namespace, String mcpOwner, String mcpMethod, String desc, String hook) {
+        List<Target> out = new ArrayList<>();
+        String owner;
+        String method;
+        if (namespace == Namespace.NAMED) {
+            owner = mcpOwner;
+            method = mcpMethod;
+        } else if (namespace == Namespace.SRG) {
+            MappingTable t = Mappings.forSrg("1.8.9");
+            owner = mcpOwner;
+            method = t.methodName(mcpOwner, mcpMethod, desc);
+        } else {
+            MappingTable t = Mappings.forObf("1.8.9");
+            owner = t.className(mcpOwner);
+            method = t.methodName(mcpOwner, mcpMethod, desc);
+        }
+        if (owner != null && method != null) {
+            out.add(new Target(owner, method, desc, HookSpec.Point.ENTRY, hook));
+        }
         return out;
     }
 

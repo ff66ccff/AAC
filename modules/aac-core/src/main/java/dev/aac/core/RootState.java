@@ -97,6 +97,7 @@ public final class RootState {
         }
         if (inWorld != wasInWorld) {
             wasInWorld = inWorld;
+            AacLog.info("world " + (inWorld ? "joined" : "left") + " at tick " + ticks);
             if (inWorld) {
                 modules.dispatchWorldJoin(api);
             } else {

@@ -29,6 +29,26 @@ class AgentCoreTest {
     }
 
     @Test
+    void overlayPlanCoversAllNamespaces() {
+        List<HookPlan.Target> obf = HookPlan.overlay1889(dev.aac.api.Namespace.OBF);
+        assertEquals(1, obf.size());
+        assertEquals("avo", obf.get(0).owner);
+        assertEquals("a", obf.get(0).method);
+        assertEquals("(F)V", obf.get(0).descriptor);
+        assertEquals(Hooks.GUI_RENDER, obf.get(0).hook);
+
+        List<HookPlan.Target> srg = HookPlan.overlay1889(dev.aac.api.Namespace.SRG);
+        assertEquals("net/minecraft/client/gui/GuiIngame", srg.get(0).owner);
+        assertEquals("func_175180_a", srg.get(0).method);
+
+        List<HookPlan.Target> named = HookPlan.overlay1889(dev.aac.api.Namespace.NAMED);
+        assertEquals("net/minecraft/client/gui/GuiIngame", named.get(0).owner);
+        assertEquals("renderGameOverlay", named.get(0).method);
+
+        assertEquals(1, AacAgent.buildSpecs().get("avo").size());
+    }
+
+    @Test
     void cheatbreakerPlanTargetsObfTickAndGameLoop() {
         List<HookPlan.Target> t = HookPlan.cheatbreaker1889();
         assertEquals(2, t.size());

@@ -19,6 +19,7 @@ public final class GameRuntime {
     private volatile int tickIntervals;
     private volatile int renders;
     private volatile int guiInputs;
+    private volatile int overlays;
     private volatile boolean logging;
     private volatile boolean statsStarted;
 
@@ -40,6 +41,7 @@ public final class GameRuntime {
     public int ticks() { return ticks; }
     public int renders() { return renders; }
     public int guiInputs() { return guiInputs; }
+    public int overlays() { return overlays; }
     public Object minecraft() { return minecraft; }
 
     public double averageTickIntervalMs() {
@@ -59,7 +61,14 @@ public final class GameRuntime {
             renders++;
         } else if ("guiInput".equals(name)) {
             guiInputs++;
+        } else if ("guiRender".equals(name)) {
+            onGuiRender(arg);
         }
+    }
+
+    private void onGuiRender(Object guiIngame) {
+        overlays++;
+        CoreBridge.overlay(guiIngame);
     }
 
     private void onClientTick(Object mc) {
@@ -94,7 +103,8 @@ public final class GameRuntime {
 
     /** One-line summary written to stdout every few seconds by the stats thread. */
     public String summary() {
-        return "started=" + started + " ticks=" + ticks + " renders=" + renders + " guiInputs=" + guiInputs
+        return "started=" + started + " ticks=" + ticks + " renders=" + renders + " overlays=" + overlays
+                + " guiInputs=" + guiInputs
                 + " avgTickMs=" + String.format(java.util.Locale.ROOT, "%.2f", averageTickIntervalMs())
                 + " mc=" + (minecraft == null ? "null" : minecraft.getClass().getName());
     }

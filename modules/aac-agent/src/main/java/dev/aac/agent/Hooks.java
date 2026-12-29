@@ -18,6 +18,7 @@ public final class Hooks {
     public static final String CLIENT_TICK = "clientTick";
     public static final String CLIENT_RENDER = "clientRender";
     public static final String GUI_INPUT = "guiInput";
+    public static final String GUI_RENDER = "guiRender";
     public static final String RUNTIME_KEY = "aac.runtime";
 
     private static final List<String> LOG = Collections.synchronizedList(new ArrayList<String>());
@@ -75,6 +76,11 @@ public final class Hooks {
 
     public static void guiInput(Object screen) {
         dispatch(GUI_INPUT, screen);
+    }
+
+    /** Called at the head of {@code GuiIngame#renderGameOverlay(float)} with the GuiIngame instance. */
+    public static void guiRender(Object guiIngame) {
+        dispatch(GUI_RENDER, guiIngame);
     }
 
     private static void dispatch(String name, Object arg) {

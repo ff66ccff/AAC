@@ -52,6 +52,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
     private Constructor<?> ctChatText;
     private Method mAddChatMessage;
 
+    private OverlayRenderer overlay;
+
     public static Namespace namespace() {
         return namespace;
     }
@@ -71,6 +73,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
             this.names = NameResolver.forClass(mcClass);
             this.namespace = names.namespace();
             bindMinecraft();
+            overlay = new OverlayRenderer(minecraft, mcClass, loader, names);
             Environment env = detectEnvironment();
             RootState.get().setEnvironment(env);
             RootState.get().setGameApi(this);
@@ -205,6 +208,12 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
     @Override
     public void tick(Object minecraft) {
         RootState.get().tick();
+    }
+
+    @Override
+    public void renderOverlay(Object guiIngame) {
+        OverlayRenderer o = overlay;
+        if (o != null) o.render(guiIngame);
     }
 
     // ---- reflection helpers ------------------------------------------------

@@ -275,5 +275,8 @@
   "notification.module_enabled": "{module} enabled",
   "notification.module_disabled": "{module} disabled",
   "notification.profile_loaded": "Profile loaded: {profile}",
-  "notification.language_changed": "Language changed to {language}"
+  "notification.language_changed": "Language changed to {language}",
+  "hud.no_modules": "No modules",
+  "hud.select_module": "Hover a module to configure it",
+  "hud.gui_hint": "RSHIFT close  |  LMB toggle / drag  |  RMB reset"
 }

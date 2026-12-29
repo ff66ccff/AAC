@@ -12,11 +12,14 @@ public final class CoreBridge {
     public interface Adapter {
         void install(Object minecraft);
         void tick(Object minecraft);
+        /** Called from the GuiIngame overlay hook with the GuiIngame instance. */
+        default void renderOverlay(Object guiIngame) {}
     }
 
     private static volatile Object adapter;
     private static volatile Method installMethod;
     private static volatile Method tickMethod;
+    private static volatile Method overlayMethod;
     private static volatile boolean installed;
 
     private CoreBridge() {}
@@ -26,10 +29,12 @@ public final class CoreBridge {
         adapter = a;
         installMethod = null;
         tickMethod = null;
+        overlayMethod = null;
         if (a != null) {
             try {
                 installMethod = a.getClass().getMethod("install", Object.class);
                 tickMethod = a.getClass().getMethod("tick", Object.class);
+                overlayMethod = a.getClass().getMethod("renderOverlay", Object.class);
             } catch (Throwable ignored) {
             }
         }
@@ -48,6 +53,7 @@ public final class CoreBridge {
                 adapter = instance;
                 installMethod = bridge.getMethod("install", Object.class);
                 tickMethod = bridge.getMethod("tick", Object.class);
+                overlayMethod = bridge.getMethod("renderOverlay", Object.class);
             } catch (Throwable ignored) {
                 adapter = null;
             }
@@ -66,6 +72,17 @@ public final class CoreBridge {
         if (a == null || m == null) return;
         try {
             m.invoke(a, minecraft);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Forwards the HUD overlay hook to the adapter (no-op when no bridge is installed). */
+    public static void overlay(Object guiIngame) {
+        Object a = adapter;
+        Method m = overlayMethod;
+        if (a == null || m == null) return;
+        try {
+            m.invoke(a, guiIngame);
         } catch (Throwable ignored) {
         }
     }
