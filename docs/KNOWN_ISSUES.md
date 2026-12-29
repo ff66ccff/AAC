@@ -1,13 +1,13 @@
 # 已知问题
 
-本文记录当前实现中仍存在的限制。经 Python 核对，`Modules.ids()` 包含 99 个唯一模块 ID，HUD 编辑器支持 13 个可拖动控件。本次核对时，工作目录中共有 219 个测试类（提交 `0b2c185` 中为 215 个），统计方法见 [README](../README.md#开发)。
+CB 和 Lunar 在 [2026-12-29 17:58 的复测](VERIFICATION_LOG.md#2026-12-29-1758-cheatbreaker-与-lunar-client-实测记录)中仅验证了注入、桥接、tick 回调和渲染初始化。以下五项问题仍待解决。
 
-`en_us.json` 和 `zh_cn.json` 各有 438 个顶层键，其中包括 AimAssist 新增的两个设置键 `setting.switch_margin` 和 `setting.sticky_ticks`。
+经 Python 核对，`Modules.ids()` 列出 99 个唯一模块 ID，`en_us.json` 和 `zh_cn.json` 各有 438 个顶层键，键名完全一致。
 
 ## 3D 世界渲染尚未完成
 
-- **影响范围：** Xray、Chams、Block ESP、Storage ESP、Item ESP、Bed Plates、Trajectories 和 Hitboxes 尚未接入可执行的 3D 世界绘制。agent hook 管线和 `VanillaBridge` 的块/实体回调收集已经就绪，但不能据此认为这些效果已经在游戏世界中绘制。
-- **现状：** HUD Tracers 属于屏幕空间绘制，不代表 3D 世界绘制已完成。
+- **影响范围：** Xray、Chams、Block ESP、Storage ESP、Item ESP、Bed Plates、Trajectories 和 Hitboxes 尚未在 3D 世界中绘制相应效果。
+- **现状：** 世界渲染 hook 已接入，`VanillaBridge` 目前只统计方块回调次数并缓存实体。Tracers 仅在 HUD 上绘制投影后的方框和追踪线。
 - **跟踪方向：** 完成稳定的世界绘制入口及实体、方块和方块实体数据接线，再逐项实现绘制与过滤；见 [RENDER_HOOKS.md](RENDER_HOOKS.md) 和 [GAP_ANALYSIS.md](GAP_ANALYSIS.md) 的 P1 清单。
 
 ## CB 准星目标尚未接入，实体列表内容待验证
@@ -24,7 +24,7 @@ CB 和其他未覆盖的客户端还需分别确认聊天入口及映射，接�
 
 ## 客户端与游戏版本覆盖未完整验证
 
-- **影响范围：** CB 1.7.10、其他 Minecraft 版本以及 Lunar 新版尚未验证；映射、hook 命中、桥接和实际模块行为可能不兼容。这不表示这些目标已通过或必然失败。
+- **影响范围：** 目前仅有 Minecraft 1.8.9 的实测记录。CB 1.7.10、其他 Minecraft 版本、新版 Lunar、Fabric、Badlion、Feather 和更多 Forge 版本仍待逐一验证。
 - **临时办法：** 以已有记录的 1.8.9 客户端构建作为当前验证基线；未实测的版本组合不视为受支持。
 - **跟踪方向：** 按目标构建核对映射、名称解析和 hook，并记录启动、HUD 与代表性功能的运行结果；见 [ROADMAP.md](ROADMAP.md) 的 M4/M5、[GAP_ANALYSIS.md](GAP_ANALYSIS.md) 的版本与客户端覆盖，以及 [RENDER_HOOKS.md](RENDER_HOOKS.md) 的入口映射。
 

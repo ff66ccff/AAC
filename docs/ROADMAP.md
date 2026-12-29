@@ -5,12 +5,16 @@
 ## M0 — 工程基础
 
 - 建立多模块 Gradle 项目结构和共享约定。
-- 提供可复现的本地构建和基础 CI 流程。本次按各子项目 `src/test/java` 下的 `*Test.java` 文件统计，工作目录中共有 219 个测试类（提交 `0b2c185` 中为 215 个）。
+- 提供可复现的本地构建和基础 CI 流程。按各子项目 `src/test/java` 下的 `*Test.java` 文件统计，提交 `681ee25` 中有 226 个测试类（提交 `0b2c185` 中为 215 个）。
 - 明确平台接入、功能模块、GUI/HUD、配置和本地化的模块边界。
 
 **验收：** 干净检出后可按文档命令完成构建；CI 执行同一构建；模块职责和 Java/工具链要求已有文档说明。
 
 ## M1 — Minecraft 1.8.9 注入（✅ 已完成）
+
+2026-12-29 17:58，CheatBreaker（CB）和 Lunar Client 的 1.8.9 复测通过。本次仅验证了注入、桥接、tick 回调和渲染初始化，详见[实测记录](VERIFICATION_LOG.md#2026-12-29-1758-cheatbreaker-与-lunar-client-实测记录)。
+
+**历史实测记录**
 
 - ✅ Vanilla、Forge + OptiFine、Lunar Client 和 CheatBreaker 四种客户端均通过 `premain` 冷启动和热 attach 注入实测，并实测 HUD 与 ClickGUI 渲染。
 - ✅ CheatBreaker（CB）2026.11.0 桥接安装及自带 `FontRenderer`、自定义正交投影的 HUD 与 ClickGUI 首次绘制已验证。详见 [README 实测记录](../README.md#当前状态)。
@@ -31,6 +35,8 @@
 
 ## M3 — 渲染、HUD 与客户端桥接（进行中）
 
+2026-12-29 17:58，CB 和 Lunar 复测通过，范围仅限注入、桥接、tick 回调和渲染初始化。[日志](VERIFICATION_LOG.md#2026-12-29-1758-cheatbreaker-与-lunar-client-实测记录)记录了 CB 的 674 次 `clientRender` 回调和 Lunar 的 666 次 `guiRender` 回调。仅凭这些计数无法确认 HUD、ClickGUI 或 3D 世界的实际绘制效果。
+
 | 项目与状态 | 实现范围与待验证事项 | 相关文件 |
 | --- | --- | --- |
 | ✅ HUD 显示门控 | `OverlayRenderer.visibleWidgets` 通过 `HudVisibilityModel.visible` 按模块开关控制 13 个控件。编辑器允许预览已关闭模块的控件，未知控件始终隐藏。实际显示内容仍取决于游戏数据。 | `OverlayRenderer.java`、[HUD 控件](HUD_WIDGETS.md) |
@@ -39,7 +45,7 @@
 | ✅ 聊天命令 hook（1.8.9 OBF/SRG） | Vanilla/OptiFine 和 Forge 已接入本地命令。`.toggle sprint` 等命令由客户端拦截并执行，普通聊天照常发送。CB 尚未接入。 | [聊天命令 Hook](COMMAND_HOOKS.md) |
 | ✅ Forge / Lunar 1.8.9 回归脚本已创建 | 脚本检查注入、tick hook、桥接和 overlay 初始化。尚无 Forge 脚本实测记录。Lunar 和 CB 已有[冷启动实测记录](VERIFICATION_LOG.md)，Lunar 脚本回归结果仍待核实。 | [Forge 脚本](../tools/regression/forge-1.8.9.ps1)、[Lunar 脚本](../tools/regression/lunar-1.8.9.ps1)、[回归说明](CLIENT_REGRESSION.md) |
 | ❌ 3D 世界绘制 | 目前仅接通 agent 的世界渲染 hook 管线，`VanillaBridge` 统计方块回调次数并缓存实体。Xray、Chams、Block ESP、Storage ESP、Item ESP、Bed Plates、Trajectories 和 Hitboxes 均待实现 3D 绘制。HUD Tracers 只在屏幕空间绘制。 | [渲染 Hook](RENDER_HOOKS.md)、[缺口分析](GAP_ANALYSIS.md) |
-| ❌ CB 准星目标信息 | 需进入世界后进行运行时探测，分别对准空处、方块和实体，确认 `hitResult` 字段和结果类型，再接入目标名称和生命值显示。 | `CbBridge.java`、[准星目标探测方案](CB_TARGET_FIELDS.md) |
+| ❌ CB 准星目标信息 | 尚未定位 `hitResult` 字段。需进入世界，分别对准空处、方块和实体，确认字段及结果类型，再接入目标名称和生命值显示。 | `CbBridge.java`、[准星目标探测方案](CB_TARGET_FIELDS.md) |
 
 **验收：** 逐项核对 HUD、准星目标和本地命令，确认普通聊天正常发送。在 Vanilla、Forge 和 Lunar 的 1.8.9 字节码中核对世界渲染 hook 的唯一匹配，逐项验证 3D 效果，确认关闭模块或切换世界后无绘制残留。分别保留 Forge 和 Lunar 可复核的脚本回归记录。
 
@@ -55,6 +61,6 @@
 
 - 持续改善已支持环境中的兼容性、运行稳定性和性能。
 - 对启动、渲染和模块更新负载进行分析，并处理已测得的瓶颈。
-- [2026-12-29 冷启动实测记录](VERIFICATION_LOG.md)中，Lunar 和 CB 的 `avgTickMs` 分别为 60.46 ms 和 52.66 ms。该指标反映相邻 tick 回调的平均间隔，无法据此推算 AAC 的执行耗时。帧时间和模块开销仍需按[性能测量方法](PERFORMANCE.md#6-如何测量)在相同场景下对比。
+- [2026-12-29 实测记录](VERIFICATION_LOG.md)中，Lunar 和 CB 的 `avgTickMs` 在当天较早的采样中分别为 60.46 ms 和 52.66 ms，在 17:58 复测时分别为 56.28 ms 和 53.43 ms。该指标反映相邻 tick 回调的平均间隔，无法据此推算 AAC 的执行耗时。帧时间和模块开销仍需按[性能测量方法](PERFORMANCE.md)在相同场景下对比。
 
 **验收：** 已支持目标的兼容性矩阵有记录并通过；没有已知的严重重复性帧时间或启动回归；矩阵中发现的问题均有修复或明确限制。
