@@ -10,32 +10,42 @@ import dev.aac.core.state.Category;
 import dev.aac.core.state.ModuleManager;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 class ModulesTest {
-    private static final String[] ORDER = {
-            "aim_assist", "auto_clicker", "hit_select", "w_tap", "velocity", "no_hit_delay",
-            "reach", "right_clicker", "triggerbot", "anti_bot", "anti_fireball",
-            "backtrack", "lag_range", "jump_reset",
-            "sprint", "strafe", "no_jump_delay", "fake_lag", "bridge_assist", "scaffold",
-            "anti_afk", "auto_pearl", "block_in", "timer",
-            "fullbright", "tracers", "hitboxes",
-            "auto_armor", "auto_tool", "throw_pot", "auto_heal", "auto_totem", "auto_eat",
-            "chest_stealer", "refill",
-            "chat_spammer", "fast_place", "fastbreak", "time_changer", "weather_changer",
-            "auto_respawn", "auto_reconnect"
+    /** Registration order with category, kept in sync with Modules.createAll(). */
+    private static final String[][] SPEC = {
+            {"aim_assist", "COMBAT"}, {"auto_clicker", "COMBAT"}, {"hit_select", "COMBAT"},
+            {"w_tap", "COMBAT"}, {"velocity", "COMBAT"}, {"no_hit_delay", "COMBAT"},
+            {"reach", "COMBAT"}, {"right_clicker", "COMBAT"}, {"triggerbot", "COMBAT"},
+            {"anti_bot", "COMBAT"}, {"anti_fireball", "COMBAT"}, {"backtrack", "COMBAT"},
+            {"lag_range", "COMBAT"}, {"jump_reset", "COMBAT"}, {"auto_block", "COMBAT"},
+            {"sprint_reset", "COMBAT"},
+            {"sprint", "MOVEMENT"}, {"strafe", "MOVEMENT"}, {"no_jump_delay", "MOVEMENT"},
+            {"fake_lag", "MOVEMENT"}, {"bridge_assist", "MOVEMENT"}, {"scaffold", "MOVEMENT"},
+            {"anti_afk", "MOVEMENT"}, {"auto_pearl", "MOVEMENT"}, {"block_in", "MOVEMENT"},
+            {"timer", "MOVEMENT"}, {"no_slow", "MOVEMENT"},
+            {"fullbright", "RENDER"}, {"tracers", "RENDER"}, {"hitboxes", "RENDER"},
+            {"pitch_lock", "RENDER"},
+            {"auto_armor", "INVENTORY"}, {"auto_tool", "INVENTORY"}, {"throw_pot", "INVENTORY"},
+            {"auto_heal", "INVENTORY"}, {"auto_totem", "INVENTORY"}, {"auto_eat", "INVENTORY"},
+            {"chest_stealer", "INVENTORY"}, {"refill", "INVENTORY"},
+            {"chat_spammer", "WORLD"}, {"fast_place", "WORLD"}, {"fastbreak", "WORLD"},
+            {"time_changer", "WORLD"}, {"weather_changer", "WORLD"}, {"auto_respawn", "WORLD"},
+            {"auto_reconnect", "WORLD"}
     };
-    private static final int COMBAT = 14;
-    private static final int MOVEMENT = 10;
-    private static final int RENDER = 3;
 
     @Test
     void createAllReturnsModulesInStableOrder() {
         List<AacModule> all = Modules.createAll();
-        assertEquals(ORDER.length, all.size());
-        for (int i = 0; i < ORDER.length; i++) assertEquals(ORDER[i], all.get(i).id());
+        assertEquals(SPEC.length, all.size());
+        for (int i = 0; i < SPEC.length; i++) {
+            assertEquals(SPEC[i][0], all.get(i).id(), "index " + i);
+        }
     }
 
     @Test
@@ -44,18 +54,15 @@ class ModulesTest {
         for (AacModule m : Modules.createAll()) {
             assertTrue(seen.add(m.id()), "duplicate id " + m.id());
         }
-        assertEquals(ORDER.length, seen.size());
+        assertEquals(SPEC.length, seen.size());
     }
 
     @Test
     void categoriesMatchModuleKinds() {
         List<AacModule> all = Modules.createAll();
-        int i = 0;
-        for (int k = 0; k < COMBAT; k++, i++) assertEquals(Category.COMBAT, all.get(i).category(), all.get(i).id());
-        for (int k = 0; k < MOVEMENT; k++, i++) assertEquals(Category.MOVEMENT, all.get(i).category(), all.get(i).id());
-        for (int k = 0; k < RENDER; k++, i++) assertEquals(Category.RENDER, all.get(i).category(), all.get(i).id());
-        for (int k = 0; k < 8; k++, i++) assertEquals(Category.INVENTORY, all.get(i).category(), all.get(i).id());
-        for (; i < all.size(); i++) assertEquals(Category.WORLD, all.get(i).category(), all.get(i).id());
+        for (int i = 0; i < SPEC.length; i++) {
+            assertEquals(Category.valueOf(SPEC[i][1]), all.get(i).category(), all.get(i).id());
+        }
     }
 
     @Test
@@ -75,25 +82,14 @@ class ModulesTest {
         assertTrue(all.get(11) instanceof BacktrackModule);
         assertTrue(all.get(12) instanceof LagRangeModule);
         assertTrue(all.get(13) instanceof JumpResetModule);
-        assertTrue(all.get(14) instanceof SprintModule);
-        assertTrue(all.get(20) instanceof AntiAfkModule);
-        assertTrue(all.get(21) instanceof AutoPearlModule);
-        assertTrue(all.get(22) instanceof BlockInModule);
-        assertTrue(all.get(23) instanceof TimerModule);
-        assertTrue(all.get(24) instanceof FullbrightModule);
-        assertTrue(all.get(25) instanceof EspTracersModule);
-        assertTrue(all.get(26) instanceof HitboxesModule);
-        assertTrue(all.get(27) instanceof AutoArmorModule);
-        assertTrue(all.get(32) instanceof AutoEatModule);
-        assertTrue(all.get(33) instanceof ChestStealerModule);
-        assertTrue(all.get(34) instanceof RefillModule);
-        assertTrue(all.get(35) instanceof ChatSpammerModule);
-        assertTrue(all.get(36) instanceof FastPlaceModule);
-        assertTrue(all.get(37) instanceof FastBreakModule);
-        assertTrue(all.get(38) instanceof TimeChangerModule);
-        assertTrue(all.get(39) instanceof WeatherChangerModule);
-        assertTrue(all.get(40) instanceof AutoRespawnModule);
-        assertTrue(all.get(41) instanceof AutoReconnectModule);
+        assertTrue(all.get(14) instanceof AutoBlockModule);
+        assertTrue(all.get(15) instanceof SprintResetModule);
+        assertTrue(all.get(16) instanceof SprintModule);
+        assertTrue(all.get(26) instanceof NoSlowModule);
+        assertTrue(all.get(30) instanceof PitchLockModule);
+        assertTrue(all.get(37) instanceof ChestStealerModule);
+        assertTrue(all.get(38) instanceof RefillModule);
+        assertTrue(all.get(45) instanceof AutoReconnectModule);
         for (AacModule m : all) {
             assertEquals("module." + m.id() + ".name", m.nameKey());
             assertEquals("module." + m.id() + ".desc", m.descKey());
@@ -105,14 +101,23 @@ class ModulesTest {
     void registerAddsAllModulesToManager() {
         ModuleManager manager = new ModuleManager();
         List<AacModule> registered = Modules.register(manager);
-        assertEquals(ORDER.length, registered.size());
-        assertEquals(ORDER.length, manager.all().size());
+        assertEquals(SPEC.length, registered.size());
+        assertEquals(SPEC.length, manager.all().size());
         for (AacModule m : registered) {
             assertSame(m, manager.get(m.id()));
         }
-        assertEquals(COMBAT, manager.byCategory(Category.COMBAT).size());
-        assertEquals(MOVEMENT, manager.byCategory(Category.MOVEMENT).size());
-        assertEquals(RENDER, manager.byCategory(Category.RENDER).size());
+        Map<String, Integer> counts = new HashMap<String, Integer>();
+        for (AacModule m : registered) {
+            m.setEnabled(false);
+        }
+        for (String[] row : SPEC) {
+            Integer n = counts.get(row[1]);
+            counts.put(row[1], Integer.valueOf(n == null ? 1 : n.intValue() + 1));
+        }
+        for (String cat : counts.keySet()) {
+            assertEquals(counts.get(cat).intValue(),
+                    manager.byCategory(Category.valueOf(cat)).size(), cat);
+        }
     }
 
     @Test

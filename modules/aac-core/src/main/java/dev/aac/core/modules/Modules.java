@@ -34,6 +34,8 @@ public final class Modules {
         list.add(new BacktrackModule());
         list.add(new LagRangeModule());
         list.add(new JumpResetModule());
+        list.add(new AutoBlockModule());
+        list.add(new SprintResetModule());
         // Movement
         list.add(new SprintModule());
         list.add(new StrafeModule());
@@ -45,10 +47,12 @@ public final class Modules {
         list.add(new AutoPearlModule());
         list.add(new BlockInModule());
         list.add(new TimerModule());
+        list.add(new NoSlowModule());
         // Render
         list.add(new FullbrightModule());
         list.add(new EspTracersModule());
         list.add(new HitboxesModule());
+        list.add(new PitchLockModule());
         // Inventory
         list.add(new AutoArmorModule());
         list.add(new AutoToolModule());
@@ -86,10 +90,10 @@ public final class Modules {
         return Collections.unmodifiableList(Arrays.asList(
                 "aim_assist", "auto_clicker", "hit_select", "w_tap", "velocity", "no_hit_delay",
                 "reach", "right_clicker", "triggerbot", "anti_bot", "anti_fireball",
-                "backtrack", "lag_range", "jump_reset",
+                "backtrack", "lag_range", "jump_reset", "auto_block", "sprint_reset",
                 "sprint", "strafe", "no_jump_delay", "fake_lag", "bridge_assist", "scaffold",
-                "anti_afk", "auto_pearl", "block_in", "timer",
-                "fullbright", "tracers", "hitboxes",
+                "anti_afk", "auto_pearl", "block_in", "timer", "no_slow",
+                "fullbright", "tracers", "hitboxes", "pitch_lock",
                 "auto_armor", "auto_tool", "throw_pot", "auto_heal", "auto_totem", "auto_eat",
                 "chest_stealer", "refill",
                 "chat_spammer", "fast_place", "fastbreak", "time_changer", "weather_changer",

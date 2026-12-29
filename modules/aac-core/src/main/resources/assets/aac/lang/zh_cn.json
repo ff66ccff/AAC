@@ -321,5 +321,7 @@
   "module.auto_respawn.name": "自动重生",
   "module.auto_respawn.desc": "死亡后自动重生。",
   "module.auto_reconnect.name": "自动重连",
-  "module.auto_reconnect.desc": "断线后自动重连服务器。"
+  "module.auto_reconnect.desc": "断线后自动重连服务器。",
+  "setting.show_all": "Show All",
+  "setting.tracers": "Tracers"
 }

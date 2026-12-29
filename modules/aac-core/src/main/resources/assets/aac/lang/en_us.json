@@ -321,5 +321,7 @@
   "module.auto_respawn.name": "Auto Respawn",
   "module.auto_respawn.desc": "Respawns automatically after death.",
   "module.auto_reconnect.name": "Auto Reconnect",
-  "module.auto_reconnect.desc": "Reconnects to the server after disconnection."
+  "module.auto_reconnect.desc": "Reconnects to the server after disconnection.",
+  "setting.show_all": "Show All",
+  "setting.tracers": "Tracers"
 }
