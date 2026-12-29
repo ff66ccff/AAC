@@ -22,10 +22,10 @@ Linux 和 macOS 使用 `./gradlew :aac-core:test :aac-game:test :aac-agent:test`
 
 | 测试目录 | 测试类数量 |
 | --- | ---: |
-| `modules/aac-core/src/test/java` | 229 |
+| `modules/aac-core/src/test/java` | 237 |
 | `modules/aac-game/src/test/java` | 9 |
 | `modules/aac-agent/src/test/java` | 1 |
-| **合计** | **239** |
+| **合计** | **247** |
 
 新增或删除测试类后，可在仓库根目录用 Python 重新统计。
 
@@ -48,7 +48,7 @@ python -c "from pathlib import Path; counts = {m: len(list(Path('modules', m, 's
 
 ### 提交前校验
 
-在仓库根目录运行 `python tools/check_all.py` 即可完成下列四步。前三步也可以按表中的命令单独运行，方便修改后复查。
+在仓库根目录运行 `python tools/check_all.py`，依次完成下列四项检查；前三项也可以按表中的命令单独运行，方便修改后复查。当前 CI 工作流 `.github/workflows/ci.yml` 先运行 `./gradlew build`，再运行 `python tools/check_all.py`；其中 `check_all.py` 会调用 `python tools/check_docs.py` 核对文档统计。
 
 | 顺序 | 命令或步骤 | 检查内容 |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ python -c "from pathlib import Path; counts = {m: len(list(Path('modules', m, 's
 | 3 | `python tools/check_docs.py` | 对照 `Modules.ids()` 和 `en_us.json`，核对 `docs/*.md` 中的模块总数和语言键总数。 |
 | 4 | Java 源码静态检查 | 检查模块 ID 是否重复，按 `ModulesTest.SPEC` 核对 `createAll()`、`ids()` 的顺序和模块分类。core 源码中的非 ASCII 行只触发警告。 |
 
-当前 `Modules.ids()` 列出 99 个唯一模块 ID，`en_us.json` 和 `zh_cn.json` 各有 438 个顶层键。`check_docs.py` 默认跳过 `CHANGELOG.md` 和 `VERIFICATION_LOG.md`。要同时核对根目录 README 中的模块总数，可运行 `python tools/check_docs.py --readme`。测试类数量需按上表的目录另行统计。
+当前 `Modules.ids()` 列出 99 个唯一模块 ID，`en_us.json` 和 `zh_cn.json` 各有 438 个顶层键。单独复查文档统计可运行 `python tools/check_docs.py`；该脚本默认跳过 `CHANGELOG.md` 和 `VERIFICATION_LOG.md`。要同时核对根目录 README 中的模块总数，可运行 `python tools/check_docs.py --readme`。测试类数量需按上表的目录另行统计。
 
 `check_all.py` 默认跳过 Gradle，等同于 `python tools/check_all.py --skip-gradle`。要加跑 `:aac-core:test`，使用 `python tools/check_all.py --run-gradle`。脚本优先使用环境变量 `GRADLE` 指定的可执行文件，未设置时在 `PATH` 中查找 `gradle`。两个选项互斥。要同时测试 game 和 agent，请运行上面的三模块测试命令。
 
@@ -109,7 +109,7 @@ core 源码按职责分布在 `game/`、`modules/`、`state/`、`hud/`、`invent
 
 ### 模型文件清单
 
-以下 75 个 `*Model.java` 文件按目录列出，路径相对于 `modules/aac-core/src/main/java/dev/aac/core/`。注意 `AimSmoothingModel.java` 位于 `modules/`，`AimAngleModel.java` 位于 `modules/combat/`。
+以下 77 个 `*Model.java` 文件按目录列出，路径相对于 `modules/aac-core/src/main/java/dev/aac/core/`。注意 `AimSmoothingModel.java` 位于 `modules/`，`AimAngleModel.java`、`JumpResetTimingModel.java` 和 `VelocityMathModel.java` 位于 `modules/combat/`。
 
 ```text
 command/
@@ -125,8 +125,10 @@ modules/
 modules/combat/
   AimAngleModel.java
   ClickDelayModel.java
+  JumpResetTimingModel.java
   ReachDistanceModel.java
   TargetSwitchModel.java
+  VelocityMathModel.java
 modules/hud/
   ArmorStatusModel.java
   CapeModel.java
@@ -193,8 +195,8 @@ render/
   ProjectileModel.java
 state/
   FriendsModel.java
-  KeyChordModel.java
   KeybindConflictModel.java
+  KeyChordModel.java
 ui/
   HudDragModel.java
   HudSnapModel.java

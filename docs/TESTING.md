@@ -44,11 +44,11 @@ Linux / macOS
 只想复查最近的改动时，可以用 `--tests` 指定测试类。以下命令适用于 PowerShell。在 Linux 或 macOS 上，将 `.\gradlew.bat` 换成 `./gradlew` 即可。
 
 ```powershell
-.\gradlew.bat :aac-core:test --tests AacLogTest --tests AacPathsTest --tests LanguageTest --tests AacModuleTest --tests ProfileTest
-.\gradlew.bat :aac-core:test --tests RootStateTest --tests GameApiTest --tests TextGuiModelEdgeTest
-.\gradlew.bat :aac-core:test --tests AngleMathModelTest --tests AimAngleModelTest --tests BlockReachModelTest --tests FovModelTest
+.\gradlew.bat :aac-core:test --tests AacLogTest --tests AacPathsTest --tests LanguageTest --tests LangFormatTest --tests AacModuleTest --tests ProfileTest
+.\gradlew.bat :aac-core:test --tests RootStateTest --tests GameApiTest --tests TextGuiModelEdgeTest --tests HudVisibilityConsistencyTest --tests ReachDisplayFadeTest
+.\gradlew.bat :aac-core:test --tests AngleMathModelTest --tests AimAngleModelTest --tests JumpResetTimingModelTest --tests VelocityMathModelTest --tests BlockReachModelTest --tests BlockPlacementSolverEdgeTest --tests FovModelTest
 .\gradlew.bat :aac-core:test --tests TimerCalculationModelTest --tests ReachDistanceModelTest
-.\gradlew.bat :aac-core:test --tests InventoryRefillModelTest --tests ScaffoldPlacementModelTest --tests BlockPlacementSolverModelTest
+.\gradlew.bat :aac-core:test --tests InventoryRefillModelTest --tests InventoryRefillEdgeTest --tests AutoArmorEquipTest --tests ScaffoldPlacementModelTest --tests BlockPlacementSolverModelTest
 .\gradlew.bat :aac-core:test --tests '*KeyChordModelTest' --tests '*PotionColorModelTest' --tests '*BlockFaceModelTest' --tests '*LookVectorModelTest'
 .\gradlew.bat :aac-game:test --tests '*OverlayRendererTest'
 .\gradlew.bat :aac-core:test --tests '*TabListModelTest' --tests '*ChatMessageSplitModelTest' --tests '*ArmorSwapSelectorModelTest'
@@ -65,7 +65,7 @@ Linux / macOS
 
 ## 测试类清单
 
-三个模块的 20 个包共有 **239 个测试类**。`aac-core` 的 18 个包共 229 个测试类，`aac-game` 和 `aac-agent` 各有 1 个包，分别有 9 个和 1 个测试类。
+三个模块的 20 个包共有 **247 个测试类**。`aac-core` 的 18 个包共 237 个测试类，`aac-game` 和 `aac-agent` 各有 1 个包，分别有 9 个和 1 个测试类。
 
 统计范围为各模块的 `src/test/java` 目录。每个 `*Test.java` 文件计为一个测试类，按源码中的 `package` 声明分组。`FakeGame.java` 等辅助源码不计入总数。
 
@@ -80,28 +80,28 @@ Linux / macOS
 | aac-core | `dev.aac.core.game` | 3 |
 | aac-core | `dev.aac.core.hud` | 3 |
 | aac-core | `dev.aac.core.human` | 9 |
-| aac-core | `dev.aac.core.i18n` | 5 |
+| aac-core | `dev.aac.core.i18n` | 6 |
 | aac-core | `dev.aac.core.inventory` | 1 |
-| aac-core | `dev.aac.core.modules` | 108 |
-| aac-core | `dev.aac.core.modules.combat` | 4 |
-| aac-core | `dev.aac.core.modules.hud` | 30 |
-| aac-core | `dev.aac.core.modules.inventory` | 7 |
+| aac-core | `dev.aac.core.modules` | 109 |
+| aac-core | `dev.aac.core.modules.combat` | 6 |
+| aac-core | `dev.aac.core.modules.hud` | 31 |
+| aac-core | `dev.aac.core.modules.inventory` | 8 |
 | aac-core | `dev.aac.core.modules.movement` | 3 |
-| aac-core | `dev.aac.core.modules.render` | 24 |
+| aac-core | `dev.aac.core.modules.render` | 25 |
 | aac-core | `dev.aac.core.modules.world` | 1 |
 | aac-core | `dev.aac.core.render` | 1 |
 | aac-core | `dev.aac.core.state` | 13 |
-| aac-core | `dev.aac.core.ui` | 8 |
+| aac-core | `dev.aac.core.ui` | 9 |
 | aac-core | `dev.aac.core.util` | 2 |
-| **aac-core 小计** | | **229** |
+| **aac-core 小计** | | **237** |
 | aac-game | `dev.aac.game` | 9 |
 | **aac-game 小计** | | **9** |
 | aac-agent | `dev.aac.agent` | 1 |
 | **aac-agent 小计** | | **1** |
-| **合计** | | **239** |
+| **合计** | | **247** |
 
 <details>
-<summary>展开全部 239 个测试文件的路径</summary>
+<summary>展开全部 247 个测试文件的路径</summary>
 
 每行以模块名开头，后面是相对于该模块 `src/test/java/` 的路径。
 
@@ -131,6 +131,7 @@ aac-core/dev/aac/core/human/RotationUtilTest.java
 aac-core/dev/aac/core/human/StrafeMathTest.java
 aac-core/dev/aac/core/i18n/I18nCoverageTest.java
 aac-core/dev/aac/core/i18n/I18nTest.java
+aac-core/dev/aac/core/i18n/LangFormatTest.java
 aac-core/dev/aac/core/i18n/LangTest.java
 aac-core/dev/aac/core/i18n/LanguageTest.java
 aac-core/dev/aac/core/i18n/MiniJsonTest.java
@@ -146,6 +147,7 @@ aac-core/dev/aac/core/modules/AntiFireballModuleTest.java
 aac-core/dev/aac/core/modules/AntiVoidModuleTest.java
 aac-core/dev/aac/core/modules/ArmorStatusModuleTest.java
 aac-core/dev/aac/core/modules/ArmorSwitchModuleTest.java
+aac-core/dev/aac/core/modules/AutoArmorEquipTest.java
 aac-core/dev/aac/core/modules/AutoArmorModuleTest.java
 aac-core/dev/aac/core/modules/AutoBlockModuleTest.java
 aac-core/dev/aac/core/modules/AutoClickerModuleTest.java
@@ -245,8 +247,10 @@ aac-core/dev/aac/core/modules/WeatherChangerModuleTest.java
 aac-core/dev/aac/core/modules/XrayModuleTest.java
 aac-core/dev/aac/core/modules/combat/AimAngleModelTest.java
 aac-core/dev/aac/core/modules/combat/ClickDelayModelTest.java
+aac-core/dev/aac/core/modules/combat/JumpResetTimingModelTest.java
 aac-core/dev/aac/core/modules/combat/ReachDistanceModelTest.java
 aac-core/dev/aac/core/modules/combat/TargetSwitchModelTest.java
+aac-core/dev/aac/core/modules/combat/VelocityMathModelTest.java
 aac-core/dev/aac/core/modules/hud/ArmorStatusModelTest.java
 aac-core/dev/aac/core/modules/hud/CapeModelTest.java
 aac-core/dev/aac/core/modules/hud/ChatFilterModelTest.java
@@ -269,6 +273,7 @@ aac-core/dev/aac/core/modules/hud/PotionColorModelTest.java
 aac-core/dev/aac/core/modules/hud/PotionStatusModelTest.java
 aac-core/dev/aac/core/modules/hud/PotionTimingModelTest.java
 aac-core/dev/aac/core/modules/hud/RadarModelTest.java
+aac-core/dev/aac/core/modules/hud/ReachDisplayFadeTest.java
 aac-core/dev/aac/core/modules/hud/ReachDisplayModelTest.java
 aac-core/dev/aac/core/modules/hud/ScoreboardModelTest.java
 aac-core/dev/aac/core/modules/hud/ScoreboardParserModelTest.java
@@ -282,6 +287,7 @@ aac-core/dev/aac/core/modules/inventory/ArmorSwapSelectorModelTest.java
 aac-core/dev/aac/core/modules/inventory/ChestLootModelTest.java
 aac-core/dev/aac/core/modules/inventory/HotbarSelectionModelTest.java
 aac-core/dev/aac/core/modules/inventory/InventoryCleanerModelTest.java
+aac-core/dev/aac/core/modules/inventory/InventoryRefillEdgeTest.java
 aac-core/dev/aac/core/modules/inventory/InventoryRefillModelTest.java
 aac-core/dev/aac/core/modules/inventory/InventorySortModelTest.java
 aac-core/dev/aac/core/modules/movement/BlinkModelTest.java
@@ -292,6 +298,7 @@ aac-core/dev/aac/core/modules/render/BedPlatesModelTest.java
 aac-core/dev/aac/core/modules/render/BlockEspCollectModelTest.java
 aac-core/dev/aac/core/modules/render/BlockEspModelTest.java
 aac-core/dev/aac/core/modules/render/BlockFaceModelTest.java
+aac-core/dev/aac/core/modules/render/BlockPlacementSolverEdgeTest.java
 aac-core/dev/aac/core/modules/render/BlockPlacementSolverModelTest.java
 aac-core/dev/aac/core/modules/render/BlockReachModelTest.java
 aac-core/dev/aac/core/modules/render/BoxOutlineModelTest.java
@@ -331,6 +338,7 @@ aac-core/dev/aac/core/ui/HudDragModelTest.java
 aac-core/dev/aac/core/ui/HudEditorStateTest.java
 aac-core/dev/aac/core/ui/HudRenderLayoutTest.java
 aac-core/dev/aac/core/ui/HudSnapModelTest.java
+aac-core/dev/aac/core/ui/HudVisibilityConsistencyTest.java
 aac-core/dev/aac/core/ui/HudVisibilityModelTest.java
 aac-core/dev/aac/core/ui/HudWidgetLayoutTest.java
 aac-core/dev/aac/core/ui/HudWidgetRegistryTest.java

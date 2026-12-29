@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the repository's lightweight profile, i18n, and Java source checks."""
+"""Run the repository's lightweight documentation, profile, i18n, and Java checks."""
 
 from __future__ import annotations
 
@@ -176,6 +176,7 @@ def main() -> int:
     results: list[tuple[str, bool]] = []
     results.append(("verify_profiles.py", run_script("verify_profiles.py", "verify_profiles.py")))
     results.append(("check_i18n.py", run_script("check_i18n.py", "check_i18n.py")))
+    results.append(("check_links.py", run_script("检查 Markdown 相对链接", "check_links.py")))
     results.append(("check_docs.py", run_script("check_docs.py", "check_docs.py")))
     static_ok, _ = check_java_source()
     results.append(("Java 源码静态检查", static_ok))

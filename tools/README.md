@@ -9,6 +9,7 @@
 | `tools/cb_map.py` | Python |
 | `tools/check_all.py` | Python |
 | `tools/check_i18n.py` | Python |
+| `tools/check_links.py` | Python |
 | `tools/mcclasspath.py` | Python |
 | `tools/run_cb_1889.py` | Python |
 | `tools/run_forge_1889.py` | Python |
@@ -208,7 +209,7 @@ powershell -ExecutionPolicy Bypass -File tools/regression/lunar-1.8.9.ps1 -SkipB
 
 ### `tools/check_all.py`
 
-依次运行 `verify_profiles.py`、`check_i18n.py`、`check_docs.py` 和轻量 Java 源码静态检查。静态检查会报告 `modules/aac-core/src/main/java` 中含非 ASCII 字符的文件与行号（最多 20 条，作为警告），检查 `Modules.ids()` 无重复 ID，并按 `ModulesTest.SPEC` 核对 `createAll()` 模块构造顺序、模块 ID、`ids()` 顺序和各模块源码中的类别。默认跳过 Gradle 测试。
+依次运行 `verify_profiles.py`、`check_i18n.py`、`check_links.py`、`check_docs.py` 和轻量 Java 源码静态检查。静态检查会报告 `modules/aac-core/src/main/java` 中含非 ASCII 字符的文件与行号（最多 20 条，作为警告），检查 `Modules.ids()` 无重复 ID，并按 `ModulesTest.SPEC` 核对 `createAll()` 模块构造顺序、模块 ID、`ids()` 顺序和各模块源码中的类别。默认跳过 Gradle 测试。
 
 用法：
 
@@ -219,6 +220,14 @@ python tools/check_all.py --run-gradle
 ```
 
 `--skip-gradle` 和 `--run-gradle` 是互斥参数；不传参数时也是跳过 Gradle。`--run-gradle` 会查找 PATH 中的 `gradle`，或使用 `GRADLE` 环境变量指定的可执行文件，然后运行 `:aac-core:test`。所有已运行步骤成功时退出码为 `0`，任一步骤失败时为 `1`。
+
+### `tools/check_links.py`
+
+扫描仓库根目录的 `README.md` 和 `docs/*.md`，检查 Markdown 相对链接（包括图片链接）指向的文件或目录是否存在。脚本忽略三反引号代码块、行内代码、HTTP(S)、`mailto:`、纯锚点和绝对路径；解析相对路径时会去掉 `#anchor`。输出缺失项的 `文件:行号 -> target` 和本地链接总数，全部通过时退出码为 `0`，发现缺失时为 `1`。
+
+```powershell
+python tools/check_links.py
+```
 
 ### check_docs.py
 

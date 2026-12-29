@@ -8,23 +8,23 @@
 | --- | ---: | --- |
 | 已注册模块 | 99 | `Modules.ids()` 中的 ID 数。 |
 | VanillaBridge 显式接线 | 28 | `VanillaBridge` 中 `RootState.get().modules().get("...")` 命中的不同 ID。 |
-| OverlayRenderer 显式接线 | 16 | `HudVisibilityModel` 映射 13 个 HUD 控件并按模块存在/启用状态门控；`drawEsp` 另行查找并门控 `tracers`、`player_esp`、`nametags`。 |
+| OverlayRenderer 显式接线 | 16 | `HudVisibilityModel` 的 13 个 HUD 控件映射，加上 `drawEsp` 对 `tracers`、`player_esp`、`nametags` 的类型与启用状态门控。 |
 | 显式接线合计 | 44 | VanillaBridge 的 28 个 ID 与 OverlayRenderer 的 16 个 ID 无重复。 |
 | 自驱动模块 | 5 | 模块自身的 `onTick` 实际调用了 `GameApi` 动作方法。 |
 | 去重后已覆盖 | 48 | 44 个显式接线模块，加上 `auto_clicker`、`w_tap`、`right_clicker` 和 `sprint`。 |
 | 待接线/纯配置或模型 | 51 | 99 个注册 ID 中尚未覆盖的部分。 |
 
-只有 `aim_assist` 同时属于显式接线和自驱动模块。按 ID 去重后，`28 + 16 + 5 − 1 = 48`，连同待接线的 51 个模块共 99 个。通用的模块开关、设置、按键分发和辅助模型均不单独计数。
+只有 `aim_assist` 同时属于显式接线和自驱动模块。按 ID 去重后，`28 + 16 + 5 − 1 = 48`，连同待接线的 51 个模块共 99 个。通用的模块开关、设置、按键分发和辅助模型均不单独计数；这些数字由当前源码的 grep/Python 结果重算。
 
 ## 运行时入口
 
-- **客户端 tick**　`GameRuntime.onClientTick()` 在首次调用时执行 `CoreBridge.install()`。未预设适配器时，按 Minecraft 类名选择 `CbBridge` 或 `VanillaBridge`。两者都通过 `RootState.tick()` 分发世界、受伤和攻击事件。进入游戏世界后，`ModuleManager.tick()` 才调用已启用模块的 `onTick()`。
-- **聊天命令**　`AacAgent.buildSpecs()` 注册 `HookPlan.chat1889` 生成的 OBF/SRG 聊天入口。`Hooks.chatSend()` 经 `CoreBridge.install()` 发布的 `aac.chat` 调用 `RootState.handleChatMessage()`。去掉首尾空白后，以 `.` 开头且长度至少为 2 的消息交给 `CommandRegistry.dispatch()`。非空反馈走 `GameApi.sendChat()`，Vanilla 端调用玩家的 `sendChatMessage`，CB 端回落到空的 `chat()`。
-- **世界渲染**　`GameRuntime.onHook()` 将 `renderBlock` 和 `renderEntity` 经 `CoreBridge` 转给适配器。Vanilla 端的 `onRenderBlock()` 只计数，`onRenderEntity()` 每个 tick 最多缓存 128 个不同的实体对象。CB 沿用空实现。这两个入口均未调用世界效果模块。
+- **客户端 tick**　`GameRuntime.onClientTick()` 在首次调用时执行 `CoreBridge.install()`，随后每 tick 调用 `CoreBridge.tick()`。未预设适配器时，`CoreBridge` 按 Minecraft 类名选择 `CbBridge` 或 `VanillaBridge`，并先安装 `aac.chat` 处理器。两种桥接都调用 `RootState.tick()`；它轮询世界加入/离开、受伤和攻击事件，再调用 `ModuleManager.tick()` 分发已启用模块的 `onTick()`。
+- **聊天命令**　`aac.chat` 调用 `RootState.handleChatMessage()`。去掉首尾空白后，以 `.` 开头且长度至少为 2 的消息交给 `CommandRegistry.dispatch()`。非空反馈走 `GameApi.sendChat()`，Vanilla 端调用玩家的 `sendChatMessage`，CB 端回落到空的 `chat()`。
+- **渲染转发**　`GameRuntime.onHook()` 将 `renderBlock` 和 `renderEntity` 经 `CoreBridge` 转给适配器；`clientRender` 和 `guiRender` 都转发 Overlay。Vanilla 端的 `onRenderBlock()` 只计数，`onRenderEntity()` 每个 tick 最多缓存 128 个不同的实体对象。CB 未覆盖这两个默认空实现，因此不采集世界渲染回调。
 
 ## A. VanillaBridge 显式接线（28）
 
-按 `RootState.get().modules().get("...")` 的字面量 ID 统计，表中列出直接查找模块的方法。`install()` 调用 `wireModules()`。`leftClick()` 先调用 `attackAllowed()`，成功调用游戏的左键方法后分发攻击事件，再调用 `applySprintReset()`。其余 `apply…` 方法由 `tick()` 调用。
+按 `RootState.get().modules().get("...")` 的字面量 ID 统计，表中列出直接查找模块的方法。`install()` 在 `RootState.start()` 后调用 `wireModules()`，目前只给 `aim_assist` 安装目标提供器。`tick()` 调用其余 `apply…` 方法；`leftClick()` 依次经过 `hit_select`、`no_hit_delay`、目标距离相关的 `reach`/`lag_range` 检查，成功点击后分发攻击事件并应用 `sprint_reset`。
 
 | id | 接线方法 |
 | --- | --- |
@@ -61,7 +61,7 @@
 
 ### 自驱动模块（5）
 
-99 个注册模块中，6 个重写了 `onTick(GameApi)`。其中 `inventory_cleaner` 只读取 `game.tickCount()`，不执行游戏动作，归入 C 表。
+99 个注册模块中，6 个重写了 `onTick(GameApi)`；按函数体内是否实际调用游戏动作方法统计，5 个属于自驱动模块。其中 `inventory_cleaner` 只读取 `game.tickCount()`，不执行游戏动作，归入 C 表。
 
 | id | 接线点 |
 | --- | --- |
@@ -79,7 +79,7 @@
 
 ### OverlayRenderer 显式接线（16）
 
-`HudWidgetRegistry` 注册的 13 个控件与 `HudVisibilityModel.allMappings()` 一一对应。`drawHudInternal()` 通过 `visibleWidgets()` 创建可见性判断，按控件 ID 调用 `HudVisibilityModel.visible()`；该谓词通过映射取得模块 ID，再从 `ModuleManager` 查模块，要求模块存在且启用。编辑模式对已映射控件绕过启用检查，未知控件仍不可见。绘制内容仍取决于数据是否可用。除 13 个控件外，`drawEsp()` 通过 `enabledModule()` 单独查找并门控 `tracers`、`player_esp` 和 `nametags`。前两者参与 `espGeometry()`：符合 tracers 筛选时画方框和追踪线，否则符合 player_esp 的距离、玩家筛选且 `drawBox()` 为真时画方框。nametags 独立检查启用状态、名字和距离，并复用投影框绘制标签。
+`HudWidgetRegistry` 注册的 13 个控件与 `HudVisibilityModel.allMappings()` 一一对应：`watermark`、`coords`、`potions`、`armor`、`arraylist`、`target_info`、`radar`、`keystrokes`、`clock`、`compass`、`reach_display`、`duel_info`、`friends`。`drawHudInternal()` 通过 `visibleWidgets()` 调用 `HudVisibilityModel.visible()`；该谓词把控件映射到模块 ID，再从 `ModuleManager` 查模块并要求存在且启用。编辑模式对已映射控件绕过启用检查，未知控件仍不可见。绘制内容仍取决于数据是否可用。除 13 个控件外，`drawEsp()` 通过 `enabledModule()` 单独查找并门控 `tracers`、`player_esp` 和 `nametags`。`tracers` 通过 `EspTracersModule.shouldDraw(distance, isPlayer, true)` 后在 `espGeometry()` 中产生方框和追踪线；否则 `player_esp` 通过距离和玩家筛选，只有 `drawBox()` 为真时产生方框。`nametags` 独立检查启用状态、非空名称和正距离，并复用投影框绘制名称与可用生命值。
 
 `drawHudInternal()` 直接检查表中前 8 个控件。`drawExtraHudWidgets()` 检查从 `clock` 到 `friends` 的 5 个新增控件，再交给 `drawHudLines()` 绘制。其中时钟、攻击距离、决斗信息和好友列表通过 `widgetModule()` 按同一映射取模块实例，指南针直接读取游戏视角。
 
@@ -99,14 +99,14 @@
 | `duel_info` | `duel_info` | `duel.lines()` 读取双方信息，未开始决斗时显示 `No duel`。 |
 | `friends` | `friends` | 取 `friends.friends()` 的前 8 个名字，空列表仅在编辑时显示 `Friends: --`。 |
 | `tracers` | — | `enabledModule()` 检查类型和启用状态；通过 `shouldDraw()` 后由 `espGeometry()` 选择二维方框与追踪线。 |
-| `player_esp` | — | `enabledModule()` 检查类型和启用状态；按玩家/距离筛选，且 `drawBox()` 为真时绘制二维方框。若 tracers 对该目标通过筛选，则采用 tracers 几何。 |
+| `player_esp` | — | `enabledModule()` 检查类型和启用状态；按玩家/距离筛选，且 `drawBox()` 为真时绘制二维方框。若 tracers 对该目标通过筛选，则采用 tracers 几何；`drawOutline()` 在当前 OverlayRenderer 中没有调用。 |
 | `nametags` | — | 独立按启用状态、非空名称和正距离筛选；共用 ESP 投影框，在标签颜色有效时显示名称与可用生命值。 |
 
 `reach_display` 和 `duel_info` 已有绘制入口，游戏数据仍有缺口。`ModuleManager` 分发攻击事件时调用 `onAttack(GameApi)`，没有把距离和时间传给 `ReachDisplayModule.onAttack(double, long)`。游戏侧也未调用 `DuelInfoModule.begin()` 和 `setHealth()` 更新双方名称与生命值。
 
 ### ESP 投影前的剔除
 
-`drawEsp()` 先调用 `tracers.shouldDraw(t.distance, t.player, true)` 筛选距离和实体类型。视线参数固定为 `true`，这里没有检测方块遮挡。随后 `espVisible()` 对目标相对相机眼位的偏移做两次检查。
+`drawEsp()` 先调用 `tracers.shouldDraw(t.distance, t.player, true)` 筛选距离和实体类型；第三个可见性参数固定为 `true`，这里没有检测方块遮挡。随后 `espVisible()` 对目标相对相机眼位的偏移做两次检查。
 
 1. `RenderCullingModel.inRange()` 要求三维距离的平方不超过 `64²`。即使模块的距离设置高于 64 格，这一步仍会剔除更远的目标。
 2. 用视图矩阵的旋转部分计算 `viewZ = view[2] * dx + view[6] * dy + view[10] * dz`。`RenderCullingModel.inFront()` 要求 `viewZ <= -ESP_NEAR`（`ESP_NEAR = 0.05f`）。位于近裁剪面上的目标可以通过，离相机更近或位于相机后方的目标会被剔除。
@@ -181,7 +181,7 @@
 
 ## Vanilla（VanillaBridge.java）能力表
 
-`VanillaBridge.install()` 通过 `NameResolver` 绑定运行时成员，安装 `GameApi`、`HudSource` 和 `OverlayRenderer`，启动核心并调用 `wireModules()`。成员查找按 OBF、SRG、具名命名空间处理；具体能力取决于当前客户端成员是否成功绑定。
+`VanillaBridge.install()` 通过 `NameResolver` 绑定运行时成员，创建 `OverlayRenderer`，设置环境和 `GameApi`，启动核心后调用 `wireModules()`。成员查找按 OBF、SRG、具名命名空间处理；具体能力取决于当前客户端成员是否成功绑定。
 
 | 能力 | 当前源码行为 |
 | --- | --- |
@@ -195,10 +195,11 @@
 
 ## CheatBreaker（CbBridge.java）能力表
 
-`CbBridge.install()` 把自身注册为 `GameApi`，同时作为 `HudSource` 传给 `OverlayRenderer`。`tick()` 调用 `RootState.tick()`，没有运行 A 表中的 Vanilla 专用逻辑。进入世界后，`OverlayRenderer.updateHudModels()` 调用 `fillArmor()` 和 `fillPotions()` 更新模型。以下结论基于反射绑定和回退分支，具体字段能否匹配取决于客户端版本。
+`CbBridge.install()` 绑定字段和方法，把自身注册为 `GameApi`，同时作为 `HudSource` 传给 `OverlayRenderer`，再启动核心。`tick()` 先处理一次性探针条件，再调用 `RootState.tick()`，没有运行 A 表中的 Vanilla 专用逻辑。每次 Overlay 渲染在确认已进入世界后，`OverlayRenderer.updateHudModels()` 都调用 `fillArmor()` 和 `fillPotions()`，然后更新目标快照与药水倒计时。以下结论基于反射绑定和回退分支，具体字段能否匹配取决于客户端版本。
 
 | 能力 | 当前源码行为 |
 | --- | --- |
+| 安装与探针 | `install()` 绑定完成后，系统属性 `aac.cbprobe=true` 时立即执行 `probeFields("install")`；创建 Overlay、设置环境和 GameApi、调用 `RootState.start()` 后再执行 `probeFields("post")`。`tick()` 中仅在该属性为真、尚未探针且玩家对象已出现时执行一次 `probeFields("tick")`，随后才调用 `RootState.tick()`。 |
 | 游戏与世界 | `inGame()` 检查 Minecraft 实例，`inWorld()` 要求世界和玩家对象都存在。 |
 | 坐标与视角 | `playerX/Y/Z()`、`yaw()`、`pitch()` 读取字段，失败返回 0。`setYaw()`、`setPitch()` 写回角度。 |
 | 冲刺 | `isSprinting()` 读取字段。`setSprinting()` 优先调用反射方法，仅在方法未绑定时尝试写字段。方法抛出异常时不会再写字段。 |
@@ -208,8 +209,8 @@
 | FPS 与 tick | `fps()` 从字段读取，失败返回 `0`。`tickCount()` 返回 `RootState` 的 tick 计数。 |
 | 聊天与通知 | `chat()` 为空。`notify()` 和继承的 `GameApi.sendChat()` 都调用 `chat()`，没有实际输出。 |
 | 其他可选接口 | 沿用 `GameApi` 默认实现。潜行和后退键返回 `false`，快捷栏槽位和等级返回 `0`，世界时间返回 `-1`。设置潜行、切槽、挥手、设置世界时间和跳跃均为空操作。 |
-| 护甲 HUD | `fillArmor()` 先调用 `clearAll()`，从 `InventoryPlayer.armorInventory` 按靴子、护腿、胸甲、头盔的顺序最多读取 4 槽，跳过空槽。写入名称、剩余耐久 `max(0, max - dmg)` 和最大耐久。最大耐久读取失败或非正时写入 `1/1`，显示的 `100%` 是回退值。 |
-| 药水 HUD | `fillPotions()` 先调用 `clear()`，遍历 `activePotionsMap` 的非空值，只保留剩余 tick 数大于 0 的效果。`potionName(id)` 将未知 ID 显示为 `Potion <id>`。强度最低为 0，`ambient` 固定为 `false`。 |
+| 护甲 HUD | `fillArmor()` 先调用 `clearAll()`，从玩家的 `InventoryPlayer.armorInventory` 按靴子、护腿、胸甲、头盔的顺序最多读取 4 槽，跳过空槽。通过反射方法读取名称、最大耐久和伤害，写入剩余耐久与最大耐久；最大耐久读取失败或非正时回退为 `1/1`。 |
+| 药水 HUD | `fillPotions()` 先调用 `clear()`，遍历玩家 `activePotionsMap` 的非空值，只保留剩余 tick 数大于 0 的效果。读取 ID、时长和强度，强度最低为 0，`ambient` 固定为 `false`；`potionName(id)` 对未映射 ID 回退为 `Potion <id>`。 |
 | 目标 HUD | `targetName()`、`targetHealth()`、`hasTarget()` 固定返回 `null`、`-1.0`、`false`。普通 HUD 不显示目标面板。 |
 | 实体列表与 ESP | `ensureWorld()` 优先绑定 `IlIIIIIlIIlIllIIIIllIIIll`，否则查找首个元素带位置字段的非空 `List`。`espTargets()` 跳过自身和空对象，读取坐标与名称，计算距离并按类继承关系判断玩家。宽、高和生命值固定为 `0.6`、`1.8` 和 `20.0`。 |
 | 相机 | `eyeX/Z()` 使用玩家坐标，`eyeY()` 为玩家 Y 加 `1.62`。`cameraYaw/Pitch()` 使用玩家角度，`fovDegrees()` 固定为 `70`。 |
