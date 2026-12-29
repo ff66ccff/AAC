@@ -1,6 +1,6 @@
 {
   "name": "skywars",
-  "description": "空岛战争预设，侧重近战、自动换装、补给、反火球与按键 HUD。",
+  "description": "空岛战争预设，侧重近战、换装与反火球，配合远距离投射物标记和好友提醒。",
   "version": 1,
   "moduleState": {
     "enabled": {
@@ -22,7 +22,9 @@
       "auto_totem": true,
       "auto_gap": true,
       "anti_fireball": true,
-      "keystrokes": true
+      "keystrokes": true,
+      "projectiles": true,
+      "friends": true
     },
     "keybinds": {
       "aim_assist": 33
@@ -97,6 +99,18 @@
         "show_space": true,
         "scale": 1.0,
         "color": -8614657
+      },
+      "projectiles": {
+        "mode": "BOTH",
+        "distance": 64,
+        "arrows": true,
+        "throwables": true,
+        "pearls": true
+      },
+      "friends": {
+        "mode": "BOTH",
+        "alert": true,
+        "highlight": true
       }
     }
   }

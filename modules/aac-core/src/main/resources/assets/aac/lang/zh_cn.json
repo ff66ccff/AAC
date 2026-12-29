@@ -429,5 +429,7 @@
   "setting.item": "Item",
   "setting.keep_blocks": "Keep Blocks",
   "setting.prefix": "Prefix",
-  "setting.sort": "Sort"
+  "setting.sort": "Sort",
+  "module.duel_info.name": "决斗信息",
+  "module.duel_info.desc": "显示决斗对手与双方血量。"
 }

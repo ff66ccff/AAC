@@ -1,6 +1,6 @@
 {
   "name": "legit",
-  "description": "偏向自然操作与基础辅助的低强度预设，包含基础 HUD、指南针与简洁水印。",
+  "description": "低强度预设，保留基础 HUD、指南针和简洁水印，按住查看后方，好友仅用颜色标记。",
   "version": 1,
   "moduleState": {
     "enabled": {
@@ -20,7 +20,9 @@
       "text_gui": true,
       "compass": true,
       "watermark": true,
-      "scoreboard": true
+      "scoreboard": true,
+      "rearview": true,
+      "friends": true
     },
     "keybinds": {},
     "settings": {
@@ -67,6 +69,16 @@
         "mode": "NORMAL",
         "strip_colors": true,
         "scale": 1.0
+      },
+      "rearview": {
+        "mode": "HOLD",
+        "distance": 4,
+        "fov": 70
+      },
+      "friends": {
+        "mode": "COLOR",
+        "alert": false,
+        "highlight": true
       }
     }
   }

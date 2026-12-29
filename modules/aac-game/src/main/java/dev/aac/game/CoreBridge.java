@@ -14,6 +14,8 @@ public final class CoreBridge {
         void tick(Object minecraft);
         /** Called from the GuiIngame overlay hook with the GuiIngame instance. */
         default void renderOverlay(Object guiIngame) {}
+        default void onRenderBlock(Object blockState) {}
+        default void onRenderEntity(Object entity) {}
     }
 
     private static volatile Object adapter;
@@ -104,6 +106,25 @@ public final class CoreBridge {
         if (a == null || m == null) return;
         try {
             m.invoke(a, guiIngame);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    // Both registration paths share this loader's Adapter. Avoid reflective calls per block/entity.
+    public static void renderBlock(Object blockState) {
+        Object a = adapter;
+        if (blockState == null || !(a instanceof Adapter)) return;
+        try {
+            ((Adapter) a).onRenderBlock(blockState);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void renderEntity(Object entity) {
+        Object a = adapter;
+        if (entity == null || !(a instanceof Adapter)) return;
+        try {
+            ((Adapter) a).onRenderEntity(entity);
         } catch (Throwable ignored) {
         }
     }

@@ -38,25 +38,25 @@ Windows 可运行 `.\gradlew.bat :aac-core:test :aac-game:test :aac-agent:test`�
 | aac-core | `dev.aac.core.human` | 9 |
 | aac-core | `dev.aac.core.i18n` | 4 |
 | aac-core | `dev.aac.core.inventory` | 1 |
-| aac-core | `dev.aac.core.modules` | 103 |
+| aac-core | `dev.aac.core.modules` | 104 |
 | aac-core | `dev.aac.core.modules.combat` | 1 |
-| aac-core | `dev.aac.core.modules.hud` | 21 |
-| aac-core | `dev.aac.core.modules.inventory` | 2 |
+| aac-core | `dev.aac.core.modules.hud` | 22 |
+| aac-core | `dev.aac.core.modules.inventory` | 4 |
 | aac-core | `dev.aac.core.modules.movement` | 1 |
 | aac-core | `dev.aac.core.modules.render` | 14 |
 | aac-core | `dev.aac.core.modules.world` | 1 |
 | aac-core | `dev.aac.core.render` | 1 |
 | aac-core | `dev.aac.core.state` | 9 |
-| aac-core | `dev.aac.core.ui` | 5 |
+| aac-core | `dev.aac.core.ui` | 6 |
 | aac-core | `dev.aac.core.util` | 2 |
-| aac-game | `dev.aac.game` | 4 |
-| **aac-core 小计** | | **181** |
+| aac-game | `dev.aac.game` | 5 |
+| **aac-core 小计** | | **186** |
 | **aac-agent 小计** | | **1** |
-| **aac-game 小计** | | **4** |
-| **合计** | | **186** |
+| **aac-game 小计** | | **5** |
+| **合计** | | **192** |
 
 <details>
-<summary>展开全部 186 个测试文件的相对路径</summary>
+<summary>展开全部 192 个测试文件的相对路径</summary>
 
 ```text
 aac-agent/dev/aac/agent/AgentCoreTest.java
@@ -83,6 +83,7 @@ aac-core/dev/aac/core/i18n/MiniJsonTest.java
 aac-core/dev/aac/core/inventory/InventorySlotsTest.java
 aac-core/dev/aac/core/modules/AimAssistModuleTest.java
 aac-core/dev/aac/core/modules/AimTargetSelectorTest.java
+aac-core/dev/aac/core/modules/DuelInfoModuleTest.java
 aac-core/dev/aac/core/modules/AntiAfkModuleTest.java
 aac-core/dev/aac/core/modules/AntiBotModelTest.java
 aac-core/dev/aac/core/modules/AntiBotModuleTest.java
@@ -147,6 +148,7 @@ aac-core/dev/aac/core/modules/hud/MacroModelTest.java
 aac-core/dev/aac/core/modules/hud/NameProtectModelTest.java
 aac-core/dev/aac/core/modules/hud/NameTagsModelTest.java
 aac-core/dev/aac/core/modules/hud/NotificationsModelTest.java
+aac-core/dev/aac/core/modules/hud/PotionTimingModelTest.java
 aac-core/dev/aac/core/modules/hud/PotionStatusModelTest.java
 aac-core/dev/aac/core/modules/hud/RadarModelTest.java
 aac-core/dev/aac/core/modules/hud/ReachDisplayModelTest.java
@@ -155,7 +157,9 @@ aac-core/dev/aac/core/modules/hud/TargetIndicatorModelTest.java
 aac-core/dev/aac/core/modules/hud/TargetInfoModelTest.java
 aac-core/dev/aac/core/modules/hud/TextGuiModelTest.java
 aac-core/dev/aac/core/modules/inventory/ArmorEvaluatorTest.java
+aac-core/dev/aac/core/modules/inventory/ChestLootModelTest.java
 aac-core/dev/aac/core/modules/inventory/InventoryCleanerModelTest.java
+aac-core/dev/aac/core/modules/inventory/InventorySortModelTest.java
 aac-core/dev/aac/core/modules/InventoryBlurModuleTest.java
 aac-core/dev/aac/core/modules/InventoryCleanerModuleTest.java
 aac-core/dev/aac/core/modules/InventoryManagerModuleTest.java
@@ -235,6 +239,7 @@ aac-core/dev/aac/core/state/ProfileStoreTest.java
 aac-core/dev/aac/core/state/ProfileValidatorTest.java
 aac-core/dev/aac/core/state/SettingTest.java
 aac-core/dev/aac/core/ui/ClickGuiStateTest.java
+aac-core/dev/aac/core/ui/HudSnapModelTest.java
 aac-core/dev/aac/core/ui/HudEditorStateTest.java
 aac-core/dev/aac/core/ui/HudRenderLayoutTest.java
 aac-core/dev/aac/core/ui/HudWidgetLayoutTest.java
@@ -243,6 +248,7 @@ aac-core/dev/aac/core/util/ChatFormatTest.java
 aac-core/dev/aac/core/util/ColorUtilTest.java
 aac-game/dev/aac/game/BridgeContractTest.java
 aac-game/dev/aac/game/CbRoutingTest.java
+aac-game/dev/aac/game/ChatCommandHookTest.java
 aac-game/dev/aac/game/HookPipelineTest.java
 aac-game/dev/aac/game/NameResolverTest.java
 ```
@@ -255,7 +261,10 @@ aac-game/dev/aac/game/NameResolverTest.java
 
 - 模块行为：ArmorSwitchModuleTest、ChatFilterModuleTest、FreeCamModuleTest、MLGModuleTest、NameProtectModuleTest、PanicModuleTest、ProjectilesModuleTest、RearviewModuleTest、SpawnerFinderModuleTest、ThrowDebuffModuleTest。
 - HUD 与模型：ChatFilterModelTest、DuelInfoModelTest、MacroModelTest、NotificationsModelTest、DeathScreenModelTest。
-- 模块与状态：AutoItemModuleTest、InventoryManagerModuleTest、FriendsModuleTest、MacrosModuleTest、ClickDelayModelTest。
+- 背包与操作模型：ChestLootModelTest、InventorySortModelTest、ClickDelayModelTest，覆盖箱子拾取与背包排序决策、点击延迟模型行为。
+- 聊天命令 hook：ChatCommandHookTest 覆盖普通聊天放行、点号命令拦截（包括未知命令）、CoreBridge 安装聊天函数及命令解析。
+- Agent 聊天拦截：`AgentCoreTest.chatPlanTargetsObfuscatedVanillaAndSrgForge` 检查 Vanilla/Forge 目标映射；`chatEntryCanCancelOrContinueAndRuntimeFailuresAreIgnored`、`chatHookDoesNotMatchNumericOverload`、`directChatHookEntryUsesSameRuntimeDecision` 验证拦截/放行、重载筛选及 runtime 异常处理。
+- 世界渲染 hook：`AgentCoreTest.worldRenderPlanMapsBlockAndEntityHooksAcrossNamespaces` 检查跨命名空间的方块与实体 hook 映射；`patchedWorldEntryDispatchesTheRenderHookName` 验证改写后的世界入口分发渲染 hook 名称。
 - 游戏桥接与路由：CbRoutingTest、BridgeContractTest。
 
 ## 测试基础设施

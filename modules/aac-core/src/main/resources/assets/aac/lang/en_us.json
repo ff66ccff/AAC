@@ -429,5 +429,7 @@
   "setting.item": "Item",
   "setting.keep_blocks": "Keep Blocks",
   "setting.prefix": "Prefix",
-  "setting.sort": "Sort"
+  "setting.sort": "Sort",
+  "module.duel_info.name": "Duel Info",
+  "module.duel_info.desc": "Shows duel opponents and health."
 }

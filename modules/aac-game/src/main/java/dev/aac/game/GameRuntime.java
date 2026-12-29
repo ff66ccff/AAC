@@ -61,7 +61,11 @@ public final class GameRuntime implements java.util.function.BiConsumer<String, 
 
     /** Hook entry point: {@code onHook(String name, Object arg)}. */
     public void onHook(String name, Object arg) {
-        if ("clientTick".equals(name)) {
+        if ("renderBlock".equals(name)) {
+            CoreBridge.renderBlock(arg);
+        } else if ("renderEntity".equals(name)) {
+            CoreBridge.renderEntity(arg);
+        } else if ("clientTick".equals(name)) {
             onClientTick(arg);
         } else if ("clientRender".equals(name)) {
             renders++;

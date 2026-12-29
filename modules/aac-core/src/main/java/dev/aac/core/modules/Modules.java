@@ -122,6 +122,7 @@ public final class Modules {
         list.add(new NameProtectModule());
         list.add(new FriendsModule());
         list.add(new MacrosModule());
+        list.add(new DuelInfoModule());
         return Collections.unmodifiableList(list);
     }
 
@@ -159,6 +160,7 @@ public final class Modules {
                 "auto_respawn", "auto_reconnect", "panic",
                 "target_indicator", "potion_status", "armor_status", "text_gui", "radar",
                 "compass", "keystrokes", "clock", "coords_fps", "reach_display", "watermark",
-                "scoreboard", "chat_filter", "name_protect", "friends", "macros"));
+                "scoreboard", "chat_filter", "name_protect", "friends", "macros",
+                "duel_info"));
     }
 }

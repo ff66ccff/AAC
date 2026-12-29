@@ -1,382 +1,139 @@
 # Minecraft 聊天命令 Hook 方案
 
-本文基于当前仓库实现、docs/PROTOCOL.md 和 mapping/1.8.9/mcp_to_srg.tsv、mapping/1.8.9/mcp_to_obf.tsv 编写。目标是把玩家在 Minecraft 聊天栏输入的 .toggle sprint 识别为 AAC 命令，交给 CommandRegistry，显示反馈，并阻止这条命令继续发送到服务器。
+## 实现状态（已完成）
+
+已采用 P0 方案，在玩家发送聊天消息时判断是否执行 AAC 命令。例如，输入 `.toggle sprint` 后，AAC 切换模块并拦截原命令。当前支持 `.help`、`.toggle`、`.modules`、`.profile` 和 `.lang`，用法和别名见第 1 节。
+
+- **接入范围**仅限 Minecraft 1.8.9 的 OBF（原版、OptiFine）和 SRG（Forge）方法名。当前未注册 NAMED 聊天目标，CheatBreaker（CB）也暂未接入聊天 hook。
+- **入口拦截**由 `HookSpec.chatSend` 声明。`BytecodePatcher` 在方法入口读取消息字符串，调用 `aac.chat` 对应的 `Function<String, Boolean>`。只有结果为 `Boolean.TRUE` 时才提前 `RETURN`，阻止原消息发送。
+- **命令分发**由 `CoreBridge.install` 安装的函数转交给 `RootState.handleChatMessage`。消息经 `trim()` 去掉首尾空白后，长度至少为 2 且以半角点号 `.` 开头才会进入命令分发。未知命令也会被拦截。
+- **普通聊天直接放行**。`/help`、空消息、`null` 和单独的 `.` 也会放行。若 `aac.chat` 缺失、类型不符或调用时抛出异常，原方法会继续执行，点号命令也可能发到服务器。
+- **命令反馈**在游戏接口可用时通过 `GameApi.sendChat(feedback)` 发送，空反馈会跳过。`chatHandling` 防止反馈再次触发命令。使用 `VanillaBridge` 时，反馈文本可能发往服务器。
 
 ## 1. 当前命令层
 
 ### 1.1 解析与分发
 
-CommandParser.parse(input, '.') 会去掉首尾空白；如果首字符是点号就去掉前缀；按任意空白字符切分；把命令标签转为小写，参数保留原始大小写；最后返回 Parsed(label, args)。它不支持引号包裹参数。
+`RootState` 先检查聊天前缀，再调用 `commands.dispatch(trimmed, '.')`。解析器本身允许省略前缀，但在聊天栏输入 `toggle sprint` 只会发送普通聊天。
 
-例如：
+`CommandParser.parse` 去掉一个前缀和首尾空白，按空白字符分词，将命令名转为小写，保留参数的原始大小写。它不支持用引号把多个词合成一个参数。例如，`.toggle sprint` 会解析为 `label = "toggle"` 和 `args = ["sprint"]`。
 
-    .toggle sprint
+`CommandRegistry.dispatch` 按名称或别名查找命令并执行。空输入返回 `null`，未知命令返回 `Unknown command: <label>`。如果命令层已将 `RuntimeException` 转为 `Command failed: <label>` 等反馈，原命令仍会被拦截。只有异常传到外层处理逻辑时，才会按异常路径放行。
 
-会得到：
+### 1.2 内置命令
 
-    label = "toggle"
-    args  = ["sprint"]
-
-CommandRegistry.dispatch(input, '.') 负责调用解析器、按名称或别名查找命令并执行。空输入返回 null；未知命令返回 Unknown command: <label>；处理器抛出 RuntimeException 时返回 Command failed: <label>。
-
-### 1.2 BuiltinCommands 当前支持的命令
-
-BuiltinCommands.create(Context) 注册了以下命令：
-
-| 命令 | 别名 | 参数和行为 |
+| 命令 | 别名 | 行为 |
 | --- | --- | --- |
-| .toggle <module> | .t <module> | 通过 Context.modules() 查找模块并切换开关；缺参数返回 Usage: .toggle <module>。 |
-| .modules | .list | 按 ModuleManager.all() 的注册顺序列出模块及状态，例如 sprint(on)。 |
-| .profile [name] | .p [name] | 无参数列出 profile；有参数调用 switchProfile(name)。 |
-| .lang [id] | .language [id] | 无参数返回当前语言；有参数调用 setLanguage(id)。 |
-| .help | .h、.? | 返回固定帮助文本：Commands: help, toggle, modules, profile, lang。 |
+| `.help` | `.h`、`.?` | 列出可用命令。 |
+| `.toggle <module>` | `.t <module>` | 切换模块开关，缺少模块名时提示用法。 |
+| `.modules` | `.list` | 按注册顺序列出模块及状态，例如 `sprint(on)`。 |
+| `.profile [name]` | `.p [name]` | 无参数时列出配置，指定名称时切换到已有配置。 |
+| `.lang [id]` | `.language [id]` | 无参数时显示当前语言，指定语言 ID 时切换语言。 |
 
-模块名和命令标签均按不区分大小写处理。.toggle sprint 的正常结果是 toggled sprint on 或 toggled sprint off。
+命令名和模块名均不区分大小写。`.toggle sprint` 成功时返回 `toggled sprint on` 或 `toggled sprint off`。
 
-### 1.3 Context 接口
+### 1.3 RootState 如何提供命令上下文
 
-BuiltinCommands.Context 的完整接口是：
+`RootState` 在构造时通过 `BuiltinCommands.create` 创建并持有 `CommandRegistry`。它用匿名类实现 `BuiltinCommands.Context`，将命令操作接到现有状态上。
 
-    ModuleManager modules();
-    List<String> profiles();
-    boolean switchProfile(String name);
-    Language language();
-    boolean setLanguage(String languageId);
-
-这组接口是命令层需要的最小状态抽象：
-
-- modules() 提供模块查找、遍历和切换；
-- profiles() 提供可列出的 profile 名称；
-- switchProfile(name) 表示切换是否成功；
-- language() 返回当前 Language；
-- setLanguage(languageId) 表示语言切换是否成功。
-
-当前 RootState 还没有直接实现这个接口：RootState.profiles() 返回 ProfileStore，RootState.switchProfile(String) 返回 void，而 RootState.setLanguage 接收 Language。所以接线时需要适配层，不能直接把 RootState 强转成 BuiltinCommands.Context。适配层还应在 RootState.start() 完成后再创建或使用，避免 ProfileStore 尚未初始化。
+- `modules()` 返回模块管理器，供命令查找、遍历和切换模块。
+- `profiles()` 调用 `ProfileStore.list()`。`start()` 初始化配置存储前，列表为空，`switchProfile(name)` 返回 `false`。初始化后，只有列表中存在的名称才能切换。
+- `language()` 读取当前语言。`setLanguage(id)` 忽略大小写匹配 `Language` 的 ID，匹配成功后通过 `I18n` 切换语言。
 
 ## 2. 从聊天栏到 CommandRegistry
 
-目标链路是：
+### 2.1 已接入的 1.8.9 聊天入口
 
-    聊天栏输入 ".toggle sprint"
-            |
-            v
-    EntityPlayerSP.sendChatMessage(String)
-            |
-            v
-    AAC chat hook 读取原始字符串
-            |
-            +-- 不是 "." 开头：放行原始 Minecraft 聊天流程
-            |
-            +-- 是 "." 开头：CommandRegistry.dispatch(text, '.')
-                                          |
-                                          v
-                             RootState / BuiltinCommands.Context
-                                          |
-                                          v
-                             GameApi.chat(feedback) 显示结果
-                             并返回 handled=true，阻止原始发送
+`AacAgent.buildSpecs()` 通过 `HookPlan.chat1889` 查找以下两个目标，再由 `addChat` 为它们创建 `HookSpec.chatSend`。源码中的 `EntityPlayerSP.sendChatMessage(String)` 用于查映射，运行时只匹配表中的方法名和描述符。
 
-GameApi 已经区分两种聊天能力：
-
-    void chat(String text);       // 显示本地聊天
-    default void sendChat(String text) { chat(text); } // 向服务器发送
-
-命令反馈应使用 chat，而不是 sendChat，否则 .toggle sprint 的结果可能再次走出站聊天路径。普通聊天继续执行原始 sendChatMessage。
-
-### 2.1 首选 hook 点：EntityPlayerSP#sendChatMessage(String)V
-
-Select-String 在 1.8.9 映射表中找到：
-
-    M  net/minecraft/client/entity/EntityPlayerSP
-       sendChatMessage
-       (Ljava/lang/String;)V
-       func_71165_d
-
-类名映射为：
-
-    SRG owner: net/minecraft/client/entity/EntityPlayerSP
-    OBF owner: bew
-
-所以目标是：
-
-| 命名空间 | owner | method | descriptor |
+| 命名空间 | owner | 方法名 | 描述符 |
 | --- | --- | --- | --- |
-| SRG / Forge | net/minecraft/client/entity/EntityPlayerSP | func_71165_d | (Ljava/lang/String;)V |
-| OBF / vanilla、OptiFine | bew | e | (Ljava/lang/String;)V |
-| NAMED | net/minecraft/client/entity/EntityPlayerSP | sendChatMessage | (Ljava/lang/String;)V |
+| OBF（原版、OptiFine） | `bew` | `e` | `(Ljava/lang/String;)V` |
+| SRG（Forge） | `net/minecraft/client/entity/EntityPlayerSP` | `func_71165_d` | `(Ljava/lang/String;)V` |
 
-这是最接近用户确认聊天输入的点。它是实例方法，局部变量槽位为：
+`HookPlan.cheatbreaker1889()` 目前只注册客户端 tick 和游戏循环。即使 `CoreBridge` 安装了公共的聊天处理函数，CB 也缺少调用该函数的聊天入口。
 
-    slot 0 = this / EntityPlayerSP
-    slot 1 = String message
+### 2.2 安装与调用
 
-在入口插入可以同时拿到玩家对象和原始字符串，并在原方法执行前决定是否返回。只在返回前插入时，消息已经被原始方法处理，无法可靠阻止发送。
+1. `CoreBridge.install` 首次执行时，先检查 `System.getProperties()` 中的 `aac.chat`。如果该键为空，就在安装游戏适配器之前写入一个 `Function<String, Boolean>`，已有值会保留。
+2. `BytecodePatcher.emitChat` 在目标方法入口用 `ALOAD 1` 读取本次调用的消息。槽位 0 是玩家对象，当前 hook 只传槽位 1 的字符串。
+3. 注入代码调用 `Function.apply(message)`。默认安装的函数调用 `RootState.get().handleChatMessage(message)`，由它检查前缀、分发命令并处理反馈。
+4. 注入代码用 `Boolean.TRUE.equals(result)` 判断是否提前返回。结果为 `false` 或 `null`、函数不可用，或入口捕获到 `Throwable` 时，都继续执行原方法，原始文本保持不变。
 
-### 2.2 GUI 层：GuiScreen 的 sendChatMessage
+这段注入代码只引用 JDK 类型，游戏类加载器无需解析 AAC 类。`Hooks.chatSend(String)` 为测试和能直接访问 AAC 类的调用方提供相同的判断逻辑。游戏方法直接读取 `aac.chat`，常规 hook 仍通过 `aac.runtime` 的 `BiConsumer` 分发。
 
-映射表中 GuiScreen 有两个重载：
+### 2.3 反馈与重入
 
-| 源方法 | SRG | OBF | descriptor |
+`RootState.handleChatMessage` 在分发前将 `chatHandling` 设为 `true`，在 `finally` 中复位。发送反馈期间如果再次进入该方法，内层调用会直接返回 `false`，让反馈继续走原发送流程，避免递归执行命令。
+
+`GameApi.sendChat` 默认调用 `chat` 在本地显示消息。`VanillaBridge.sendChat` 则会尝试调用玩家的 `sendChatMessage`，所以服务器可能收到反馈文本。即使游戏接口尚未就绪或命令没有返回反馈，只要分发正常结束，外层调用仍返回 `true`，拦截原命令。
+
+## 3. 拦截方案对比（历史）
+
+### A. 在返回前观察消息（未采用）
+
+原方案考虑在 `sendChatMessage` 的每条返回指令前调用 `Hooks.chat(player, text)`。要同时传递玩家对象和消息，需扩展原有的单参数 hook，或把两者封装后交给 `aac.runtime`。
+
+即使拿到两个参数，`BEFORE_RETURN` 执行时，原方法也可能已经把消息交给网络层。这个位置适合记录消息，无法可靠地取消发送。
+
+### B. 在方法入口按处理结果返回（已采用）
+
+最初设想在方法入口执行下面的判断。
+
+```java
+// 历史方案的伪代码
+if (Hooks.chatSend(this, text)) {
+    return;
+}
+```
+
+入口判断可以在原方法发送消息前结束调用。原设计需要双参数的静态方法，还要求游戏类加载器能访问 AAC 类。原有的 `BiConsumer.accept` 没有返回值，也无法直接告诉调用方是否应当拦截。
+
+实际落地的 P0 保留了入口条件返回，只将消息传给独立的 `aac.chat` 函数。`BytecodePatcher` 根据 `HookSpec.chatSend` 标记生成专用分支，用 `IFEQ` 跳回原方法或执行 `RETURN`，无需为所有 hook 增加多参数和返回值支持。
+
+### 只传玩家对象，再读取最近消息（早期 P0 设想，未采用）
+
+早期设想复用槽位 0 的玩家对象，从中读取最近一次出站消息。1.8.9 映射表没有提供可靠的对应字段，`VanillaBridge.sendChat` 也不缓存最近消息。若在 GUI 或数据包构造时另行缓存，还要处理调用顺序、跨线程访问和重复执行。直接读取槽位 1 就能得到本次调用的确切文本。
+
+## 4. 其他候选入口（历史，均未接入）
+
+下列映射来自 `mapping/1.8.9/mcp_to_srg.tsv` 和 `mapping/1.8.9/mcp_to_obf.tsv`。如果某个客户端绕过玩家的聊天发送方法，可据此排查调用路径。多个入口同时生效时，需要避免同一条命令被执行两次。
+
+### 4.1 GuiScreen.sendChatMessage
+
+`GuiScreen` 的 SRG 类名为 `net/minecraft/client/gui/GuiScreen`，OBF 类名为 `axu`。
+
+| 源方法 | SRG | OBF | 描述符 |
 | --- | --- | --- | --- |
-| sendChatMessage(String, boolean) | func_175281_b | b | (Ljava/lang/String;Z)V |
-| sendChatMessage(String) | func_175275_f | f | (Ljava/lang/String;)V |
+| `sendChatMessage(String, boolean)` | `func_175281_b` | `b` | `(Ljava/lang/String;Z)V` |
+| `sendChatMessage(String)` | `func_175275_f` | `f` | `(Ljava/lang/String;)V` |
 
-类名映射为：
+GUI 层能较早读到聊天输入，但要确认客户端使用哪个重载。其他代码还可以直接调用 `EntityPlayerSP.sendChatMessage`，绕过这两个入口。
 
-    SRG owner: net/minecraft/client/gui/GuiScreen
-    OBF owner: axu
+### 4.2 NetHandlerPlayClient.addToSendQueue
 
-GUI 点能在聊天界面或 GUI 处理阶段较早看见输入。它不是唯一的出站聊天入口，其他代码可以直接调用 EntityPlayerSP.sendChatMessage；同时还要确认具体客户端使用哪个重载。若同时 hook GuiScreen 和 EntityPlayerSP，必须去重，否则同一命令可能执行两次。
+1.8.9 映射表中，`NetHandlerPlayClient` 的出站方法是 `addToSendQueue`，没有单独的 `sendChat`。
 
-GUI 点适合作为兼容性补充；当前 vanilla/Forge 1.8.9 计划仍应以 EntityPlayerSP#sendChatMessage(String)V 为主点。
-
-### 2.3 NetHandlerPlayClient：没有 sendChat，实际是 addToSendQueue
-
-本仓库的映射表中没有 NetHandlerPlayClient#sendChat。相关出站方法是：
-
-    M  net/minecraft/client/network/NetHandlerPlayClient
-       addToSendQueue
-       (Lnet/minecraft/network/Packet;)V
-       func_147297_a
-
-对应目标是：
-
-| 命名空间 | owner | method | descriptor |
+| 命名空间 | owner | 方法名 | 运行时描述符 |
 | --- | --- | --- | --- |
-| SRG / Forge | net/minecraft/client/network/NetHandlerPlayClient | func_147297_a | (Lnet/minecraft/network/Packet;)V |
-| OBF / vanilla、OptiFine | bcy | a | (Lnet/minecraft/network/Packet;)V |
+| SRG | `net/minecraft/client/network/NetHandlerPlayClient` | `func_147297_a` | `(Lnet/minecraft/network/Packet;)V` |
+| OBF | `bcy` | `a` | `(Lff;)V` |
 
-这个点收到的是任意 Packet，不是字符串。要识别聊天，必须判断参数是否为 C01PacketChatMessage，再调用 getMessage()：
+这里接收所有类型的数据包。需要跨类加载器识别 `C01PacketChatMessage`，再调用 `getMessage()` 读取文本。要取消发送，必须在数据包入队前跳过原逻辑。
 
-    C01PacketChatMessage#getMessage()Ljava/lang/String;
-    SRG: func_149439_c
-    OBF: a
+### 4.3 C01PacketChatMessage 构造器
 
-addToSendQueue 覆盖面较广，但需要跨 class loader 识别 packet 类型和读取字符串，而且方法返回 void。要阻止包进入网络，仍然需要在方法入口条件返回，或者跳过原始发送逻辑。只做 BEFORE_RETURN 只能在发送后观察，不能撤回网络包。
+| 项目 | SRG | OBF |
+| --- | --- | --- |
+| 类名 | `net/minecraft/network/play/client/C01PacketChatMessage` | `ie` |
+| 消息字段 | `field_149440_a` | `a` |
+| `getMessage()Ljava/lang/String;` | `func_149439_c` | `a` |
 
-### 2.4 C01PacketChatMessage 构造点
+构造器 `<init>(Ljava/lang/String;)V` 可以读到文本，但构造数据包和发送数据包是两个步骤。若在构造时标记命令，仍需在入队时识别并丢弃对应实例，额外维护跨方法的状态。
 
-映射表对 C01PacketChatMessage 给出：
+## 5. 现有测试覆盖
 
-    SRG / MCP owner: net/minecraft/network/play/client/C01PacketChatMessage
-    OBF owner: ie
-    constructor: <init>(Ljava/lang/String;)V
-    message field: SRG field_149440_a；OBF a
-    getMessage(): SRG func_149439_c；OBF a
+- `ChatCommandHookTest` 检查普通聊天、空字符串、`null`、单独的 `.` 和 `/help` 放行，`.help` 与未知命令被拦截。它还检查 `CoreBridge.install(null)` 安装的函数和 `.toggle sprint` 的解析结果。
+- `AgentCoreTest` 检查 1.8.9 的 OBF、SRG 目标及重载匹配，用测试类验证入口能拦截或放行消息，函数缺失或抛出异常时继续执行原方法。它还检查注入后的类不引用 AAC 类，以及 `Hooks.chatSend(String)` 遵循同一函数的返回值。
 
-构造器的 JVM 名称始终是 <init>，不会映射成 func_* 或单字母；本地映射表只记录了类和字段，未提供独立的构造器方法行。
-
-构造点能拿到文本，但只负责创建 packet，不能单独决定是否发送。若在构造器标记命令，还必须在 NetHandlerPlayClient#addToSendQueue(Packet) 处识别并丢弃 packet，会引入跨方法状态、并发和实例跟踪，复杂度高于直接拦截 EntityPlayerSP.sendChatMessage。
-
-## 3. 两种拦截方案
-
-### A. BEFORE_RETURN 之后调用 Hooks.chat(Object, String)
-
-设想是在 EntityPlayerSP.sendChatMessage(String)V 的每个返回指令前调用：
-
-    Hooks.chat(player, text);
-
-这要求 hook 能得到 slot 0 的 player 和 slot 1 的 text。当前 HookSpec 做不到。它虽然有 hookDescriptor 和 int[] objectArgs，但 HookSpec.env、HookSpec.ret 固定生成 (Ljava/lang/Object;)V，BytecodePatcher.emit 只读取 objectArgs[0]，而实际注入始终是：
-
-    BiConsumer.accept(Object hookName, Object arg)
-
-所以现在只能传一个对象槽位，不能同时传 receiver 和 String。
-
-若保留 Hooks.chat(Object, String) 这种直接静态调用，至少需要：
-
-1. **修改 HookSpec.java**
-   - 增加参数类型和局部变量槽位描述，例如 Argument(kind, slot)；
-   - 允许 hook 描述为 (Ljava/lang/Object;Ljava/lang/String;)V；
-   - 保留或重载现有单参数构造函数；
-   - 为 slot 0 和 slot 1 分别声明 OBJECT、STRING。
-
-2. **修改 BytecodePatcher.java**
-   - emit 按参数描述逐项加载局部变量；
-   - 对 String 参数使用 ALOAD 1，并按新签名调用；
-   - 若直接调用 AAC 类，生成 INVOKESTATIC dev/aac/agent/Hooks.chat (Ljava/lang/Object;Ljava/lang/String;)V；
-   - 若继续保持当前补丁类不引用 AAC 类的 class-loader 隔离设计，则不能直接调用 Hooks，应扩展 aac.runtime 的事件载荷协议，例如封装为 Object[] 后由 GameRuntime 解包。
-
-3. **修改 Hooks.java**
-   - 增加 chat(Object player, String text) 入口，或增加 chatSend 分发名；
-   - 该入口只把事件交给运行时，不在 agent 层直接依赖 CommandRegistry。
-
-4. **修改 GameRuntime.java / CoreBridge.java**
-   - 若继续使用 BiConsumer<String,Object>，约定 arg 是包含 player 和 text 的载荷；
-   - 若采用真正的多参数或返回值协议，则新增明确的运行时接口并将聊天事件转给 core/bridge。
-
-A 的根本问题是时机：BEFORE_RETURN 发生在原始 sendChatMessage 已经运行之后。即使 Hooks.chat 正确拿到文本，也只能观察、执行本地命令或显示反馈，不能阻止这条命令已经发送给服务器。因此 A 不是完整拦截方案，只适合日志、补偿处理或已有取消机制的下游旁路处理。
-
-### B. 入口插入静态调用，命中命令后直接 return
-
-正确的拦截语义等价于：
-
-    if (Hooks.chatSend(this, text)) {
-        return;
-    }
-
-对于 sendChatMessage(String)V，true 表示 AAC 命令，原始方法不再继续；false 表示普通聊天，继续执行原方法。
-
-需要的改动是：
-
-1. **HookSpec.java**
-   - 使用 (Ljava/lang/Object;Ljava/lang/String;)Z 描述两个输入参数和布尔返回值；
-   - returnsBoolean 表示入口 hook 的返回值用于控制原方法；
-   - 限制为 ENTRY，因为 BEFORE_RETURN 没有跳过原方法的意义。
-
-2. **BytecodePatcher.java**
-   - 生成两个参数的调用；
-   - 获取布尔结果后生成 IFEQ continueLabel、RETURN、continueLabel；
-   - 对 void 方法使用 RETURN；
-   - 未来若支持非 void 方法，还要按原 descriptor 选择 IRETURN、ARETURN 等返回指令；
-   - 当前源码虽然已有 HookSpec.returnsBoolean 字段，但 emit 完全没有消费它，因此现在不会生成条件返回。
-
-3. **返回值运行时协议**
-   - 当前注入器调用 BiConsumer.accept，它没有返回值，不能支持 returnsBoolean；
-   - 直接调用可见的布尔静态方法最简单，但会破坏当前 host class loader 不解析 AAC 类的设计；
-   - 更稳妥的做法是为 aac.runtime 增加返回值通道，例如使用 JDK BiFunction 或新增双方都可见的 JDK 接口；
-   - GameRuntime.onChatSend(player, text) 应返回是否已处理，并把反馈通过 RootState.get().game().chat(feedback) 或 bridge 的本地聊天能力显示出来。
-
-B 的成本比 A 高，但它能在原始发送前完成命令分流，也不会把 .toggle sprint 发给服务器。
-
-## 4. P0 方案评估：只接收 player，再读取最近消息
-
-一个看似很小的 P0 方案是：
-
-1. 在 AacAgent.buildSpecs() 中加入 1.8.9 的 EntityPlayerSP#func_71165_d(String)V 和 bew#e(String)V；
-2. 使用 HookSpec 接收 slot 0 的 player；
-3. 在 Hooks.chatSend 中根据 player 读取最近一次聊天消息；
-4. 判断它是否以点号开头，再执行 CommandRegistry。
-
-这个方案不可行：
-
-- 当前 HookSpec 只传 receiver，slot 1 的原始 String 没有进入 hook；
-- BEFORE_RETURN 时，HookSpec 也没有保存方法参数快照；
-- 映射表没有稳定的 EntityPlayerSP 最近出站聊天消息字段；
-- VanillaBridge.sendChat(String) 只是反射调用 mSendChatMessage.invoke(p, text)，没有缓存最近消息；
-- 读取 player 的某个自定义字段，无法证明它就是本次调用参数；
-- 在 GUI 或 packet 构造处另行缓存，会引入重复路径、时序和跨线程问题。
-
-因此，P0 不能按“只传 player，事后读取最近消息”落地。最小可工作的方案必须满足以下之一：
-
-- 入口 hook 同时传入 slot 0 的 player 和 slot 1 的 String，并支持布尔条件返回；
-- 在 GUI 或 addToSendQueue 入口直接传入或提取字符串，并实现可证明的跳过原逻辑。
-
-建议把 P0 定义为 B 的窄化版本：只支持 EntityPlayerSP#sendChatMessage(String)V，只处理 void 返回，只接受 (Object, String) -> boolean。
-
-## 5. 分步实施清单
-
-### 第一步：接好 core 命令服务
-
-需要修改或新增：
-
-- modules/aac-core/src/main/java/dev/aac/core/RootState.java
-  - 暴露或持有 CommandRegistry；
-  - 提供基于 RootState 的 BuiltinCommands.Context 适配；
-  - 将 ProfileStore.list() 转为 List<String>；
-  - 让 profile 切换适配为 boolean；
-  - 让语言切换适配 Language.byId 或等价解析。
-- modules/aac-core/src/main/java/dev/aac/core/command/BuiltinCommands.java
-  - 只有需要更明确错误或本地化反馈时才改；当前命令实现已支持 .toggle sprint。
-- 可新增 modules/aac-core/src/main/java/dev/aac/core/command/CommandService.java
-  - 集中保存 registry、前缀和 dispatch；
-  - 统一处理命令反馈，避免 agent 或 bridge 依赖具体内置命令。
-
-测试：
-
-- 继续覆盖 CommandParserTest、CommandRegistryTest、BuiltinCommandsTest；
-- 增加 service 测试，验证 .toggle sprint 返回反馈且只调用一次模块切换；
-- 增加 RootState 适配测试，验证 profile 和 language 的成功、失败路径。
-
-### 第二步：扩展 hook 参数模型
-
-需要修改：
-
-- modules/aac-agent/src/main/java/dev/aac/agent/HookSpec.java
-  - 增加多参数和参数类型描述；
-  - 支持 (Object, String)V 与 (Object, String)Z；
-  - 明确 returnsBoolean 只在 ENTRY 使用。
-- modules/aac-agent/src/main/java/dev/aac/agent/BytecodePatcher.java
-  - 按参数描述加载多个局部变量；
-  - 增加布尔返回和条件跳转；
-  - 保持已有单参数 hook 的字节码输出不变；
-  - 若继续使用 class-loader 独立协议，扩展 runtime payload/return contract，而不是硬编码 dev/aac/agent/Hooks。
-
-测试：
-
-- modules/aac-agent/src/test/java/dev/aac/agent/AgentCoreTest.java
-  - 验证 (Object, String) 参数顺序；
-  - 验证普通消息走 continueLabel；
-  - 验证命令消息命中后生成 RETURN；
-  - 验证 patched class 仍不引用 AAC 类（如果保留当前隔离设计）；
-  - 验证现有 tick/render hook 回归。
-- 必要时新增 BytecodePatcherChatTest，用一个 void send(String) 的最小 ASM 类测试入口拦截。
-
-### 第三步：加入 1.8.9 聊天目标
-
-需要修改：
-
-- modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java
-  - 新增 chat1889(Namespace)；
-  - SRG 目标为 net/minecraft/client/entity/EntityPlayerSP#func_71165_d(Ljava/lang/String;)V；
-  - OBF 目标为 bew#e(Ljava/lang/String;)V；
-  - 若支持 NAMED，再加入 sendChatMessage。
-- modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java
-  - 在 buildSpecs() 加入 chat target；
-  - 生成两个参数的入口 HookSpec，不复用当前只传 slot 0 的构造。
-- modules/aac-agent/src/main/java/dev/aac/agent/Hooks.java
-  - 增加 chatSend 入口或布尔分发适配；
-  - 不在 agent 层直接创建 CommandRegistry。
-
-测试：
-
-- 在 AgentCoreTest 中断言 SRG/OBF owner、方法名和 descriptor；
-- 断言 AacAgent.buildSpecs() 同时包含 bew#e 和 Forge 的 SRG 目标；
-- 验证 GUI 和网络补充目标没有被默认重复加入，除非明确启用兼容模式。
-
-### 第四步：把 chat hook 接到游戏运行时和 core
-
-需要修改：
-
-- modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java
-  - 接收 chat hook；
-  - 调用 core command service；
-  - 返回 handled；
-  - 将反馈交给本地 GameApi.chat。
-- modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java
-  - 如果运行时不能直接访问 core，增加安全的 dispatchChat 转发；
-  - 保持现有反射隔离和异常保护。
-- modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java
-  - 提供当前玩家和本地聊天显示所需的桥接；
-  - 不把命令文本再次交给 sendChat；
-  - 保持现有 sendChat(String) 仅用于真正需要发送到服务器的功能。
-- modules/aac-core/src/main/java/dev/aac/core/game/GameApi.java
-  - 现有 chat(String) 已足够显示反馈；只有桥接需要额外 dispatchCommand 能力时才扩展接口。
-
-测试：
-
-- modules/aac-game/src/test/java/dev/aac/game/HookPipelineTest.java
-  - 增加 chat hook 的 handled=true/false 路径；
-  - 验证反馈走 chat，普通消息走原始发送。
-- BridgeContractTest 或新的 bridge 测试：
-  - 验证没有 player、没有 world、bridge 尚未安装时不会抛异常；
-  - 验证命令反馈不会递归进入 chat hook。
-- 先做单元和字节码测试，再做真实 1.8.9 客户端手工验证；本报告阶段不执行构建或客户端运行。
-
-### 第五步：再考虑 GUI、网络和 packet 兼容点
-
-只有在发现某些客户端绕过 EntityPlayerSP#sendChatMessage 时，才增加：
-
-- GuiScreen#func_175275_f / f；
-- GuiScreen#func_175281_b / b；
-- NetHandlerPlayClient#func_147297_a / a；
-- 或 C01PacketChatMessage 的构造与 getMessage 路径。
-
-这些点要先做调用路径确认，并建立去重策略。不能把 BEFORE_RETURN 观察点当成取消发送点；网络层若要丢包，必须在 addToSendQueue 入口实现明确的条件返回或跳过原发送逻辑。
-
-## 结论
-
-当前代码可以直接支持命令解析和内置命令执行，但还没有聊天入口、RootState 到 BuiltinCommands.Context 的适配，也没有多参数和布尔条件返回的字节码能力。
-
-EntityPlayerSP#sendChatMessage(String)V 是 1.8.9 的首选主 hook 点，SRG 名为 func_71165_d，OBF 名为 e，OBF owner 为 bew。A 方案只能在原始发送之后观察，不能完成真正拦截；“只传 player，再读取最近消息”的 P0 也不可行。要正确实现 .toggle sprint，最小可靠路线是：入口读取 slot 0 和 slot 1，调用布尔型 chatSend，命令命中时直接 RETURN，否则继续原方法。
-
-报告行数：382
+报告行数：139

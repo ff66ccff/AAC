@@ -9,6 +9,9 @@ import dev.aac.core.game.GameApi;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 1.8.9 bridge between the raw {@code Minecraft} object received from the hook and the
@@ -69,6 +72,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private Method mSetRainStrength, mSetThunderStrength;
 
     private OverlayRenderer overlay;
+    private static final int MAX_RENDERED_ENTITIES = 128;
+    private final List<Object> renderedEntities = new ArrayList<>(MAX_RENDERED_ENTITIES);
+    private final AtomicInteger blockRenderCalls = new AtomicInteger();
 
     public static Namespace namespace() {
         return namespace;
@@ -545,6 +551,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
 
     @Override
     public void tick(Object minecraft) {
+        synchronized (renderedEntities) {
+            renderedEntities.clear();
+        }
         applyFullbright();
         RootState.get().tick();
         applyTriggerBot();
@@ -1082,6 +1091,40 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (fMotionZ != null) fMotionZ.setDouble(p, out[1]);
             if (fMotionY != null) fMotionY.setDouble(p, out[2]);
         } catch (Throwable ignored) {
+        }
+    }
+
+    /** Chunk workers supply only the block state, without a position. */
+    @Override
+    public void onRenderBlock(Object blockState) {
+        if (blockState != null) blockRenderCalls.incrementAndGet();
+    }
+
+    public int blockRenderCalls() {
+        return blockRenderCalls.get();
+    }
+
+    void resetBlockRenderCalls() {
+        blockRenderCalls.set(0);
+    }
+
+    @Override
+    public void onRenderEntity(Object entity) {
+        if (entity == null) return;
+        synchronized (renderedEntities) {
+            int size = renderedEntities.size();
+            if (size >= MAX_RENDERED_ENTITIES) return;
+            for (int i = 0; i < size; i++) {
+                if (renderedEntities.get(i) == entity) return;
+            }
+            renderedEntities.add(entity);
+        }
+    }
+
+    /** Snapshot of entities seen since the last client tick, in render order. */
+    List<Object> renderedEntitiesSnapshot() {
+        synchronized (renderedEntities) {
+            return new ArrayList<>(renderedEntities);
         }
     }
 

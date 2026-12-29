@@ -1,6 +1,6 @@
 {
   "name": "bedwars",
-  "description": "起床战争预设，在近战与补给辅助的基础上增加搭桥、向上搭建、反火球与按键 HUD。",
+  "description": "起床战争预设，侧重搭桥、搭塔与反火球，补充减益药水投掷、快捷栏补给和背包整理。",
   "version": 1,
   "moduleState": {
     "enabled": {
@@ -25,7 +25,10 @@
       "chest_stealer": true,
       "auto_gap": true,
       "anti_fireball": true,
-      "keystrokes": true
+      "keystrokes": true,
+      "throw_debuff": true,
+      "auto_item": true,
+      "inventory_manager": true
     },
     "keybinds": {
       "aim_assist": 33
@@ -106,6 +109,21 @@
         "show_space": true,
         "scale": 1.0,
         "color": -8614657
+      },
+      "throw_debuff": {
+        "mode": "LEGIT",
+        "health": 16,
+        "delay": 6
+      },
+      "auto_item": {
+        "item": "cooked_beef",
+        "health": 10,
+        "delay": 20
+      },
+      "inventory_manager": {
+        "sort": true,
+        "drop_junk": false,
+        "keep_blocks": true
       }
     }
   }

@@ -1,6 +1,6 @@
 {
   "name": "balanced",
-  "description": "兼顾战斗辅助、可视化与常用 HUD 的中等强度预设，包含目标指示、雷达、搜索高亮与减益处理。",
+  "description": "中等强度预设，兼顾战斗、探索与补给，标记投射物和刷怪笼，并提供聊天过滤与名称保护。",
   "version": 1,
   "moduleState": {
     "enabled": {
@@ -27,7 +27,12 @@
       "radar": true,
       "watermark": true,
       "search": true,
-      "anti_debuff": true
+      "anti_debuff": true,
+      "projectiles": true,
+      "spawner_finder": true,
+      "auto_item": true,
+      "chat_filter": true,
+      "name_protect": true
     },
     "keybinds": {},
     "settings": {
@@ -82,6 +87,31 @@
       "anti_debuff": {
         "mode": "HIDE",
         "keep_strength": true
+      },
+      "projectiles": {
+        "mode": "BOX",
+        "distance": 48
+      },
+      "spawner_finder": {
+        "mode": "BOX",
+        "distance": 64,
+        "mob_types": true
+      },
+      "auto_item": {
+        "item": "golden_apple",
+        "health": 10,
+        "delay": 10
+      },
+      "chat_filter": {
+        "mode": "CENSOR",
+        "words": "bad,toxic",
+        "case_sensitive": false,
+        "filter_own": false
+      },
+      "name_protect": {
+        "alias": "You",
+        "protect_chat": true,
+        "protect_tab": true
       }
     }
   }

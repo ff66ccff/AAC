@@ -1,155 +1,202 @@
-# mcclasspath
+# tools 脚本索引
 
-用 Python 3.13（Windows）运行：
+本目录当前实际存在以下脚本：
+
+| 路径 | 类型 |
+| --- | --- |
+| `tools/build_mappings.py` | Python |
+| `tools/cb_build_table.py` | Python |
+| `tools/cb_map.py` | Python |
+| `tools/check_i18n.py` | Python |
+| `tools/mcclasspath.py` | Python |
+| `tools/run_cb_1889.py` | Python |
+| `tools/run_forge_1889.py` | Python |
+| `tools/run_lunar_1889.py` | Python |
+| `tools/run_vanilla_1889.py` | Python |
+| `tools/verify_profiles.py` | Python |
+| `tools/regression/forge-1.8.9.ps1` | PowerShell |
+| `tools/regression/lunar-1.8.9.ps1` | PowerShell |
+
+## Python 脚本
+
+### `tools/mcclasspath.py`
+
+读取 Minecraft 版本 JSON，按操作系统和 CPU 架构筛选 libraries，生成 classpath 文件；也可加入客户端 jar 和额外 jar，并用 `--strict` 在缺少 jar 时返回失败。
+
+典型用法：
 
 ```text
-python tools/mcclasspath.py --version-json <path/to/1.8.9.json> --libraries-dir <.../libraries> --client-jar <.../1.8.9.jar> --out <classpath.txt> --os windows --arch x86_64
-python tools/mcclasspath.py --version-json <path/to/1.8.9.json> --libraries-dir <.../libraries> --out <classpath.txt> --use-downloads-path --extra <extra.jar>
-python tools/mcclasspath.py --version-json <path/to/1.8.9.json> --libraries-dir <.../libraries> --client-jar <.../1.8.9.jar> --out <classpath.txt> --strict
+python tools/mcclasspath.py --version-json <1.8.9.json> --libraries-dir <libraries> --out cp.txt --os windows --arch x86_64
+python tools/mcclasspath.py --version-json <1.8.9.json> --libraries-dir <libraries> --client-jar <1.8.9.jar> --out cp.txt --extra <extra.jar> --strict
 ```
 
-输出示例：
+必需参数：`--version-json`、`--libraries-dir`、`--out`。
+
+可选参数：`--client-jar`、`--os windows|linux|macos`、`--arch x86_64|x86`、可重复的 `--extra`、`--use-downloads-path`、`--strict`。
+
+图形环境：否。联网：否，只读取本地 JSON 和 jar。长时间运行：否。
+
+### `tools/build_mappings.py`
+
+把 MCP 的 `methods.csv`、`fields.csv` 与 Forge `joined.srg` 合并为 MCP 到 SRG 和混淆名的 TSV；传入 `--jar` 时还会扫描客户端 jar 的类层级信息。
+
+典型用法：
 
 ```text
-C:\\minecraft\\libraries\\com\\example\\demo\\1.0\\demo-1.0.jar
-# natives C:\\minecraft\\libraries\\com\\example\\native\\1.0\\native-1.0-natives-windows-64.jar
-C:\\minecraft\\versions\\1.8.9\\1.8.9.jar
-C:\\minecraft\\extra.jar
-```
-
-测试命令：
-
-```text
-python -m unittest tests/test_mcclasspath.py
-```
-
-## 工具一览
-
-### `mcclasspath.py`
-
-读取 Minecraft 版本 JSON，解析 libraries，并生成供启动脚本使用的 classpath 文件。可选加入客户端 jar、额外 jar，或用 `--strict` 在缺少 jar 时返回失败：
-
-```text
-python tools/mcclasspath.py --version-json <1.8.9.json> --libraries-dir <libraries> --client-jar <1.8.9.jar> --out cp.txt --os windows --arch x86_64
-```
-
-### `build_mappings.py`
-
-把 MCP CSV、Forge SRG 文件和可选的客户端 jar 合并为 mapping TSV。`--jar` 用于扫描类层级信息：
-
-```text
+python tools/build_mappings.py --mcp <mcp-dir> --srg <joined.srg> --out mapping/1.8.9
 python tools/build_mappings.py --mcp <mcp-dir> --srg <joined.srg> --jar <1.8.9.jar> --out mapping/1.8.9
 ```
 
-### `cb_map.py` / `cb_build_table.py`
+必需参数：`--mcp`、`--srg`、`--out`。其中 `--mcp` 目录中应有 `methods.csv` 和 `fields.csv`；`--jar` 可选。
 
-这两个脚本用于生成 CheatBreaker 映射表。`cb_map.py` 从补丁 jar 生成 MCP 类名到 CheatBreaker 类名的 TSV；`cb_build_table.py` 从同一个补丁 jar 生成 AAC 使用的结构化表目录：
+图形环境：否。联网：否。长时间运行：否，耗时主要取决于输入 jar 大小。
+
+### `tools/cb_map.py`
+
+从 CheatBreaker 补丁 jar 生成 MCP 类名到 CheatBreaker 类文件名的 `cb_names.tsv`。
+
+典型用法：
 
 ```text
 python tools/cb_map.py --patch <1.8.9.patch> --out mapping/1.8.9/cb_names.tsv
+```
+
+必需参数：`--patch`、`--out`。
+
+图形环境：否。联网：否。长时间运行：否。
+
+### `tools/cb_build_table.py`
+
+从 CheatBreaker 补丁 jar 解析结构信息，生成 AAC 使用的 CheatBreaker 结构化表目录。
+
+典型用法：
+
+```text
 python tools/cb_build_table.py --patch <1.8.9.patch> --out mapping/1.8.9
 ```
 
-### `run_cb_1889.py`
+必需参数：`--patch`、`--out`。
 
-绕过 CheatBreaker 的 Electron 启动器（它需要登录与界面点击），直接用其自带的 Java 25 JRE 启动 1.8.9 游戏 JVM（入口 `Start`），便于自动化测试 `premain` 与热 attach。脚本会从 `%APPDATA%\CheatBreaker\downloads\versions\1.8.9\1.8.9.json` 重建 classpath，并补齐 CB 需要的 `--installationID` / `--websocketToken` / `--launcherVersion` 参数：
+图形环境：否。联网：否。长时间运行：否。
 
-```text
-python tools/run_cb_1889.py --seconds 30 --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar
-python tools/run_cb_1889.py --seconds 0
-```
+### `tools/check_i18n.py`
 
-（注意：若当前 shell 继承了 `ELECTRON_RUN_AS_NODE=1`，CheatBreaker.exe 会以 node 模式启动并立刻退出；脚本内的 `clean_env()` 会移除该变量。）
+检查 AAC 的英文和中文语言文件是否互相覆盖，并检查模块 ID、模块名称/描述键以及 Java 源码中声明的设置键是否有对应英文翻译。
 
-### `run_lunar_1889.py`
-
-用 JDK 17 直接启动 Lunar Client 1.8.9 的离线缓存（Genesis 入口，默认目录 `%USERPROFILE%\.lunarclient\offline\multiver`），用于自动化测试 `premain` 与热 attach：
+典型用法：
 
 ```text
-python tools/run_lunar_1889.py --seconds 40 --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar
-python tools/run_lunar_1889.py --seconds 0
+python tools/check_i18n.py
 ```
 
-脚本默认使用 `%JAVA_HOME%\bin\java.exe`（可用 `--java` 覆盖），并自动选择 `natives` 下第一个目录。注意：Lunar 的 Genesis 加载器会把其 classpath 上的类烘焙进 `cache/*/bake.zip` 复用，因此 AAC 在 Lunar 宿主上不会把 agent JAR 加入 `java.class.path`；如果更新 agent 后仍看到旧版类被加载，可删除 `multiver\cache\72c13d03` 后重试。
+没有命令行参数。脚本从仓库根目录定位 `en_us.json`、`zh_cn.json`、`Modules.java` 和模块 Java 源码；发现缺失时返回非零退出码。
 
-### `run_vanilla_1889.py` / `run_forge_1889.py`
+图形环境：否。联网：否。长时间运行：否。
 
-这两个脚本用于本地启动 Minecraft 1.8.9。前者启动原版客户端，后者启动 Forge；两者都支持重复传入 `--jvm-arg`，也支持 `--optifine`。传入 `--seconds 0` 时脚本会打印游戏 PID 后立即返回，让游戏继续常驻：
+### `tools/verify_profiles.py`
 
-```text
-python tools/run_vanilla_1889.py --cp cp.txt --assets <assets> --game-dir <game-dir> --natives <natives> --jvm-arg='-javaagent:<path-to-aac-agent.jar>' --seconds 0
-python tools/run_forge_1889.py --cp cp.txt --assets <assets> --game-dir <game-dir> --natives <natives> --optifine --seconds 0
-```
+读取 `Modules.java` 和各模块 Java 源码，验证 `config/profiles/*.json` 中的模块 ID、设置 ID 和 profile 结构是否有效。
 
-需要在启动阶段加载 agent 时，把 `-javaagent:...` 作为 `--jvm-arg` 传入；如果要对已经运行的本机 MC 进程热注入，可以先用脚本输出的 PID，再使用 launcher：
-
-```text
-java -jar aac-launcher.jar attach <PID> --jar <path-to-aac-agent.jar> --agent-args aac.agent
-```
-
-也可以先运行 `java -jar aac-launcher.jar list` 查找 Minecraft PID，或使用 `java -jar aac-launcher.jar auto` 自动注入唯一的候选进程。launcher 需要完整 JDK 提供的 Attach API。
-
-## 快速命令速查
-
-生成 1.8.9 映射（`--mcp` 指向含 `methods.csv` 和 `fields.csv` 的目录）：
-
-```text
-python tools/build_mappings.py --mcp <mcp-dir> --srg <joined.srg> --jar <1.8.9.jar> --out mapping/1.8.9
-```
-
-启动 Vanilla 或 Forge 1.8.9，并在启动时加载 AAC agent。`--seconds 0` 会打印 PID 后返回，游戏继续运行：
-
-```text
-python tools/run_vanilla_1889.py --cp <cp.txt> --assets <assets> --game-dir <game-dir> --natives <natives> --jvm-arg='-javaagent:<path-to-aac-agent.jar>' --seconds 0
-python tools/run_forge_1889.py --cp <cp.txt> --assets <assets> --game-dir <game-dir> --natives <natives> --jvm-arg='-javaagent:<path-to-aac-agent.jar>' --seconds 0
-```
-
-启动 Lunar 1.8.9 离线缓存：
-
-```text
-$env:JAVA_HOME = 'D:\jdk17'
-python tools/run_lunar_1889.py --jvm-arg='-javaagent:<path-to-aac-agent.jar>' --seconds 0
-```
-
-默认缓存目录是 `%USERPROFILE%\.lunarclient\offline\multiver`。Genesis 会把 classpath 类烘焙进缓存；不要扩展 Lunar 的 classpath 来加入 agent，使用 `-javaagent` 参数即可。更新后若仍加载旧类，可删除对应的 `multiver\cache\...` 缓存再启动。
-
-启动 CheatBreaker 1.8.9 直连（`--seconds 0` 打印 PID 后让游戏继续运行）：
-
-```text
-python tools/run_cb_1889.py --jvm-arg=-javaagent:<path-to-aac-agent.jar> --seconds 0
-```
-
-脚本直接启动游戏 JVM，不经过 Electron 界面；它会清除环境变量 `ELECTRON_RUN_AS_NODE`，并从 CheatBreaker `settings.json` 读取 `installation_id` 传为 `--installationID`（设置缺失时使用脚本内的测试默认值）。
-
-对已运行的游戏进程热 attach：
-
-```text
-java -jar modules/aac-launcher/build/libs/aac-launcher-0.1.0-SNAPSHOT.jar attach <pid> --jar <path-to-aac-agent.jar> --agent-args aac.agent
-```
-
-执行 launcher 的 Java 必须来自完整 JDK，以提供 Attach API。
-
-查看运行日志与启动状态：
-
-```text
-%USERPROFILE%\.aac\logs\agent.log
-%USERPROFILE%\.aac\logs\aac.log
-```
-
-前两项分别是 agent 和 AAC 日志；游戏 stdout 中出现 `[AAC] started=true ticks=...` 表示 AAC 已启动且 tick 计数在增长。各启动脚本也会把进程 stdout 写入自身 `--log` 指定的文件（CheatBreaker 和 Lunar 默认写入临时目录）。
-
-### `verify_profiles.py`
-
-校验 `config/profiles/*.json` 中引用的模块 id 和设置 id 是否存在于 AAC 核心模块源码。脚本按 `Modules.ids()` 与 `createAll()` 的顺序关联模块，并为每个档案列出未知模块或未知设置；全部通过时返回 0，否则返回 1：
+典型用法：
 
 ```text
 python tools/verify_profiles.py
 ```
 
-### check_i18n.py
+没有命令行参数。脚本固定扫描仓库内的 `config/profiles`；发现 profile 错误或找不到 profile 时返回非零退出码。
 
-检查 AAC 的中英文语言文件、模块注册列表和模块设置的本地化覆盖情况。脚本会比较 en_us.json 与 zh_cn.json 的完整键集合，读取 Modules.ids() 中的模块 ID，并扫描模块源码中的 Setting.bool/number/mode/key/color/text 调用；设置 ID 按语言文件中的 setting.<id> 键规则检查。发现缺失或多余键时返回退出码 1，全部通过时返回 0：
+图形环境：否。联网：否。长时间运行：否。
+
+### `tools/run_vanilla_1889.py`
+
+直接启动原版 Minecraft 1.8.9 客户端，也可用 `--optifine` 启用 OptiFine tweaker；支持重复传入 `--jvm-arg`，并可把输出写入 `--log`。
+
+典型用法：
 
 ```text
-python tools/check_i18n.py
+python tools/run_vanilla_1889.py --cp <cp.txt> --assets <assets> --game-dir <game-dir> --natives <natives> --jvm-arg="-javaagent:<path-to-aac-agent.jar>" --seconds 60
 ```
+
+必需参数：`--cp`、`--assets`、`--game-dir`、`--natives`。
+
+可选参数：`--java`、`--seconds`（默认 60，`<= 0` 时打印 PID 后保持游戏运行）、`--log`、`--version`（默认 `1.8.9`）、`--main-class`（默认 `net.minecraft.client.main.Main`）、`--optifine`、可重复的 `--jvm-arg`。
+
+图形环境：是，启动游戏客户端。联网：否，脚本只使用传入的本地 classpath、资源、游戏目录和 natives。长时间运行：可，`--seconds <= 0` 时脚本立即返回而游戏继续运行。
+
+### `tools/run_forge_1889.py`
+
+直接启动 Forge 1.8.9 客户端；可用 `--optifine` 加入 OptiFine tweaker，支持重复传入 `--jvm-arg` 和 `--log`。
+
+典型用法：
+
+```text
+python tools/run_forge_1889.py --cp <cp.txt> --assets <assets> --game-dir <game-dir> --natives <natives> --optifine --jvm-arg="-javaagent:<path-to-aac-agent.jar>" --seconds 60
+```
+
+必需参数：`--cp`、`--assets`、`--game-dir`、`--natives`。
+
+可选参数：`--java`、`--seconds`（默认 60，`<= 0` 时打印 PID 后保持游戏运行）、`--log`、可重复的 `--jvm-arg`、`--optifine`。
+
+图形环境：是，启动游戏客户端。联网：否，脚本只使用传入的本地 classpath、资源、游戏目录和 natives。长时间运行：可，`--seconds <= 0` 时脚本立即返回而游戏继续运行。
+
+### `tools/run_lunar_1889.py`
+
+直接启动 Lunar Client 1.8.9 的离线 Genesis 缓存，用于 AAC 的 premain 和热 attach 测试。默认缓存目录是 `%USERPROFILE%\.lunarclient\offline\multiver`，默认 Java 是 `%JAVA_HOME%\bin\java.exe`；`--natives` 为空时自动选择缓存中 `natives` 下的目录。
+
+典型用法：
+
+```text
+python tools/run_lunar_1889.py --jvm-arg="-javaagent:<path-to-aac-agent.jar>" --seconds 40
+python tools/run_lunar_1889.py --dir <multiver-dir> --java <java.exe> --seconds 0
+```
+
+没有必需命令行参数。可覆盖的参数包括 `--dir`、`--java`、`--version`、`--username`、`--game-dir`、`--assets`、`--asset-index`、`--natives`、可重复的 `--jvm-arg`、`--seconds`（默认 40，`<= 0` 时保持游戏运行）和 `--log`。
+
+图形环境：是，启动游戏客户端。联网：否，脚本启动本地离线缓存，不负责下载。长时间运行：可，`--seconds <= 0` 时脚本立即返回而游戏继续运行。
+
+### `tools/run_cb_1889.py`
+
+绕过 CheatBreaker Electron 启动器，直接用本地下载内容启动 1.8.9 游戏 JVM，便于测试 premain 和热 attach。脚本从 `%APPDATA%\CheatBreaker\downloads` 的版本 JSON、libraries、patch、assets 和 natives 重建 classpath，并从 CheatBreaker 设置或 JRE 目录寻找 Java。
+
+典型用法：
+
+```text
+python tools/run_cb_1889.py --jvm-arg="-javaagent:<path-to-aac-agent.jar>" --seconds 30
+python tools/run_cb_1889.py --game-dir <game-dir> --username Dev --seconds 0
+```
+
+没有必需命令行参数。可覆盖的参数包括 `--version`（默认 `1.8.9`）、`--username`、`--game-dir`、可重复的 `--jvm-arg`、`--seconds`（默认 30，`0` 时保持游戏运行）和 `--log`。
+
+图形环境：是，启动游戏客户端。联网：否，脚本直接使用 CheatBreaker 的本地下载内容，不经过 Electron 登录界面。长时间运行：可，`--seconds 0` 时脚本立即返回而游戏继续运行。
+
+## 回归脚本
+
+### `tools/regression/forge-1.8.9.ps1`
+
+运行 Forge 1.8.9 AAC 回归检查。默认先执行 `gradlew.bat :aac-agent:shadowJar`，再调用 `tools/run_forge_1889.py`；随后检查 agent、AAC 和游戏输出日志中的启动、桥接、overlay、tick 证据。
+
+典型用法：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/regression/forge-1.8.9.ps1
+powershell -ExecutionPolicy Bypass -File tools/regression/forge-1.8.9.ps1 -SkipBuild -Seconds 60 -Classpath cp-forge.txt -Assets <assets> -GameDir <game-dir> -Natives <natives>
+```
+
+参数：`-Seconds`（默认 25，范围 1 到 3600）、`-Jar`（默认 `modules\aac-agent\build\libs\aac-agent.jar`）、`-SkipBuild`、`-Classpath`（默认 `cp-forge.txt`）、`-Assets`（默认 `D:\MC\assets`）、`-GameDir`（默认 `D:\MC\forge`）、`-Natives`（默认 `D:\MC\forge\natives`）。
+
+图形环境：是，启动 Forge 客户端。联网：可能需要；未使用 `-SkipBuild` 时 Gradle 依赖未缓存可能访问网络，游戏资源和 classpath 仍需提前准备。长时间运行：可，默认运行 25 秒，`-Seconds` 最多 3600 秒。
+
+### `tools/regression/lunar-1.8.9.ps1`
+
+运行 Lunar Client 1.8.9 AAC 回归检查。默认先执行 `gradlew.bat :aac-agent:shadowJar`，再调用 `tools/run_lunar_1889.py`，并检查 agent、AAC 和游戏输出日志中的 Lunar 环境、桥接、overlay、tick 证据。
+
+典型用法：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/regression/lunar-1.8.9.ps1
+powershell -ExecutionPolicy Bypass -File tools/regression/lunar-1.8.9.ps1 -SkipBuild -Seconds 60 -Jar <aac-agent.jar>
+```
+
+参数：`-Seconds`（默认 25，范围 1 到 3600）、`-Jar`（默认 `modules\aac-agent\build\libs\aac-agent.jar`）、`-SkipBuild`。
+
+图形环境：是，启动 Lunar 客户端。联网：可能需要；未使用 `-SkipBuild` 时 Gradle 依赖未缓存可能访问网络，Lunar 离线缓存仍需提前准备。长时间运行：可，默认运行 25 秒，`-Seconds` 最多 3600 秒。

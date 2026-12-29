@@ -1,6 +1,6 @@
 {
   "name": "rage",
-  "description": "高强度战斗与自动化功能预设，适合本地测试和功能验证，包含 Silent Aura、反火球与自动金苹果。",
+  "description": "高强度本地测试预设，结合 Silent Aura、减益药水投掷、按键宏、切换式后视与固定窗口 Blink。",
   "version": 1,
   "moduleState": {
     "enabled": {
@@ -33,7 +33,11 @@
       "keystrokes": true,
       "anti_fireball": true,
       "anti_debuff": true,
-      "auto_gap": true
+      "auto_gap": true,
+      "throw_debuff": true,
+      "macros": true,
+      "rearview": true,
+      "blink": true
     },
     "keybinds": {},
     "settings": {
@@ -109,6 +113,24 @@
         "health": 10,
         "delay": 2,
         "chance": 100
+      },
+      "throw_debuff": {
+        "mode": "STATIC",
+        "health": 15,
+        "delay": 2
+      },
+      "macros": {
+        "expand_chat": false
+      },
+      "rearview": {
+        "mode": "TOGGLE",
+        "distance": 5,
+        "fov": 90
+      },
+      "blink": {
+        "mode": "STATIC",
+        "window": 300,
+        "max_packets": 20
       }
     }
   }
