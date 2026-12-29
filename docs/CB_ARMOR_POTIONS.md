@@ -64,3 +64,15 @@ python E:\personal\Temp\opencode\cb_fields.py C:\Users\66ccff\AppData\Roaming\Ch
 ## 报告行数
 
 使用 `(Get-Content -LiteralPath docs/CB_ARMOR_POTIONS.md).Count` 取得本文件行数。
+
+
+## 运行时实测补充（已接入 CbBridge）
+
+通过 -Daac.cbprobe=true 在 CB 1.8.9 (2026.11.0) 启动后反射打印玩家对象字段，已确认：
+
+- 实际本地玩家类：IlIIIlIlIIlllIIlIlllIlIlI（继承链含 IlllIIIIlllIIIllllIIlIllI → IlIIIIlIlllIlIlIlIlllIIII → 拥有 IlIIIllIIIIIIIIllIIllIllI 字段的 IllIIllIlIllllllllIlIlIlI）。
+- 背包对象：玩家字段 IlIIllIlllIlIlIIIIIIllIIl，运行时类型 IllIIIlIIlIlllllIlIllIIlI；IlIIllIIIIlIlIllIlIIlIlll = ItemStack[36]（主背包），IlIIIIlIIlIlIlIllllIlIllI = ItemStack[4]（护甲，0=靴子、1=护腿、2=胸甲、3=头盔）。
+- ItemStack 类 IllllIIlIlIIIIIIIIIIIIIlI：显示名 IlIlIllllIIIllIlIIlIllI()String、最大耐久 IlIIllIIIIlIlIllIlIIlIlll()int、损耗值 IlIlIlIIlIIllIIIlllIIlIII()int、剩余耐久 = max - damage。
+- 药水 Map：IllIIllIlIllllllllIlIlIlI.IlIIIllIIIIIIIIllIIllIllI 为 Map<Integer, IlllIllIIlIlIllIIIlIIllIl>；PotionEffect 构造器 (int potionId, int duration, int amplifier, boolean, boolean) 对应字段 #24/#21/#20，getter 分别为 IlIIllIIIIlIlIllIlIIlIlll()（id）、IlIIllllIIIIIlIIIIllIIIll()（duration）、IlIlIllllIIIllIlIlIIlIllI()（amplifier）。
+
+CbBridge.fillArmor/fillPotions 已按以上字段实现（药水名使用 1.8.9 原版 id→名称表；空 Map/空槽位安全跳过）。

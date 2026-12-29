@@ -55,10 +55,12 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             this.mcClass = minecraft.getClass();
             this.loader = mcClass.getClassLoader() != null ? mcClass.getClassLoader() : CbBridge.class.getClassLoader();
             bind();
+            if (Boolean.getBoolean("aac.cbprobe")) probeFields("install");
             overlay = new OverlayRenderer(minecraft, mcClass, loader, new NameResolver(NameResolver.Mode.CB, null), this);
             RootState.get().setEnvironment(Environment.CHEATBREAKER);
             RootState.get().setGameApi(this);
             RootState.get().start();
+            if (Boolean.getBoolean("aac.cbprobe")) probeFields("post");
             AacLog.info("cb bridge installed: player=" + (fPlayer != null) + " world=" + (fWorld != null)
                     + " screen=" + (fScreen != null) + " click=" + (mClickMouse != null)
                     + " pos=" + (fPosX != null) + " yaw=" + (fYaw != null)
@@ -182,7 +184,82 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
 
     @Override
     public void tick(Object minecraft) {
+        if (Boolean.getBoolean("aac.cbprobe") && !probedInTick) {
+            probedInTick = true;
+            probeFields("tick");
+        }
         RootState.get().tick();
+    }
+
+    private boolean probedInTick;
+
+    private void probeFields(String when) {
+        try {
+            AacLog.info("cbprobe " + when + " mc=" + mcClass.getName());
+            for (Field f : mcClass.getDeclaredFields()) {
+                AacLog.info("cbprobe mc " + f.getName() + " " + f.getType().getName());
+            }
+            Object p = player();
+            if (p == null) { AacLog.info("cbprobe no player yet"); return; }
+            AacLog.info("cbprobe player class=" + p.getClass().getName());
+            for (Field f : allFields(p.getClass())) {
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(p);
+                    String desc = v == null ? "null" : v.getClass().getName();
+                    if (v instanceof java.util.Collection) desc += " size=" + ((java.util.Collection<?>) v).size();
+                    if (v instanceof java.util.Map) desc += " size=" + ((java.util.Map<?, ?>) v).size();
+                    if (v instanceof Object[]) desc += " len=" + ((Object[]) v).length;
+                    if (v instanceof int[]) desc += " len=" + ((int[]) v).length;
+                    AacLog.info("cbprobe pf " + f.getName() + " " + f.getType().getName() + " -> " + desc);
+                    if (v != null && !(v instanceof Number) && !(v instanceof Boolean)
+                            && !(v instanceof String) && !(v instanceof java.util.Collection)
+                            && !(v instanceof java.util.Map) && !f.getType().isPrimitive()) {
+                        probeChild(f.getName(), v);
+                    }
+                } catch (Throwable t) {
+                    AacLog.info("cbprobe pf " + f.getName() + " ERR " + t);
+                }
+            }
+            Object p2 = player();
+            if (p2 != null) {
+                try {
+                    Field hm = field(p2.getClass(), "IlIIIllIIIIIIIIllIIllIllI");
+                    if (hm != null) {
+                        Object mv = hm.get(p2);
+                        AacLog.info("cbprobe map field holder=" + hm.getDeclaringClass().getName()
+                                + " type=" + hm.getType().getName() + " value=" + (mv == null ? "null" : mv.getClass().getName()));
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable t) {
+            AacLog.warn("cbprobe failed: " + t);
+        }
+    }
+
+    private void probeChild(String ownerName, Object child) {
+        try {
+            Class<?> cc = child.getClass();
+            AacLog.info("cbprobe child " + ownerName + " class=" + cc.getName() + " super=" + cc.getSuperclass());
+            for (Field f : allFields(cc)) {
+                try {
+                    Class<?> t = f.getType();
+                    if (!(t.isArray() || java.util.Collection.class.isAssignableFrom(t)
+                            || java.util.Map.class.isAssignableFrom(t))) continue;
+                    f.setAccessible(true);
+                    Object v = f.get(child);
+                    String desc = v == null ? "null" : v.getClass().getName();
+                    if (v instanceof java.util.Collection) desc += " size=" + ((java.util.Collection<?>) v).size();
+                    if (v instanceof java.util.Map) desc += " size=" + ((java.util.Map<?, ?>) v).size();
+                    if (v instanceof Object[]) desc += " len=" + ((Object[]) v).length;
+                    if (v instanceof int[]) desc += " len=" + ((int[]) v).length;
+                    AacLog.info("cbprobe childf " + ownerName + "." + f.getName() + " " + t.getName() + " -> " + desc);
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
@@ -303,11 +380,121 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     // ---- HudSource ---------------------------------------------------------
 
     public void fillArmor(dev.aac.core.modules.hud.ArmorStatusModel model) {
-        if (model != null) model.clearAll();
+        if (model == null) return;
+        model.clearAll();
+        Object p = player();
+        if (p == null) return;
+        try {
+            // Runtime probe (docs/CB_ARMOR_POTIONS.md + live field dump): the local player class
+            // holds InventoryPlayer (IllIIIlIIlIlllllIlIllIIlI) in field IlIIllIlllIlIlIIIIIIllIIl;
+            // armorInventory (len 4) is IlIIIIlIIlIlIlIllllIlIllI, mainInventory (len 36) is
+            // IlIIllIIIIlIlIllIlIIlIlll.
+            Field invF = field(p.getClass(), "IlIIllIlllIlIlIIIIIIllIIl");
+            if (invF == null) return;
+            Object inv = invF.get(p);
+            if (inv == null) return;
+            Field armorF = field(inv.getClass(), "IlIIIIlIIlIlIlIllllIlIllI");
+            if (armorF == null) return;
+            Object raw = armorF.get(inv);
+            if (!(raw instanceof Object[])) return;
+            Object[] stacks = (Object[]) raw;
+            dev.aac.core.modules.hud.ArmorStatusModel.Slot[] slots = {
+                    dev.aac.core.modules.hud.ArmorStatusModel.Slot.BOOTS,
+                    dev.aac.core.modules.hud.ArmorStatusModel.Slot.LEGGINGS,
+                    dev.aac.core.modules.hud.ArmorStatusModel.Slot.CHESTPLATE,
+                    dev.aac.core.modules.hud.ArmorStatusModel.Slot.HELMET};
+            for (int i = 0; i < stacks.length && i < slots.length; i++) {
+                Object stack = stacks[i];
+                if (stack == null) continue;
+                Class<?> sc = stack.getClass();
+                String name = invokeString(stack, "IlIlIllllIIIllIlIIlIllI");
+                int max = invokeInt(stack, "IlIIllIIIIlIlIllIlIIlIlll");
+                int dmg = invokeInt(stack, "IlIlIlIIlIIllIIIlllIIlIII");
+                int maxDur = max > 0 ? max : 1;
+                int dur = max > 0 ? Math.max(0, max - dmg) : 1;
+                model.set(new dev.aac.core.modules.hud.ArmorStatusModel.Piece(
+                        slots[i], name == null ? "" : name, dur, maxDur));
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     public void fillPotions(dev.aac.core.modules.hud.PotionStatusModel model) {
-        if (model != null) model.clear();
+        if (model == null) return;
+        model.clear();
+        Object p = player();
+        if (p == null) return;
+        try {
+            // activePotionsMap: Map<Integer, PotionEffect(IlllIllIIlIlIllIIIlIIllIl)> on
+            // IllIIllIlIllllllllIlIlIlI; effect ints: potion id (#24), duration (#21), amp (#20).
+            Field mapF = field(p.getClass(), "IlIIIllIIIIIIIIllIIllIllI");
+            if (mapF == null) return;
+            Object rawMap = mapF.get(p);
+            if (!(rawMap instanceof java.util.Map)) return;
+            for (Object v : ((java.util.Map<?, ?>) rawMap).values()) {
+                if (v == null) continue;
+                int id = invokeInt(v, "IlIIllIIIIlIlIllIlIIlIlll");
+                int duration = invokeInt(v, "IlIIllllIIIIIlIIIIllIIIll");
+                int amp = invokeInt(v, "IlIlIllllIIIllIlIlIIlIllI");
+                if (duration <= 0) continue;
+                model.set(new dev.aac.core.modules.hud.PotionStatusModel.Effect(
+                        potionName(id), Math.max(0, amp), duration, false));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static String invokeString(Object target, String method) {
+        try {
+            Method m = methodWith(target.getClass(), method, null);
+            Object v = m == null ? null : m.invoke(target);
+            return v instanceof String ? (String) v : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static int invokeInt(Object target, String method) {
+        try {
+            Method m = methodWith(target.getClass(), method, null);
+            Object v = m == null ? null : m.invoke(target);
+            return v instanceof Number ? ((Number) v).intValue() : 0;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    private static String potionName(int id) {
+        switch (id) {
+            case 1: return "Speed";
+            case 2: return "Slowness";
+            case 3: return "Haste";
+            case 4: return "Mining Fatigue";
+            case 5: return "Strength";
+            case 6: return "Instant Health";
+            case 7: return "Instant Damage";
+            case 8: return "Jump Boost";
+            case 9: return "Nausea";
+            case 10: return "Regeneration";
+            case 11: return "Resistance";
+            case 12: return "Fire Resistance";
+            case 13: return "Water Breathing";
+            case 14: return "Invisibility";
+            case 15: return "Blindness";
+            case 16: return "Night Vision";
+            case 17: return "Hunger";
+            case 18: return "Weakness";
+            case 19: return "Poison";
+            case 20: return "Wither";
+            case 21: return "Health Boost";
+            case 22: return "Absorption";
+            case 23: return "Saturation";
+            case 24: return "Glowing";
+            case 25: return "Levitation";
+            case 26: return "Luck";
+            case 27: return "Unluck";
+            default: return "Potion " + id;
+        }
     }
 
     public String targetName() {
