@@ -90,6 +90,15 @@ class OverlayRendererTest {
     }
 
     @Test
+    void radarSizeUsesClampedScaleBounds() {
+        RadarModule radar = new RadarModule();
+        radar.setting("scale").setNumber(0.1);
+        assertEquals(32, OverlayRenderer.radarSize(radar));
+        radar.setting("scale").setNumber(9.0);
+        assertEquals(128, OverlayRenderer.radarSize(radar));
+    }
+
+    @Test
     void radarUsesLiveRangeAndTargetFilters() {
         RadarModule radar = new RadarModule();
         radar.setEnabled(true);
@@ -122,6 +131,29 @@ class OverlayRendererTest {
         assertNotNull(OverlayRenderer.radarBlip(radar, true, target, 0, 64, 0, 0));
         radar.setting("players").setBool(false);
         assertNull(OverlayRenderer.radarBlip(radar, true, target, 0, 64, 0, 0));
+        assertFalse(radar.isEnabled());
+    }
+
+    @Test
+    void radarBlipsUseHorizontalDistanceAndEditorMobFilter() {
+        RadarModule radar = new RadarModule();
+        radar.setting("range").setNumber(500.0);
+        EspTarget mob = new EspTarget(8, 1000, 0, 0.6, 1.8, "Mob", 20, false, 1000);
+        assertNull(OverlayRenderer.radarBlip(radar, false, mob, 0, 0, 0, 0));
+
+        radar.setting("range").setNumber(0.0);
+        assertEquals(8.0, radar.setting("range").asNumber());
+        assertNull(OverlayRenderer.radarBlip(radar, true, mob, 0, 0, 0, 0));
+        radar.setting("mobs").setBool(true);
+        RadarModel.Blip preview = OverlayRenderer.radarBlip(radar, true, mob, 0, 0, 0, 0);
+        assertNotNull(preview);
+        assertEquals(8.0, preview.distance);
+        assertEquals(90.0, preview.angleDeg, 1e-9);
+        assertNull(OverlayRenderer.radarBlip(radar, false, mob, 0, 0, 0, 0));
+        radar.setting("range").setNumber(500.0);
+        assertEquals(128.0, radar.setting("range").asNumber());
+        assertEquals(8.0 / 128.0,
+                OverlayRenderer.radarBlip(radar, true, mob, 0, 0, 0, 0).normalizedDistance);
         assertFalse(radar.isEnabled());
     }
 
@@ -183,6 +215,16 @@ class OverlayRendererTest {
         assertEquals(0x4042A1FE, OverlayRenderer.nametagColor(tags, playerAt(48)));
         assertEquals(0, OverlayRenderer.nametagColor(tags, playerAt(63.5)));
         assertEquals(0, OverlayRenderer.nametagColor(tags, playerAt(64)));
+    }
+
+    @Test
+    void nametagColorSuppressesAlphaValuesTheFontRendererWouldTreatAsOpaque() {
+        NametagsModule tags = new NametagsModule();
+        tags.setEnabled(true);
+        tags.setting("color").setColor(0x03010203);
+        assertEquals(0, OverlayRenderer.nametagColor(tags, playerAt(1)));
+        tags.setting("color").setColor(0x04010203);
+        assertEquals(0x04010203, OverlayRenderer.nametagColor(tags, playerAt(1)));
     }
 
     @Test
