@@ -1,5 +1,13 @@
 # AAC 更新日志
 
+## 最新一期 · CB HUD、模块与本地化
+
+- CheatBreaker 盔甲与药水 HUD 已接入：按运行时探测确认的护甲数组、ItemStack 方法及药水效果 Map 填充 HUD 模型。
+- CB 字段诊断可用 `-Daac.cbprobe=true` 开启，安装、启动后和首次 tick 会输出探测信息。
+- 内置模块现为 **99 个**；按 `Modules.ids()` 实测 99 个唯一 ID，包含 `no_click_delay`。
+- `en_us.json` 经 Python 统计为 **436 个键**。
+- 上期索引：CB 世界实体列表绑定与 ESP 目标读取；Vanilla/Forge 本地聊天命令 `.help`、`.toggle`、`.modules`、`.profile`、`.lang`。
+
 本文按阶段记录截至 `ef26ba1` 的变更，模块清单和文档索引以该提交为准。
 
 ## M0 · 工程骨架
