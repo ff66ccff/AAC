@@ -1,23 +1,24 @@
 # 已知问题
 
-本文记录当前实现中仍存在的限制。模块注册表当前有 97 个模块；`en_us.json` 经 Python 解析实测有 431 个顶层 key。
+本文记录当前实现中仍存在的限制。模块注册表当前有 98 个模块（含 `duel_info`）；`en_us.json` 经 Python 解析实测有 433 个顶层 key，中英文资源均覆盖全部模块的名称和说明键。
 
-## 世界空间绘制尚未接通
+## 世界 3D 绘制尚未完成
 
-- **影响范围：** Xray、Chams、Block ESP、Storage ESP、Item ESP、Bed Plates、Trajectories 和 Hitboxes 尚未接入可执行世界空间绘制。当前相关改动只到 agent hook 管线，不能据此认为这些效果已经在游戏世界中绘制。
+- **影响范围：** Xray、Chams、Block ESP、Storage ESP、Item ESP、Bed Plates、Trajectories 和 Hitboxes 尚未接入可执行的 3D 世界绘制。agent hook 管线和 `VanillaBridge` 的块/实体回调收集已经就绪，但不能据此认为这些效果已经在游戏世界中绘制。
 - **现状：** HUD Tracers 属于屏幕空间绘制，不代表 3D 世界绘制已完成。
 - **跟踪方向：** 完成稳定的世界绘制入口及实体、方块和方块实体数据接线，再逐项实现绘制与过滤；见 [RENDER_HOOKS.md](RENDER_HOOKS.md) 和 [GAP_ANALYSIS.md](GAP_ANALYSIS.md) 的 P1 清单。
 
-## CB HUD 数据不完整，实体列表仍待运行时验证
+## CB HUD 数据仍不完整，实体列表运行时内容待验证
 
-- **影响范围：** `CbBridge` 的 armor、potions 数据目前会被清空；`targetName()` 返回 `null`、`targetHealth()` 返回 `-1.0`，`hasTarget()` 返回 `false`，因此 CB 上对应 HUD 数据不可用。
-- **现状：** `CbBridge.ensureWorld()` 已绑定 `IlIIIIIlIIlIllIIIIllIIIll` 作为世界实体列表字段。字段的静态依据见 [CB_WORLD_ENTITIES.md](CB_WORLD_ENTITIES.md)，但运行时列表是否非空、内容是否符合 ESP 所需语义，以及坐标和名称数据是否可用，仍需在 CB 中实测；不能把字段已绑定写成数据已验证。
+- **已解决：** CB 的攻击、使用、前进和跳跃键位已实测通过；`CbBridge.ensureWorld()` 已将实体列表绑定到 `IlIIIIIlIIlIllIIIIllIIIll`，字段的静态依据见 [CB_WORLD_ENTITIES.md](CB_WORLD_ENTITIES.md)。
+- **剩余风险：** 运行时实体列表可能为空，列表内容是否符合 ESP 所需语义，以及坐标和名称数据是否可用，仍需在 CB 中进入世界实测。`CbBridge` 的 armor、potions 数据目前会被清空；`targetName()` 返回 `null`、`targetHealth()` 返回 `-1.0`，`hasTarget()` 返回 `false`，因此对应 HUD 数据仍不可用。
 - **临时办法：** CB 上暂不依赖 armor、potions、target 或 ESP 实体数据。
-- **跟踪方向：** 在目标 CB 构建进入世界后检查列表内容和实体数据，再补齐 armor、potions 与目标查询。
+- **跟踪方向：** 在目标 CB 构建进入世界后检查列表是否为空及实体数据，再补齐 armor、potions 与目标查询。
 
-## 聊天命令支持范围有限
+## 本地聊天命令已可用，其他客户端仍有范围风险
 
-- **现状：** `.toggle` 等本地命令已接入命令分发。当前 agent 聊天入口只为 Minecraft 1.8.9 的 OBF 和 SRG 映射注册；CB 尚无聊天拦截接线，因此 CB 聊天栏输入不能依赖 AAC 命令处理。其他命名空间或客户端构建也未由此获得支持。
+- **已解决：** Minecraft 1.8.9 的 OBF/SRG 聊天 hook 已端到端执行本地 AAC 命令并拦截命令文本；`.help`、`.toggle`、`.modules`、`.profile` 和 `.lang` 均在该入口可用，普通聊天照常发送。
+- **剩余风险：** CB 尚无聊天拦截接线，其他命名空间或客户端构建也未由此获得支持。
 - **跟踪方向：** 为 CB 及其他目标分别确认聊天入口、映射和取消发送行为，并在对应客户端实测；实现细节见 [COMMAND_HOOKS.md](COMMAND_HOOKS.md)。
 
 ## 客户端与游戏版本覆盖未完整验证
