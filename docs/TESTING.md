@@ -12,7 +12,7 @@
 
 ## 运行测试
 
-在仓库根目录运行以下命令，一次执行三个模块的单元测试。
+项目使用 JDK 21 工具链，编译目标为 Java 8。在仓库根目录用 Gradle Wrapper 运行三个模块的单元测试。
 
 Windows（PowerShell）
 
@@ -26,18 +26,28 @@ Linux / macOS
 ./gradlew :aac-core:test :aac-game:test :aac-agent:test
 ```
 
-也可以用本地安装的 Gradle **8.10.2** 执行相同的任务。需要测试映射和启动器模块，或打包 Agent 时，可分别运行以下命令。
+只想复查最近的改动时，可以用 `--tests` 指定测试类。以下命令适用于 PowerShell。在 Linux 或 macOS 上，将 `.\gradlew.bat` 换成 `./gradlew` 即可。
+
+```powershell
+.\gradlew.bat :aac-core:test --tests '*TabListModelTest' --tests '*ChatMessageSplitModelTest' --tests '*ArmorSwapSelectorModelTest'
+.\gradlew.bat :aac-core:test --tests '*AimSmoothingModelTest' --tests '*TargetSwitchModelTest' --tests '*LookVectorModelTest'
+.\gradlew.bat :aac-core:test --tests '*BuiltinCommandsTest' --tests '*ModulesTest' --tests '*I18nCoverageTest'
+```
+
+也可以使用本地安装的 Gradle 8.10.2 执行相同的任务。要测试映射和启动器模块，或为集成验证打包 Agent 和启动器，可分别运行以下命令。
 
 ```sh
 ./gradlew :aac-mapping:test :aac-launcher:test
-./gradlew :aac-agent:shadowJar
+./gradlew :aac-agent:shadowJar :aac-launcher:jar
 ```
 
 ## 测试类清单
 
-三个模块共有 **214 个测试类**，其中 `aac-core` 204 个，`aac-game` 9 个，`aac-agent` 1 个。
+三个模块的 19 个包共有 **216 个测试类**，其中 `aac-core` 206 个，`aac-game` 9 个，`aac-agent` 1 个。
 
 统计范围为各模块的 `src/test/java` 目录。每个 `*Test.java` 文件计为一个测试类，按源码中的 `package` 声明分组。父包的数量不含子包，`FakeGame.java` 等辅助源码不计入总数。
+
+`Modules.ids()` 按注册顺序列出 **99 个互不重复的模块 ID**。英文语言文件 `modules/aac-core/src/main/resources/assets/aac/lang/en_us.json` 有 **438 个顶层键**。`I18nCoverageTest` 比较中英文语言文件的键集合，并逐个检查模块名称、描述和设置的翻译键。
 
 | 模块 | 包 | 测试类数量 |
 | --- | --- | ---: |
@@ -49,24 +59,24 @@ Linux / macOS
 | aac-core | `dev.aac.core.inventory` | 1 |
 | aac-core | `dev.aac.core.modules` | 107 |
 | aac-core | `dev.aac.core.modules.combat` | 2 |
-| aac-core | `dev.aac.core.modules.hud` | 27 |
+| aac-core | `dev.aac.core.modules.hud` | 28 |
 | aac-core | `dev.aac.core.modules.inventory` | 6 |
 | aac-core | `dev.aac.core.modules.movement` | 1 |
-| aac-core | `dev.aac.core.modules.render` | 16 |
+| aac-core | `dev.aac.core.modules.render` | 17 |
 | aac-core | `dev.aac.core.modules.world` | 1 |
 | aac-core | `dev.aac.core.render` | 1 |
 | aac-core | `dev.aac.core.state` | 10 |
 | aac-core | `dev.aac.core.ui` | 8 |
 | aac-core | `dev.aac.core.util` | 2 |
-| **aac-core 小计** | | **204** |
+| **aac-core 小计** | | **206** |
 | aac-game | `dev.aac.game` | 9 |
 | **aac-game 小计** | | **9** |
 | aac-agent | `dev.aac.agent` | 1 |
 | **aac-agent 小计** | | **1** |
-| **合计** | | **214** |
+| **合计** | | **216** |
 
 <details>
-<summary>展开全部 214 个测试文件的路径</summary>
+<summary>展开全部 216 个测试文件的路径</summary>
 
 每行以模块名开头，后面是相对于该模块 `src/test/java/` 的路径。
 
@@ -152,6 +162,7 @@ aac-core/dev/aac/core/modules/HitSelectModuleTest.java
 aac-core/dev/aac/core/modules/hud/ArmorStatusModelTest.java
 aac-core/dev/aac/core/modules/hud/CapeModelTest.java
 aac-core/dev/aac/core/modules/hud/ChatFilterModelTest.java
+aac-core/dev/aac/core/modules/hud/ChatMessageSplitModelTest.java
 aac-core/dev/aac/core/modules/hud/CompassModelTest.java
 aac-core/dev/aac/core/modules/hud/CoordsFpsModelTest.java
 aac-core/dev/aac/core/modules/hud/CrosshairSpreadModelTest.java
@@ -221,6 +232,7 @@ aac-core/dev/aac/core/modules/render/ChamsModelTest.java
 aac-core/dev/aac/core/modules/render/EspModelTest.java
 aac-core/dev/aac/core/modules/render/EspRenderTest.java
 aac-core/dev/aac/core/modules/render/ItemEspModelTest.java
+aac-core/dev/aac/core/modules/render/LookVectorModelTest.java
 aac-core/dev/aac/core/modules/render/RenderCullingModelTest.java
 aac-core/dev/aac/core/modules/render/RenderMathTest.java
 aac-core/dev/aac/core/modules/render/SilentAuraModelTest.java
@@ -291,26 +303,33 @@ aac-agent/dev/aac/agent/AgentCoreTest.java
 
 ## 最近新增覆盖
 
-本次清单补入了 `aac-core` 的 6 个测试类。已有测试类中增加的用例不重复计入类数。
+### 模型与模块
 
-| 补入的测试类 | 覆盖内容 |
+| 测试类 | 覆盖内容 |
 | --- | --- |
+| `TabListModelTest` | 清理颜色码和空行，限制玩家列表长度，检查返回列表不可修改。统计人数时忽略大小写去重，清理页脚时合并连续空白。 |
+| `ChatMessageSplitModelTest` | 优先在空格处分段，合并多余空格。消息恰好达到长度上限时保持完整，单词过长时按上限切分并保留后续文字。另检查空输入、无效长度、默认上限和分段数。 |
+| `ArmorSwapSelectorModelTest` | 按护甲类型和最低耐久筛选，优先保留符合条件的当前槽位。否则依次比较防护值和耐久，两者相同时选索引较小的槽位。另检查空候选列表和耐久比例对评分的影响。 |
+| `AimSmoothingModelTest` | 验证跨越 ±180° 时沿最短路径转动，恰好相差半圈时取正方向。另检查大角度归一化、速度和单步转角限制、俯仰角范围及到达目标的容差边界。 |
+| `TargetSwitchModelTest` | 检查目标保留窗口的到期与重置、等距时的选择顺序和当前目标消失后的处理。排除负数、无穷大和 `NaN` 距离，没有可用候选时保留当前 ID。 |
+| `LookVectorModelTest` | 验证四个水平方向和垂直视角对应的单位向量，检查向量加法、缩放、距离及站立和潜行时的视点高度。 |
 | `GameApiDefaultsTest` | 用最小实现检查 `GameApi` 的默认返回值，验证切换快捷栏、跳跃和调用 `sendChat(null)` 等操作不会抛出异常。 |
 | `ModuleSettingsSanityTest` | 遍历内置模块，检查模块 ID 格式和唯一性、分类、翻译键及模块内设置 ID 的唯一性，验证数值范围、步长和默认值，以及模式默认选项是否有效。 |
 | `HotbarSelectionModelTest` | 验证 `HotbarSelectionModel` 优先保留当前匹配的槽位，按剩余耐久比例选取物品，比例相同时选索引较小的槽位。另检查无可用物品和查找首个空槽的情况。 |
-| `AimSmoothingModelTest` | 检查偏航角跨越 ±180° 时是否沿最短路径转动，并验证单步转角上限、俯仰角范围和到达目标的容差边界。 |
-| `TabListModelTest` | 检查玩家列表的格式码清理、空行过滤和人数上限，验证统计人数时忽略大小写去重，以及页脚空白字符的合并。 |
-| `ArmorSwapSelectorModelTest` | 按护甲类型和最低耐久筛选，优先保留符合条件的当前槽位，否则依次按防护值、耐久和槽位索引选择。 |
+
+### 已有测试类的扩展
+
+- `BuiltinCommandsTest` 检查命令别名、空输入、连续空白和带引号的参数。当前解析器仍按空白分词，`.profile "my profile"` 会得到两个参数。测试还验证 `.to` 只建议 `.toggle`，传入空上下文会被拒绝，上下文抛出异常时命令会返回失败提示，帮助命令仍可用。
+- `ModulesTest` 逐项比对 `Modules.ids()`、`createAll()` 和注册结果的顺序，核对分类数量和设置 ID 的唯一性。测试还检查列表不可修改、拒绝空管理器，以及两次注册产生独立实例。在一个管理器中注销模块不会影响另一个管理器。
 
 ### 快捷键冲突与 AimAssist 滞回
 
+- `KeyNamesTest` 验证常用按键名称、未知键码的回退名称、键盘和鼠标键码的边界及鼠标按钮编号转换。
 - `KeybindConflictModelTest` 检查 `KeybindConflictModel` 按键码分组并排序，忽略无效键码和空模块 ID。预查冲突时，模块自身的原绑定不算冲突。
 - `BindManagerTest` 验证两个模块绑定同一按键时能查出冲突，改绑后冲突消失。调用 `wouldConflict` 预查新按键不会改变现有绑定。
 - `AimAssistModuleTest` 验证目标切换的滞回逻辑。在默认的 8 个 tick 内，若新目标的距离优势未超过 `switch_margin`，就保留当前目标。测试还覆盖窗口到期、自定义 `switch_margin` 和 `sticky_ticks`，以及离开世界或禁用模块后重置窗口。
 
 ### 命令、HUD 与渲染
-
-`BuiltinCommandsTest` 还检查命令别名、空白和带引号的输入、命令建议及异常反馈。`ModulesTest` 验证模块列表不可修改、注册时拒绝空管理器，并检查两次注册得到的模块实例彼此独立。
 
 | 模块 | 测试文件 | 覆盖内容 |
 | --- | --- | --- |
@@ -334,7 +353,7 @@ aac-agent/dev/aac/agent/AgentCoreTest.java
 
 - 模块行为：ArmorSwitchModuleTest、ChatFilterModuleTest、FreeCamModuleTest、MLGModuleTest、NameProtectModuleTest、PanicModuleTest、ProjectilesModuleTest、RearviewModuleTest、SpawnerFinderModuleTest、ThrowDebuffModuleTest。
 - HUD 与模型：ChatFilterModelTest、DuelInfoModelTest、MacroModelTest、NotificationsModelTest、DeathScreenModelTest、NametagScaleModelTest、HudDragModelTest。
-- 背包与操作模型：ChestLootModelTest、InventorySortModelTest、ClickDelayModelTest、TargetSwitchModelTest、NoClickDelayModuleTest，覆盖箱子拾取与背包排序决策、点击延迟模型及模块行为。
+- 背包与操作模型：ChestLootModelTest、InventorySortModelTest、ClickDelayModelTest、NoClickDelayModuleTest，覆盖箱子拾取与背包排序决策、点击延迟模型及模块行为。
 - 聊天命令 hook：ChatCommandHookTest 覆盖普通聊天放行、点号命令拦截（包括未知命令）、CoreBridge 安装聊天函数及命令解析。
 - Agent 聊天拦截：`AgentCoreTest.chatPlanTargetsObfuscatedVanillaAndSrgForge` 检查 Vanilla/Forge 目标映射；`chatEntryCanCancelOrContinueAndRuntimeFailuresAreIgnored`、`chatHookDoesNotMatchNumericOverload`、`directChatHookEntryUsesSameRuntimeDecision` 验证拦截/放行、重载筛选及 runtime 异常处理。
 - 世界渲染 hook：`AgentCoreTest.worldRenderPlanMapsBlockAndEntityHooksAcrossNamespaces` 检查跨命名空间的方块与实体 hook 映射；`patchedWorldEntryDispatchesTheRenderHookName` 验证改写后的世界入口分发渲染 hook 名称。
