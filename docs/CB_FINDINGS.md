@@ -10,6 +10,13 @@
 | tick | `IlIIlIllIlIIIlIlIlllllIlI()V` | 方法 | 本文入口与游戏循环、`HookPlan.java` | 不适用；由 HookPlan hook |
 | gameLoop | `IlIIlIIIllIIIlIllIIllIIlI()V` | 方法 | 本文入口与游戏循环、`HookPlan.java` | 不适用；由 HookPlan hook |
 | player | `IlllllIIlIIIlllIIIllIIIII` | `IlllIIIIlllIIIllllIIlIllI`（EntityPlayerSP） | `CB_FIELDS_WORLD.md` | 已使用 |
+| 运行时本地玩家类 | `IlIIIlIlIIlllIIlIlllIlIlI` | class（继承链含 `IlllIIIIlllIIIllllIIlIllI`） | `CB_ARMOR_POTIONS.md`（`-Daac.cbprobe=true` 实测） | 已用于盔甲/药水对象字段读取 |
+| 玩家背包 | `IlIIllIlllIlIlIIIIIIllIIl` | `IllIIIlIIlIlllllIlIllIIlI`（InventoryPlayer） | `CB_ARMOR_POTIONS.md`（运行时探测） | 已使用 |
+| 背包盔甲数组 | `IlIIIIlIIlIlIlIllllIlIllI` | ItemStack[4]；0=靴子、1=护腿、2=胸甲、3=头盔 | `CB_ARMOR_POTIONS.md`（运行时探测） | 已使用（`fillArmor()`） |
+| activePotionsMap | `IlIIIllIIIIIIIIllIIllIllI` | `Map<Integer, IlllIllIIlIlIllIIIlIIllIl>`（PotionEffect） | `CB_ARMOR_POTIONS.md`（运行时探测） | 已使用（`fillPotions()`） |
+| PotionEffect id getter | `IlIIllIIIIlIlIllIlIIlIlll()` | `int` | `CB_ARMOR_POTIONS.md`（运行时探测） | 已使用 |
+| PotionEffect duration getter | `IlIIllllIIIIIlIIIIllIIIll()` | `int`，游戏 tick | `CB_ARMOR_POTIONS.md`（运行时探测） | 已使用 |
+| PotionEffect amplifier getter | `IlIlIllllIIIllIlIlIIlIllI()` | `int`，从零开始 | `CB_ARMOR_POTIONS.md`（运行时探测） | 已使用 |
 | world | `IllIIIIIIllllIlIIIIIllIIl` | `IlIIIIllIIllIlIllllIlllll`（WorldClient） | `CB_FIELDS_WORLD.md`、`CB_WORLD_ENTITIES.md` | 已使用 |
 | screen | `IllIIlIIllIIlIlIIllIlIIll` | GuiScreen（`IlIIIllIlIIIlIIIlIIIlllIl`） | `CB_FIELDS_WORLD.md` | 仅绑定；当前未通过此字段读取界面状态 |
 | GameSettings | `IlIIIllIIIlllIllIlIIIIlIl` | `IllIlIlIlIllIlllIIIlIlIll` | `CB_KEYBINDING.md`、`CB_FIELDS_WORLD.md` | 已使用 |
@@ -28,6 +35,8 @@
 | World 已加载实体列表 | `IlIIIIIlIIlIllIIIIllIIIll` | `List<Entity>`，声明于 World | `CB_WORLD_ENTITIES.md`、`CB_FIELDS_WORLD.md` | 已使用（精确字段绑定并遍历；tick 专用语义未确认） |
 
 旧错误字段名已废弃：Minecraft 的 world 旧名 `IllIIlIIllIIlIlIIllIlIIll`、screen 旧名 `IllIllIllIIllllIIlIIIIIlI`；GameSettings 旧名 `IlIIIllIlIlllIllIlIIIIlIl`；use 键绑定旧名 `IlllIIllIlIllIlIllIIllIIl`。名称 getter 候选 `IllIllllIIIIIlIIlIllllllI()` 也不代表实体显示名称；已核对的名称方法是 `f_()`。旧名和候选方法均不得作为当前字段/名称 getter 映射使用。
+
+可用 JVM 参数 `-Daac.cbprobe=true` 重新执行玩家对象运行时探测，并查看 AAC 日志中的类名、字段及对象类型；盔甲/药水相关探测结果与 `CbBridge.fillArmor()`、`fillPotions()` 当前读取路径一致。
 
 CheatBreaker (build 2026.11.0, Java 25) ships a fully obfuscated Minecraft fork in
 `%APPDATA%\CheatBreaker\downloads\versions\1.8.9\1.8.9.patch`. Every class and member name
