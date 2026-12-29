@@ -74,6 +74,7 @@ public final class Modules {
         list.add(new BlockEspModule());
         list.add(new CapeModule());
         list.add(new SearchModule());
+        list.add(new AntiDebuffModule());
         // Inventory
         list.add(new AutoArmorModule());
         list.add(new AutoToolModule());
@@ -134,7 +135,7 @@ public final class Modules {
                 "fullbright", "tracers", "hitboxes", "pitch_lock",
                 "chams", "xray", "storage_esp", "item_esp", "bed_plates", "trajectories", "freelook",
                 "nametags", "clear_water", "block_overlay", "hit_color", "inventory_blur",
-                "player_esp", "block_esp", "cape", "search",
+                "player_esp", "block_esp", "cape", "search", "anti_debuff",
                 "auto_armor", "auto_tool", "throw_pot", "auto_heal", "auto_totem", "auto_eat",
                 "chest_stealer", "refill", "auto_gap", "inventory_cleaner",
                 "chat_spammer", "fast_place", "fastbreak", "time_changer", "weather_changer",

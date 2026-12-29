@@ -36,7 +36,7 @@ class ModulesTest {
             {"trajectories", "RENDER"}, {"freelook", "RENDER"}, {"nametags", "RENDER"},
             {"clear_water", "RENDER"}, {"block_overlay", "RENDER"}, {"hit_color", "RENDER"},
             {"inventory_blur", "RENDER"}, {"player_esp", "RENDER"}, {"block_esp", "RENDER"},
-            {"cape", "RENDER"}, {"search", "RENDER"},
+            {"cape", "RENDER"}, {"search", "RENDER"}, {"anti_debuff", "RENDER"},
             {"auto_armor", "INVENTORY"}, {"auto_tool", "INVENTORY"}, {"throw_pot", "INVENTORY"},
             {"auto_heal", "INVENTORY"}, {"auto_totem", "INVENTORY"}, {"auto_eat", "INVENTORY"},
             {"chest_stealer", "INVENTORY"}, {"refill", "INVENTORY"}, {"auto_gap", "INVENTORY"},

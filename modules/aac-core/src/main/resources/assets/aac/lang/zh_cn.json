@@ -390,5 +390,7 @@
   "module.safe_walk.name": "安全行走",
   "module.safe_walk.desc": "潜行时防止从边缘掉落。",
   "module.cape.name": "披风",
-  "module.cape.desc": "在角色上显示披风。"
+  "module.cape.desc": "在角色上显示披风。",
+  "module.anti_debuff.name": "负面效果隐藏",
+  "module.anti_debuff.desc": "隐藏或着色负面药水效果。"
 }

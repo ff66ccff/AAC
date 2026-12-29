@@ -390,5 +390,7 @@
   "module.safe_walk.name": "SafeWalk",
   "module.safe_walk.desc": "Prevents walking off edges while sneaking.",
   "module.cape.name": "Cape",
-  "module.cape.desc": "Shows a cape on your character."
+  "module.cape.desc": "Shows a cape on your character.",
+  "module.anti_debuff.name": "Anti Debuff",
+  "module.anti_debuff.desc": "Hides or tints negative potion effects."
 }
