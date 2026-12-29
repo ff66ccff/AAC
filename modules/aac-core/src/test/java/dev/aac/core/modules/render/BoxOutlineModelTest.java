@@ -94,6 +94,18 @@ class BoxOutlineModelTest {
     }
 
     @Test
+    void projectionPreservesSubBlockWidthWhenCameraIsFarFromOrigin() {
+        float[] modelView = IDENTITY.clone();
+        modelView[12] = -16777216.0F;
+        // At 2^24 both X coordinates round to the same float before camera translation.
+        EspModel.EntityBox box = new EspModel.EntityBox(16777216.25, -0.5, -2, 16777216.75, 0.5, -1);
+        float[] segments = BoxOutlineModel.projectEdgeSegments(box, modelView, PERSPECTIVE, 800, 600);
+        assertEquals(12 * 4, segments.length);
+        assertArrayEquals(new float[] {450, 375, 550, 375, 550, 375, 700, 450},
+                Arrays.copyOf(segments, 8));
+    }
+
+    @Test
     void projectionSkipsEdgesWithEitherEndpointBehindCamera() {
         EspModel.EntityBox box = new EspModel.EntityBox(-1, -1, -2, 1, 1, 2);
         float[] segments = BoxOutlineModel.projectEdgeSegments(box, IDENTITY, PERSPECTIVE, 800, 600);
