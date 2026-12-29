@@ -20,10 +20,11 @@
 python tools/check_all.py
 ```
 
-`check_all.py` 按下表顺序执行：先检查 `tools/` 下 Python 脚本语法，再依次执行档案、翻译、链接、文档统计、Java 源码静态检查和 agent JAR 校验。前四项可单独运行；JAR 尚未构建时校验会显示 `SKIP`。
+`check_all.py` 先检查 `tools/` 下 Python 脚本语法，再运行 `test_tools.py`、档案、翻译、链接、文档统计、Java 源码静态检查、`scan_detection.py` 报告扫描和 agent JAR 校验。JAR 尚未构建时扫描与校验会显示 `SKIP`。
 
 | 命令或步骤 | 检查内容 |
 | --- | --- |
+| `python tools/test_tools.py` | 运行 Python 校验工具的 unittest 回归测试，覆盖模块/设置 ID 解析、翻译键差异与格式、Markdown 链接边界、配置档案、文档统计及 `scan_detection.py --json`。 |
 | `python tools/verify_profiles.py` | 核对配置档案的结构、模块 ID、设置 ID 和设置值的类型。 |
 | `python tools/check_i18n.py` | 比对中英文翻译键，检查模块名称、描述和设置的英文翻译是否齐全。 |
 | `python tools/check_links.py` | 检查根目录 `README.md` 和 `docs/*.md` 中的相对链接及图片路径。 |
@@ -31,7 +32,7 @@ python tools/check_all.py
 | Java 源码静态检查 | 扫描 `modules/aac-core/src/main/java`。含非 ASCII 字符的行只触发警告，最多列出 20 处。另检查模块 ID 是否重复，并按 `ModulesTest.SPEC` 核对 `createAll()` 和 `ids()` 的顺序、模块 ID 及类别。 |
 | Agent JAR 校验 | 若 `modules/aac-agent/build/libs/aac-agent.jar` 存在，调用 `verify_agent_jar.py` 核对 manifest 和关键类；否则记为 `SKIP`。 |
 
-`python tools/check_all.py --skip-gradle` 与默认命令等效。`python tools/check_all.py --run-gradle` 会额外运行 `:aac-core:test`，优先使用环境变量 `GRADLE` 指定的可执行文件，否则在 `PATH` 中查找 `gradle`。要运行全部四个测试模块，请使用下方的 Gradle Wrapper 命令。
+`python tools/check_all.py --skip-gradle` 与默认命令等效。默认检查包含 Python 语法和 `test_tools.py` 回归测试，也会在 agent JAR 存在时运行 `scan_detection.py` 报告扫描。`python tools/check_all.py --run-gradle` 会额外运行 `:aac-core:test`，优先使用环境变量 `GRADLE` 指定的可执行文件，否则在 `PATH` 中查找 `gradle`。要运行全部四个测试模块，请使用下方的 Gradle Wrapper 命令。
 
 ### 单元测试
 
@@ -77,9 +78,17 @@ Linux / macOS
 ./gradlew :aac-agent:shadowJar :aac-launcher:jar
 ```
 
+## 最近补充的回归覆盖
+
+- `CbBridgeInventoryTest` 覆盖物品名规范化、快捷栏匹配范围，以及盔甲槽位、护甲值和耐久度解析的边界情况。
+- `VanillaBridgeActionTest` 通过测试替身验证 Vanilla bridge 的模块动作路由与游戏 API 调用，不启动真实客户端。
+- `BridgeContractTest` 检查 bridge 声明的接口契约、名称解析和运行时回调形态；当前仓库没有名为 `BridgeHelpersTest` 的测试类。
+- `InlineDispatchIsolationTest` 验证 agent inline dispatch 与游戏类加载隔离；`AgentLogTest` 覆盖 `aac.nolog` 对日志文件和目录创建的抑制。
+- `python tools/test_tools.py` 覆盖工具脚本的解析、翻译、链接、档案、文档统计和 `scan_detection.py` JSON 报告回归。
+
 ## 测试类清单
 
-四个模块的 21 个包共有 **265 个测试类**：`aac-core` 243 个、`aac-game` 15 个、`aac-agent` 3 个、`aac-api` 4 个。统计范围为各模块的 `src/test/java` 目录；每个 `*Test.java` 文件计为一个测试类，按源码中的 `package` 声明分组，`FakeGame.java` 等辅助源码不计入。
+四个测试目录当前共有 **267 个测试类**：`aac-core` 243 个、`aac-game` 17 个、`aac-agent` 3 个、`aac-api` 4 个。统计范围为各模块的 `src/test/java` 目录；每个 `*Test.java` 文件计为一个测试类，按源码中的 `package` 声明分组，`FakeGame.java` 等辅助源码不计入。
 
 下表按包分别计数，父包不含子包。`Modules.ids()` 按注册顺序列出 **99 个互不重复的模块 ID**。英文语言文件 [`en_us.json`](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 有 **441 个顶层键**；`I18nCoverageTest` 比较中英文键集合，并逐个检查模块名称、描述和设置翻译键。
 
@@ -105,18 +114,18 @@ Linux / macOS
 | aac-core | `dev.aac.core.util` | 2 |
 | **aac-core 小计** | | **243** |
 | | | |
-| aac-game | `dev.aac.game` | 15 |
-| **aac-game 小计** | | **15** |
+| aac-game | `dev.aac.game` | 17 |
+| **aac-game 小计** | | **17** |
 | | | |
 | aac-agent | `dev.aac.agent` | 3 |
 | **aac-agent 小计** | | **3** |
 | | | |
 | aac-api | `dev.aac.api` | 4 |
 | **aac-api 小计** | | **4** |
-| **合计** | | **265** |
+| **合计** | | **267** |
 
 <details>
-<summary>展开全部 265 个测试文件的路径</summary>
+<summary>展开全部 267 个测试文件的路径</summary>
 
 每行路径相对于仓库根目录，均以 `modules/` 开头。
 
@@ -367,6 +376,7 @@ modules/aac-core/src/test/java/dev/aac/core/util/ColorUtilTest.java
 modules/aac-game/src/test/java/dev/aac/game/BlockPositionHookTest.java
 modules/aac-game/src/test/java/dev/aac/game/BridgeContractTest.java
 modules/aac-game/src/test/java/dev/aac/game/CbBridgeTargetBindingTest.java
+modules/aac-game/src/test/java/dev/aac/game/CbBridgeInventoryTest.java
 modules/aac-game/src/test/java/dev/aac/game/CbBridgeWorldBindingTest.java
 modules/aac-game/src/test/java/dev/aac/game/CbRoutingTest.java
 modules/aac-game/src/test/java/dev/aac/game/ChatCommandHookTest.java
@@ -377,6 +387,7 @@ modules/aac-game/src/test/java/dev/aac/game/PacketCancelQueueTest.java
 modules/aac-game/src/test/java/dev/aac/game/PacketRenderHookWiringTest.java
 modules/aac-game/src/test/java/dev/aac/game/RenderHookWiringTest.java
 modules/aac-game/src/test/java/dev/aac/game/VanillaBridgeAntiBotTest.java
+modules/aac-game/src/test/java/dev/aac/game/VanillaBridgeActionTest.java
 modules/aac-game/src/test/java/dev/aac/game/WorldRenderCollectionTest.java
 modules/aac-game/src/test/java/dev/aac/game/XrayBlockCancelTest.java
 modules/aac-agent/src/test/java/dev/aac/agent/AgentCoreTest.java

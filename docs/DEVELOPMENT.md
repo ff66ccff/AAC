@@ -25,10 +25,10 @@ Linux 和 macOS 使用 `./gradlew :aac-core:test :aac-game:test :aac-agent:test 
 | 测试目录 | 测试类数量 |
 | --- | ---: |
 | `modules/aac-core/src/test/java` | 243 |
-| `modules/aac-game/src/test/java` | 15 |
+| `modules/aac-game/src/test/java` | 17 |
 | `modules/aac-agent/src/test/java` | 3 |
 | `modules/aac-api/src/test/java` | 4 |
-| **合计** | **265** |
+| **合计** | **267** |
 
 新增或删除测试类后，可在仓库根目录用 Python 重新统计。
 
@@ -59,16 +59,17 @@ python tools/check_all.py
 
 | 顺序 | 命令或步骤 | 检查内容 |
 | --- | --- | --- |
-| 1 | `python tools/verify_profiles.py` | 检查 `config/profiles/*.json` 的结构，以及档案引用的模块 ID 和设置 ID。 |
-| 2 | `python tools/check_i18n.py` | 比较中英文键集合，检查模块名称、描述和设置的翻译键。 |
-| 3 | `python tools/check_links.py` | 检查根目录 `README.md` 和 `docs/*.md` 中的相对链接（含图片）指向的文件或目录是否存在，跳过外部链接和锚点。 |
-| 4 | `python tools/check_docs.py` | 对照 `Modules.ids()` 和 `en_us.json`，核对 `docs/*.md` 中的模块总数和语言键总数。 |
-| 5 | Java 源码静态检查 | 检查模块 ID 是否重复，按 `ModulesTest.SPEC` 核对 `createAll()`、`ids()` 的顺序和模块分类。core 源码中的非 ASCII 行只触发警告。 |
-| 6 | Agent JAR 校验 | JAR 已存在时检查 manifest 和关键类；未构建时显示 `SKIP`。 |
+| 1 | `python tools/test_tools.py` | 运行 Python 工具回归测试，覆盖检查器解析、翻译键、链接、档案、文档统计和 `scan_detection.py` JSON 输出。 |
+| 2 | `python tools/verify_profiles.py` | 检查 `config/profiles/*.json` 的结构，以及档案引用的模块 ID 和设置 ID。 |
+| 3 | `python tools/check_i18n.py` | 比较中英文键集合，检查模块名称、描述和设置的翻译键。 |
+| 4 | `python tools/check_links.py` | 检查根目录 `README.md` 和 `docs/*.md` 中的相对链接（含图片）指向的文件或目录是否存在，跳过外部链接和锚点。 |
+| 5 | `python tools/check_docs.py` | 对照 `Modules.ids()` 和 `en_us.json`，核对 `docs/*.md` 中的模块总数和语言键总数。 |
+| 6 | Java 源码静态检查 | 检查模块 ID 是否重复，按 `ModulesTest.SPEC` 核对 `createAll()`、`ids()` 的顺序和模块分类。core 源码中的非 ASCII 行只触发警告。 |
+| 7 | `scan_detection.py` 报告扫描和 Agent JAR 校验 | JAR 存在时，扫描以 JSON 报告模式运行，发现特征只作提示；同时校验 manifest 和关键类。JAR 不存在时两项均为 `SKIP`。 |
 
 `Modules.ids()` 列出 99 个互不重复的模块 ID。`en_us.json` 和 `zh_cn.json` 的键集合相同，各有 441 个顶层键。`check_docs.py` 默认跳过 `CHANGELOG.md` 和 `VERIFICATION_LOG.md`。要同时核对根目录 `README.md` 中的模块总数，可运行 `python tools/check_docs.py --readme`。测试类数量需用[运行单元测试](#运行单元测试)中的 Python 命令另行统计。
 
-`check_all.py` 先检查 tools Python 语法，再依次运行 `verify_profiles.py`、`check_i18n.py`、`check_links.py`、`check_docs.py`、Java 源码静态检查和 agent JAR 校验；JAR 不存在时显示 `SKIP`。默认跳过 Gradle，等同于 `python tools/check_all.py --skip-gradle`。要额外运行 `:aac-core:test`，使用 `python tools/check_all.py --run-gradle`。脚本优先使用环境变量 `GRADLE` 指定的可执行文件，未设置时在 `PATH` 中查找 `gradle`。两个选项互斥。该选项只运行 core 测试；要测试全部四个模块，请运行上面的 Gradle Wrapper 命令。
+`check_all.py` 先检查 tools Python 语法并运行 `test_tools.py`，再依次运行 `verify_profiles.py`、`check_i18n.py`、`check_links.py`、`check_docs.py`、Java 源码静态检查、`scan_detection.py` 报告扫描和 agent JAR 校验；JAR 不存在时扫描与校验显示 `SKIP`。默认跳过 Gradle，等同于 `python tools/check_all.py --skip-gradle`。要额外运行 `:aac-core:test`，使用 `python tools/check_all.py --run-gradle`。脚本优先使用环境变量 `GRADLE` 指定的可执行文件，未设置时在 `PATH` 中查找 `gradle`。两个选项互斥。该选项只运行 core 测试；要测试全部四个模块，请运行上面的 Gradle Wrapper 命令。
 
 ### 持续集成（CI）
 
@@ -327,7 +328,8 @@ python tools/run_cb_1889.py --seconds 40 --jvm-arg=-javaagent:E:\AAC\modules\aac
 
 | 路径 | 用途 |
 | --- | --- |
-| `tools/check_all.py` | 检查 Python 语法、档案、翻译、相对链接、文档统计、Java 源码和已构建的 agent JAR，参数见[提交前校验](#提交前校验)。 |
+| `tools/check_all.py` | 检查 Python 语法、`test_tools.py` 回归测试、档案、翻译、相对链接、文档统计、Java 源码、`scan_detection.py` 报告和已构建的 agent JAR，参数见[提交前校验](#提交前校验)。 |
+| `tools/test_tools.py` | 用 unittest 回归验证工具脚本的 ID/翻译/链接解析、档案和文档检查及 detection JSON 输出；由 `check_all.py` 自动调用。 |
 | `tools/verify_profiles.py` | 校验 `config/profiles/*.json` 中的模块 ID、设置 ID 和结构。 |
 | `tools/check_i18n.py` | 检查中英文资源覆盖、模块文案和设置翻译键。 |
 | `tools/check_links.py` | 检查根目录 `README.md` 和 `docs/*.md` 中的相对链接，列出目标缺失的链接及其行号。 |
@@ -335,7 +337,7 @@ python tools/run_cb_1889.py --seconds 40 --jvm-arg=-javaagent:E:\AAC\modules\aac
 | `tools/verify_agent_jar.py` | 检查 agent JAR 的 manifest、关键类及测试源码是否误打包。 |
 | `tools/attach_agent.py` | 使用 JDK Attach API 将 agent 加载到已运行的 Java 客户端；适合复现热注入问题。 |
 | `tools/scan_detection.py` | 扫描 agent JAR 的类路径、字符串常量和 manifest；`--source` 可附加扫描 agent/game 源码，`--strict` 对明文属性键返回失败。 |
-| `tools/bench_core.py` | 测量全模块 tick、HUD 格式化和 ESP 投影的微基准，可输出 JSON 并与 baseline 比较；方法和限制见 [BENCHMARKS.md](BENCHMARKS.md)。 |
+| `tools/bench_core.py` | 测量全模块 tick、HUD 格式化和 ESP 投影的微基准，可保存或对比 `tools/bench/baseline.json`；阈值超出时返回失败状态。测量受 JDK、机器负载和编译输出影响，不作为 JMH 或跨机器结论；方法和限制见 [BENCHMARKS.md](BENCHMARKS.md)。 |
 | `tools/run_vanilla_1889.py`、`run_forge_1889.py`、`run_lunar_1889.py`、`run_cb_1889.py` | 用本机已有文件启动相应的 1.8.9 客户端，支持 JVM 参数及日志输出，供集成验证使用。 |
 | `tools/regression/forge-1.8.9.ps1`、`lunar-1.8.9.ps1` | 构建并启动客户端回归流程，检查 agent、桥接、overlay 和 tick 日志；环境已准备时可用 `-SkipBuild`。 |
 | `docs/SMOKE_TEST.md` | 记录 Vanilla、Forge、Lunar、CheatBreaker 的冷启动/热 attach 命令、日志证据和通过标准。 |

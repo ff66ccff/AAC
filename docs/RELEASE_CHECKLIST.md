@@ -27,10 +27,11 @@ python tools/check_links.py
 python tools/check_docs.py
 ```
 
-`check_all.py` 当前依次检查 `tools/` 下 Python 语法、档案、i18n、Markdown 链接、文档数字、Java 源码静态规则，再对已生成的 agent JAR 执行 `scan_detection.py --json` 报告扫描和 `verify_agent_jar.py`；默认跳过 Gradle。扫描结果以 `PASS-INFO` 汇报，须审阅报告而不是把它当作零发现检查。JAR 不存在时，扫描和 JAR 校验会显示 `SKIP`，因此发布验收应先生成 JAR 再运行。`check_links.py` 检查 README 与 `docs/*.md` 的相对 Markdown 链接，`check_docs.py` 核对文档数字。自动检查不能替代 Gradle 模块测试和客户端冒烟。
+`check_all.py` 当前依次检查 `tools/` 下 Python 语法、`test_tools.py` 回归测试、档案、i18n、Markdown 链接、文档数字和 Java 源码静态规则，再对已生成的 agent JAR 执行 `scan_detection.py --json` 报告扫描和 `verify_agent_jar.py`；默认跳过 Gradle。扫描结果以 `PASS-INFO` 汇报，须审阅报告而不是把它当作零发现检查。JAR 不存在时，扫描和 JAR 校验会显示 `SKIP`，因此发布验收应先生成 JAR 再运行。`check_links.py` 检查 README 与 `docs/*.md` 的相对 Markdown 链接，`check_docs.py` 核对文档数字。自动检查不能替代 Gradle 模块测试和客户端冒烟。
 
 - [ ] 三个 Gradle 测试任务和 `:aac-agent:shadowJar` 均成功；确认 `I18nCoverageTest` 没有被跳过。保存测试报告及本次执行结果。
 - [ ] 在生成候选 JAR 后运行 `python tools/check_all.py`，确认 Python 语法、档案、i18n、链接、文档数字和 Java 源码静态检查均为 PASS；检查扫描报告并确认 `verify_agent_jar.py` 为 PASS，不能只看汇总退出码。若扫描或 JAR 校验显示 `SKIP`，先构建 `:aac-agent:shadowJar` 后重跑。该脚本默认跳过 Gradle 测试，不能替代上方的 Gradle 测试任务。
+- [ ] 单独运行 `python tools/test_tools.py`，确认工具回归测试通过；运行 `python tools/scan_detection.py --json` 审阅当前候选 JAR 的 JSON 报告。`check_all.py` 会运行这两类检查（扫描仅在 JAR 存在时运行），但扫描是报告模式，`PASS-INFO` 不表示没有发现项。
 - [ ] 直接运行 `python tools/check_links.py`，确认 README 与 `docs/*.md` 的相对链接均存在。
 - [ ] 运行 `python tools/check_docs.py`，确认 `Modules.ids()` 为 **99 个唯一模块 ID**，英文和中文语言文件各有 **441 个顶层键**且键集合一致。
 - [ ] 确认本次产物 `modules/aac-agent/build/libs/aac-agent.jar` 存在，并用于后续冒烟。
@@ -67,7 +68,7 @@ powershell -ExecutionPolicy Bypass -File tools/regression/forge-1.8.9.ps1
 powershell -ExecutionPolicy Bypass -File tools/regression/lunar-1.8.9.ps1
 ```
 
-Vanilla 和 CB 按 `SMOKE_TEST.md` 使用 `tools/run_vanilla_1889.py`、`tools/run_cb_1889.py`；热 attach 时用 `--seconds 0` 启动并记下脚本输出的 PID，再运行 `python tools/attach_agent.py --pid <PID> --jar modules/aac-agent/build/libs/aac-agent.jar`。CB 与 Lunar 已分别完成冷启动和热 attach 实测；CB 热 attach 重转换 2 个类，Lunar 重转换 8 个类，两端均完成桥接和 overlay 初始化。证据见[CB 热 attach](VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189)、[Lunar 热 attach](VERIFICATION_LOG.md#热-attach-实测lunar-client-189)及[冷启动记录](VERIFICATION_LOG.md#2026-12-29-冷启动-premain-日志摘录)。既有实测不代替候选版本验收。
+Vanilla 和 CB 按 `SMOKE_TEST.md` 使用 `tools/run_vanilla_1889.py`、`tools/run_cb_1889.py`；热 attach 时用 `--seconds 0` 启动并记下脚本输出的 PID，再运行 `python tools/attach_agent.py --pid <PID> --jar modules/aac-agent/build/libs/aac-agent.jar`。CB 与 Lunar 已分别完成冷启动和热 attach 实测；CB 热 attach 重转换 2 个类，Lunar 重转换 8 个类，两端均完成桥接和 overlay 初始化。证据见[CB 热 attach](VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189)、[Lunar 热 attach](VERIFICATION_LOG.md#热-attach-实测lunar-client-189)及[冷启动记录](VERIFICATION_LOG.md#2026-12-29-冷启动-premain-日志摘录)。这些记录只证明注入、初始化及回调运行，不证明背包动作、聊天命令或进世界画面通过；候选版本仍须验收。
 
 - [ ] 每种冷/热注入方式核对 `agent start (premain)` 或 `agent start (hot-inject)` 及目标类 `patched ...`；热 attach 时，目标类已加载且可重转换的情况核对 `retransformed ... class(es)`。当前 CB 与 Lunar 热 attach 实测均通过，但本次候选仍须留存自己的结果。
 - [ ] 核对 root、bridge、overlay 初始化日志；比较同次运行多条 `[AAC] started=true`，确认 `ticks` 增长。检查 HUD 与 ClickGUI 首帧日志及实际画面；CB 同时观察 `renders`，`overlays=0` 不单独判失败。
@@ -75,9 +76,9 @@ Vanilla 和 CB 按 `SMOKE_TEST.md` 使用 `tools/run_vanilla_1889.py`、`tools/r
 
 ## 聊天命令与已知限制
 
-按 [SMOKE_TEST.md 聊天命令回归](SMOKE_TEST.md#聊天命令回归vanilla--forge)，只在 Vanilla/OptiFine（OBF）和 Forge（SRG）1.8.9 单人世界手测 `.help`、`.modules`、`.toggle sprint`（两次）、`.lang zh_cn`、存在/不存在的 `.profile <name>` 及普通聊天。核实命令拦截、反馈和普通聊天行为，并记录 `aac.log`。CB 聊天发送目标已有 hook 插桩记录，但聊天命令端到端行为仍未验证，不得据此宣称 CB 聊天命令可用。
+按 [SMOKE_TEST.md 聊天命令回归](SMOKE_TEST.md#聊天命令回归vanilla--forge)，只在 Vanilla/OptiFine（OBF）和 Forge（SRG）1.8.9 单人世界手测 `.help`、`.modules`、`.toggle sprint`（两次）、`.lang zh_cn`、存在/不存在的 `.profile <name>` 及普通聊天。核实命令拦截、反馈和普通聊天行为，并记录 `aac.log`。CB 聊天发送目标已有 hook 插桩记录，但 `CbBridge.chat()` 为空，命令反馈及聊天发送/放行仍未端到端验证，不得据此宣称 CB 聊天命令可用。`packetReceive` 只接入入站 `handleChat` 通知，不等同于聊天命令接收或过滤功能。
 
-- [ ] 按[验证记录](VERIFICATION_LOG.md)核对本次冒烟证据，并在发布说明和功能描述中引用[仍开放项](KNOWN_ISSUES.md)：世界 3D 绘制尚未完成；CB 准星目标 `hitResult`、实体列表内容和聊天命令端到端行为待验证；Xray/Chams 等进世界表现仍待验证；除已测的 Minecraft 1.8.9 客户端外，其他 Minecraft 版本与 Fabric 未验证。
+- [ ] 按[验证记录](VERIFICATION_LOG.md)核对本次冒烟证据，并在发布说明和功能描述中引用[仍开放项](KNOWN_ISSUES.md)：世界空间 3D 绘制尚未完成；CB 准星目标 `hitResult`、实体列表内容、聊天命令端到端行为及背包护甲动作效果待验证；CB `refill` 尚无自动补货动作；Xray/Chams 等进世界表现仍待验证；除已测的 Minecraft 1.8.9 客户端外，其他 Minecraft 版本与 Fabric 未验证。
 - [ ] 只声明已验证的 Minecraft 1.8.9 客户端范围；1.7.10 及其他版本、Fabric 和未验证的客户端构建不得写成已支持。按 KNOWN_ISSUES.md 同步说明版本扩展尚未完成验证。
 
 ## 版本、变更记录与发布产物
