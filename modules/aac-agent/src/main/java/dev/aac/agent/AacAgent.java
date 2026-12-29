@@ -204,6 +204,9 @@ public final class AacAgent {
         add(specs, HookPlan.vanilla1889(Namespace.OBF));
         // Forge: class name stays net/minecraft/client/Minecraft, methods become func_*
         add(specs, HookPlan.vanilla1889(Namespace.SRG));
+        // Outgoing chat: obfuscated vanilla/OptiFine and SRG-named Forge.
+        addChat(specs, HookPlan.chat1889(Namespace.OBF));
+        addChat(specs, HookPlan.chat1889(Namespace.SRG));
         // Lunar: official names (runTick) and GuiScreen#handleInput
         add(specs, HookPlan.lunar1889());
         // HUD overlay: GuiIngame#renderGameOverlay(float) and GuiScreen#drawScreen(int,int,float)
