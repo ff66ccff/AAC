@@ -44,7 +44,7 @@ Windows 的模块任务同样可使用 Gradle Wrapper 8.10.2 运行。
 | `dev.aac.core.modules` | 模块注册及瞄准、连点、Hit Select、疾跑、Strafe、W-Tap 行为 | 7 |
 | `dev.aac.core.modules.render` | 渲染数学 | 1 |
 | `dev.aac.core.modules.inventory` | 护甲评估 | 1 |
-| `dev.aac.core.command` | 命令注册与解析 | 2 |
+| `dev.aac.core.command` | 命令注册与解析 | 3 |
 | `dev.aac.core.modules.hud` | HUD 格式、布局、Keystrokes、Potion、Armor、TargetInfo、TextGUI 模型 | 7 |
 | `dev.aac.core.ui` | ClickGUI 状态 | 1 |
 | `dev.aac.core.game` | 世界、攻击和受伤事件边沿检测 | 1 |
@@ -52,7 +52,7 @@ Windows 的模块任务同样可使用 Gradle Wrapper 8.10.2 运行。
 | `dev.aac.game` | NameResolver 与 hook/runtime/bridge pipeline | 2 |
 | `dev.aac.mapping` | 映射查询 | 1 |
 | `dev.aac.launcher` | 参数、agent 定位、进程识别 | 3 |
-| **总计** |  | **44** |
+| **总计** |  | **45** |
 
 ## 测试基础设施
 
