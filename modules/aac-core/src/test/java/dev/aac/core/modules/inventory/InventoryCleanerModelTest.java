@@ -57,6 +57,18 @@ public class InventoryCleanerModelTest {
     }
 
     @Test
+    public void nullEntriesDoNotConsumeTheUnknownNameLimit() {
+        List<Entry> entries = Arrays.asList(null, entry(8, null), null, entry(3, "?"));
+
+        List<Entry> result = InventoryCleanerModel.analyze(entries, 1);
+
+        assertEquals(2, result.size());
+        assertCopy(entries.get(1), result.get(0), true);
+        assertCopy(entries.get(3), result.get(1), false);
+        assertArrayEquals(new int[] {3}, InventoryCleanerModel.slotsToDrop(entries, 1));
+    }
+
+    @Test
     public void analysisReplacesStaleFlagsOnCopiesAndPreservesInput() {
         Entry first = new Entry(8, "Pearl", 16, false, true);
         Entry second = new Entry(1, "PEARL", 2, true, false);
