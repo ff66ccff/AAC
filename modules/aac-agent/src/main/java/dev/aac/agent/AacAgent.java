@@ -1,0 +1,220 @@
+package dev.aac.agent;
+
+import dev.aac.api.Environment;
+import dev.aac.api.Namespace;
+
+import java.lang.instrument.Instrumentation;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Agent entry point. Works both as {@code -javaagent} (cold start, transform on load) and
+ * through {@code VirtualMachine.loadAgent} (hot injection into a running client).
+ */
+public final class AacAgent {
+    private static volatile boolean installed;
+    private static volatile Instrumentation instrumentation;
+    private static volatile GameTransformer transformer;
+
+    private AacAgent() {}
+
+    public static void premain(String args, Instrumentation inst) {
+        install(inst, args, "premain");
+        if (!"false".equals(System.getProperty("aac.extendClassPath", "true"))) {
+            extendClassPathProperty();
+        }
+    }
+
+    public static void agentmain(String args, Instrumentation inst) {
+        install(inst, args, "hot-inject");
+        exposeToGameLoaders(inst);
+    }
+
+    /** Self location as a jar file, or null when running from an exploded directory. */
+    static java.io.File agentJar() {
+        try {
+            java.net.URL url = AacAgent.class.getProtectionDomain().getCodeSource().getLocation();
+            if (url == null) return null;
+            java.io.File file = new java.io.File(url.toURI());
+            return file.isFile() && file.getName().endsWith(".jar") ? file : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * Cold start on hosts that build their own class path from {@code java.class.path} after
+     * premain (Lunar's Genesis does exactly that): add the agent jar so the host's class
+     * loader can find the hook classes.
+     */
+    static void extendClassPathProperty() {
+        java.io.File jar = agentJar();
+        if (jar == null) return;
+        String cp = System.getProperty("java.class.path", "");
+        if (cp.contains(jar.getAbsolutePath())) return;
+        System.setProperty("java.class.path", cp.isEmpty() ? jar.getAbsolutePath() : cp + java.io.File.pathSeparator + jar.getAbsolutePath());
+        AgentLog.note("extended java.class.path with agent jar");
+    }
+
+    /**
+     * Hot injection: custom game loaders (Lunar's GenesisClassLoader / IchorClassLoader) index
+     * their class path once at startup, so the agent jar is registered on every loader that
+     * has already defined game classes. Both are {@link java.net.URLClassLoader}s whose
+     * {@code addURL} updates their index.
+     */
+    static void exposeToGameLoaders(Instrumentation inst) {
+        java.io.File jar = agentJar();
+        if (jar == null) return;
+        try {
+            java.net.URL url = jar.toURI().toURL();
+            java.util.IdentityHashMap<ClassLoader, Boolean> seen = new java.util.IdentityHashMap<>();
+            for (Class<?> c : inst.getAllLoadedClasses()) {
+                ClassLoader loader = c.getClassLoader();
+                if (loader == null || loader == ClassLoader.getSystemClassLoader() || seen.containsKey(loader)) continue;
+                if (!(loader instanceof java.net.URLClassLoader)) continue;
+                String n = loader.getClass().getName();
+                boolean gameLoader = n.startsWith("com.moonsworth.lunar.") || n.startsWith("net.minecraft.launchwrapper.")
+                        || c.getName().startsWith("net.minecraft.") || c.getName().startsWith("com.cheatbreaker.");
+                if (!gameLoader) continue;
+                seen.put(loader, Boolean.TRUE);
+                try {
+                    java.lang.reflect.Method add = loader.getClass().getMethod("addURL", java.net.URL.class);
+                    add.invoke(loader, url);
+                    AgentLog.info("registered agent jar on loader " + n);
+                } catch (Throwable t) {
+                    AgentLog.warn("could not register agent jar on loader " + n + ": " + t);
+                }
+            }
+        } catch (Throwable t) {
+            AgentLog.warn("exposeToGameLoaders failed: " + t);
+        }
+    }
+
+    public static Instrumentation instrumentation() {
+        return instrumentation;
+    }
+
+    public static GameTransformer transformer() {
+        return transformer;
+    }
+
+    static synchronized void install(Instrumentation inst, String args, String mode) {
+        if (installed) return;
+        installed = true;
+        instrumentation = inst;
+        AgentLog.start(mode);
+        try {
+            // Append the agent jar to the bootstrap class loader so that Hooks / GameRuntime
+            // are the SAME classes no matter which loader defines the Minecraft classes
+            // (LaunchClassLoader, Lunar's Genesis loader, the system loader, ...).
+            appendToBootstrap(inst);
+            List<String> loaded = new ArrayList<>();
+            for (Class<?> c : inst.getAllLoadedClasses()) loaded.add(c.getName());
+            Environment env = HookPlan.detectEnvironment(loaded);
+            AgentLog.info("detected environment: " + env + " (java " + System.getProperty("java.version") + ")");
+
+            Map<String, List<HookSpec>> specs = buildSpecs();
+            if (specs.isEmpty()) AgentLog.warn("no hook plan");
+
+            GameTransformer t = new GameTransformer(inst);
+            t.setSpecs(specs);
+            transformer = t;
+            inst.addTransformer(t, true);
+            AgentLog.info("plan: " + describe(specs));
+            t.retransformLoaded(inst);
+            dev.aac.game.GameBootstrap.attachToAgent();
+            AgentLog.info("AAC agent installed (" + mode + "), retransformable=" + inst.isRetransformClassesSupported());
+        } catch (Throwable t) {
+            AgentLog.error("agent install failed", t);
+        }
+    }
+
+    private static void appendToBootstrap(Instrumentation inst) {
+        try {
+            java.net.URL url = AacAgent.class.getProtectionDomain().getCodeSource().getLocation();
+            if (url == null) return;
+            java.io.File file = new java.io.File(url.toURI());
+            if (file.isFile() && file.getName().endsWith(".jar")) {
+                inst.appendToBootstrapClassLoaderSearch(new java.util.jar.JarFile(file));
+                AgentLog.info("appended agent jar to bootstrap search: " + file.getName());
+            }
+        } catch (Throwable t) {
+            AgentLog.warn("bootstrap append skipped: " + t);
+        }
+    }
+
+    /** Logs a one-line runtime summary every few seconds so integration runs are observable. */
+    private static void startStatsThread() {
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    while (true) {
+                        Thread.sleep(5000L);
+                        dev.aac.game.GameRuntime rt = dev.aac.game.GameRuntime.get();
+                        AgentLog.info("stats: " + rt.summary());
+                    }
+                } catch (InterruptedException ignored) {
+                }
+            }
+        }, "AAC-Stats");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /**
+     * All 1.8.9 tick variants we know how to find. The list is intentionally namespace
+     * complete: vanilla/OptiFine keep obfuscated class names ({@code ave}) while Forge
+     * deobfuscates class names to {@code net.minecraft.client.Minecraft} and renames members
+     * to SRG ({@code func_71407_l}); Lunar uses the official names ({@code runTick}). The
+     * patcher only touches a class whose method actually matches, so listing every variant
+     * costs nothing and removes the need to guess the environment before the game loads.
+     */
+    public static Map<String, List<HookSpec>> buildSpecs() {
+        Map<String, List<HookSpec>> specs = new LinkedHashMap<>();
+        // Vanilla / OptiFine: net.minecraft.client.Minecraft -> ave, runTick -> s
+        add(specs, HookPlan.vanilla1889(Namespace.OBF));
+        // Forge: class name stays net/minecraft/client/Minecraft, methods become func_*
+        add(specs, HookPlan.vanilla1889(Namespace.SRG));
+        // Lunar: official names (runTick) and GuiScreen#handleInput
+        add(specs, HookPlan.lunar1889());
+        // Known CheatBreaker class (tick method is resolved by CBResolver at class load).
+        add(specs, HookPlan.cheatbreaker1889("IllIlIIllIIIlllIlIlIlIlll", null, "()V"));
+        return specs;
+    }
+
+    private static void add(Map<String, List<HookSpec>> specs, List<HookPlan.Target> targets) {
+        for (HookPlan.Target target : targets) {
+            List<HookSpec> list = specs.get(target.owner);
+            if (list == null) {
+                list = new ArrayList<>();
+                specs.put(target.owner, list);
+            }
+            boolean duplicate = false;
+            for (HookSpec h : list) {
+                if (h.methodName.equals(target.method) && h.descriptor.equals(target.descriptor)) duplicate = true;
+            }
+            if (!duplicate) {
+                list.add(new HookSpec(target.owner, target.method, target.descriptor, target.point,
+                        target.hook, "(Ljava/lang/Object;)V", new int[]{0}, false));
+            }
+        }
+    }
+
+    private static String describe(Map<String, List<HookSpec>> specs) {
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, List<HookSpec>> e : specs.entrySet()) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(e.getKey()).append(" [");
+            for (int i = 0; i < e.getValue().size(); i++) {
+                if (i > 0) sb.append("+");
+                sb.append(e.getValue().get(i).methodName).append(e.getValue().get(i).descriptor);
+            }
+            sb.append("]");
+        }
+        return sb.toString();
+    }
+}

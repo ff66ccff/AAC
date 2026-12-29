@@ -1,0 +1,6 @@
+# mcpClass	cbClass  (1.8.9, CheatBreaker master)
+C	net/minecraft/client/Minecraft	IllIlIIllIIIlllIlIlIlIlll
+C	Start	Start
+C	net/minecraft/client/gui/GuiScreen	IlllllIIIlIlIlIlIIlllIlIl
+C	net/minecraft/client/gui/GuiIngame	IlIIlllllIlIllIIIlIIIIIll
+C	net/minecraft/client/renderer/EntityRenderer	IllllIIIIlIIIlIlIlIlllIIl

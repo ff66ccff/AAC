@@ -1,0 +1,12 @@
+.gradle/
+build/
+**/build/
+out/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+run/
+.codex-orchestrator/state.json
+.codex-orchestrator/state.json.*
+*.log

@@ -1,0 +1,480 @@
+<!doctype html>
+<!-- AAC ClickGUI · 1280×720 reference canvas; 56/280/460 px columns; 12 px glass surfaces;
+     mint interaction, cyan focus, violet details; 120/180 ms ease-out; system UI font stack. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AAC · ClickGUI</title>
+<style>
+:root {
+  color-scheme: dark; --bg:#0B1020; --panel:#111827; --deep:#0F172A; --mint:#34D399;
+  --cyan:#67E8F9; --violet:#A78BFA; --ink:#E5E7EB; --muted:#94A3B8; --line:rgba(255,255,255,.08);
+  --radius:12px; --shadow:0 16px 40px rgba(3,7,18,.35); --fast:120ms ease-out; --slow:180ms ease-out;
+  --mono:ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-family:system-ui,"Segoe UI","Microsoft YaHei",sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:#060913;color:var(--ink);overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button,a,input,select{-webkit-tap-highlight-color:transparent}
+button{cursor:pointer}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+button:disabled{cursor:default}
+svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+.stage{width:1280px;height:720px;position:absolute;left:50%;top:50%;overflow:hidden;isolation:isolate;background:var(--bg);transform:translate(-50%,-50%) scale(var(--scale,1))}
+.scene{position:absolute;inset:0;z-index:-2;overflow:hidden;pointer-events:none;background:radial-gradient(ellipse at 76% 35%,#775270 0,transparent 45%),linear-gradient(174deg,#111a35 3%,#29364e 28%,#685271 54%,#172638 68%)}
+.scene::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 61% 38%,transparent 23%,rgba(6,10,24,.41) 96%),linear-gradient(0deg,#0b102085,transparent 26%);z-index:1}
+.stars{position:absolute;left:88px;top:74px;width:2px;height:2px;background:#d6d6f18c;box-shadow:55px 83px #a8beda66,117px 16px #c3b0e990,212px 71px #f0cbd55c,415px -20px #c3b0e97a,596px 42px #ecc9e37d,726px 23px #dabbdb67,895px 16px #e9c1d092,1138px 49px #e9c1d092,1063px 101px #f9cadf73}
+.sun{position:absolute;left:944px;top:144px;width:99px;height:99px;background:linear-gradient(#ffd8bc,#e998a3);box-shadow:0 0 64px 12px #e8a9ae50,0 0 0 10px #e4a0bc10}
+.cloud{position:absolute;height:11px;background:#d4a7c535;box-shadow:32px -10px #d4a7c51c,-21px 10px #d4a7c51c}
+.cloud.a{left:706px;top:190px;width:180px}.cloud.b{left:1000px;top:237px;width:170px}.cloud.c{left:128px;top:217px;width:106px;opacity:.57}
+.ridge{position:absolute;inset:0}
+.ridge.far{background:linear-gradient(170deg,#625b7d 20%,#353852 70%);clip-path:polygon(0 43%,6% 43%,6% 39%,11% 39%,11% 34%,17% 34%,17% 36%,21% 36%,21% 42%,25% 42%,25% 46%,30% 46%,30% 42%,35% 42%,35% 38%,41% 38%,41% 43%,46% 43%,46% 47%,53% 47%,53% 43%,59% 43%,59% 36%,64% 36%,64% 31%,69% 31%,69% 34%,74% 34%,74% 40%,80% 40%,80% 44%,87% 44%,87% 38%,91% 38%,91% 33%,95% 33%,95% 40%,100% 40%,100% 69%,0 69%)}
+.ridge.near{background:repeating-linear-gradient(90deg,transparent 0 54px,#101b2a1f 54px 56px),linear-gradient(165deg,#334b5b 27%,#202f47 65%);clip-path:polygon(0 47%,9% 47%,9% 42%,14% 42%,14% 47%,20% 47%,20% 50%,26% 50%,26% 54%,31% 54%,31% 57%,36% 57%,36% 60%,42% 60%,42% 56%,46% 56%,46% 53%,52% 53%,52% 57%,60% 57%,60% 52%,66% 52%,66% 55%,77% 55%,77% 50%,82% 50%,82% 46%,88% 46%,88% 48%,93% 48%,93% 43%,100% 43%,100% 81%,0 81%)}
+.water{position:absolute;inset:52% 0 0;background:repeating-linear-gradient(0deg,transparent 0 17px,#c3e8ee16 18px,transparent 20px 31px),linear-gradient(173deg,#7c637d,#27505d 47%,#173747 82%)}
+.water::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 48%,#ebbbac3d 75%,transparent 83%);clip-path:polygon(76% 0,78% 0,78% 13%,83% 13%,83% 22%,78% 22%,78% 35%,84% 35%,84% 39%,72% 39%,72% 58%,87% 58%,87% 68%,62% 68%,62% 90%,40% 90%,40% 93%,58% 93%,58% 100%,80% 100%,80% 75%,87% 75%,87% 43%,73% 43%,73% 24%,76% 24%)}
+.bank{position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 64px,#060d2b2a 65px 67px),repeating-linear-gradient(0deg,transparent 0 27px,#060d2b25 28px 30px),linear-gradient(175deg,#43605f 52%,#172e3c 85%);}
+.bank.left{clip-path:polygon(0 54%,15% 54%,15% 58%,24% 58%,24% 63%,31% 63%,31% 67%,23% 67%,23% 73%,38% 73%,38% 79%,31% 79%,31% 85%,40% 85%,40% 91%,49% 91%,49% 100%,0 100%)}
+.bank.right{clip-path:polygon(100% 57%,93% 57%,93% 61%,88% 61%,88% 66%,91% 66%,91% 71%,84% 71%,84% 77%,88% 77%,88% 83%,78% 83%,78% 90%,68% 90%,68% 96%,60% 96%,60% 100%,100% 100%)}
+.block{position:absolute;left:var(--x);top:var(--y);width:var(--w,70px);height:var(--h,37px);background:#23384a;box-shadow:inset -16px 0 #15283980}
+.block::before{content:"";position:absolute;left:0;right:0;top:-15px;height:15px;background:#4a6668;clip-path:polygon(18% 0,100% 0,100% 100%,0 100%)}
+.block::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 38%,#65788722 38% 51%,transparent 51%) 0 12px/100% 7px no-repeat}
+.pine{position:absolute;left:var(--x);top:var(--y);width:60px;height:94px;transform:scale(var(--s,1));transform-origin:bottom center;background:linear-gradient(90deg,#344046 50%,#263037 50%) center bottom/10px 27px no-repeat}
+.pine::before{content:"";position:absolute;inset:0 0 17px;background:linear-gradient(90deg,#325654 50%,#233e46 50%);clip-path:polygon(40% 0,60% 0,60% 15%,70% 15%,70% 34%,82% 34%,82% 57%,92% 57%,92% 77%,100% 77%,100% 100%,0 100%,0 77%,8% 77%,8% 57%,18% 57%,18% 34%,30% 34%,30% 15%,40% 15%)}
+.glass{background:linear-gradient(145deg,rgba(17,24,39,.96),rgba(15,23,42,.88));border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);backdrop-filter:blur(16px)}
+.brand{display:flex;align-items:center;gap:10px;white-space:nowrap}
+.mark{position:relative;width:31px;height:31px;border:1px solid #34d39940;border-radius:9px;background:#34d39913;color:var(--mint);display:grid;place-items:center}
+.mark svg{width:18px;height:18px;stroke-width:1.7}
+.mark::after{content:"";position:absolute;right:4px;top:4px;width:4px;height:4px;border-radius:50%;background:var(--mint);box-shadow:0 0 8px var(--mint)}
+.brand strong{font-size:16px;font-weight:750;letter-spacing:.07em;color:#f0f5fc}
+.brand span.sep{color:#526780;margin:0 5px}
+.brand small{font-size:12px;color:#b6c4d6}
+.lang{display:flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--line);border-radius:8px;background:#0b10208c}
+.lang button{color:var(--muted);border:0;border-radius:5px;background:transparent;padding:5px 7px;line-height:14px;font-size:11px;white-space:nowrap;transition:background var(--fast),color var(--fast)}
+.lang button:hover{color:var(--ink)}
+.lang button[aria-pressed="true"]{background:#34d3991e;color:#78e9be}
+.lang i{width:1px;height:11px;background:var(--line)}
+.micro{font:10px/1.35 var(--mono);letter-spacing:.12em;text-transform:uppercase}
+kbd{font:11px/1 var(--mono);border:1px solid #7892b044;background:#0b1324;border-radius:5px;padding:5px 7px;color:#c7d4e3;white-space:nowrap;box-shadow:0 1px 0 #070b15}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.context{position:absolute;left:228px;right:228px;top:52px;display:flex;justify-content:space-between;align-items:center;color:#bec9df}
+.context .tag{display:flex;align-items:center;gap:8px;color:#d9e1ef}.context .tag b{height:1px;width:20px;background:var(--mint)}
+.context .world{color:#e0d1e1}.context .world::before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:#e8adbf;margin:0 8px 2px;box-shadow:0 0 8px #e8adbf}
+.shell{position:absolute;left:228px;top:78px;width:824px}
+.top{height:61px;display:flex;align-items:center;justify-content:space-between;padding:0 13px 0 16px}
+.toolbar{display:flex;align-items:center;gap:8px}
+.field,.search,.bind{background:#0b1324;border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:12px;min-height:33px}
+.field{color:#d3deec;appearance:none;padding:0 29px 0 10px;cursor:pointer;outline-offset:2px;width:100%}
+.select{position:relative;display:block}.select::after{content:"";pointer-events:none;position:absolute;right:12px;top:calc(50% - 4px);width:6px;height:6px;border-right:1.5px solid #9fb0c6;border-bottom:1.5px solid #9fb0c6;transform:rotate(45deg)}
+.search{width:164px;display:flex;align-items:center;gap:7px;padding:0 9px;color:#a9b9cd}
+.search:focus-within{border-color:#67e8f973}.search svg{width:14px;height:14px;flex:none}
+.search input{background:none;border:0;outline:none;width:100%;min-width:0;font-size:12px}.search input::placeholder{color:var(--muted)}
+.workspace{margin-top:12px;display:grid;grid-template-columns:56px 280px 460px;gap:14px;height:472px}
+.rail{padding:8px 0;display:flex;flex-direction:column;align-items:center;gap:7px}
+.nav-button{position:relative;width:40px;height:39px;border:1px solid transparent;border-radius:9px;background:transparent;color:#9aacc6;display:grid;place-items:center;transition:background var(--fast),color var(--fast),border-color var(--fast)}
+.nav-button:hover{background:#ffffff0c;color:var(--ink)}
+.nav-button[aria-pressed="true"]{background:#34d39919;border-color:#34d39928;color:#63e3b3}
+.nav-button[aria-pressed="true"]::before{content:"";position:absolute;left:-9px;width:3px;height:19px;border-radius:0 3px 3px 0;background:var(--mint);box-shadow:0 0 12px #34d399d9}
+.nav-button:last-child{margin-top:auto}
+.modules,.inspector{min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.list-head{padding:16px 13px 11px;display:flex;justify-content:space-between;align-items:flex-end}
+.eyebrow{color:var(--mint);display:block;margin-bottom:5px}
+h1,h2,h3,p{margin:0}
+.list-head h1{font-size:22px;letter-spacing:-.04em;line-height:1.1}
+.count,.index{color:#abbad0;border:1px solid var(--line);border-radius:6px;background:#ffffff06;padding:4px 6px;font-size:9px;white-space:nowrap}
+.cards{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#40536c transparent;padding:0 9px 8px 11px;flex:1;min-height:0}
+.card{position:relative;min-height:64px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;margin-bottom:6px;padding:0 9px 0 10px;border-radius:9px;background:#ffffff04;border:1px solid var(--line);transition:background var(--fast),border-color var(--fast)}
+.card:last-child{margin-bottom:0}
+.card:hover{background:#ffffff09}.card.selected{border-color:#34d39977;background:linear-gradient(110deg,#285b523c,#13253bc9)}
+.card-main{padding:7px 0;display:block;text-align:left;border:0;min-width:0;background:none}
+.card-main:focus-visible::before{outline:2px solid var(--cyan);outline-offset:1px}
+.card-main::before{content:"";position:absolute;inset:0;border-radius:8px;z-index:0}
+.card-main strong,.card-main small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card-main strong{font-size:13px;font-weight:650}.card-main small{margin-top:4px;color:#a6b5ca;font-size:11px}
+.card-actions{z-index:1;display:grid;justify-items:end;gap:4px}
+.card-actions kbd{font-size:9px;padding:3px 5px;color:#b1c1d7}
+.switch{width:34px;height:18px;position:relative;border:1px solid #6b829352;border-radius:99px;background:#243249;flex:none;transition:background var(--fast),border-color var(--fast)}
+.switch::before{content:"";position:absolute;top:3px;left:3px;width:10px;height:10px;border-radius:50%;background:#a8b9cb;transition:transform var(--fast),background var(--fast)}
+.switch[aria-checked="true"]{border-color:#34d3998c;background:#34d3993b}.switch[aria-checked="true"]::before{background:#77ebbc;transform:translateX(16px);box-shadow:0 0 8px #34d39960}
+.inspector-head{display:flex;align-items:flex-start;gap:12px;padding:17px 16px 15px;border-bottom:1px solid var(--line)}
+.inspector-icon{display:grid;place-items:center;width:40px;height:40px;background:#67e8f913;color:var(--cyan);border:1px solid #67e8f92b;border-radius:9px;flex:none}
+.inspector-title{min-width:0;flex:1}.inspector-title h2{font-size:23px;letter-spacing:-.035em;line-height:1.1}
+.inspector-title p{margin-top:5px;font-size:12px;color:#acbad1}
+.setting-list{padding:3px 16px;overflow:auto;scrollbar-width:thin;flex:1;animation:reveal var(--slow)}
+@keyframes reveal{from{opacity:.65;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+.setting{min-height:70px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) 175px;align-items:center;gap:12px}
+.setting:last-child{border-bottom:0}.setting strong{font-size:13px;font-weight:620}.setting p{margin-top:4px;font-size:11px;line-height:1.35;color:#a6b5ca}
+.control{display:flex;justify-content:flex-end;align-items:center;gap:9px;min-width:0}.control .select{min-width:128px}
+input[type="range"]{appearance:none;width:120px;height:4px;margin:0 2px 0 0;border-radius:99px;background:linear-gradient(90deg,var(--mint) var(--fill),#2a3950 var(--fill));cursor:pointer}
+input[type="range"]::-webkit-slider-thumb{appearance:none;width:12px;height:12px;border-radius:50%;background:#92f5cf;box-shadow:0 0 0 3px #34d39927}
+input[type="range"]::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:#92f5cf;box-shadow:0 0 0 3px #34d39927}
+output,.hex{font:11px/1 var(--mono);color:#bbd7e8;min-width:39px;text-align:right;white-space:nowrap}
+.swatch{width:34px;height:26px;padding:2px;border:1px solid #64748b70;border-radius:6px;background:#0b1324;cursor:pointer}
+.swatch::-webkit-color-swatch-wrapper{padding:0}.swatch::-webkit-color-swatch,.swatch::-moz-color-swatch{border:0;border-radius:3px}
+.inspector-foot{min-height:61px;border-top:1px solid var(--line);padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;background:#0b13244a}
+.key-copy{display:flex;align-items:center;gap:8px;font-size:12px;color:#c5d3e5}.key-copy svg{width:16px;height:16px;color:var(--violet)}
+.bind{min-width:104px;padding:0 9px;transition:border-color var(--fast);font-size:11px}.bind:hover,.bind.listening{border-color:#a78bfa8a}.bind.listening{color:#cfbbff}
+.empty{padding:26px 10px;color:var(--muted);font-size:13px}.inspector>[hidden]{display:none}
+.stage-foot{position:absolute;left:228px;right:228px;top:641px;display:flex;justify-content:space-between;align-items:center}
+.preview-id{color:#bacbdc;text-shadow:0 1px 3px #000}
+.hud-link{display:flex;align-items:center;gap:8px;padding:8px 10px;color:#c9d9eb;font-size:11px;border-radius:8px;transition:border-color var(--fast),background var(--fast)}
+.hud-link:hover{border-color:#67e8f979;background:#112438}.hud-link svg{width:13px;height:13px;color:var(--cyan)}.hud-link b{font-weight:650;color:#e5f2fd}
+</style>
+</head>
+<body>
+<div class="stage">
+<div class="scene" aria-hidden="true">
+  <i class="stars"></i><i class="sun"></i><i class="cloud a"></i><i class="cloud b"></i><i class="cloud c"></i>
+  <i class="water"></i><i class="ridge far"></i><i class="ridge near"></i><i class="bank left"></i><i class="bank right"></i>
+  <i class="block" style="--x:3px;--y:496px;--w:110px;--h:71px"></i><i class="block" style="--x:86px;--y:518px;--w:110px"></i>
+  <i class="block" style="--x:12px;--y:635px;--w:174px;--h:87px"></i><i class="block" style="--x:138px;--y:669px;--w:113px;--h:58px"></i>
+  <i class="block" style="--x:1163px;--y:465px;--w:128px;--h:57px"></i><i class="block" style="--x:1120px;--y:583px;--w:137px;--h:38px"></i>
+  <i class="block" style="--x:1097px;--y:657px;--w:183px;--h:66px"></i>
+  <i class="pine" style="--x:43px;--y:393px;--s:1.38"></i><i class="pine" style="--x:118px;--y:429px;--s:.9"></i>
+  <i class="pine" style="--x:244px;--y:457px;--s:.63"></i><i class="pine" style="--x:1109px;--y:394px;--s:.82"></i>
+  <i class="pine" style="--x:1180px;--y:364px;--s:1.46"></i><i class="pine" style="--x:1220px;--y:477px;--s:1.15"></i>
+</div>
+<div class="context micro"><span class="tag"><b aria-hidden="true"></b><span data-copy="context">INTERFACE / CLICKGUI</span></span><span class="world" data-copy="world">WORLD PREVIEW</span></div>
+<main class="shell">
+  <header class="top glass">
+    <div class="brand"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4 18 7.8-13L20 18M8 14h8m-5.9 4 1.7-3 1.8 3"/></svg></span><div><strong>AAC</strong><span class="sep">·</span><small>Aether Assist Client</small></div></div>
+    <div class="toolbar">
+      <label class="select"><select id="profile" class="field" aria-label="Profile"></select></label>
+      <label class="search"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg><input id="query" type="search" placeholder="Search modules…" aria-label="Search modules" autocomplete="off"></label>
+      <div class="lang" role="group" aria-label="Language"><button type="button" lang="en" data-lang="en" aria-pressed="true">EN</button><i aria-hidden="true"></i><button type="button" lang="zh-CN" data-lang="zh" aria-pressed="false">中文</button></div>
+    </div>
+  </header>
+  <div class="workspace">
+    <nav class="rail glass" aria-label="Categories"></nav>
+    <section class="modules glass" aria-labelledby="list-title">
+      <div class="list-head"><div><span class="eyebrow micro" data-copy="modules">MODULES</span><h1 id="list-title">Combat</h1></div><span class="count micro" aria-live="polite"></span></div>
+      <div class="cards"></div>
+    </section>
+    <section class="inspector glass" aria-label="Module settings">
+      <header class="inspector-head"><span class="inspector-icon" aria-hidden="true"></span><div class="inspector-title"><span class="eyebrow micro" data-copy="configuration">CONFIGURATION</span><h2></h2><p></p></div><span class="index micro"></span></header>
+      <div class="setting-list"></div>
+      <footer class="inspector-foot"><span class="key-copy"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h1m4 0h2m4 0h1M7 14h10"/></svg><span data-copy="key">Activation bind</span></span><button type="button" class="bind"></button></footer>
+    </section>
+  </div>
+</main>
+<footer class="stage-foot">
+  <span class="preview-id micro" data-copy="preview">AAC DESIGN PREVIEW &nbsp; / &nbsp; 1280 × 720</span>
+  <a class="hud-link glass" href="hud-editor.html"><kbd>Right Shift</kbd><b data-copy="hud">HUD Editor</b><span aria-hidden="true">·</span><span data-copy="drag">drag widgets</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
+</footer>
+</div>
+<script>
+const stage = document.querySelector('.stage');
+function fit() {
+  const scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+  stage.style.setProperty('--scale', scale);
+}
+window.addEventListener('resize', fit);
+fit();
+const languageButtons = [...document.querySelectorAll('[data-lang]')];
+let lang = new URLSearchParams(location.search).get('lang') === 'zh' ? 'zh' : 'en';
+const pick = pair => pair[lang === 'zh' ? 1 : 0];
+function updateLanguageButtons() {
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  document.querySelector('.lang').setAttribute('aria-label', pick(['Language', '语言']));
+  languageButtons.forEach(button => button.setAttribute('aria-pressed', button.dataset.lang === lang));
+}
+const bi = (en, zh) => [en, zh];
+const range = (name, hint, value, min, max, step = 1, unit = '') => ({type:'range', name, hint, value, min, max, step, unit});
+const menu = (name, hint, ...options) => ({type:'menu', name, hint, value:0, options});
+const toggle = (name, hint, value = false) => ({type:'toggle', name, hint, value});
+const color = (name, hint, value) => ({type:'color', name, hint, value});
+const moduleDef = (id, name, desc, key, enabled, ...settings) => ({id,name,desc,key,enabled,settings});
+const categories = [
+  {id:'combat', name:bi('Combat','战斗'), modules:[
+    moduleDef('aim',bi('Aim Assist','瞄准辅助'),bi('Subtle crosshair correction.','为准星提供轻微修正。'),'RShift',true,
+      range(bi('Assist strength','辅助强度'),bi('Intensity of crosshair correction.','调整准星修正幅度。'),42,0,100,1,'%'),
+      menu(bi('Target priority','目标优先级'),bi('Choose how targets are sorted.','选择目标排序方式。'),bi('Closest angle','最小夹角'),bi('Nearest','最近距离'),bi('Lowest health','最低生命值')),
+      toggle(bi('Only while aiming','仅在瞄准时'),bi('Require manual aim input.','仅在手动瞄准时生效。'),true),
+      color(bi('Indicator color','指示器颜色'),bi('Tint of the preview marker.','设置预览标记的色调。'),'#67e8f9')),
+    moduleDef('click',bi('Auto Clicker','自动连点'),bi('Repeat clicks at a set pace.','按设定节奏重复点击。'),'C',false,
+      range(bi('Click rate','点击频率'),bi('Set clicks per second.','设置每秒点击次数。'),8,1,16,1,' CPS'),
+      menu(bi('Input','输入'),bi('Choose a mouse button.','选择鼠标按钮。'),bi('Primary','主键'),bi('Secondary','副键'))),
+    moduleDef('reach',bi('Reach','触及距离'),bi('Tune the interaction distance.','调整交互距离。'),'R',false,
+      range(bi('Distance','距离'),bi('Set the reach preview.','设置距离预览值。'),3,2,5,.1,' m'),
+      toggle(bi('Show indicator','显示指示'),bi('Display the range indicator.','显示范围指示器。'))),
+    moduleDef('velocity',bi('Velocity','击退速度'),bi('Adjust the knockback response.','调整击退响应。'),'V',true,
+      range(bi('Horizontal','水平'),bi('Horizontal response level.','水平响应幅度。'),70,0,100,1,'%'),
+      range(bi('Vertical','垂直'),bi('Vertical response level.','垂直响应幅度。'),100,0,100,1,'%')),
+    moduleDef('select',bi('Hit Select','攻击选择'),bi('Select when a hit is attempted.','选择尝试攻击的时机。'),'H',false,
+      menu(bi('Timing','时机'),bi('Choose a timing preference.','选择时机偏好。'),bi('Balanced','均衡'),bi('Delayed','延后')),
+      toggle(bi('Show status','显示状态'),bi('Show a small status marker.','显示小型状态标记。'),true)),
+    moduleDef('wtap',bi('W-Tap','前进键重按'),bi('Configure sprint reset timing.','调整疾跑重置节奏。'),'T',true,
+      range(bi('Release delay','松开延迟'),bi('Length of the release window.','设置松开按键的时间。'),85,20,180,5,' ms'),
+      toggle(bi('Show feedback','显示反馈'),bi('Display a timing cue.','显示时机提示。')))
+  ]},
+  {id:'movement',name:bi('Movement','移动'),modules:[
+    moduleDef('sprint',bi('Sprint','疾跑'),bi('Keep sprint controls consistent.','保持疾跑控制一致。'),'G',true,
+      menu(bi('Mode','模式'),bi('Choose how sprint is held.','设置疾跑保持方式。'),bi('Hold','按住'),bi('Toggle','切换')),
+      toggle(bi('Show status','显示状态'),bi('Show the sprint indicator.','显示疾跑指示。'),true)),
+    moduleDef('sneak',bi('Toggle Sneak','切换潜行'),bi('Latch the crouch input.','保持潜行输入。'),'LShift',false,
+      toggle(bi('Release on menu','菜单中松开'),bi('Clear the latch in menus.','打开菜单时取消潜行。'),true),
+      menu(bi('Indicator position','指示位置'),bi('Place the state label.','选择状态标签的摆放位置。'),bi('Top left','左上'),bi('Bottom left','左下'))),
+    moduleDef('autoWalk',bi('Auto Walk','自动行走'),bi('Keep forward input active.','保持向前输入。'),'J',false,
+      toggle(bi('Pause in menus','菜单中暂停'),bi('Suspend input on menus.','打开菜单时暂停输入。'),true),
+      toggle(bi('Show status','显示状态'),bi('Add a movement status chip.','显示移动状态胶囊。'),true)),
+    moduleDef('smooth',bi('Smooth Camera','平滑镜头'),bi('Soften camera movement.','让镜头转动更平滑。'),'K',false,
+      range(bi('Smoothing','平滑度'),bi('Blend camera movement.','调整镜头移动的平滑度。'),60,0,100,1,'%'),
+      toggle(bi('Only in third person','仅限第三人称'),bi('Keep first-person movement unchanged.','保持第一人称视角不变。')))
+  ]},
+  {id:'render',name:bi('Render','渲染'),modules:[
+    moduleDef('gamma',bi('Fullbright','高亮画面'),bi('Lift dark areas of the scene.','提亮场景中的暗部。'),'B',false,
+      range(bi('Brightness','亮度'),bi('Set the preview intensity.','设置预览强度。'),72,0,100,1,'%'),
+      toggle(bi('Smooth transition','平滑过渡'),bi('Fade between levels.','在亮度级别之间平滑切换。'),true)),
+    moduleDef('outline',bi('Block Outline','方块轮廓'),bi('Restyle the selected block.','调整选中方块的轮廓。'),'O',true,
+      color(bi('Outline tint','轮廓颜色'),bi('Choose an outline color.','选择轮廓的色调。'),'#34d399'),
+      range(bi('Thickness','线宽'),bi('Set the preview line width.','设置预览线宽。'),2,1,4,1,' px')),
+    moduleDef('zoom',bi('Zoom','缩放视野'),bi('Narrow the field of view.','缩小视野范围。'),'Z',false,
+      range(bi('Zoom factor','缩放倍率'),bi('Choose a magnification level.','选择放大倍率。'),3,1,6,.5,'×'),
+      toggle(bi('Ease in','缓入'),bi('Animate the field of view.','为视野变化加入动效。'),true)),
+    moduleDef('particles',bi('Particles','粒子效果'),bi('Control ambient particle density.','调整环境粒子的密度。'),'P',true,
+      range(bi('Density','密度'),bi('Set relative particle density.','设置相对粒子密度。'),65,0,100,1,'%'),
+      menu(bi('Preset','预设'),bi('Choose a visual preset.','选择视觉预设。'),bi('Balanced','均衡'),bi('Minimal','精简'))),
+    moduleDef('crosshair',bi('Crosshair','准星'),bi('Style the center marker.','设置屏幕中央的标记。'),'X',true,
+      menu(bi('Shape','形状'),bi('Choose a center marker.','选择中央标记的形状。'),bi('Classic','经典'),bi('Dot','圆点')),
+      color(bi('Crosshair tint','准星颜色'),bi('Set the marker color.','设置准星的色调。'),'#a78bfa'))
+  ]},
+  {id:'world',name:bi('World','世界'),modules:[
+    moduleDef('time',bi('Time Display','时间显示'),bi('Preview a world time overlay.','预览世界时间浮层。'),'N',true,
+      menu(bi('Format','格式'),bi('Choose how time is displayed.','选择时间的显示格式。'),bi('24 hour','24 小时制'),bi('12 hour','12 小时制')),
+      toggle(bi('Show day count','显示天数'),bi('Include the world day number.','显示世界中的第几天。'))),
+    moduleDef('weather',bi('Weather','天气'),bi('Preview weather visuals.','预览天气视觉效果。'),'U',false,
+      menu(bi('Preview','预览模式'),bi('Choose an ambience.','选择环境氛围。'),bi('Default','默认'),bi('Clear','晴朗'),bi('Rain','下雨')),
+      range(bi('Opacity','不透明度'),bi('Set precipitation opacity.','设置降水效果的不透明度。'),70,0,100,1,'%')),
+    moduleDef('waypoints',bi('Waypoints','路径标点'),bi('Mark locations on the screen.','在画面上标记地点。'),'M',true,
+      color(bi('Marker tint','标记颜色'),bi('Set the waypoint color.','设置路径标点的颜色。'),'#a78bfa'),
+      toggle(bi('Show distance','显示距离'),bi('Add a distance label.','附加距离标签。'),true))
+  ]},
+  {id:'inventory',name:bi('Inventory','物品栏'),modules:[
+    moduleDef('sort',bi('Inventory Sort','物品整理'),bi('Preview sorted item groupings.','预览整理后的物品分组。'),'I',false,
+      menu(bi('Sort order','排序方式'),bi('Choose an item grouping.','选择物品分组方式。'),bi('Type','类型'),bi('Name','名称')),
+      toggle(bi('Keep hotbar','保留快捷栏'),bi('Leave pinned slots untouched.','保留快捷栏槽位。'),true)),
+    moduleDef('armor',bi('Armor Status','护甲状态'),bi('Display equipped armor.','显示已装备的护甲。'),'A',true,
+      toggle(bi('Durability labels','耐久度标签'),bi('Show remaining durability.','显示剩余耐久度。'),true),
+      menu(bi('Layout','布局'),bi('Set the slot direction.','设置槽位的排列方向。'),bi('Horizontal','横向'),bi('Vertical','纵向'))),
+    moduleDef('tooltips',bi('Item Tooltips','物品提示'),bi('Add detail to hovered items.','为悬停物品补充信息。'),'F8',true,
+      toggle(bi('Show item ID','显示物品 ID'),bi('Include the technical item identifier.','附带物品的内部标识。')),
+      range(bi('Show delay','显示延迟'),bi('Set when the tooltip appears.','设置提示出现的延迟。'),150,0,400,10,' ms'))
+  ]},
+  {id:'hud',name:bi('HUD','抬头显示'),modules:[
+    moduleDef('text',bi('Text GUI','模块列表'),bi('List active modules on screen.','在画面上列出已启用模块。'),'F6',true,
+      menu(bi('Order','排序'),bi('Choose the list order.','选择列表排序方式。'),bi('Width','文字宽度'),bi('Name','名称')),
+      color(bi('Accent','强调色'),bi('Choose the list highlight.','选择列表的强调色。'),'#34d399')),
+    moduleDef('keys',bi('Keystrokes','按键显示'),bi('Show recent movement inputs.','展示最近的移动输入。'),'F7',true,
+      toggle(bi('Show mouse','显示鼠标'),bi('Include two mouse buttons.','包含两个鼠标按键。'),true),
+      range(bi('Key opacity','按键不透明度'),bi('Set the opacity of each tile.','设置按键方块的不透明度。'),80,20,100,1,'%')),
+    moduleDef('stats',bi('Coords / FPS','坐标 / 帧率'),bi('Display coordinates and FPS.','显示坐标和帧率。'),'F9',true,
+      toggle(bi('Show FPS','显示帧率'),bi('Keep frame rate in the capsule.','在胶囊内显示帧率。'),true),
+      toggle(bi('Show coordinates','显示坐标'),bi('Include world coordinates.','附带世界坐标。'),true)),
+    moduleDef('radar',bi('Radar','雷达'),bi('Preview a small local map.','预览小型局部地图。'),'F10',false,
+      range(bi('Map scale','地图缩放'),bi('Set the scale of the radar.','设置雷达的显示比例。'),2,1,4,.5,'×'),
+      toggle(bi('Show compass','显示罗盘'),bi('Draw cardinal direction labels.','显示方位标签。'),true))
+  ]},
+  {id:'settings',name:bi('Settings','设置'),modules:[
+    moduleDef('appearance',bi('Interface','界面'),bi('Tune the interface appearance.','调整界面外观。'),'F4',true,
+      range(bi('Opacity','不透明度'),bi('Set the preview opacity value.','设置预览不透明度数值。'),90,40,100,1,'%'),
+      color(bi('Accent color','强调色'),bi('Choose a theme accent value.','选择主题强调色。'),'#34d399'),
+      toggle(bi('Motion','动效'),bi('Store the motion preference.','记录界面动效偏好。'),true))
+  ]}
+];
+const icons = {"combat":"<path d=\"m4 4 5 1 9.4 9.4-4 4L5 9 4 4Zm7 12-4 4-3-3 4-4m6-4 4-4 2-1-1 5-3 3m0 4 4 4m-3-2 2-2\"/>","movement":"<path d=\"M3 8h8m-5 4h6m-9 4h8m3-11 7 7-7 7m0-10 3 3-3 3\"/>","render":"<path d=\"M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z\"/><circle cx=\"12\" cy=\"12\" r=\"2.5\"/>","world":"<circle cx=\"12\" cy=\"12\" r=\"8\"/><ellipse cx=\"12\" cy=\"12\" rx=\"3.5\" ry=\"8\"/><path d=\"M4 12h16\"/>","inventory":"<path d=\"m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Zm-8 4.5 8 4.5 8-4.5m-8 4.5v9m-4-15.8 8 4.5\"/>","hud":"<rect x=\"4\" y=\"5\" width=\"16\" height=\"14\" rx=\"2\"/><path d=\"M4 9h16m-6 0v10m-6-6h2m-2 3h2\"/>","settings":"<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"m10 3-.7 2.6-2.4 1.4-2.6-.7L2.5 9l1.9 2v2l-1.9 2 1.8 2.7 2.6-.7 2.4 1.4.7 2.6h4l.7-2.6 2.4-1.4 2.6.7 1.8-2.7-1.9-2v-2l1.9-2-1.8-2.7-2.6.7-2.4-1.4L14 3Z\"/>","key":"<rect x=\"2.5\" y=\"6\" width=\"19\" height=\"12\" rx=\"2\"/><path d=\"M6 10h1m4 0h2m4 0h1M7 14h10\"/>","search":"<circle cx=\"10.5\" cy=\"10.5\" r=\"5.5\"/><path d=\"m15 15 4 4\"/>","arrow":"<path d=\"M5 12h14m-5-5 5 5-5 5\"/>"};
+(function clickApp() {
+  const $ = selector => document.querySelector(selector);
+  const copy = {
+    context:bi('INTERFACE / CLICKGUI','界面 / 点击菜单'), world:bi('WORLD PREVIEW','世界预览'),
+    modules:bi('MODULES','功能模块'), configuration:bi('CONFIGURATION','配置'),
+    key:bi('Activation bind','启用键位'), preview:bi('AAC DESIGN PREVIEW  /  1280 × 720','AAC 设计预览  /  1280 × 720'),
+    hud:bi('HUD Editor','HUD 编辑器'), drag:bi('drag widgets','拖动组件')
+  };
+  const profile = $('#profile'), query = $('#query'), cards = $('.cards'), rail = $('.rail');
+  const settings = $('.setting-list'), inspector = $('.inspector'), bind = $('.bind'), hudLink = $('.hud-link');
+  const prefs = {default:{}, minimal:{}};
+  let profileId = 'default', activeCategory = 'combat', selected = 'aim', capturing = false;
+  const svg = name => `<svg aria-hidden="true" viewBox="0 0 24 24">${icons[name]}</svg>`;
+  const all = categories.flatMap(category => category.modules.map(module => ({category,module})));
+  const current = () => all.find(({module}) => module.id === selected);
+  const state = module => prefs[profileId][module.id] ??= {
+    key:module.key, enabled:profileId === 'minimal' ? false : module.enabled,
+    values:module.settings.map(setting => setting.value)
+  };
+  const filtered = () => {
+    const term = query.value.trim().toLowerCase();
+    return all.filter(({category,module}) => term
+      ? [...module.name,...module.desc,...category.name].some(text => text.toLowerCase().includes(term))
+      : category.id === activeCategory);
+  };
+  const restoreFocus = (container, attribute, value) =>
+    [...container.querySelectorAll(`[${attribute}]`)].find(node => node.getAttribute(attribute) === value)?.focus();
+  function renderRail() {
+    rail.innerHTML = categories.map(category => `<button type="button" class="nav-button" data-category="${category.id}" title="${pick(category.name)}" aria-label="${pick(category.name)}" aria-pressed="${activeCategory === category.id}">${svg(category.id)}</button>`).join('');
+  }
+  function renderCards(entries) {
+    const scroll = cards.scrollTop;
+    const active = categories.find(category => category.id === activeCategory);
+    $('#list-title').textContent = query.value.trim() ? pick(bi('Search results','搜索结果')) : pick(active.name);
+    $('.count').textContent = `${String(entries.length).padStart(2,'0')} ${pick(bi('ITEMS','项'))}`;
+    cards.innerHTML = entries.length ? entries.map(({module}) => `
+      <article class="card${selected === module.id ? ' selected' : ''}">
+        <button type="button" class="card-main" data-module="${module.id}" aria-pressed="${selected === module.id}">
+          <strong>${pick(module.name)}</strong><small>${pick(module.desc)}</small>
+        </button>
+        <div class="card-actions"><button type="button" class="switch" role="switch" data-toggle="${module.id}" aria-label="${pick(module.name)}" aria-checked="${state(module).enabled}"></button><kbd data-key="${module.id}"></kbd></div>
+      </article>`).join('') : `<p class="empty">${pick(bi('No matching modules.','没有匹配的模块。'))}</p>`;
+    entries.forEach(({module}) => {
+      cards.querySelector(`[data-key="${module.id}"]`).textContent = state(module).key || pick(bi('None','无'));
+    });
+    cards.scrollTop = scroll;
+  }
+  function control(def, value, index) {
+    const id = `setting-${index}`;
+    if (def.type === 'range') return `<input id="${id}" type="range" min="${def.min}" max="${def.max}" step="${def.step}" value="${value}" data-setting="${index}" aria-labelledby="${id}-label"><output for="${id}"></output>`;
+    if (def.type === 'menu') return `<span class="select"><select id="${id}" class="field" data-setting="${index}" aria-labelledby="${id}-label">${def.options.map((option,i) => `<option value="${i}"${i === value ? ' selected' : ''}>${pick(option)}</option>`).join('')}</select></span>`;
+    if (def.type === 'toggle') return `<button id="${id}" type="button" class="switch" role="switch" data-setting="${index}" aria-labelledby="${id}-label" aria-checked="${value}"></button>`;
+    return `<input id="${id}" class="swatch" type="color" value="${value}" data-setting="${index}" aria-labelledby="${id}-label"><span class="hex"></span>`;
+  }
+  function refreshSetting(input, def) {
+    if (def.type === 'range') {
+      input.style.setProperty('--fill', `${(input.valueAsNumber-def.min)/(def.max-def.min)*100}%`);
+      input.nextElementSibling.value = `${input.value}${def.unit}`;
+    } else if (def.type === 'color') input.nextElementSibling.textContent = input.value.toUpperCase();
+  }
+  function refreshBind() {
+    const module = current()?.module;
+    bind.classList.toggle('listening',capturing);
+    bind.textContent = capturing ? pick(bi('Press a key…','请按键…')) : module && (state(module).key || pick(bi('Set key','设置按键')));
+    bind.setAttribute('aria-label', `${pick(copy.key)}: ${bind.textContent}`);
+    bind.title = pick(bi('Click to bind. Esc cancels; Delete clears.','单击绑定。Esc 取消，Delete 清除。'));
+  }
+  function renderInspector() {
+    const selection = current();
+    inspector.querySelector('.inspector-foot').hidden = !selection;
+    if (!selection) {
+      $('.inspector-icon').innerHTML = svg('search');
+      $('.inspector h2').textContent = pick(bi('Nothing selected','未选择模块'));
+      $('.inspector-title p').textContent = pick(bi('Choose a module to see its settings.','选择模块以查看设置。'));
+      $('.index').hidden = true;
+      settings.replaceChildren();
+      return;
+    }
+    const {category,module} = selection;
+    $('.inspector-icon').innerHTML = svg(category.id);
+    $('.inspector h2').textContent = pick(module.name);
+    $('.inspector-title p').textContent = pick(module.desc);
+    $('.index').hidden = false;
+    $('.index').textContent = `${String(category.modules.indexOf(module)+1).padStart(2,'0')} / ${String(category.modules.length).padStart(2,'0')}`;
+    settings.innerHTML = module.settings.map((def,index) => `<div class="setting"><div><strong id="setting-${index}-label">${pick(def.name)}</strong><p>${pick(def.hint)}</p></div><div class="control">${control(def,state(module).values[index],index)}</div></div>`).join('');
+    settings.querySelectorAll('[data-setting]').forEach(input => refreshSetting(input,module.settings[input.dataset.setting]));
+    settings.scrollTop = 0;
+    refreshBind();
+  }
+  function updateSelection() {
+    const entries = filtered();
+    if (!entries.some(({module}) => module.id === selected)) selected = entries[0]?.module.id ?? '';
+    renderRail();
+    renderCards(entries);
+    renderInspector();
+  }
+  function translate() {
+    updateLanguageButtons();
+    document.title = pick(bi('AAC · ClickGUI','AAC · 点击菜单'));
+    document.querySelectorAll('[data-copy]').forEach(node => node.textContent = pick(copy[node.dataset.copy]));
+    profile.setAttribute('aria-label',pick(bi('Profile','档案')));
+    profile.innerHTML = `<option value="default">${pick(bi('default','默认'))}</option><option value="minimal">${pick(bi('minimal','精简'))}</option>`;
+    profile.value = profileId;
+    query.placeholder = pick(bi('Search modules…','搜索模块…'));
+    query.setAttribute('aria-label',pick(bi('Search modules','搜索模块')));
+    rail.setAttribute('aria-label',pick(bi('Categories','分类')));
+    inspector.setAttribute('aria-label',pick(bi('Module settings','模块设置')));
+    hudLink.href = `hud-editor.html?lang=${lang}`;
+    updateSelection();
+  }
+  languageButtons.forEach(button => button.addEventListener('click',() => {
+    lang = button.dataset.lang;
+    capturing = false;
+    translate();
+  }));
+  rail.addEventListener('click',event => {
+    const button = event.target.closest('[data-category]');
+    if (!button) return;
+    const nextCategory = button.dataset.category;
+    if (activeCategory !== nextCategory || query.value) cards.scrollTop = 0;
+    activeCategory = nextCategory;
+    query.value = '';
+    capturing = false;
+    updateSelection();
+    restoreFocus(rail,'data-category',nextCategory);
+  });
+  cards.addEventListener('click',event => {
+    const flip = event.target.closest('[data-toggle]');
+    if (flip) {
+      const module = all.find(item => item.module.id === flip.dataset.toggle).module;
+      state(module).enabled = !state(module).enabled;
+      flip.setAttribute('aria-checked',state(module).enabled);
+      return;
+    }
+    const next = event.target.closest('[data-module]');
+    if (!next) return;
+    capturing = false;
+    selected = next.dataset.module;
+    activeCategory = current().category.id;
+    updateSelection();
+    restoreFocus(cards,'data-module',selected);
+  });
+  profile.addEventListener('change',() => {
+    capturing = false;
+    profileId = profile.value;
+    updateSelection();
+  });
+  query.addEventListener('input',() => {
+    capturing = false;
+    cards.scrollTop = 0;
+    updateSelection();
+  });
+  function updateSetting(event) {
+    const input = event.target.closest('[data-setting]');
+    if (!input) return;
+    const {module} = current();
+    const index = Number(input.dataset.setting), def = module.settings[index];
+    if (event.type === 'click' && def.type === 'toggle') {
+      state(module).values[index] = !state(module).values[index];
+      input.setAttribute('aria-checked',state(module).values[index]);
+    } else if (event.type === 'input' && def.type !== 'toggle') {
+      state(module).values[index] = def.type === 'color' ? input.value : Number(input.value);
+      refreshSetting(input,def);
+    }
+  }
+  settings.addEventListener('click',updateSetting);
+  settings.addEventListener('input',updateSetting);
+  bind.addEventListener('click',() => { capturing = !capturing; refreshBind(); });
+  bind.addEventListener('blur',() => {
+    if (capturing) { capturing = false; refreshBind(); }
+  });
+  window.addEventListener('keydown',event => {
+    if (capturing && current()) {
+      if (event.key === 'Tab') return;
+      event.preventDefault();
+      if (event.repeat) return;
+      const names = {ShiftRight:'RShift',ShiftLeft:'LShift',ControlRight:'RCtrl',ControlLeft:'LCtrl',AltRight:'RAlt',AltLeft:'LAlt',Space:'Space'};
+      if (event.key !== 'Escape') {
+        state(current().module).key = event.key === 'Delete' ? '' : names[event.code] || (event.key.length === 1 ? event.key.toUpperCase() : event.key);
+        cards.querySelector(`[data-key="${selected}"]`).textContent = state(current().module).key || pick(bi('None','无'));
+      }
+      capturing = false;
+      refreshBind();
+    } else if (event.code === 'ShiftRight' && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey && !event.target.closest('input,select')) {
+      event.preventDefault();
+      location.href = hudLink.href;
+    }
+  });
+  translate();
+})();
+</script>
+</body>
+</html>

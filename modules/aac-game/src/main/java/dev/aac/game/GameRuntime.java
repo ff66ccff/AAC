@@ -1,0 +1,101 @@
+package dev.aac.game;
+
+/**
+ * Game-side runtime. One instance exists per JVM process and is registered in
+ * {@code System.getProperties()} under {@code "aac.runtime"} so that every class loader
+ * defining hook call sites shares it. It depends on no agent class.
+ */
+public final class GameRuntime {
+    public static final String RUNTIME_KEY = "aac.runtime";
+
+    private static final GameRuntime FALLBACK = new GameRuntime();
+
+    private volatile boolean started;
+    private volatile int ticks;
+    private volatile Object minecraft;
+    private volatile long firstTickAt;
+    private volatile long lastTickAt;
+    private volatile long tickIntervalSum;
+    private volatile int tickIntervals;
+    private volatile int renders;
+    private volatile int guiInputs;
+    private volatile boolean logging;
+    private volatile boolean statsStarted;
+
+    private GameRuntime() {}
+
+    /** Returns the process-wide runtime registered in the system properties. */
+    public static GameRuntime get() {
+        Object o = System.getProperties().get(RUNTIME_KEY);
+        if (o instanceof GameRuntime) return (GameRuntime) o;
+        synchronized (GameRuntime.class) {
+            o = System.getProperties().get(RUNTIME_KEY);
+            if (o instanceof GameRuntime) return (GameRuntime) o;
+            System.getProperties().put(RUNTIME_KEY, FALLBACK);
+            return FALLBACK;
+        }
+    }
+
+    public boolean started() { return started; }
+    public int ticks() { return ticks; }
+    public int renders() { return renders; }
+    public int guiInputs() { return guiInputs; }
+    public Object minecraft() { return minecraft; }
+
+    public double averageTickIntervalMs() {
+        int n = tickIntervals;
+        return n == 0 ? 0.0 : (tickIntervalSum / (double) n) / 1_000_000.0;
+    }
+
+    public long firstTickAtNanos() { return firstTickAt; }
+    public long lastTickAtNanos() { return lastTickAt; }
+    public void setLogging(boolean on) { logging = on; }
+
+    /** Hook entry point: {@code onHook(String name, Object arg)}. */
+    public void onHook(String name, Object arg) {
+        if ("clientTick".equals(name)) {
+            onClientTick(arg);
+        } else if ("clientRender".equals(name)) {
+            renders++;
+        } else if ("guiInput".equals(name)) {
+            guiInputs++;
+        }
+    }
+
+    private void onClientTick(Object mc) {
+        minecraft = mc;
+        long now = System.nanoTime();
+        if (!started) {
+            started = true;
+            firstTickAt = now;
+            CoreBridge.install(mc);
+        }
+        if (lastTickAt != 0L) {
+            long delta = now - lastTickAt;
+            if (delta > 0 && delta < 5_000_000_000L) {
+                tickIntervalSum += delta;
+                tickIntervals++;
+            }
+        }
+        lastTickAt = now;
+        ticks++;
+        CoreBridge.tick(mc);
+    }
+
+    /** Starts the daemon stats thread (idempotent). */
+    public void startStats() {
+        if (statsStarted) return;
+        synchronized (this) {
+            if (statsStarted) return;
+            statsStarted = true;
+        }
+        new StatsThread().start();
+    }
+
+    /** One-line summary written to stdout every few seconds by the stats thread. */
+    public String summary() {
+        return "started=" + started + " ticks=" + ticks + " renders=" + renders + " guiInputs=" + guiInputs
+                + " avgTickMs=" + String.format(java.util.Locale.ROOT, "%.2f", averageTickIntervalMs())
+                + " mc=" + (minecraft == null ? "null" : minecraft.getClass().getName());
+    }
+}

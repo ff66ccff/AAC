@@ -1,0 +1,102 @@
+package dev.aac.agent;
+
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Static hook targets called from the patched Minecraft bytecode.
+ *
+ * <p>Class-loader independence: a patched Minecraft class resolves {@code Hooks} in its own
+ * class loader, and Lunar / CheatBreaker can end up with several loaders each defining their
+ * own copy of this class. The shared runtime instance is therefore kept in a JVM-global
+ * slot ({@link System#getProperties()} key {@code aac.runtime}) rather than in a static
+ * field; every copy of {@code Hooks} forwards to that one instance.</p>
+ */
+public final class Hooks {
+    public static final String CLIENT_TICK = "clientTick";
+    public static final String CLIENT_RENDER = "clientRender";
+    public static final String GUI_INPUT = "guiInput";
+    public static final String RUNTIME_KEY = "aac.runtime";
+
+    private static final List<String> LOG = Collections.synchronizedList(new ArrayList<String>());
+    private static volatile boolean logging;
+    private static volatile Object cachedRuntime;
+    private static volatile Method cachedOnHook;
+    private static volatile boolean resolved;
+
+    private Hooks() {}
+
+    /** Registers the runtime object that every copy of Hooks dispatches to. */
+    public static void attach(Object runtimeObject) {
+        if (runtimeObject == null) {
+            System.getProperties().remove(RUNTIME_KEY);
+            return;
+        }
+        System.getProperties().put(RUNTIME_KEY, runtimeObject);
+        synchronized (Hooks.class) {
+            cachedRuntime = runtimeObject;
+            cachedOnHook = null;
+            resolved = true;
+        }
+    }
+
+    public static void detach() {
+        System.getProperties().remove(RUNTIME_KEY);
+        synchronized (Hooks.class) {
+            cachedRuntime = null;
+            cachedOnHook = null;
+            resolved = true;
+        }
+    }
+
+    public static boolean attached() {
+        return System.getProperties().get(RUNTIME_KEY) != null;
+    }
+
+    public static void setLogging(boolean on) {
+        logging = on;
+    }
+
+    public static List<String> logSnapshot() {
+        synchronized (LOG) {
+            return new ArrayList<>(LOG);
+        }
+    }
+
+    public static void clientTick(Object minecraft) {
+        dispatch(CLIENT_TICK, minecraft);
+    }
+
+    public static void clientRender(Object source) {
+        dispatch(CLIENT_RENDER, source);
+    }
+
+    public static void guiInput(Object screen) {
+        dispatch(GUI_INPUT, screen);
+    }
+
+    private static void dispatch(String name, Object arg) {
+        if (logging) {
+            LOG.add(name + ":" + (arg == null ? "null" : arg.getClass().getName()));
+            if (LOG.size() > 4096) LOG.remove(0);
+        }
+        Object rt = cachedRuntime;
+        if (rt == null || !resolved) {
+            rt = System.getProperties().get(RUNTIME_KEY);
+            cachedRuntime = rt;
+        }
+        if (rt == null) return;
+        try {
+            Method m = cachedOnHook;
+            if (m == null || m.getDeclaringClass() != rt.getClass()) {
+                m = rt.getClass().getMethod("onHook", String.class, Object.class);
+                cachedOnHook = m;
+            }
+            m.invoke(rt, name, arg);
+        } catch (Throwable t) {
+            AgentLog.error("hook " + name + " failed", t);
+        }
+    }
+}

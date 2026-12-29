@@ -1,0 +1,80 @@
+package dev.aac.game;
+
+import java.lang.reflect.Method;
+
+/**
+ * Bridge between the game runtime and the version independent core. The 1.8.9 game bridge
+ * ({@link VanillaBridge}) is installed lazily on the first client tick, looked up through
+ * the class loader of the Minecraft object so it always resolves to the same copy of the
+ * adapter interface.
+ */
+public final class CoreBridge {
+    public interface Adapter {
+        void install(Object minecraft);
+        void tick(Object minecraft);
+    }
+
+    private static volatile Object adapter;
+    private static volatile Method installMethod;
+    private static volatile Method tickMethod;
+    private static volatile boolean installed;
+
+    private CoreBridge() {}
+
+    /** Direct registration (used by tests and by game-side code that shares the loader). */
+    public static void setAdapter(Adapter a) {
+        adapter = a;
+        installMethod = null;
+        tickMethod = null;
+        if (a != null) {
+            try {
+                installMethod = a.getClass().getMethod("install", Object.class);
+                tickMethod = a.getClass().getMethod("tick", Object.class);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** Lazy reflective registration of {@code dev.aac.game.VanillaBridge} for the given MC object. */
+    public static void install(Object minecraft) {
+        if (installed) return;
+        installed = true;
+        if (adapter == null && minecraft != null) {
+            try {
+                ClassLoader loader = minecraft.getClass().getClassLoader();
+                Class<?> bridge = Class.forName("dev.aac.game.VanillaBridge", true,
+                        loader != null ? loader : CoreBridge.class.getClassLoader());
+                Object instance = bridge.getDeclaredConstructor().newInstance();
+                adapter = instance;
+                installMethod = bridge.getMethod("install", Object.class);
+                tickMethod = bridge.getMethod("tick", Object.class);
+            } catch (Throwable ignored) {
+                adapter = null;
+            }
+        }
+        if (adapter != null && installMethod != null) {
+            try {
+                installMethod.invoke(adapter, minecraft);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    public static void tick(Object minecraft) {
+        Object a = adapter;
+        Method m = tickMethod;
+        if (a == null || m == null) return;
+        try {
+            m.invoke(a, minecraft);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static boolean installed() {
+        return installed;
+    }
+
+    public static Object adapter() {
+        return adapter;
+    }
+}
