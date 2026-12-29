@@ -6,13 +6,13 @@
 
 | 项目 | 数量 | 口径 |
 | --- | ---: | --- |
-| 已注册模块 | 93 | `Modules.ids()` 中的 ID 数 |
+| 已注册模块 | 97 | `Modules.ids()` 中的 ID 数 |
 | VanillaBridge 显式接线 | 28 | 28 个不同 ID 查找点；其中 `auto_gap` 等复用同一方法也各按 ID 计一次 |
-| OverlayRenderer 显式接线 | 1 | `tracers`，位于 `drawEsp` |
+| OverlayRenderer 显式接线 | 9 | 8 个 HUD `hudVisible` 门控映射，另有 `tracers` → `drawEsp` |
 | 自驱动模块 | 5 | 自身覆盖 `onTick`，且方法体调用列出的改变游戏状态/动作的 `GameApi` 方法 |
-| 纯配置/模型/待接线 | 60 | 排除 28 个 VanillaBridge ID、1 个 OverlayRenderer ID 与 4 个未显式接线的自驱动 ID |
+| 纯配置/模型/待接线 | 56 | 97 个注册 ID 中，排除 28 个 VanillaBridge ID、9 个 OverlayRenderer ID 与 4 个额外自驱动 ID；另有 4 个未列入 C 表的注册 ID |
 
-交叉计数：`aim_assist` 同时属于 VanillaBridge 显式接线与自驱动；`auto_clicker`、`w_tap`、`right_clicker`、`sprint` 自驱动但没有 VanillaBridge ID 查找。93 个注册 ID 由 28 个 VanillaBridge ID、1 个 OverlayRenderer ID、4 个额外自驱动 ID及 60 个待接线 ID覆盖；自驱动总数为 5（含重叠的 `aim_assist`）。
+交叉计数：`aim_assist` 同时属于 VanillaBridge 显式接线与自驱动；`auto_clicker`、`w_tap`、`right_clicker`、`sprint` 自驱动但没有 VanillaBridge ID 查找。OverlayRenderer 的 8 个 HUD 门控 ID 为 `watermark`、`coords_fps`、`text_gui`、`potion_status`、`armor_status`、`target_indicator`、`radar`、`keystrokes`，另有 `tracers` → `drawEsp`。按 97 个注册 ID 去重覆盖：28 个 VanillaBridge ID、9 个 OverlayRenderer ID、4 个额外自驱动 ID、56 个纯配置/模型/待接线 ID；另有 4 个注册 ID 未列入 C 表。自驱动总数为 5（含重叠的 `aim_assist`）。
 
 ## A. VanillaBridge 显式接线
 
@@ -51,21 +51,29 @@
 
 OverlayRenderer 另有 `tracers` → `drawEsp`（见 C 表，标为已有 Overlay 接线）。
 
-## B. 自驱动模块
+## B. 自驱动模块与 HUD 接线
 
-判断条件是模块自己的 `onTick` 内实际调用 `GameApi` 动作方法；仅有决策方法、事件处理器或读取 tick 不计入。
+判断自驱动模块的条件是自身 `onTick` 内实际调用 `GameApi` 动作方法；仅有决策方法、事件处理器或读取 tick 不计入。HUD 行记录 OverlayRenderer 的可见性门控映射：模块启用或处于 HUD 编辑状态时才绘制。
 
-| id | `onTick` 中的 GameApi 调用 |
+| id | 接线点 |
 | --- | --- |
 | `aim_assist` | `game.setYaw、game.setPitch` |
 | `auto_clicker` | `game.leftClick` |
 | `w_tap` | `game.setSprinting` |
 | `right_clicker` | `game.rightClick` |
 | `sprint` | `game.setSprinting` |
+| `watermark` | OverlayRenderer `hudVisible(state, "watermark", editor)` |
+| `coords_fps` | OverlayRenderer `hudVisible(state, "coords_fps", editor)` |
+| `text_gui` | OverlayRenderer `hudVisible(state, "text_gui", editor)` |
+| `potion_status` | OverlayRenderer `hudVisible(state, "potion_status", editor)` |
+| `armor_status` | OverlayRenderer `hudVisible(state, "armor_status", editor)` |
+| `target_indicator` | OverlayRenderer `hudVisible(state, "target_indicator", editor)` |
+| `radar` | OverlayRenderer `hudVisible(state, "radar", editor)` |
+| `keystrokes` | OverlayRenderer `hudVisible(state, "keystrokes", editor)` |
 
 ## C. 纯配置/模型/待接线
 
-下列 61 行中，`tracers` 单列说明 OverlayRenderer 已接；其余 60 个 ID 没有上述桥接查找，也未命中本次自驱动判据。分类按模块暴露的源码职责归纳，缺口描述为缺少的消费端或游戏侧入口。
+下列 53 行中，`tracers` 单列说明 OverlayRenderer 已接；其余 52 个 ID 没有上述桥接查找，也未命中本次自驱动判据。OverlayRenderer 已接的 8 个 HUD ID 已列在 B 表。另有 4 个注册 ID 不列入本表，故本表不是对全部注册 ID 的逐行展开。分类按模块暴露的源码职责归纳，缺口描述为缺少的消费端或游戏侧入口。
 
 | id | 分类 | 缺什么 |
 | --- | --- | --- |
@@ -108,17 +116,9 @@ OverlayRenderer 另有 `tracers` → `drawEsp`（见 C 表，标为已有 Overla
 | `fastbreak` | 动作策略模型 | 缺挖掘事件入口及破坏节奏应用。 |
 | `auto_respawn` | 生命周期模型 | 缺死亡状态输入与重生调用。 |
 | `auto_reconnect` | 生命周期模型 | 缺断线检测、重连动作及 onReconnected 事件来源。 |
-| `target_indicator` | HUD 模型 | 缺目标数据源与 HUD 绘制调用。 |
-| `potion_status` | HUD 模型 | 缺药水效果数据源与 HUD 绘制调用。 |
-| `armor_status` | HUD 模型 | 缺装备槽数据源与 HUD 绘制调用。 |
-| `text_gui` | HUD 模型 | 缺模块列表数据与 HUD 绘制调用。 |
-| `radar` | HUD 模型 | 缺实体位置数据源与 HUD 绘制调用。 |
 | `compass` | HUD 模型 | 缺方向/标记数据源与 HUD 绘制调用。 |
-| `keystrokes` | HUD 模型 | 缺键位状态/CPS 数据源与 HUD 绘制调用。 |
 | `clock` | HUD 模型 | 缺 HUD 绘制调用。 |
-| `coords_fps` | HUD 模型 | 缺坐标/FPS 数据源与 HUD 绘制调用。 |
 | `reach_display` | HUD 模型 | 缺攻击距离事件输入与 HUD 绘制调用。 |
-| `watermark` | HUD 模型 | 缺 HUD 绘制调用。 |
 | `scoreboard` | HUD 模型 | 缺计分板文本输入与 HUD 绘制调用。 |
 | `mlg` | 动作决策模型 | 缺下落/落地状态、快捷栏水桶与放置/使用动作接线。 |
 | `freecam` | 相机模型 | 缺按键、独立相机位置更新及相机渲染接线。 |
@@ -133,9 +133,9 @@ OverlayRenderer 另有 `tracers` → `drawEsp`（见 C 表，标为已有 Overla
 
 ## CheatBreaker（CbBridge.java）状态
 
-已接能力（按 `CbBridge` 的 `GameApi` 实现核对）：`inGame()` 在 Minecraft 实例已绑定时为真；`inWorld()` 检查已绑定的 world 与 player；`playerX/Y/Z()`、`yaw()`、`pitch()` 从玩家字段读取，`setYaw()`、`setPitch()` 写回这些字段；`isSprinting()` 读取冲刺字段，`setSprinting()` 调反射方法或回退写字段；`attackKeyDown()`、`useKeyDown()`、`forwardKeyDown()`、`jumpKeyDown()` 读取 GameSettings 中对应按键的 pressed 状态；`leftClick()`、`rightClick()` 调用绑定的游戏方法，左键成功调用后还分发攻击事件；`tickCount()` 返回 AAC tick 计数。`playerHealth()` 优先调用玩家生命值 getter，失败或不可用时回退为 `20f`；`playerHurtTime()` 读取受击时间，失败回退为 `0`；`fps()` 读取 FPS 字段，失败回退为 `0`。world、screen、GameSettings 均已有反射绑定，按键绑定也已修复。`espTargets()` 会尽力遍历世界实体列表并读取坐标和名称，但它不是可靠的精确实体列表：实体列表字段是 best-effort 探测，目标高度/宽度和生命值被固定填入近似值，实体类型判断也依赖类名。`eyeX/Z()` 使用玩家坐标，`eyeY()` 是玩家 Y 加固定 1.62，`cameraYaw/Pitch()` 返回玩家角度，`fovDegrees()` 固定返回 70。反射成员缺失时会回退默认值或忽略写入。
+已接能力（按 `CbBridge` 的 `GameApi` 实现核对）：`inGame()` 在 Minecraft 实例已绑定时为真；`inWorld()` 检查已绑定的 world 与 player；`playerX/Y/Z()`、`yaw()`、`pitch()` 从玩家字段读取，`setYaw()`、`setPitch()` 写回对应字段；`isSprinting()` 读取冲刺字段，`setSprinting()` 调反射方法或回退写字段；`attackKeyDown()`、`useKeyDown()`、`forwardKeyDown()`、`jumpKeyDown()` 读取 GameSettings 中对应按键的 pressed 状态；`leftClick()`、`rightClick()` 调用绑定的游戏方法，左键成功调用后还分发攻击事件；`tickCount()` 返回 AAC tick 计数。`playerHealth()` 优先调用玩家生命值 getter，失败或不可用时回退为 `20f`；`playerHurtTime()` 读取受击时间，失败回退为 `0`；`fps()` 读取 FPS 字段，失败回退为 `0`。world、screen、GameSettings 均已有反射绑定，按键绑定已修复；运行实测攻击键与使用键状态分别为 true/true，world/screen 字段也已修正。`espTargets()` 会尽力遍历世界实体列表并读取坐标和名称，但它不是可靠的精确实体列表：实体列表字段是 best-effort 探测，目标高度/宽度和生命值被固定填入近似值，实体类型判断也依赖类名。`eyeX/Z()` 使用玩家坐标，`eyeY()` 是玩家 Y 加固定 1.62，`cameraYaw/Pitch()` 返回玩家角度，`fovDegrees()` 固定返回 70。反射成员缺失时会回退默认值或忽略写入。
 
-仍缺失或占位（按源码返回/执行）：`chat()` 为空，`notify()` 只转调空的 `chat()`；`fillArmor()` 清空护甲模型，`fillPotions()` 清空药水模型；`targetName()` 返回 `null`、`targetHealth()` 返回 `-1.0`、`hasTarget()` 返回 `false`。因此精确的 `espTargets` 实体枚举/属性、armor、potions、target 数据仍不可靠或未实现；此桥接类也未提供通用方块、物品栏/容器读写接线。
+仍缺失或占位（按源码返回/执行）：`chat()` 为空，`notify()` 只转调空的 `chat()`；`fillArmor()` 清空护甲模型，`fillPotions()` 清空药水模型；`targetName()` 返回 `null`、`targetHealth()` 返回 `-1.0`、`hasTarget()` 返回 `false`。因此 `espTargets` 仅为 best-effort 实体枚举与近似属性，但可供 `tracers` 的 `drawEsp` 消费；armor、potions、target HUD 数据仍不可用或未实现；此桥接类也未提供通用方块、物品栏/容器读写接线。
 
 ## 下一步建议
 
