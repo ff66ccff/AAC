@@ -283,5 +283,8 @@
   "setting.gamma": "亮度",
   "setting.night_vision": "夜视",
   "setting.distance": "距离",
-  "setting.width": "线宽"
+  "setting.width": "线宽",
+  "setting.only_while_use": "仅按住右键时",
+  "setting.only_ground": "Only Ground",
+  "setting.ticks": "Ticks"
 }

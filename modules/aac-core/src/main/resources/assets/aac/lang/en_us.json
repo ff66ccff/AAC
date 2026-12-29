@@ -283,5 +283,8 @@
   "setting.gamma": "Gamma",
   "setting.night_vision": "Night Vision",
   "setting.distance": "Distance",
-  "setting.width": "Line Width"
+  "setting.width": "Line Width",
+  "setting.only_while_use": "Only While Using",
+  "setting.only_ground": "Only Ground",
+  "setting.ticks": "Ticks"
 }

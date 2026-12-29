@@ -23,4 +23,14 @@ interface HudSource {
 
     /** True when the crosshair points at a living entity. */
     boolean hasTarget();
+
+    /** Nearby entities for the ESP/tracer overlay; empty when unsupported or not in world. */
+    java.util.List<EspTarget> espTargets();
+
+    double eyeX();
+    double eyeY();
+    double eyeZ();
+    float cameraYaw();
+    float cameraPitch();
+    float fovDegrees();
 }

@@ -1,6 +1,6 @@
 # AAC 模块参考
 
-这里记录 Minecraft 1.8.9 首批 6 个真实模块：它们的核心逻辑不直接依赖 Minecraft 类，均可脱离客户端测试（`FakeGame` 提供游戏状态与操作替身），由 `RootState.start()` 在模块管理器为空时调用 `Modules.register(manager)` 注册。
+这里记录 Minecraft 1.8.9 的 10 个真实模块：它们的核心逻辑不直接依赖 Minecraft 类，均可脱离客户端测试（`FakeGame` 提供游戏状态与操作替身），由 `RootState.start()` 在模块管理器为空时调用 `Modules.register(manager)` 注册。
 
 ## 模块总表
 
@@ -10,8 +10,12 @@
 | `auto_clicker` | Auto Clicker / 自动点击 | `COMBAT`（战斗） | 按设定频率在 tick 内发出左键点击请求。 | `onTick` |
 | `hit_select` | Hit Select / 命中选择 | `COMBAT`（战斗） | 根据模式和本地玩家受伤后的时间窗口决定是否放行攻击。 | `onDamage`、`shouldAttack`、`onWorldLeave` |
 | `w_tap` | W-Tap / 疾跑重置 | `COMBAT`（战斗） | 收到攻击事件后按条件取消一次疾跑。 | `onAttack`、`onTick`、`onWorldLeave` |
+| `velocity` | Velocity / 击退控制 | `COMBAT`（战斗） | 受伤计时上升时按水平、垂直比例缩放玩家运动。 | `shouldModify`、`modify`、桥接 tick |
+| `no_hit_delay` | No Hit Delay / 无攻击延迟 | `COMBAT`（战斗） | 按模式和 tick 延迟决定桥接是否放行左键攻击。 | `onAttack`、`canAttack`、`onWorldLeave` |
 | `sprint` | Sprint / 疾跑 | `MOVEMENT`（移动） | 满足模式条件且尚未疾跑时请求开启疾跑。 | `onTick`、`onWorldLeave` |
 | `strafe` | Strafe / 空中转向 | `MOVEMENT`（移动） | 按模式缩放前后、横向输入分量。 | `adjustMotion` |
+| `fullbright` | Fullbright / 夜视亮度 | `RENDER`（渲染） | 启用时提高 `GameSettings.gammaSetting`，可选夜视模式。 | `targetGamma`、`gammaToApply`、桥接 tick |
+| `tracers` | Tracers / 实体连线 | `RENDER`（渲染） | 按实体类型、距离和视线条件筛选应绘制的目标。 | `shouldDraw` |
 
 ## 模块详情
 
@@ -84,7 +88,35 @@
 
 测试：[`WTapModuleTest.java`][wtap-test] 覆盖触发条件、两种模式的窗口长度、窗口后可再次疾跑、零概率、关闭与离开世界，以及每次窗口只调用一次 `setSprinting(false)`。
 
-### 5. Sprint（`sprint`）
+### 5. Velocity（`velocity`）
+
+模块关闭、游戏对象为空或不在世界中时，`shouldModify(game)` 返回 `false`。启用且在世界中时按 `chance` 抽样；只有抽中才允许桥接应用缩放。`modify(motionX, motionZ, motionY)` 返回新的 `{x, z, y}` 数组，不直接修改输入。水平运动同时缩放 X、Z，垂直运动缩放 Y。
+
+`STATIC` 使用固定的 `horizontal / 100`；`LEGIT` 在该比例上加入 −0.03 到 0.03 的随机扰动，再限制到 `[0, 1]`。垂直比例始终为 `vertical / 100`。离开世界时重新播种随机源。
+
+| id | 类型 | 默认值 | 范围/可选值 | 可见性条件 |
+| --- | --- | --- | --- | --- |
+| `horizontal` | `NUMBER` | 75 | 0–100%，步长 5 | 始终 |
+| `vertical` | `NUMBER` | 100 | 0–100%，步长 5 | 始终 |
+| `chance` | `NUMBER` | 100 | 0–100%，步长 5 | 始终 |
+| `mode` | `MODE` | `LEGIT` | `LEGIT` / `STATIC` | 始终 |
+
+测试：[`VelocityModuleTest.java`][velocity-test] 覆盖关闭或空游戏、零概率和满概率、静态模式的三轴缩放、`LEGIT` 的随机水平范围、两种模式的差异，以及离开世界时重新播种不抛异常。
+
+### 6. No Hit Delay（`no_hit_delay`）
+
+模块关闭、游戏对象为空或不在世界中时，`canAttack(game)` 返回 `true`。`ALWAYS` 始终放行；`LEGIT` 记录启用模块收到的 `onAttack` 所在 tick，只有距离上次记录达到 `delay_ticks` 才放行。尚未记录攻击时直接放行，并将 `ticksSinceAttack` 报为 `Long.MAX_VALUE`。关闭模块或离开世界会清除记录。
+
+该模块本身只提供门控判断。`VanillaBridge.leftClick()` 在调用原版 `clickMouse` 前查询它；不允许时直接返回，允许时才继续左键调用和攻击事件分发。
+
+| id | 类型 | 默认值 | 范围/可选值 | 可见性条件 |
+| --- | --- | --- | --- | --- |
+| `mode` | `MODE` | `LEGIT` | `LEGIT` / `ALWAYS` | 始终 |
+| `delay_ticks` | `NUMBER` | 0 | 0–4 tick，步长 1 | `mode = LEGIT` |
+
+测试：[`NoHitDelayModuleTest.java`][no-hit-delay-test] 覆盖 `ALWAYS`、零延迟、两 tick 延迟、没有攻击记录、tick 计时、关闭或世界外放行，以及关闭和离开世界后的状态清理。
+
+### 7. Sprint（`sprint`）
 
 `onTick` 在启用且处于世界中时检查前进键和疾跑状态。`LEGIT` 在按住前进键时请求疾跑；`keep_on_slow` 开启时，松开前进键后若仍在疾跑，就仍视为想疾跑。这里没有读取移动速度，也没有延时窗口。`ALWAYS` 在按住前进键或 `only_forward` 已关闭时请求疾跑。
 
@@ -98,7 +130,7 @@
 
 测试：[`SprintModuleTest.java`][sprint-test] 覆盖两种模式的前进键条件、`keep_on_slow`、已疾跑时不重复请求、请求计数和离开世界后的清零，以及关闭或世界外不请求疾跑。
 
-### 6. Strafe（`strafe`）
+### 8. Strafe（`strafe`）
 
 `adjustMotion(forwardPressed, strafePressed)` 是输入变换。记原始前后分量为 `F`、横向分量为 `S`、`factor` 为 `f`；每次都返回新的 `{forward, strafe}` 数组：
 
@@ -113,9 +145,37 @@
 
 测试：[`StrafeModuleTest.java`][strafe-test] 直接测试输入与输出，覆盖双轴增强及其系数、零分量、`NORMAL`、关闭时原样返回和负值分量。
 
+### 9. Fullbright（`fullbright`）
+
+启用时，`targetGamma()` 返回当前模式要求的亮度；关闭时返回 `1.0`。`GAMMA` 返回 `gamma`，`NIGHT_VISION` 返回 `16.0`。`gammaToApply(originalGamma)` 在关闭时原样返回；启用的 `GAMMA` 模式返回原亮度与设置值中的较大者，`NIGHT_VISION` 直接返回 `16.0`。夜视请求只有在模块启用、模式为 `NIGHT_VISION` 且 `night_vision` 为真时成立。
+
+`VanillaBridge` 在 tick 中绑定 `GameSettings.gammaSetting`，首次读取时保存原始亮度；模块启用时写入 `gammaToApply(originalGamma)`，关闭后若当前值不同则恢复原始亮度。
+
+| id | 类型 | 默认值 | 范围/可选值 | 可见性条件 |
+| --- | --- | --- | --- | --- |
+| `mode` | `MODE` | `GAMMA` | `GAMMA` / `NIGHT_VISION` | 始终 |
+| `gamma` | `NUMBER` | 10 | 1–16，步长 0.5 | `mode = GAMMA` |
+| `night_vision` | `BOOL` | `true` | `true` / `false` | `mode = NIGHT_VISION` |
+
+测试：[`FullbrightModuleTest.java`][fullbright-test] 覆盖关闭时原亮度、GAMMA 与 NIGHT_VISION 的目标亮度和应用亮度、模式切换，以及夜视设置和可见性条件。
+
+### 10. Tracers（`tracers`）
+
+`shouldDraw(...)` 只有在模块启用、距离为有限正数且不超过 `distance` 时才可能返回 `true`。`players_only` 开启时拒绝非玩家；`through_walls` 关闭时拒绝没有视线的目标。颜色由 `color` 直接作为 ARGB 值返回。模块源码只负责筛选条件和保存绘制选项，当前章节没有对应的游戏实体绘制调用。
+
+| id | 类型 | 默认值 | 范围/可选值 | 可见性条件 |
+| --- | --- | --- | --- | --- |
+| `color` | `COLOR` | `0xFF00FF00` | ARGB 颜色 | 始终 |
+| `players_only` | `BOOL` | `true` | `true` / `false` | 始终 |
+| `through_walls` | `BOOL` | `false` | `true` / `false` | 始终 |
+| `distance` | `NUMBER` | 64 | 8–256 blocks，步长 4 | 始终 |
+| `width` | `NUMBER` | 1.5 | 0.5–4，步长 0.5 | 始终 |
+
+测试：[`EspTracersModuleTest.java`][tracers-test] 覆盖默认颜色和各设置边界，以及启用状态、距离、玩家类型、视线和穿墙选项对筛选结果的影响。
+
 ### 预设与源码默认值
 
-[`legit.json`][legit] 和 [`balanced.json`][balanced] 都启用上述六个模块中的前五个，未启用 Strafe；其中 Aim Assist 的 `range / speed / smoothness` 分别设为 `10 / 110 / 0.8` 和 `20 / 170 / 0.65`，Auto Clicker 的 `cps / jitter / burst` 分别为 `10 / 0.15 / false` 和 `12 / 0.18 / true`。两个预设都将 W-Tap 设为 `SPRINT_RESET`、`chance = 0.5`，将 Hit Select 设为 `DYNAMIC`、`wait_ticks = 2`。Aim Assist 和 Auto Clicker 在两份 JSON 中还留有 `mode` 项，实际读取的是 `humanize`；`ModuleManager.loadState()` 只读取已注册的模块及设置。`human/HumanProfile` 是独立的参数枚举，这六个模块的设置声明未从它读取默认值。
+[`legit.json`][legit] 和 [`balanced.json`][balanced] 都启用当前注册模块中的前五个战斗/移动模块，未启用 Strafe；其中 Aim Assist 的 `range / speed / smoothness` 分别设为 `10 / 110 / 0.8` 和 `20 / 170 / 0.65`，Auto Clicker 的 `cps / jitter / burst` 分别为 `10 / 0.15 / false` 和 `12 / 0.18 / true`。两个预设都将 W-Tap 设为 `SPRINT_RESET`、`chance = 0.5`，将 Hit Select 设为 `DYNAMIC`、`wait_ticks = 2`，并配置了 Velocity 与 Fullbright。Aim Assist 和 Auto Clicker 在两份 JSON 中还留有 `mode` 项，实际读取的是 `humanize`；预设里还可能保留 `reach` 等未在当前 `Modules.java` 注册的历史键，`ModuleManager.loadState()` 只读取已注册的模块及设置。`human/HumanProfile` 是独立的参数枚举，模块的设置声明未从它读取默认值。
 
 ## 模块与游戏桥接
 
@@ -158,6 +218,32 @@
 | `NAMED` | Lunar 等保留 MCP 名称的环境 | 类名和成员名原样使用，无需映射。 |
 
 运行时类名为 `net.minecraft.client.Minecraft` 时，若其类层次中有 `thePlayer` 字段，选择 `NAMED`，否则选择 `SRG`。其他类名先匹配 OBF、再匹配 CheatBreaker 的 Minecraft 类名，都不匹配时回退到 `OBF`。CheatBreaker 有 tick/render hook 和部分 `CB` 类名映射，但 `NameResolver` 不解析其字段和方法，尚未接入模块所需的游戏成员。
+
+### HUD 与游戏桥接
+
+`VanillaBridge` 实现 `HudSource`，由 `OverlayRenderer` 在游戏内每帧读取三类数据：`fillArmor(...)` 从玩家装备栏填充盔甲槽位和耐久，`fillPotions(...)` 从玩家的活动药水效果填充名称、等级、持续时间和环境效果，`targetName()`、`targetHealth()` 与 `hasTarget()` 从准星指向的实体提供目标名称和生命值。没有玩家、世界或对应反射成员时，模型会被清空或返回空目标。
+
+同一个桥接还在 tick 中处理三个模块的游戏侧动作：
+
+- `fullbright`：绑定 `GameSettings.gammaSetting`，保存首次读取的原始亮度；启用时写入 Fullbright 的 `gammaToApply(...)`，关闭后恢复原值。
+- `velocity`：比较当前 `hurtTime` 与上次值，只有受伤计时上升且模块允许修改时，才按配置缩放玩家的 `motionX`、`motionY`、`motionZ`。
+- `no_hit_delay`：`leftClick()` 在调用原版 `clickMouse` 之前查询 `canAttack(...)`；门控不通过时直接返回，允许时才继续左键调用和攻击事件分发。
+
+CheatBreaker 使用单独的 `CbBridge`。`docs/CB_FINDINGS.md` 是下面字段表的来源；字段名与具体 CB 构建绑定，缺失时桥接采用默认值或不执行对应操作：
+
+| 角色 | CB 字段或方法 | 当前限制 |
+| --- | --- | --- |
+| `Minecraft.player` | `IlllllIIlIIIlllIIIllIIIII` | 可用于读取玩家对象；构建变化时可能失效。 |
+| `Minecraft.world` | `IllIIlIIllIIlIlIIllIlIIll` | 可用于判断世界对象是否存在。 |
+| `Minecraft.screen` | `IllIllIllIIllllIIlIIIIIlI` | 用于当前界面判断。 |
+| `Minecraft.clickMouse()` | `IlllllIIlIIIlllIIIllIIIII()` | 用于左键调用；缺失时无动作。 |
+| `Minecraft.settings` | `IlIIIllIlIlllIllIlIIIIlIl` | 用于查找按键设置；按键字段仍按结构扫描，可能无法定位。 |
+| `KeyBinding` | `IlIlIIlllIlIIllIlIllIIlII` | 用于识别按键绑定对象；按下字段和具体键位映射依赖 CB 构建。 |
+| `Entity` | `IllIllIIllllIllIIlIllllIl` | 作为玩家实体基类查找坐标和朝向字段。 |
+| `posX / posY / posZ` | `IlIIIlIlIIlllIllIlIIIIllI` / `IlllllIIllIIllIIIIIllIIIl` / `IllllIlIlIIlIlIlllIIIIIl` | 坐标读取依赖字段仍匹配当前构建。 |
+| `yaw / pitch` | `IlIlIIIIlIIIIIllllIlIIIII` / `IlIIIlllIIlllIllllIIllIlI` | 可读写朝向；缺失时使用 `0` 或不产生写入。 |
+
+CB 侧 `health`、`hurtTime`、`sprint` 和 `fps` 目前仍分别返回默认生命值 `20`、受伤计时 `0`、疾跑状态 `false` 和帧率 `0`；`setSprinting` 也没有实际写入。`CbBridge` 不实现 `HudSource`，因此 OverlayRenderer 在 CB 上没有盔甲、药水和准星目标的游戏数据源；仅能绘制不依赖该数据源的 HUD 内容。字段重命名、按键设置定位和 HUD 数据接入都受 CB 构建限制。
 
 ### Tick 与事件分发
 
@@ -212,8 +298,12 @@ public final class ExampleModule extends AacModule {
 [click-test]: ../modules/aac-core/src/test/java/dev/aac/core/modules/AutoClickerModuleTest.java
 [hit-test]: ../modules/aac-core/src/test/java/dev/aac/core/modules/HitSelectModuleTest.java
 [wtap-test]: ../modules/aac-core/src/test/java/dev/aac/core/modules/WTapModuleTest.java
+[velocity-test]: ../modules/aac-core/src/test/java/dev/aac/core/modules/VelocityModuleTest.java
+[no-hit-delay-test]: ../modules/aac-core/src/test/java/dev/aac/core/modules/NoHitDelayModuleTest.java
 [sprint-test]: ../modules/aac-core/src/test/java/dev/aac/core/modules/SprintModuleTest.java
 [strafe-test]: ../modules/aac-core/src/test/java/dev/aac/core/modules/StrafeModuleTest.java
+[fullbright-test]: ../modules/aac-core/src/test/java/dev/aac/core/modules/FullbrightModuleTest.java
+[tracers-test]: ../modules/aac-core/src/test/java/dev/aac/core/modules/EspTracersModuleTest.java
 [modules-test]: ../modules/aac-core/src/test/java/dev/aac/core/modules/ModulesTest.java
 [fake]: ../modules/aac-core/src/test/java/dev/aac/core/modules/FakeGame.java
 [legit]: ../config/profiles/legit.json

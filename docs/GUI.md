@@ -4,7 +4,7 @@ AAC 的界面分三层：
 
 1. **纯逻辑模型。** `ClickGuiState` 管理分类、搜索、选择与滚动状态；`aac-core` 下的 HUD 模型负责格式化或整理显示数据。它们不依赖游戏窗口和 OpenGL，可独立单测。
 2. **1.8.9 OpenGL 渲染层。** `GuiIngame#renderGameOverlay(float)` 和 `GuiScreen#drawScreen(int, int, float)` 两个 hook 都走 `Hooks.guiRender`，经 `GameRuntime` 和 `CoreBridge` 转交给 `OverlayRenderer`。渲染器轮询 LWJGL 输入，用 GL11 和游戏字体绘制。
-3. **静态设计稿。** [ClickGUI](../web/clickgui.html) 有顶部档案、搜索、语言切换，以及分类、模块和设置三列；[HUD 编辑器](../web/hud-editor.html) 演示组件拖拽与吸附。两页可离线浏览，使用预览数据，不与游戏共享状态。操作见 [web/README.md](../web/README.md)。
+3. **静态设计稿。** [ClickGUI](../web/clickgui.html) 有顶部档案、搜索、语言切换，以及分类、模块和设置三列；[HUD 编辑器](../web/hud-editor.html) 演示组件拖拽与吸附。两页可离线浏览，使用预览数据，不与游戏共享状态。操作见 [web/README.md](../web/README.md)。游戏内 ClickGUI 的头部也绘制搜索框、语言按钮和档案按钮，设置区右上角另有模块按键绑定按钮。
 
 ## 2. ClickGuiState 状态机
 
@@ -55,7 +55,15 @@ AAC 的界面分三层：
 
 `KEY`、`COLOR`、`TEXT` 只绘制设置标签，不显示可操作的控件，也不注册命中区域。
 
-**HUD。** 仅在 `GameApi.inGame()`、`GameApi.inWorld()` 都为真且 `currentScreen() == null` 时绘制。左上 `(4, 4)` 画高 `14` 的 `"AAC"` 水印背景和强调条。右上方的启用模块列表（ArrayList）从 `y = 4` 开始，按 `modules().enabled()` 返回的注册顺序逐行画本地化名称；每行高 `12`、纵向步长 `13`，背景宽为文字宽加 `8`。ClickGUI 打开时，符合条件的 HUD 先画，ClickGUI 后画。
+**HUD。** 仅在 `GameApi.inGame()`、`GameApi.inWorld()` 都为真且 `currentScreen() == null` 时绘制。左上 `(4, 4)` 画高 `14` 的 `"AAC"` 水印背景和强调条；坐标与朝向显示在其下方。HUD 还绘制以下组件：
+
+- **TextGui 模块列表：** 使用 `TextGuiModel.entries(...)` 整理启用模块，并从右上角 `y = 4` 开始按注册顺序逐行画本地化名称；每行高 `12`、纵向步长 `13`，背景宽为文字宽加 `8`。
+- **PotionStatus：** 使用 `HudSource.fillPotions(...)` 填充药水模型，在左上坐标区下方开始逐行绘制药水名称、等级和剩余时间。
+- **ArmorStatus：** 使用 `HudSource.fillArmor(...)` 填充盔甲模型，在右上区域逐行绘制装备信息和耐久。
+- **TargetInfo：** 仅当 `HudSource.hasTarget()` 表示准星下有生物目标时，在顶部居中绘制目标名称、生命值及目标统计行；没有准星目标时不绘制。
+- **Keystrokes：** 在左下绘制 `W/A/S/D`、空格、`LMB` 和 `RMB` 方块；左右键行还显示最近一秒的点击数。
+
+ClickGUI 打开时，符合条件的 HUD 先画，ClickGUI 后画。`CbBridge` 没有 `HudSource`，所以 CB 上盔甲、药水和准星目标组件没有桥接数据；TextGui 与 Keystrokes 仍由 OverlayRenderer 自己采样和绘制。
 
 ## 4. 输入映射
 
@@ -64,6 +72,10 @@ AAC 的界面分三层：
 | `RSHIFT`（`54`）按下沿 | 仅在 `currentScreen() == null` 时切换 ClickGUI 开关。打开时清空命中表及拖动状态，释放鼠标并让游戏失去输入焦点；关闭时尝试恢复焦点、抓回鼠标并调用 `RootState.get().saveActiveProfile()`。档案保存在关闭分支，打开时不保存。 |
 | `ESC`（`1`）按下沿 | 关闭已经打开的 ClickGUI。 |
 | `currentScreen() != null` | 轮询发现原版或其他游戏界面打开时，自动关闭 ClickGUI。 |
+| ClickGUI 头部搜索框 | 点击后进入搜索输入状态；按映射到的键追加字符，`Backspace` 删除最后一个字符，`Enter` 或 `Esc` 结束搜索输入状态。搜索文本直接写入 `ClickGuiState`，过滤模块列表；全局 `Esc` 处理还会关闭已打开的 ClickGUI。 |
+| 语言按钮 | 点击后调用 `I18n.get().cycle()`，切换到下一种语言。 |
+| 档案按钮 `P: <name>` | 点击后按保存档案列表的顺序切换到下一档案；先保存当前活动档案，再调用 `switchProfile(...)`。没有档案或列表为空时不切换。 |
+| 设置区按键绑定按钮 | 点击后进入等待按键状态；下一次捕获到的键码写入所选模块的 `keybind`。按 `Esc` 取消等待；由于全局 `Esc` 分支先执行，当前源码中该键也会关闭已打开的 ClickGUI。 |
 | 鼠标悬停 | 绘制前，若命中模块行，则选择对应模块；移开鼠标不清除选择。 |
 | `LMB`（鼠标按钮 `0`） | 按下沿命中分类则切换分类并清空命中表；命中模块则切换启停；命中 `BOOL` 则翻转；命中 `MODE` 则轮转；命中 `NUMBER` 滑块则更新值并开始拖动。按住左键继续更新滑块，松开结束拖动。 |
 | `RMB`（鼠标按钮 `1`） | 按下沿命中 `BOOL`、`MODE` 或 `NUMBER` 的命中区时调用 `Setting.reset()`，恢复默认值。 |
@@ -134,6 +146,6 @@ mouseY = (int) (sh - my * sh / (float) dh - 1);
 默认日志路径为 `<user.home>/.aac/logs/aac.log`；设置 `-Daac.home=...` 后从对应目录的 `logs/aac.log` 查找。另可查看游戏 stdout 的 `[AAC]` 统计行：其中 `overlays=...` 来自 `GameRuntime.summary()`，每次收到 `guiRender` 都在转交 bridge 之前加一。这个数用来判断 hook 是否到达运行时，不能当作 HUD 或 ClickGUI 实际绘制次数。
 
 - 游戏内尚无 HUD 拖拽编辑。`hudEditor` 是模型状态，拖拽和吸附只在网页设计稿提供。
-- `OverlayRenderer` 尚未调用 `KeystrokesModel`、`TextGuiModel` 或 `TargetInfoModel` 绘制；右上列表直接读取启用模块。
-- CheatBreaker（CB）的玩家/世界字段及 GUI 渲染所需成员尚未接入可用的 bridge；已有的 tick/render hook 实测不代表 GUI/HUD 可用。
-- 游戏内 GUI 不接收键盘文本输入，未接入搜索框、键盘轮转或滚轮。模块与设置列从列表开头画到窗口边界，不使用模型中的滚动偏移。
+- `hudEditor` 仍只是模型状态，游戏内没有 HUD 拖拽编辑；拖拽和吸附只在网页设计稿提供。
+- CheatBreaker（CB）没有实现 `HudSource`，因此盔甲、药水和准星目标组件缺少桥接数据；已有的 tick/render hook 实测不代表这些数据已可用。
+- 搜索框只接受 `OverlayRenderer` 中的有限键码映射（字母、数字、空格和连字符），没有通用文本输入或鼠标滚轮滚动。模块与设置列从列表开头画到窗口边界，不使用 `ClickGuiState` 的滚动偏移。

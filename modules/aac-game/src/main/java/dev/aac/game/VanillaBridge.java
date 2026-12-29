@@ -112,6 +112,23 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         }
     }
 
+    /** Distance from the player's eyes to the entity's bounding-box centre. */
+    private double targetDistance(Object entity) {
+        try {
+            Class<?> ec = entity.getClass();
+            double x = getDouble(findField(ec, names.fieldName(ENTITY, "posX")), entity);
+            double y = getDouble(findField(ec, names.fieldName(ENTITY, "posY")), entity)
+                    + getDouble(findField(ec, names.fieldName(ENTITY, "height")), entity) * 0.5;
+            double z = getDouble(findField(ec, names.fieldName(ENTITY, "posZ")), entity);
+            double dx = x - eyeX();
+            double dy = y - eyeY();
+            double dz = z - eyeZ();
+            return Math.sqrt(dx * dx + dy * dy + dz * dz);
+        } catch (Throwable t) {
+            return 0.0;
+        }
+    }
+
     /** Consults the Hit Select module; true when an attack is allowed right now. */
     private boolean attackAllowed() {
         try {
@@ -386,7 +403,22 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     public void tick(Object minecraft) {
         applyFullbright();
         RootState.get().tick();
+        applyTriggerBot();
         applyVelocity();
+    }
+
+    /** Feeds the TriggerBot module the current crosshair target and attacks when it says so. */
+    private void applyTriggerBot() {
+        try {
+            dev.aac.core.state.AacModule tbm = RootState.get().modules().get("triggerbot");
+            if (!(tbm instanceof dev.aac.core.modules.TriggerBotModule)) return;
+            dev.aac.core.modules.TriggerBotModule tb = (dev.aac.core.modules.TriggerBotModule) tbm;
+            Object target = crosshairEntity();
+            double dist = target == null ? 0.0 : targetDistance(target);
+            tb.onTarget(target != null, dist, RootState.get().ticks());
+            if (tb.isEnabled() && tb.shouldAttack(this)) leftClick();
+        } catch (Throwable ignored) {
+        }
     }
 
     /** Writes the Fullbright module's gamma into GameSettings.gammaSetting (restores on disable). */
@@ -445,7 +477,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     @Override
     public void renderOverlay(Object guiIngame) {
         OverlayRenderer o = overlay;
-        if (o != null) o.render(guiIngame);
+        if (o == null) return;
+        // Forge/Lunar call us from GuiIngame/GuiScreen (and clientRender); only draw from those
+        // receivers here so the HUD isn't rendered twice per frame.
+        if (guiIngame == null || guiIngame == minecraft) return;
+        o.render(guiIngame);
     }
 
     // ---- reflection helpers ------------------------------------------------
@@ -695,6 +731,15 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             dev.aac.core.state.AacModule nhd = RootState.get().modules().get("no_hit_delay");
             if (nhd instanceof dev.aac.core.modules.NoHitDelayModule
                     && !((dev.aac.core.modules.NoHitDelayModule) nhd).canAttack(this)) return;
+            dev.aac.core.state.AacModule reach = RootState.get().modules().get("reach");
+            if (reach instanceof dev.aac.core.modules.ReachModule
+                    && ((dev.aac.core.modules.ReachModule) reach).isEnabled()) {
+                Object target = crosshairEntity();
+                if (target != null) {
+                    double dist = targetDistance(target);
+                    if (!((dev.aac.core.modules.ReachModule) reach).canReach(dist, this)) return;
+                }
+            }
             if (mClickMouse != null) {
                 // clickMouse only fires when the vanilla hit cooldown (leftClickCounter) is 0; the
                 // auto clicker's own humanized rate limiter decides when a click happens.
@@ -921,6 +966,95 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     @Override
     public boolean hasTarget() {
         return crosshairEntity() != null;
+    }
+
+    @Override
+    public java.util.List<EspTarget> espTargets() {
+        java.util.List<EspTarget> out = new java.util.ArrayList<EspTarget>();
+        Object self = player();
+        if (self == null) return out;
+        try {
+            Object w = world();
+            if (w == null) return out;
+            if (!playerEntitiesBound) {
+                playerEntitiesBound = true;
+                String runtime = names.fieldName("net/minecraft/world/World", "playerEntities");
+                if (runtime != null) fPlayerEntities = findField(w.getClass(), runtime);
+            }
+            if (fPlayerEntities == null) return out;
+            Object raw = fPlayerEntities.get(w);
+            if (!(raw instanceof Iterable)) return out;
+            double px = playerX(), py = playerY(), pz = playerZ();
+            for (Object e : (Iterable<?>) raw) {
+                if (e == null || e == self) continue;
+                Class<?> ec = e.getClass();
+                double x = getDouble(findField(ec, names.fieldName(ENTITY, "posX")), e);
+                double y = getDouble(findField(ec, names.fieldName(ENTITY, "posY")), e);
+                double z = getDouble(findField(ec, names.fieldName(ENTITY, "posZ")), e);
+                double wd = getDouble(findField(ec, names.fieldName(ENTITY, "width")), e);
+                double ht = getDouble(findField(ec, names.fieldName(ENTITY, "height")), e);
+                if (wd <= 0) wd = 0.6;
+                if (ht <= 0) ht = 1.8;
+                double dist = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py) + (z - pz) * (z - pz));
+                double health = 1.0;
+                try {
+                    Method gh = findMethod(ec, names.methodName("net/minecraft/entity/EntityLivingBase", "getHealth", "()F"), new Class<?>[0]);
+                    if (gh != null) {
+                        Object v = gh.invoke(e);
+                        if (v instanceof Number) health = ((Number) v).doubleValue();
+                    }
+                } catch (Throwable ignored) {
+                }
+                String name = null;
+                try {
+                    Method gn = findMethod(ec, names.methodName("net/minecraft/entity/Entity", "getName", "()Ljava/lang/String;"), new Class<?>[0]);
+                    if (gn != null) {
+                        Object v = gn.invoke(e);
+                        if (v instanceof String) name = (String) v;
+                    }
+                } catch (Throwable ignored) {
+                }
+                out.add(new EspTarget(x, y, z, wd, ht, name, health, true, dist));
+            }
+        } catch (Throwable t) {
+            return out;
+        }
+        return out;
+    }
+
+    @Override
+    public double eyeX() { return playerX(); }
+
+    @Override
+    public double eyeY() {
+        Object p = player();
+        return playerY() + (p == null ? 1.62 : eyeHeight(p));
+    }
+
+    @Override
+    public double eyeZ() { return playerZ(); }
+
+    @Override
+    public float cameraYaw() { return yaw(); }
+
+    @Override
+    public float cameraPitch() { return pitch(); }
+
+    @Override
+    public float fovDegrees() {
+        try {
+            Object gs = fGameSettings == null ? null : fGameSettings.get(minecraft);
+            if (gs != null) {
+                String fovField = names.fieldName("net/minecraft/client/settings/GameSettings", "fovSetting");
+                Field f = fovField == null ? null : findField(gs.getClass(), fovField);
+                if (f != null) {
+                    float v = f.getFloat(gs);
+                    if (v > 1f) return v;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return 70f;
     }
 
     private static Object getFieldValue(Object on, String name) {

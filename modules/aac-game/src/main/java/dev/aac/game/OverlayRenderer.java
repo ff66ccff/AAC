@@ -5,6 +5,8 @@ import dev.aac.core.RootState;
 import dev.aac.core.i18n.I18n;
 import dev.aac.core.modules.hud.HudFormats;
 import dev.aac.core.modules.hud.KeystrokesModel;
+import dev.aac.core.modules.render.CameraMath;
+import dev.aac.core.modules.render.EspModel;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
 import dev.aac.core.state.Setting;
@@ -29,6 +31,7 @@ final class OverlayRenderer {
     private static final int GL_SRC_ALPHA = 0x0302;
     private static final int GL_ONE_MINUS_SRC_ALPHA = 0x0303;
     private static final int GL_QUADS = 7;
+    private static final int GL_LINES = 1;
 
     private static final int KEY_RSHIFT = 54;
     private static final int KEY_ESCAPE = 1;
@@ -94,6 +97,14 @@ final class OverlayRenderer {
     private Method glPush, glPop, glEnable, glDisable, glBlendFunc, glColor4f, glBegin, glEnd, glVertex2f;
     private Method kIsKeyDown, mIsButtonDown, mGetMouseX, mGetMouseY, mSetGrabbed;
     private Method dGetWidth, dGetHeight;
+    // CheatBreaker path: font renderer + custom ortho (no ScaledResolution/GuiIngame hooks).
+    private boolean cbMode;
+    private Object cbFont;
+    private Method cbDrawString, cbStringWidth;
+    private Method glMatrixMode, glLoadIdentity, glOrtho;
+    private static final int GL_PROJECTION = 0x1701;
+    private static final int GL_MODELVIEW = 0x1700;
+    private static final int GL_TEXTURE = 0x1702;
 
     private Object activeMc;
     private boolean inWorldNow;
@@ -169,6 +180,10 @@ final class OverlayRenderer {
 
     private void bind(Object receiver) {
         bound = true;
+        if (names.mode() == NameResolver.Mode.CB) {
+            bindCheatBreaker();
+            return;
+        }
         // The receiver is either the GuiIngame instance (renderGameOverlay hook) or a GuiScreen
         // (drawScreen hook); both hold the Minecraft client in a field typed as Minecraft.
         Object mcObj = findMcField(receiver);
@@ -248,6 +263,94 @@ final class OverlayRenderer {
         }
         AacLog.info("overlay ready (mode=" + names.mode() + ", receiverMc=" + (activeMc != null)
                 + ", drawStringWithShadow=true, scaledResolution=true)");
+    }
+
+    /**
+     * CheatBreaker overlay setup: CB has no mapped GuiIngame/scaled-resolution members, so the
+     * HUD/ClickGUI are drawn from the client render hook with our own ortho projection and CB's
+     * own FontRenderer (found structurally: field on the Minecraft class whose type declares
+     * {@code drawString(String,float,float,int)} and {@code getStringWidth(String)}).
+     */
+    private void bindCheatBreaker() {
+        cbMode = true;
+        activeMc = mc;
+        try {
+            for (Field f : allFields(mcClass)) {
+                String tn = f.getType().getName();
+                if (!"IlllllIllIIlIllIIlIIllIll".equals(tn)) continue;
+                f.setAccessible(true);
+                Object obj = f.get(mc);
+                if (obj == null) continue;
+                Method draw = findMethodByDesc(f.getType(), "IlIIIlIllIlIlIlIlIIIIIIll",
+                        new Class<?>[]{String.class, float.class, float.class, int.class});
+                Method width = findMethodByDesc(f.getType(), "IlIIIlIllIlIlIlIlIIIIIIll", new Class<?>[]{String.class});
+                if (draw != null && width != null) {
+                    cbFont = obj;
+                    cbDrawString = draw;
+                    cbStringWidth = width;
+                    break;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Class<?> gl = Class.forName("org.lwjgl.opengl.GL11", false, loader);
+            glPush = gl.getMethod("glPushMatrix");
+            glPop = gl.getMethod("glPopMatrix");
+            glEnable = gl.getMethod("glEnable", int.class);
+            glDisable = gl.getMethod("glDisable", int.class);
+            glBlendFunc = gl.getMethod("glBlendFunc", int.class, int.class);
+            glColor4f = gl.getMethod("glColor4f", float.class, float.class, float.class, float.class);
+            glBegin = gl.getMethod("glBegin", int.class);
+            glEnd = gl.getMethod("glEnd");
+            glVertex2f = gl.getMethod("glVertex2f", float.class, float.class);
+            glMatrixMode = gl.getMethod("glMatrixMode", int.class);
+            glLoadIdentity = gl.getMethod("glLoadIdentity");
+            glOrtho = gl.getMethod("glOrtho", double.class, double.class, double.class, double.class, double.class, double.class);
+            Class<?> kb = Class.forName("org.lwjgl.input.Keyboard", false, loader);
+            kIsKeyDown = kb.getMethod("isKeyDown", int.class);
+            Class<?> ms = Class.forName("org.lwjgl.input.Mouse", false, loader);
+            mIsButtonDown = ms.getMethod("isButtonDown", int.class);
+            mGetMouseX = ms.getMethod("getX");
+            mGetMouseY = ms.getMethod("getY");
+            mSetGrabbed = ms.getMethod("setGrabbed", boolean.class);
+            Class<?> display = Class.forName("org.lwjgl.opengl.Display", false, loader);
+            dGetWidth = display.getMethod("getWidth");
+            dGetHeight = display.getMethod("getHeight");
+        } catch (Throwable t) {
+            failed = true;
+            AacLog.error("cb overlay bind failed", t);
+            return;
+        }
+        if (cbFont == null) {
+            failed = true;
+            AacLog.warn("cb overlay disabled: FontRenderer not found");
+            return;
+        }
+        AacLog.info("cb overlay ready (font=CB FontRenderer, custom ortho)");
+    }
+
+    private static Method findMethodByDesc(Class<?> type, String name, Class<?>[] params) {
+        for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                Method m = c.getDeclaredMethod(name, params);
+                m.setAccessible(true);
+                return m;
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static java.util.List<Field> allFields(Class<?> start) {
+        java.util.List<Field> out = new ArrayList<Field>();
+        for (Class<?> c = start; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                java.util.Collections.addAll(out, c.getDeclaredFields());
+            } catch (Throwable ignored) {
+            }
+        }
+        return out;
     }
 
     // ---- input -------------------------------------------------------------
@@ -378,9 +481,16 @@ final class OverlayRenderer {
             int dw = ((Integer) dGetWidth.invoke(null)).intValue();
             int dh = ((Integer) dGetHeight.invoke(null)).intValue();
             if (dw <= 0 || dh <= 0) return;
-            Object res = ctScaled.newInstance(activeMc != null ? activeMc : mc);
-            int sw = fScaledW.getInt(res);
-            int sh = fScaledH.getInt(res);
+            int sw;
+            int sh;
+            if (cbMode) {
+                sw = Math.max(1, dw / 2);
+                sh = Math.max(1, dh / 2);
+            } else {
+                Object res = ctScaled.newInstance(activeMc != null ? activeMc : mc);
+                sw = fScaledW.getInt(res);
+                sh = fScaledH.getInt(res);
+            }
             int mx = ((Integer) mGetMouseX.invoke(null)).intValue();
             int my = ((Integer) mGetMouseY.invoke(null)).intValue();
             mouseX = (int) (mx * sw / (float) dw);
@@ -479,13 +589,32 @@ final class OverlayRenderer {
     // ---- drawing -----------------------------------------------------------
 
     private void drawFrame() throws Exception {
-        Object res = ctScaled.newInstance(activeMc != null ? activeMc : mc);
-        int w = fScaledW.getInt(res);
-        int h = fScaledH.getInt(res);
-        glPush.invoke(null);
+        int w;
+        int h;
+        if (cbMode) {
+            int dw = ((Integer) dGetWidth.invoke(null)).intValue();
+            int dh = ((Integer) dGetHeight.invoke(null)).intValue();
+            w = Math.max(1, dw / 2);
+            h = Math.max(1, dh / 2);
+            // Set up our own GUI ortho projection (y down), independent of CB's GL state.
+            glMatrixMode.invoke(null, Integer.valueOf(GL_PROJECTION));
+            glPush.invoke(null);
+            glLoadIdentity.invoke(null);
+            glOrtho.invoke(null, Double.valueOf(0), Double.valueOf(w), Double.valueOf(h), Double.valueOf(0),
+                    Double.valueOf(1000), Double.valueOf(3000));
+            glMatrixMode.invoke(null, Integer.valueOf(GL_MODELVIEW));
+            glPush.invoke(null);
+            glLoadIdentity.invoke(null);
+        } else {
+            Object res = ctScaled.newInstance(activeMc != null ? activeMc : mc);
+            w = fScaledW.getInt(res);
+            h = fScaledH.getInt(res);
+            glPush.invoke(null);
+        }
         glEnable.invoke(null, Integer.valueOf(GL_BLEND));
         glBlendFunc.invoke(null, Integer.valueOf(GL_SRC_ALPHA), Integer.valueOf(GL_ONE_MINUS_SRC_ALPHA));
-        textMode = true;
+        textMode = false;
+        setTextMode(true);
         try {
             if (inWorldNow && currentScreen() == null) drawHud(w, h);
             if (gui.isOpen()) {
@@ -499,7 +628,14 @@ final class OverlayRenderer {
         } finally {
             setTextMode(true);
             glDisable.invoke(null, Integer.valueOf(GL_BLEND));
-            glPop.invoke(null);
+            if (cbMode) {
+                glPop.invoke(null);
+                glMatrixMode.invoke(null, Integer.valueOf(GL_PROJECTION));
+                glPop.invoke(null);
+                glMatrixMode.invoke(null, Integer.valueOf(GL_MODELVIEW));
+            } else {
+                glPop.invoke(null);
+            }
         }
     }
 
@@ -587,8 +723,65 @@ final class OverlayRenderer {
         }
         // Target info (top center).
         drawTargetInfo(w);
+        // ESP boxes + tracers for nearby players (bottom layer of the HUD, still under the panel).
+        drawEsp(w, h);
         // Keystrokes widget (bottom left).
         drawKeystrokes(h);
+    }
+
+    /** Draws 2D ESP boxes and tracer lines for the Tracers module using CameraMath + EspModel. */
+    private void drawEsp(int w, int h) {
+        if (source == null || w <= 0 || h <= 0) return;
+        AacModule tm = RootState.get().modules().get("tracers");
+        if (!(tm instanceof dev.aac.core.modules.EspTracersModule)) return;
+        dev.aac.core.modules.EspTracersModule tracers = (dev.aac.core.modules.EspTracersModule) tm;
+        if (!tracers.isEnabled()) return;
+        List<EspTarget> targets;
+        try {
+            targets = source.espTargets();
+        } catch (Throwable t) {
+            return;
+        }
+        if (targets == null || targets.isEmpty()) return;
+        float aspect = (float) w / (float) h;
+        float[] view = CameraMath.viewMatrix(source.eyeX(), source.eyeY(), source.eyeZ(),
+                source.cameraYaw(), source.cameraPitch());
+        float[] proj = CameraMath.perspective(source.fovDegrees(), aspect, 0.05f, 1000f);
+        int base = tracers.color();
+        for (int i = 0; i < targets.size(); i++) {
+            EspTarget t = targets.get(i);
+            if (!tracers.shouldDraw(t.distance, t.player, true)) continue;
+            EspModel.ScreenRect r = EspModel.projectBox(t.x, t.y, t.z, t.width, t.height, view, proj, w, h);
+            if (!r.valid) continue;
+            int faded = EspModel.colorForDistance(t.distance, base, base & 0x00FFFFFF, 64.0);
+            int color = (base & 0xFF000000) | (faded & 0x00FFFFFF);
+            float x0 = r.x, y0 = r.y, x1 = r.x + r.width, y1 = r.y + r.height;
+            line(x0, y0, x1, y0, color);
+            line(x1, y0, x1, y1, color);
+            line(x1, y1, x0, y1, color);
+            line(x0, y1, x0, y0, color);
+            line(w * 0.5f, h, (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, color);
+            if (t.name != null && !t.name.isEmpty()) {
+                String label = t.name + (t.health > 0 ? " " + HudFormats.formatHealth(t.health) + "hp" : "");
+                text(label, (x0 + x1) * 0.5f - textWidth(label) * 0.5f, y0 - 10, C_TEXT);
+            }
+        }
+    }
+
+    private void line(float x1, float y1, float x2, float y2, int argb) {
+        setTextMode(false);
+        try {
+            float a = ((argb >>> 24) & 0xFF) / 255f;
+            float r = ((argb >>> 16) & 0xFF) / 255f;
+            float g = ((argb >>> 8) & 0xFF) / 255f;
+            float b = (argb & 0xFF) / 255f;
+            glColor4f.invoke(null, Float.valueOf(r), Float.valueOf(g), Float.valueOf(b), Float.valueOf(a));
+            glBegin.invoke(null, Integer.valueOf(GL_LINES));
+            glVertex2f.invoke(null, Float.valueOf(x1), Float.valueOf(y1));
+            glVertex2f.invoke(null, Float.valueOf(x2), Float.valueOf(y2));
+            glEnd.invoke(null);
+        } catch (Throwable ignored) {
+        }
     }
 
     private void drawTargetInfo(int w) {
@@ -853,7 +1046,17 @@ final class OverlayRenderer {
     }
 
     private void text(String s, float x, float y, int color) {
-        if (s == null || s.isEmpty() || font == null) return;
+        if (s == null || s.isEmpty()) return;
+        if (cbMode) {
+            if (cbFont == null || cbDrawString == null) return;
+            setTextMode(true);
+            try {
+                cbDrawString.invoke(cbFont, s, Float.valueOf(x), Float.valueOf(y), Integer.valueOf(color));
+            } catch (Throwable ignored) {
+            }
+            return;
+        }
+        if (font == null) return;
         setTextMode(true);
         try {
             if (mDrawShadow != null) {
@@ -866,7 +1069,16 @@ final class OverlayRenderer {
     }
 
     private int textWidth(String s) {
-        if (s == null || s.isEmpty() || mWidth == null) return 0;
+        if (s == null || s.isEmpty()) return 0;
+        if (cbMode) {
+            if (cbFont == null || cbStringWidth == null) return s.length() * 6;
+            try {
+                return ((Integer) cbStringWidth.invoke(cbFont, s)).intValue();
+            } catch (Throwable t) {
+                return s.length() * 6;
+            }
+        }
+        if (mWidth == null) return 0;
         try {
             return ((Integer) mWidth.invoke(font, s)).intValue();
         } catch (Throwable t) {

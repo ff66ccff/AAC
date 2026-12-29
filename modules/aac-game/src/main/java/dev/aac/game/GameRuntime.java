@@ -65,6 +65,7 @@ public final class GameRuntime implements java.util.function.BiConsumer<String, 
             onClientTick(arg);
         } else if ("clientRender".equals(name)) {
             renders++;
+            CoreBridge.overlay(arg);
         } else if ("guiInput".equals(name)) {
             guiInputs++;
         } else if ("guiRender".equals(name)) {

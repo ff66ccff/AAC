@@ -35,6 +35,9 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi {
     private Field fPosX, fPosY, fPosZ, fYaw, fPitch;
     // KeyBinding pressed flag.
     private Field fPressed;
+    // Sprint state on the CB entity (setSprinting writes this boolean).
+    private Field fSprinting;
+    private Method mSetSprinting;
     // GameSettings key binding fields.
     private Field fAttackKey, fUseKey, fForwardKey, fJumpKey;
 
@@ -75,6 +78,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi {
             fPosZ = field(entity, "IllllIlIlIIlIIlIlllIIIIIl");
             fYaw = field(entity, "IlIlIIIIlIIIIIllllIlIIIII");
             fPitch = field(entity, "IlIIIlllIIlllIllllIIllIlI");
+            fSprinting = field(entity, "IlIIlIllIllllIlIIIIlIllIl");
+            mSetSprinting = methodWith(entity, "IlIIIllIlIlIlllIlIlIIllII", boolean.class);
         }
         Class<?> kb = classFor(CB_KEYBIND);
         if (kb != null) {
@@ -200,8 +205,30 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi {
 
     @Override public float playerHealth() { return 20f; }
     @Override public int playerHurtTime() { return 0; }
-    @Override public boolean isSprinting() { return false; }
-    @Override public void setSprinting(boolean sprinting) { }
+
+    @Override
+    public boolean isSprinting() {
+        Object p = player();
+        try {
+            return p != null && fSprinting != null && fSprinting.getBoolean(p);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    @Override
+    public void setSprinting(boolean sprinting) {
+        Object p = player();
+        if (p == null) return;
+        try {
+            if (mSetSprinting != null) {
+                mSetSprinting.invoke(p, Boolean.valueOf(sprinting));
+            } else if (fSprinting != null) {
+                fSprinting.setBoolean(p, sprinting);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
 
     @Override public boolean attackKeyDown() { return pressed(fAttackKey); }
     @Override public boolean useKeyDown() { return pressed(fUseKey); }
@@ -232,6 +259,15 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi {
     @Override public void chat(String text) { }
     @Override public void notify(String text) { chat(text); }
 
+    // HudSource (CB member names for armor/potions/entities are not resolved yet)
+    public java.util.List<EspTarget> espTargets() { return new java.util.ArrayList<EspTarget>(); }
+    public double eyeX() { return playerX(); }
+    public double eyeY() { return playerY() + 1.62; }
+    public double eyeZ() { return playerZ(); }
+    public float cameraYaw() { return yaw(); }
+    public float cameraPitch() { return pitch(); }
+    public float fovDegrees() { return 70f; }
+
     // ---- reflection helpers ------------------------------------------------
 
     private Class<?> classFor(String name) {
@@ -259,6 +295,18 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi {
                 Field f = c.getDeclaredField(name);
                 f.setAccessible(true);
                 return f;
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static Method methodWith(Class<?> start, String name, Class<?> param) {
+        for (Class<?> c = start; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                Method m = c.getDeclaredMethod(name, param);
+                m.setAccessible(true);
+                return m;
             } catch (Throwable ignored) {
             }
         }

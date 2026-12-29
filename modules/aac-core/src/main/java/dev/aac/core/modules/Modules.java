@@ -25,6 +25,10 @@ public final class Modules {
         list.add(new WTapModule());
         list.add(new VelocityModule());
         list.add(new NoHitDelayModule());
+        list.add(new ReachModule());
+        list.add(new RightClickerModule());
+        list.add(new TriggerBotModule());
+        list.add(new AntiBotModule());
         list.add(new SprintModule());
         list.add(new StrafeModule());
         list.add(new FullbrightModule());
@@ -48,6 +52,6 @@ public final class Modules {
     public static List<String> ids() {
         return Collections.unmodifiableList(Arrays.asList(
                 "aim_assist", "auto_clicker", "hit_select", "w_tap", "velocity", "no_hit_delay",
-                "sprint", "strafe", "fullbright", "tracers"));
+                "reach", "right_clicker", "triggerbot", "anti_bot", "sprint", "strafe", "fullbright", "tracers"));
     }
 }
