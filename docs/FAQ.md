@@ -46,7 +46,7 @@ A：重新核对实际补丁 JAR 中的 tick/render 目标，更新 HookPlan 中
 A：不算；还要确认 tick 日志持续增长，并分别重测 -javaagent 冷启动和 AacLauncher attach 热注入。
 
 **Q：如何在游戏聊天栏使用本地命令，例如 `.toggle sprint`？**
-A：在 1.8.9 Vanilla/OptiFine 或 Forge 的游戏聊天栏输入 `.toggle sprint`（也可用别名 `.t sprint`），命令会在本地切换模块并把反馈显示在本地聊天中，不会发给服务器；还支持 `.modules`、`.profile`、`.lang` 和 `.help`。Vanilla/OptiFine 的聊天 Hook 使用 OBF `bew#e(Ljava/lang/String;)V`，Forge 使用 SRG `net/minecraft/client/entity/EntityPlayerSP#func_71165_d(Ljava/lang/String;)V`。CheatBreaker 暂不支持这条聊天命令路径。
+A：在 Minecraft 1.8.9 Vanilla/OptiFine 或 Forge 的游戏聊天栏输入 `.toggle sprint`（别名 `.t sprint`），可在本地切换模块。还支持 `.help`、`.modules`、`.profile` 和 `.lang`。已接入的聊天 Hook 会拦截命令原文，避免把它作为普通聊天发送；命令反馈由游戏桥接发送，VanillaBridge 下反馈文本可能发往服务器。CheatBreaker 尚未接入聊天命令 Hook。
 
 **Q：为什么 ClickGUI 打不开？**  
 A：GUI 只在主菜单，或已经进入世界且当前没有其他 GUI 界面时处理输入；在设置、背包等其他界面中不会打开，已打开时也会关闭。
@@ -55,7 +55,7 @@ A：GUI 只在主菜单，或已经进入世界且当前没有其他 GUI 界面�
 A：在符合上述条件时按右 Shift（RSHIFT）切换；GUI 打开后也可按 ESC 关闭。
 
 **Q：为什么默认 HUD 没显示？**
-A：HUD 控件按对应模块的开关显示，模块关闭时不会绘制。例如需要分别启用 `watermark`、`coords_fps`、`text_gui`、`keystrokes`，以及你要使用的 `potion_status`、`armor_status`、`target_indicator`、`radar` 或 `tracers`。也可以在 ClickGUI 中切换到包含这些模块开关状态的预设档案。HUD 编辑器模式会显示全部控件，方便拖动布局。
+A：游戏中每个 HUD 控件都受对应模块开关控制；模块未启用时控件不会绘制。按需要在 ClickGUI 中启用 `watermark`、`coords_fps`、`text_gui`、`keystrokes`、`potion_status`、`armor_status`、`target_indicator`、`radar` 等模块，实体 ESP/连线则由 `tracers` 控制。HUD 编辑器会绕过模块开关显示全部 13 个控件的边框，但预览内容仍依赖游戏状态和数据：例如主菜单没有玩家坐标，CB 目标桥接也尚未接通。
 
 **Q：HUD 有哪些控件？分别由什么模块控制？**
 A：当前有 13 个可拖动控件：`watermark`（`watermark` 模块）、`coords`（`coords_fps`）、`arraylist`（`text_gui`）、`potions`（`potion_status`）、`armor`（`armor_status`）、`target_info`（`target_indicator`）、`radar`（`radar`）、`keystrokes`（`keystrokes`），以及 `clock`（`clock`）、`compass`（`compass`）、`reach_display`（`reach_display`）、`duel_info`（`duel_info`）、`friends`（`friends`）。通常模块关闭时对应控件不显示；HUD 编辑器会显示控件边框，便于调整位置。实体 ESP/Tracers 不是可拖动控件，由 `tracers` 模块单独控制。
@@ -99,8 +99,13 @@ A：Java agent、JVM attach 和字节码改写容易被启发式规则标记；A
 **Q：如何贡献代码？**  
 A：先阅读 CONTRIBUTING.md 和行为准则；新增版本或客户端通常需要映射、HookPlan、游戏桥接、自动测试以及真实客户端验收记录。
 
-**Q：如何运行自动测试？**  
-A：在仓库根目录运行 .\gradlew.bat test；构建注入用的自包含 agent 可运行 .\gradlew.bat :aac-agent:shadowJar。
+**Q：当前有多少模块和语言键？**
+
+A：`Modules.ids()` 当前包含 99 个唯一模块 ID；`en_us.json` 有 438 个顶层键，`zh_cn.json` 也有 438 个。注册数量不代表每个模块都已在各客户端接通。
+
+**Q：如何运行档案、语言和汇总检查？**
+
+A：在仓库根目录运行 `python tools/verify_profiles.py` 检查档案中的模块及设置 ID，运行 `python tools/check_i18n.py` 检查中英文资源键和模块/设置翻译覆盖。运行 `python tools/check_all.py` 会执行这两项及 Java 源码静态检查，默认跳过 Gradle；如需同时运行核心测试，使用 `python tools/check_all.py --run-gradle`。
 
 **Q：如何做真实客户端验收？**  
 A：使用 tools/run_*_1889.py 启动对应客户端，分别验证冷启动和热 attach，并检查 agent.log、aac.log、patched、retransformed 及持续增长的 ticks。
