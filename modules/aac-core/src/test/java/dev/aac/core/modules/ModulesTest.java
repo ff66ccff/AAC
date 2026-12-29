@@ -18,6 +18,7 @@ class ModulesTest {
     private static final String[] ORDER = {
             "aim_assist", "auto_clicker", "hit_select", "w_tap", "velocity", "no_hit_delay",
             "reach", "right_clicker", "triggerbot", "anti_bot", "anti_fireball",
+            "backtrack", "lag_range", "jump_reset",
             "sprint", "strafe", "no_jump_delay", "fake_lag", "bridge_assist", "scaffold",
             "anti_afk", "auto_pearl", "block_in", "timer",
             "fullbright", "tracers", "hitboxes",
@@ -26,7 +27,7 @@ class ModulesTest {
             "chat_spammer", "fast_place", "fastbreak", "time_changer", "weather_changer",
             "auto_respawn", "auto_reconnect"
     };
-    private static final int COMBAT = 11;
+    private static final int COMBAT = 14;
     private static final int MOVEMENT = 10;
     private static final int RENDER = 3;
 
@@ -71,25 +72,28 @@ class ModulesTest {
         assertTrue(all.get(8) instanceof TriggerBotModule);
         assertTrue(all.get(9) instanceof AntiBotModule);
         assertTrue(all.get(10) instanceof AntiFireballModule);
-        assertTrue(all.get(11) instanceof SprintModule);
-        assertTrue(all.get(17) instanceof AntiAfkModule);
-        assertTrue(all.get(18) instanceof AutoPearlModule);
-        assertTrue(all.get(19) instanceof BlockInModule);
-        assertTrue(all.get(20) instanceof TimerModule);
-        assertTrue(all.get(21) instanceof FullbrightModule);
-        assertTrue(all.get(22) instanceof EspTracersModule);
-        assertTrue(all.get(23) instanceof HitboxesModule);
-        assertTrue(all.get(24) instanceof AutoArmorModule);
-        assertTrue(all.get(29) instanceof AutoEatModule);
-        assertTrue(all.get(30) instanceof ChestStealerModule);
-        assertTrue(all.get(31) instanceof RefillModule);
-        assertTrue(all.get(32) instanceof ChatSpammerModule);
-        assertTrue(all.get(33) instanceof FastPlaceModule);
-        assertTrue(all.get(34) instanceof FastBreakModule);
-        assertTrue(all.get(35) instanceof TimeChangerModule);
-        assertTrue(all.get(36) instanceof WeatherChangerModule);
-        assertTrue(all.get(37) instanceof AutoRespawnModule);
-        assertTrue(all.get(38) instanceof AutoReconnectModule);
+        assertTrue(all.get(11) instanceof BacktrackModule);
+        assertTrue(all.get(12) instanceof LagRangeModule);
+        assertTrue(all.get(13) instanceof JumpResetModule);
+        assertTrue(all.get(14) instanceof SprintModule);
+        assertTrue(all.get(20) instanceof AntiAfkModule);
+        assertTrue(all.get(21) instanceof AutoPearlModule);
+        assertTrue(all.get(22) instanceof BlockInModule);
+        assertTrue(all.get(23) instanceof TimerModule);
+        assertTrue(all.get(24) instanceof FullbrightModule);
+        assertTrue(all.get(25) instanceof EspTracersModule);
+        assertTrue(all.get(26) instanceof HitboxesModule);
+        assertTrue(all.get(27) instanceof AutoArmorModule);
+        assertTrue(all.get(32) instanceof AutoEatModule);
+        assertTrue(all.get(33) instanceof ChestStealerModule);
+        assertTrue(all.get(34) instanceof RefillModule);
+        assertTrue(all.get(35) instanceof ChatSpammerModule);
+        assertTrue(all.get(36) instanceof FastPlaceModule);
+        assertTrue(all.get(37) instanceof FastBreakModule);
+        assertTrue(all.get(38) instanceof TimeChangerModule);
+        assertTrue(all.get(39) instanceof WeatherChangerModule);
+        assertTrue(all.get(40) instanceof AutoRespawnModule);
+        assertTrue(all.get(41) instanceof AutoReconnectModule);
         for (AacModule m : all) {
             assertEquals("module." + m.id() + ".name", m.nameKey());
             assertEquals("module." + m.id() + ".desc", m.descKey());

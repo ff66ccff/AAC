@@ -31,6 +31,9 @@ public final class Modules {
         list.add(new TriggerBotModule());
         list.add(new AntiBotModule());
         list.add(new AntiFireballModule());
+        list.add(new BacktrackModule());
+        list.add(new LagRangeModule());
+        list.add(new JumpResetModule());
         // Movement
         list.add(new SprintModule());
         list.add(new StrafeModule());
@@ -83,6 +86,7 @@ public final class Modules {
         return Collections.unmodifiableList(Arrays.asList(
                 "aim_assist", "auto_clicker", "hit_select", "w_tap", "velocity", "no_hit_delay",
                 "reach", "right_clicker", "triggerbot", "anti_bot", "anti_fireball",
+                "backtrack", "lag_range", "jump_reset",
                 "sprint", "strafe", "no_jump_delay", "fake_lag", "bridge_assist", "scaffold",
                 "anti_afk", "auto_pearl", "block_in", "timer",
                 "fullbright", "tracers", "hitboxes",

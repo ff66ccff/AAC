@@ -310,5 +310,16 @@
   "setting.override": "Override World Settings",
   "setting.time": "Time of Day",
   "setting.hunger": "Hunger Threshold",
-  "setting.only_kicked": "Only When Kicked"
+  "setting.only_kicked": "Only When Kicked",
+  "setting.only_while_moving": "Only While Moving",
+  "module.jump_reset.name": "Jump Reset",
+  "module.jump_reset.desc": "Resets knockback by jumping when hit.",
+  "module.auto_eat.name": "Auto Eat",
+  "module.auto_eat.desc": "Automatically eats food when hungry.",
+  "module.weather_changer.name": "Weather Changer",
+  "module.weather_changer.desc": "Overrides the client-side weather.",
+  "module.auto_respawn.name": "Auto Respawn",
+  "module.auto_respawn.desc": "Respawns automatically after death.",
+  "module.auto_reconnect.name": "Auto Reconnect",
+  "module.auto_reconnect.desc": "Reconnects to the server after disconnection."
 }

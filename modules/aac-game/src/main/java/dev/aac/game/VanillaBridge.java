@@ -553,8 +553,44 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         applyBridgeAssist();
         applyAntiAfk();
         applyNoJumpDelay();
+        applyJumpReset();
+        applyBacktrack();
         applyConsumables();
         applyChatSpammer();
+    }
+
+    /** Jump Reset: jump briefly when damaged while moving forward on the ground. */
+    private void applyJumpReset() {
+        try {
+            dev.aac.core.state.AacModule jrm = RootState.get().modules().get("jump_reset");
+            if (!(jrm instanceof dev.aac.core.modules.JumpResetModule) || !jrm.isEnabled()) return;
+            dev.aac.core.modules.JumpResetModule jr = (dev.aac.core.modules.JumpResetModule) jrm;
+            Object p = player();
+            if (p == null) return;
+            ensurePlayer(p);
+            int hurt = fHurtTime == null ? 0 : fHurtTime.getInt(p);
+            if (hurt > 0 && hurt >= 9 && jr.shouldJump(forwardKeyDown(), getBool(fOnGround, p), this)) {
+                jump();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Backtrack: record the crosshair target's position for delayed-combat sampling. */
+    private void applyBacktrack() {
+        try {
+            dev.aac.core.state.AacModule btm = RootState.get().modules().get("backtrack");
+            if (!(btm instanceof dev.aac.core.modules.BacktrackModule) || !btm.isEnabled()) return;
+            dev.aac.core.modules.BacktrackModule bt = (dev.aac.core.modules.BacktrackModule) btm;
+            Object e = crosshairEntity();
+            if (e == null) return;
+            Class<?> ec = e.getClass();
+            double x = getDouble(findField(ec, names.fieldName(ENTITY, "posX")), e);
+            double y = getDouble(findField(ec, names.fieldName(ENTITY, "posY")), e);
+            double z = getDouble(findField(ec, names.fieldName(ENTITY, "posZ")), e);
+            bt.record(System.nanoTime(), x, y, z);
+        } catch (Throwable ignored) {
+        }
     }
 
     private boolean invBound;
@@ -1170,13 +1206,16 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (nhd instanceof dev.aac.core.modules.NoHitDelayModule
                     && !((dev.aac.core.modules.NoHitDelayModule) nhd).canAttack(this)) return;
             dev.aac.core.state.AacModule reach = RootState.get().modules().get("reach");
-            if (reach instanceof dev.aac.core.modules.ReachModule
-                    && ((dev.aac.core.modules.ReachModule) reach).isEnabled()) {
-                Object target = crosshairEntity();
-                if (target != null) {
-                    double dist = targetDistance(target);
-                    if (!((dev.aac.core.modules.ReachModule) reach).canReach(dist, this)) return;
-                }
+            dev.aac.core.state.AacModule lagRange = RootState.get().modules().get("lag_range");
+            Object target = crosshairEntity();
+            if (target != null) {
+                double dist = targetDistance(target);
+                if (reach instanceof dev.aac.core.modules.ReachModule
+                        && ((dev.aac.core.modules.ReachModule) reach).isEnabled()
+                        && !((dev.aac.core.modules.ReachModule) reach).canReach(dist, this)) return;
+                if (lagRange instanceof dev.aac.core.modules.LagRangeModule
+                        && ((dev.aac.core.modules.LagRangeModule) lagRange).isEnabled()
+                        && !((dev.aac.core.modules.LagRangeModule) lagRange).canHit(dist, this)) return;
             }
             if (mClickMouse != null) {
                 // clickMouse only fires when the vanilla hit cooldown (leftClickCounter) is 0; the
