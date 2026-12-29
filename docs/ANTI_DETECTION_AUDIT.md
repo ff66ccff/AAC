@@ -1,97 +1,149 @@
 # AAC 反检测审计
 
-本文按仓库当前源码和文档记录可观察面与维护建议，不承诺绕过服务端反作弊、客户端监控或录制。风险等级描述信息暴露和可识别性，不代表某种检测必然发生。代码事实来自文末列出的文件；未在这些材料中确认的行为标为“未证实”，不推断为已有能力。
+2026-12-29 按本地源码和仓库内的参考审计核对。**优先处理普通通知中断宿主、安装失败后仍显示已安装、命令反馈外发和日志隐私问题。** 这些问题都有明确的代码路径。GL 状态泄漏、反射耗时和实际 JAR 内容还需要分别验证。
 
-## 1. 威胁模型
+本次只做静态核对，未运行测试、构建 JAR 或启动客户端。下文的“已实现”限于对应代码路径，“部分实现”注明缺失环节，“未见”限于所查材料。“计划”均为审计建议，未承诺排期。历史实测单列依据，不从源码推断反作弊、截图或录制结果。
 
-| 对手 / 取证来源 | 可观察内容 | AAC 侧边界 |
+## 1. 审计范围
+
+| 观察位置 | 可以确认的内容 | 证据边界 |
 | --- | --- | --- |
-| 服务端反作弊 | 服务端收到的移动、攻击、交互及聊天结果；时间、频率和状态变化 | 客户端源码中的随机采样和视角插值不能证明行为不可区分，也不能控制服务器采样或判定。服务端看不到本机文件路径这一事实不等于其检测结论安全。 |
-| 客户端截图 / 本地监控 | 屏幕像素、进程窗口、可访问的 JVM 状态与文件 | HUD、ClickGUI、编辑器和绘制效果属于屏幕可见面；关闭 HUD 的完整开关状态未由本次审计所列源码证实。 |
-| 日志取证 | AAC 日志、agent 日志、stdout 统计行、时间及线程名 | 默认日志落在用户目录下 `.aac/logs`；日志会记录启动、环境、世界事件、profile、错误等信息。 |
-| 内存与线程检查 | 系统属性、已加载类、agent/Instrumentation 状态、线程和调用栈 | 分发属性名是明文；源码记录存在周期性 daemon 统计线程（协议文档称每 5 秒输出统计）。具体线程名和运行时堆内容需现场检查，不能仅凭本文断言。 |
-| 类加载检测 | transformer 注册、重转换行为、类加载器、改写后的方法字节码及 JAR | 注入目标与代理 JAR 可被检查。内联代码避免让宿主类解析 AAC 类型，但不隐藏改写痕迹、代理自身或属性字符串。 |
-| OBS / 录制 | 录制画面、窗口捕获内容、录制时出现的 HUD、聊天与提示 | 属于客户端截图模型的持续采样形式；本实现没有经所列源码证明的 OBS 检测或录制隐藏机制。 |
+| 服务端 | 实际送达的聊天文本和游戏操作 | 本地采样参数无法证明服务器如何判定，也没有证据表明系统属性随游戏协议发送。 |
+| 本地 JVM 与文件 | 共享属性、已加载类、线程、方法改写、日志和构建声明 | 要确认特定进程的实际状态、发布 JAR 的内容和签名，仍需核对对应实例或文件。 |
+| 屏幕、截图与 OBS 等录制工具 | HUD、ClickGUI、编辑器、标记和聊天等可见内容 | 未见通用录制检测或自动隐藏的实现。Panic 的关闭范围限于模块。 |
 
-## 2. 当前实现证据表
+## 2. 参考仓库技术与 AAC 落地对照
 
-| 项目 | 当前源码事实 | 审计含义 |
+参考侧依据[反检测技术审计](refs/ANTI_DETECTION_TECHNIQUES.md)、[Ripterms 与 Mujina 源码对照][rm]、[DarkClient 与 OpenCommunity 源码对照][do]。下表按可核对的动作比较。功能相似不能证明移植关系，源码注释也不能证明检测效果。参考审计和部分协议文档记录的是较早的接线状态。网络监听器和实体返回通知已按当前游戏侧源码重新核对。
+
+| 参考仓库与证据 | 参考实现 | AAC 已实现 | AAC 未落地或证据不足 |
+| --- | --- | --- | --- |
+| [RiptermsGhost][rm] · `Patcher.cpp`、`Event.cpp` | 初始化和清理会替换、恢复第三方日志库的共享对象，事件取消依赖同一状态。 | [Hooks][hooks] 定义五个独立的 JVM 属性键，通知与取消分开。[CoreBridge][bridge] 仅在相应决策键为空时设置默认值。 | 未见沿用第三方日志对象的做法。共享属性发生冲突时的归属与恢复仍未解决。 |
+| [RiptermsGhost][rm] · `ClassPatcher.java`、`String.cpp` | ASM 改写选定方法中的常量加载指令。另有 JNI 字符串转换。 | [BytecodePatcher][patcher] 用 ASM 修改匹配方法体，按明文键判断是否跳过。 | 未证实参考项目有独立的常量池清理流程。AAC 也未见该流程。编码转换和名称映射不能证明隐藏效果。 |
+| [Mujina-Public][rm] · `Transformer.cpp`、`Patcher.java` | 原生转换器分开报告能力和回调错误，析构时停用回调并请求重转换。Java 侧计算栈帧并发出前后事件。 | [AacAgent][agent] 注册 Java transformer。[GameTransformer][transformer] 批量重转换，补丁器用 `COMPUTE_MAXS` 和显式帧。 | 未见 AAC 自行管理原生 JVMTI 环境或实现完整卸载。Panic 只负责关闭模块。 |
+| [Mujina-Public][rm] · `libMujina.cpp`、`StringCleaner.cpp` | `clean_classfiles` 调用已注释，函数构造列表后直接返回。 | AAC 文件日志开关只影响后续写入。 | 参考侧不能计为已运行的类文件清理。AAC 未见相应实现，也未把它列为计划。 |
+| [MujinaBaseV2][rm] · `EventHandlerProcessor`、`PatcherHelper` | 构建期校验签名并生成清单，运行时缺类可返回失败。 | [HookPlan][plan] 与 [HookSpec][spec] 描述目标、插入点和参数，`buildSpecs` 按类组织规则。 | 未见同等的构建期签名与参数槽校验。方法匹配不等于所有目标都已就绪。 |
+| [MujinaBaseV2][rm] · `ReturnThrowMethodModifier` | 区分正常返回和显式 `ATHROW`。方法内的抛出指令不涵盖所有异常退出。 | [GameRuntime.onHook][runtime] 转发实体入口与正常返回，Vanilla 已接入 Chams 的状态保存与恢复。 | 异常退出不触发返回通知。同线程后续清理无法保证异常发生后立即恢复。 |
+| [DarkClient][do] · `agent-loader`、`logging.rs` | 区分启动结果，关闭有重复调用保护，文件日志只初始化一次。 | AAC 有重复安装保护、文件日志开关和统计线程启动保护。 | `installed` 置位过早，尚无可靠的失败恢复。文件开关不控制标准输出。 |
+| [DarkClient][do] · `DarkChannelHandler.java`、`net/mod.rs` | 双向处理可转发、替换或丢弃，异常时沿用原对象。 | [网络入口](NETWORK_HOOKS.md)对单参数发包和入站聊天发出可选通知。非 CB 的 `CoreBridge` 已用 `putIfAbsent` 注册两个监听器。 | 没有通用包取消、替换或重放。`chatSend` 是单独的字符串决策。 |
+| [OpenCommunity][do] · `ModuleConfig.h`、`Bridge.cpp`、`Mapper.cpp` | 校验共享配置版本和大小，不兼容时运行层关闭映射。按环境应用名称映射。 | AAC 区分 Lunar 宿主和 CB 构建，内联分发只依赖 JDK 类型。 | 未见相同的跨进程配置协议。AAC 的共享对象仍需验证类型、定义加载器和所有者。 |
+| [OpenCommunity][do] · `XorString.h`、`MemoryScrub.h` | 参考审计确认文件存在，未据此认定具体调用路径或有效性。 | AAC 的分发键保留明文，构建脚本明确声明 agent 入口。 | 未见同类字符串处理或内存清理接入。明文键的维护风险见第 3 节。 |
+| [OpenCommunity 与 DarkClient](RENDER_HOOKS.md) · `ItemChams.cpp`、`gl_state.rs` | 前者成对保存与恢复 GL 属性和矩阵，后者在同一线程和上下文中恢复捕获值。 | Vanilla 的 `ChamsPass` 按线程保存颜色、纹理开关及多边形模式。[OverlayRenderer.drawFrame][overlay] 在 `finally` 中执行矩阵等清理。 | **部分实现**。覆盖层未按入口值恢复混合状态。两条绘制路径都还需在真实 GL 上下文验证。 |
+
+### AAC 当前调用链的核对结果
+
+- **配置与关闭。** `-Daac.nolog=true` 对 [AgentLog][agentlog] 和 [AacLog][corelog] 生效，值忽略大小写。仅写 `-Daac.nolog` 不会启用该开关。[RootState.disableAllModules][root] 保留设置和绑定，尝试保存当前配置。关闭文件日志不阻止保存配置。
+- **平滑与抖动。** [AimAssistModule][aim] 的 `HUMAN` 和 `NONE` 常规步进都使用 `smooth_speed` 与 `max_step`，小误差直接对齐另走 `snap`。[AutoClickerModule][click] 的 `HUMAN` 和 `LINEAR` 都经过 `applyJitter`，支持均匀和截断高斯两种模式。未见通用的全模块随机化开关。
+- **CB 聊天。** `cheatbreakerChat1889` 已加入计划。[验证记录](VERIFICATION_LOG.md)确认 CB 2026.11.0 对应聊天类有插桩记录，游戏内输入、命令处理和反馈仍待端到端验证。CB 的通用网络计划为空。
+- **方块渲染。** `renderBlock`（槽 1）和 `renderBlockPos`（槽 2）先通知，`renderBlockCancel` 再读取槽 1。非 CB 桥接已发布默认判定函数，只有 `Boolean.TRUE` 才跳过方法体并返回 `false`。[渲染文档](RENDER_HOOKS.md)后段的 Xray 接线与当前源码一致，设置变更后的区块重建仍待实现。
+- **网络通知。** `CoreBridge.installPacketListener` 保留已有监听器。Vanilla 按方向和类型统计入口次数，最多暂存一批 512 个出站时间戳，供 tick 计算 Blink 和 FakeLag 的诊断值。没有保存包对象，也没有连接标识。入站聊天可能因跨线程调度重复计数。
+- **实体渲染。** `onRenderEntity` 在收集实体后按模块条件应用可见色，`onRenderEntityReturn` 恢复状态。当前是单次绘制，未见第二次遮挡色绘制。`finishChams` 在后续 tick 或覆盖层回调中尝试清理当前线程未配对的记录。
+
+## 3. 风险清单
+
+风险按可能造成的宿主中断、信息误发、数据暴露或显示异常评估。高风险项有直接影响路径，中风险项还取决于运行环境、负载或特定构建。等级不代表被检测的概率。
+
+| 风险 | 等级 | 当前证据与可能影响 |
 | --- | --- | --- |
-| 内联分发仅依赖 JDK | `BytecodePatcher.emit` 在宿主方法内执行 `System.getProperties().get("aac.runtime")`，转为 `BiConsumer` 并调用 `accept`；聊天路径使用 JDK `Function`、`Boolean` 和 `Throwable`。新增指令不调用 `Hooks` 或 AAC 类。 | 减少跨类加载器解析依赖；不隐藏属性键或新增调用逻辑。普通分发无空值检查/异常保护，属性缺失、类型不符或回调抛错可中断宿主方法。聊天路径捕获 `Throwable` 并继续原方法。 |
-| 属性 `aac.runtime` / `aac.chat` | `Hooks` 与 `BytecodePatcher` 定义 `aac.runtime`、`aac.chat`；当前工作树中的 agent/core logger 还读取 `aac.nolog`。普通事件经 `aac.runtime`；聊天拦截经 `aac.chat`，其值为 `Function<String, Boolean>`。 | 可由系统属性枚举、类常量池或字节码字符串扫描识别。它们是进程内分发槽，不是能用启动参数字符串替代的回调对象。 |
-| retransform 约束 | `BytecodePatcher` 只改现有方法体，不增删字段或方法；聊天补丁会增加异常表项及显式 stack-map frame。使用 `ClassWriter.COMPUTE_MAXS`。`AacAgent.install` 注册 `addTransformer(t, true)`，对可修改的已加载目标类批量调用 `retransformClasses`；失败记录错误，不逐类重试。 | 符合不改变类 schema 的实现约束；仍可通过 instrumentation 和方法字节码观察。两个入口都尝试重转换，所列代码未显示调用前按 `isRetransformClassesSupported()` 降级判断。 |
-| 无额外字段 / 方法 | 补丁器实现只注入现有匹配方法的指令；类结构不加字段、方法、签名或继承关系。 | 不应把“无新增成员”表述成“无字节码痕迹”：常量池、方法指令和聊天异常表仍改变。 |
-| Lunar bake cache 跳过 | `detectLunarHost` 检查 `lunar.dataDir` 或 Genesis 资源。Lunar 下 `premain` 跳过把 agent JAR 加入 `java.class.path`；`agentmain` 跳过向游戏加载器暴露 JAR。注释说明 Genesis 会 bake/cache 可见类。 | 这是降低 AAC 类进入 Genesis 缓存的类加载器兼容措施，不等于隐藏 agent、patched class 或日志。目标方法内联代码只用 JDK 类型。 |
-| CheatBreaker 混淆适配 | `HookPlan` 为 CB 1.8.9 build 2026.11.0 定义混淆 Minecraft 类、tick 与 runGameLoop 方法名；注释说明构建变化会使绑定失效。 | 专用名称本身是可搜索字符串；适配只覆盖已列目标，不能外推其他 CB 版本。 |
-| 日志写入 `~/.aac` 的风险 | `AgentLog.start` 默认写 `${user.home}/.aac/logs/agent.log`；非空 `aac.home` 改为 `<aac.home>/logs/agent.log`。`RootState.start` 将 core 日志设为 `AacPaths.logsDir()/aac.log`，默认 `${user.home}/.aac/logs/aac.log`；core 日志含线程名并在超过约 1 MiB 时轮转。 | 本地文件取证可直接发现日志目录和 AAC 活动。当前工作树中 agent 与 core 文件日志可由 `aac.nolog=true`（忽略大小写）关闭；统计 stdout 不受此属性控制，因此尚非覆盖所有日志面的静默模式。 |
+| 安装与就绪状态不一致 | 高 | `install` 在注册前设 `installed = true`，失败未复位。注册 transformer 后才经 [GameBootstrap][bootstrap] 发布运行时，并发类加载可能提前触发普通通知。批量重转换失败后外层仍可能记录安装完成。 |
+| 属性键明文字符串与共享对象归属 | 高 | `aac.runtime`、`aac.chat`、`aac.blockCancel`、`aac.packetSend`、`aac.packetReceive` 都是进程内可读的协议键。`GameRuntime.get` 可覆盖其他类型的现有值，`Hooks.detach` 只删除 `aac.runtime`，未核对当前对象归属。`aac.nolog` 是配置项。 |
+| 普通通知中断原方法 | 高 | 内联 `emitAccept` 直接强转并调用。属性为空、类型错误或回调抛错时，普通通知可能中断 tick 或绘制。网络和决策分支的异常保护不覆盖前置普通通知。 |
+| 命令原文、反馈与文件日志 | 高 | `handleChatMessage` 异常时放行原文。反馈重入可经 [VanillaBridge.sendChat][vanilla] 发出，而 [CbBridge][cb] 的 `chat` 为空实现。有非空反馈时命令和反馈可能写入 `aac.log`。两个日志类还会记录异常信息和部分栈帧。 |
+| Panic 按键语义 | 高 | `pollModuleBinds` 向 [PanicModule][panic] 传入 `!wasDown` 和固定的 `false`。首次按下时 `TOGGLE` 判断为假，[BindManager][bind] 随后还会切换绑定模块。全关方法的单测不能覆盖这个顺序。 |
+| 日志文件、内存与统计线程 | 中 | 默认 `~/.aac/logs`，可由 `aac.home` 改根目录。`aac.log` 写入前超过 1 MiB 才尝试轮转，`agent.log` 未见上限。[AAC-Stats][stats] 约每 5 秒写标准输出。`Hooks.setLogging` 单独控制直接调用的内存记录。 |
+| 常量池与整类跳过 | 中 | `isPatched` 匹配五个键中的任意字节串就跳过整类。普通文本碰撞或只有部分方法改写时，其他目标可能漏掉。无新增字段或方法仍会改变方法体和常量池。 |
+| JAR 元数据与类型身份 | 中 | [构建脚本](../modules/aac-agent/build.gradle.kts)声明两个入口均为 `dev.aac.agent.AacAgent`，允许重转换，禁用重定义，Shadow 任务继承清单并重定位 ASM。实际文件名、清单、资源、签名和加载器身份仍待核对。 |
+| 反射热点与重复采集 | 中 | 正常运行时直接实现 `BiConsumer`。只有 `Hooks.wrap` 的兼容分支每次查找 `onHook`。桥接已缓存部分方法，`VanillaBridge.espTargets` 仍逐实体查字段，ESP 与雷达可能在同帧重复采集。耗时尚未测量。 |
+| GL 状态泄漏 | 中 | `drawFrame` 在进入 `try` 前已压栈并修改混合状态，退出时固定关闭混合，未读回进入时的混合开关和因子。初始化或清理中途抛错可能留下矩阵或纹理状态。Chams 的异常退出到同线程清理之间也可能影响后续绘制。尚无实测泄漏结论。 |
+| HUD 与录制画面 | 中 | 界面和标记可出现在截图或录制画面中。模块关闭、覆盖层停止绘制和界面关闭需分别核验。 |
 
-## 3. 可检测面与风险等级
+## 4. 下一步优先级
 
-等级：高 = 直接、稳定、成本低的识别线索；中 = 需访问进程/文件或结合上下文；低 = 间接或依赖具体使用状态。等级不表示服务器一定能访问客户端本地信息。
+以下均为计划。P0 先保障宿主正常运行、用户能停用模块以及消息不会意外外发。P1 处理状态恢复和诊断边界。P2 侧重性能测量和发布复核。排序综合了[参考审计](refs/ANTI_DETECTION_TECHNIQUES.md)与当前调用链。
 
-| 可检测面 | 风险 | 依据与限制 |
+| 优先级 | 工作 | 验收条件 |
 | --- | --- | --- |
-| `aac.runtime`、`aac.chat`、`aac.nolog` 属性名 | 高（本地 JVM 检查） | 分发键在补丁逻辑中明文存在；agent/core logger 读取 `aac.nolog`。服务端网络协议本身是否暴露这些键，源码没有证据。 |
-| JAR / 类常量池中的属性键、hook 名和 AAC 包名 | 高（本地文件/进程检查） | JAR 内的类资源及常量可由 `jar tf`、`strings`、`javap` 检查；实际产物是否含特定资源或签名须针对构建产物确认。 |
-| 线程名和周期统计 stdout | 中 | `docs/PROTOCOL.md` 记录 GameBootstrap daemon 统计线程每 5 秒输出 `[AAC] ...`，包括计数、平均 tick 间隔和 MC 类名。线程实际名称未从本审计指定源文件中确认，需运行时检查。 |
-| `~/.aac/logs/agent.log`、`aac.log` | 高（本地文件检查） | 路径与写入行为由 `AgentLog`、`AacPaths`、`RootState` 明确。日志内容可包含安装、环境、world/profile、命令反馈和错误栈帧。 |
-| JAR 元数据、manifest、文件名与签名 | 中（本地文件检查） | 可作为检查项目；本审计限定读取的源码不能证明实际构建产物的 manifest 字段、签名状态或文件名，须对最终 JAR 检查。 |
-| transformer / retransform 及目标方法字节码 | 高（本地 JVM 检查） | 安装注册可重转换 transformer；补丁写入属性读取和分发调用。重转换不新增成员不代表方法体不可检测。 |
-| HUD、ClickGUI、编辑器、绘制框线 | 高（截图 / OBS） | 架构与反检测说明记录有 HUD、ClickGUI 和 2D ESP 绘制路径。屏幕捕获会记录当时可见内容；本次材料未证明有录制检测或自动隐藏。 |
-| 名字、聊天文本与服务器可见行为 | 中至高（取决于具体模块和服务器） | `RootState.handleChatMessage` 对点号命令做本地处理；非空反馈会通过 `GameApi.sendChat` 发出并重入放行。其他模块对名字/聊天的具体修改不在审计指定源码中，不能声称已有保护或列出未核实输出。服务器可观察到实际送达的消息和游戏行为。 |
-| 内存中的类名 / AAC 类型 | 中（本地进程检查） | Core bridge 和 agent 类可存在于进程中；Lunar 路径只处理缓存/加载兼容。具体加载器内类分布需对运行实例核验。 |
+| P0 | 区分安装中、等待加载、就绪与失败，明确五个共享键的写入和释放责任。 | 模拟注册失败、重转换失败、同名异类和重复安装。失败不得报就绪，不重复注册，也不覆盖或删除外部对象。 |
+| P0 | 隔离普通通知的异常，单独验证入口和返回点。 | 缺值、错类型、回调抛错时，原方法仍执行一次。原返回值及原方法自身抛出的异常保持不变。 |
+| P0 | 将本地反馈与对外发送分开，限制命令、个人路径和异常文本写入日志。 | 用模拟游戏接口分别统计原文和反馈。普通消息只发一次，本地命令无额外出站反馈。日志保留错误类别和阶段，虚构敏感文本与换行不会进入记录。 |
+| P0 | 核实 Panic 两种模式的输入顺序和保存结果。 | 覆盖初始启用与停用、首次按下、长按、释放、同键冲突和 ClickGUI。触发后核对启用数、绑定、设置与重新载入的配置，单独报告保存失败。 |
+| P1 | 核对 GL 状态恢复、方块缓存和区块刷新。 | 对比绘制前后矩阵栈深度、矩阵模式、混合因子、纹理、颜色和深度状态。覆盖嵌套、早退和异常，检查下一实体与 HUD。切换设置后核对地形恢复。 |
+| P1 | 明确文件保留上限、统计线程的停止条件和内存记录边界。 | 分别断言文件、标准输出和内存行为。覆盖空白根目录、不可写目录、轮转阈值与重复启动。线程停止后不再输出。 |
+| P1 | 校验目标签名、插入点、槽位与方法匹配结果。 | 测试同类多目标、无关字符串碰撞、重复转换和不同加载器下的同名类。未匹配输入保持原状，确认方法与字段签名不变。 |
+| P2 | 测量反射和每帧重复采集，验证平滑与抖动的数值边界。 | 分开记录直接接口、兼容反射和实体字段查询的次数及耗时。用固定种子和可控时钟复核两种模式、零抖动、角度跨界与离开世界后的状态。 |
+| P2 | 核对最终 JAR 和界面可见范围。 | 将发布文件、版本、清单、资源和签名检查结果与构建声明逐项比对。分别记录 HUD、编辑器和 ClickGUI 的可见条件。 |
 
-## 4. 缓解措施与优先级
+## 5. 复核方法与已有测试
 
-以下是降低可观察面或误暴露的维护建议，不是绕过检测保证。状态仅依据当前仓库事实标为“已实现”“部分实现”或“待做”。
+下表列出可以复用的测试源码和需要补查的边界。测试文件存在不代表已在本次审计中通过。
 
-| 优先级 | 措施 | 状态与依据 |
-| --- | --- | --- |
-| P0 | 日志降噪 / 静默模式：提供明确配置，控制 agent、core、stdout 三条路径；敏感诊断默认不落盘，并保留必要错误信息的显式诊断模式。 | **部分实现（当前工作树）。** `aac.nolog=true` 可关闭 agent/core 文件日志；统计线程仍定期写 stdout，尚无覆盖所有路径的统一静默模式。 |
-| P0 | 聊天与名字保护：梳理每个模块产生的可见名称/文本/消息，给发送入口设清晰的本地预览、禁发和来源审计；核实反馈重入和异常路径。 | **部分实现。** 聊天 hook 对 `.命令` 可取消原消息，反馈重入会放行；反馈本身会发送到游戏聊天。没有由所列代码证明的通用名字保护或所有聊天路径覆盖。 |
-| P1 | 属性名 / 分发通道收敛：减少固定明文键和额外共享通道，避免不必要的属性重复读取；如变更协议，保证安装顺序、类加载器可见性和失败行为有测试。 | **待做。** 当前明文使用 `aac.runtime` 与 `aac.chat` 两个属性；尚未收敛。改名只能降低简单字符串扫描命中，不能视为安全边界。 |
-| P1 | panic 快速全关：提供单一、低开销的停止标志，在 tick、render、聊天等入口快速阻止 AAC 逻辑；明确是否仅停模块还是也卸载/撤销 hooks。 | **部分实现（当前工作树）。** `RootState.disableAllModules()` 关闭启用模块并保存配置，OverlayRenderer 有 panic 触发路径；它不撤销已注入 hooks，也不证明聊天/所有回调都停止。 |
-| P1 | 日志最小化与路径控制：允许关闭常规日志、避免记录原始聊天文本/命令反馈，并使诊断文件位置和保留周期清楚可控。 | **部分实现（当前工作树）。** `aac.home` 可改日志根目录，`aac.nolog=true` 可关闭 agent/core 文件日志，core 日志约 1 MiB 后轮转；agent 日志无对应轮转逻辑，stdout 统计仍可见。 |
-| P2 | 参数随机化 / 人类化：只用于产品行为参数的合理变化与用户控制；避免把固定阈值包装成可规避检测承诺，并用离线测试验证分布和边界。 | **部分实现。** core 有 `Rng`、点击间隔和旋转轨迹工具，模块可自行采样；现有文档明确采样不能保证规避反作弊。需按模块逐项审计实际接线和设置，不能推断所有参数都启用随机化。 |
-| P2 | 避免反射热点：缓存反射成员，优先在初始化阶段绑定，避免每 tick/render 反复查找。 | **部分实现。** 文档记录 CoreBridge 缓存部分方法/成员，但 VanillaBridge 仍有字段查找，`Hooks.wrap` 的非 `BiConsumer` 路径每次调用反射查 `onHook`。正常 GameRuntime 实现 `BiConsumer`。这是性能与行为稳定性建议，不等于反检测措施。 |
-| P2 | 录屏与 HUD 可见性：提供清楚的 HUD/绘制总开关，并明确录屏时由用户控制画面显示。 | **待核实 / 待做。** 当前材料确认存在绘制路径；未证明有 OBS 检测、录制状态响应或总开关。不得声称可以隐藏录制内容。 |
-| P2 | 产物审计：对发布 JAR 的 manifest、文件名、资源列表、字符串和类字节码建立可复现检查。 | **待做（流程项）。** 源码中没有发布产物检查记录；可按下一节手动执行。 |
+| 现有测试 | 复核重点 |
+| --- | --- |
+| [AgentCoreTest][agenttest]、[InlineDispatchIsolationTest][isolation] | 区分 CB 规则生成、样例类改写和客户端实测。复核网络可选回调、方块通知顺序、取消条件与实体多出口，补测普通通知故障。 |
+| [HookPipelineTest][pipeline]、[ChatCommandHookTest][chattest] | 从运行时到适配器逐层统计调用次数，分别检查点命令、未知命令、异常和反馈重入。 |
+| [PanicModuleTest][panictest]、[RootStateTest][roottest] | 前者验证按键判断，后者验证关闭模块与保留配置。还需把实际轮询与普通绑定切换放入同一次测试。 |
+| [AgentLogTest][agentlogtest]、[AacLogTest][corelogtest] | 用临时目录检查文件开关，再分别捕获标准输出和内存事件，避免只凭目录为空判定所有输出都已关闭。 |
+| [PacketRenderHookWiringTest][wiring] | 检查监听器保留、并发计数、时间戳容量、嵌套绘制、漏掉返回通知以及部分 GL 调用失败后的清理。这里使用模拟 GL。 |
+| [XrayBlockCancelTest][xraytest]、[OverlayRendererTest][overlaytest] | 分开检查桥接决策、方块投影和真实 GL 上下文。模拟对象无法证明客户端的矩阵栈已经恢复。 |
+| [AimSmoothingModelTest][smoothtest]、[AutoClickerModuleTest][clicktest] | 核对模型参数与模块实际调用，记录角度和时间边界。不要把模块调用次数当成服务端收到的操作次数。 |
 
-## 5. 自检命令与测试思路
+### 只读核对发布 JAR
 
-先选定实际构建产物，例如 `$jar = 'path\to\aac-agent.jar'`，并对 agent、core 和最终打包 JAR 分别检查。以下命令只检查文件，不代表检测结果安全。
+在 PowerShell 中将 `$jar` 指向要核对的实际产物。下面的命令只读取条目和清单，不向工作目录解包。签名状态需要单独核验，不能从清单字段推断。
 
 ```powershell
-# 列出 jar 条目及 manifest；确认命名、包路径和额外资源
-jar tf $jar
-jar xf $jar META-INF/MANIFEST.MF
-Get-Content META-INF/MANIFEST.MF
-
-# 搜索 UTF-8 常量与明显标记（Windows strings 工具若已安装）
-strings -n 4 $jar | Select-String 'aac\.runtime|aac\.chat|dev/aac|AAC|Premain-Class|Agent-Class'
-
-# javap 查看 agent 入口、属性常量、安装调用与目标类方法
-javap -classpath $jar -p -c -verbose dev.aac.agent.AacAgent
-javap -classpath $jar -p -c -verbose dev.aac.agent.BytecodePatcher
-
-# 直接查看被改写后的目标 class（需先从 jar 中提取目标 class）
-javap -p -c -v path\to\patched\Target.class
+$jar = Read-Host '输入待核对的 JAR 路径'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $jar).Path)
+try {
+    $archive.Entries.FullName
+    $manifest = $archive.GetEntry('META-INF/MANIFEST.MF')
+    if ($null -eq $manifest) { throw '缺少 MANIFEST.MF' }
+    $reader = [System.IO.StreamReader]::new($manifest.Open())
+    try { $reader.ReadToEnd() } finally { $reader.Dispose() }
+} finally {
+    $archive.Dispose()
+}
 ```
 
-Windows `strings` 不一定随系统提供；若不可用，可用 `javap -verbose` 检查 class 常量池，或对解包后的 class/JAR 使用已安装的二进制字符串工具。检查 `jar tf` / manifest 只能看到条目和元数据，不能证明没有运行时注入或外部加载。
+## 6. 交叉核对
 
-ASM 测试思路：构造最小目标类字节码，分别覆盖普通入口通知、聊天入口、无匹配方法、`aac.runtime` / `aac.chat` 标记命中和重复转换；执行 `BytecodePatcher.patch` 后，用 `ClassReader` 检查方法列表、字段列表、方法描述符、调用指令、异常表和 stack-map frame。加载测试类并调用方法，验证普通 callback 收到 hook 名与指定参数；验证聊天回调返回 `TRUE` 时原方法主体不执行，返回 `false`、`null`、属性缺失、错误类型或抛异常时原方法继续。另用支持 retransform 的测试 instrumentation 检查类 schema 不变，并验证重复扫描标记会跳过整个 class。测试结果只适用于对应字节码样本和 JVM。
+- [AAC 反检测与性能说明](ANTI_DETECTION.md)汇总了模块行为、五个共享键和各类日志输出。[运行协议](PROTOCOL.md)补充加载器和桥接流程。
+- [CB 聊天入口](CB_CHAT_HOOK.md)、[命令处理](COMMAND_HOOKS.md)与[网络入口](NETWORK_HOOKS.md)分别说明字符串发送、命令解析与包通知。
+- [渲染入口](RENDER_HOOKS.md)记录了不同阶段的方案和接线状态。[性能测量](PERFORMANCE.md)和[验证记录](VERIFICATION_LOG.md)可用于区分计数、耗时和历史客户端观察。
 
-## 6. 依据文件
-
-- `docs/ANTI_DETECTION.md`：hook 计划、分发语义、Lunar 处理、性能与行为可观察面。
-- `docs/ARCHITECTURE.md`：agent 到 bridge、core、overlay 的数据流。
-- `docs/PROTOCOL.md`：属性协议、hook 目标、日志和周期统计说明。
-- `modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java`
-- `modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java`
-- `modules/aac-agent/src/main/java/dev/aac/agent/BytecodePatcher.java`
-- `modules/aac-agent/src/main/java/dev/aac/agent/Hooks.java`
-- `modules/aac-agent/src/main/java/dev/aac/agent/AgentLog.java`
-- `modules/aac-core/src/main/java/dev/aac/core/AacLog.java`
-- `modules/aac-core/src/main/java/dev/aac/core/AacPaths.java`
-- `modules/aac-core/src/main/java/dev/aac/core/RootState.java`
+[rm]: refs/RIPTERMS_MUJINA.md
+[do]: refs/DARK_OPENCOMMUNITY.md
+[agent]: ../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java
+[plan]: ../modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java
+[spec]: ../modules/aac-agent/src/main/java/dev/aac/agent/HookSpec.java
+[hooks]: ../modules/aac-agent/src/main/java/dev/aac/agent/Hooks.java
+[patcher]: ../modules/aac-agent/src/main/java/dev/aac/agent/BytecodePatcher.java
+[transformer]: ../modules/aac-agent/src/main/java/dev/aac/agent/GameTransformer.java
+[agentlog]: ../modules/aac-agent/src/main/java/dev/aac/agent/AgentLog.java
+[root]: ../modules/aac-core/src/main/java/dev/aac/core/RootState.java
+[corelog]: ../modules/aac-core/src/main/java/dev/aac/core/AacLog.java
+[bind]: ../modules/aac-core/src/main/java/dev/aac/core/state/BindManager.java
+[panic]: ../modules/aac-core/src/main/java/dev/aac/core/modules/PanicModule.java
+[aim]: ../modules/aac-core/src/main/java/dev/aac/core/modules/AimAssistModule.java
+[click]: ../modules/aac-core/src/main/java/dev/aac/core/modules/AutoClickerModule.java
+[bootstrap]: ../modules/aac-game/src/main/java/dev/aac/game/GameBootstrap.java
+[runtime]: ../modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java
+[stats]: ../modules/aac-game/src/main/java/dev/aac/game/StatsThread.java
+[bridge]: ../modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java
+[vanilla]: ../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java
+[cb]: ../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java
+[overlay]: ../modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java
+[agenttest]: ../modules/aac-agent/src/test/java/dev/aac/agent/AgentCoreTest.java
+[isolation]: ../modules/aac-agent/src/test/java/dev/aac/agent/InlineDispatchIsolationTest.java
+[pipeline]: ../modules/aac-game/src/test/java/dev/aac/game/HookPipelineTest.java
+[chattest]: ../modules/aac-game/src/test/java/dev/aac/game/ChatCommandHookTest.java
+[panictest]: ../modules/aac-core/src/test/java/dev/aac/core/modules/PanicModuleTest.java
+[roottest]: ../modules/aac-core/src/test/java/dev/aac/core/RootStateTest.java
+[agentlogtest]: ../modules/aac-agent/src/test/java/dev/aac/agent/AgentLogTest.java
+[corelogtest]: ../modules/aac-core/src/test/java/dev/aac/core/AacLogTest.java
+[wiring]: ../modules/aac-game/src/test/java/dev/aac/game/PacketRenderHookWiringTest.java
+[xraytest]: ../modules/aac-game/src/test/java/dev/aac/game/XrayBlockCancelTest.java
+[overlaytest]: ../modules/aac-game/src/test/java/dev/aac/game/OverlayRendererTest.java
+[smoothtest]: ../modules/aac-core/src/test/java/dev/aac/core/modules/AimSmoothingModelTest.java
+[clicktest]: ../modules/aac-core/src/test/java/dev/aac/core/modules/AutoClickerModuleTest.java

@@ -67,6 +67,12 @@ public final class GameRuntime implements java.util.function.BiConsumer<String, 
             CoreBridge.renderBlockPos(arg);
         } else if ("renderEntity".equals(name)) {
             CoreBridge.renderEntity(arg);
+        } else if ("renderEntityReturn".equals(name)) {
+            CoreBridge.renderEntityReturn(arg);
+        } else if ("packetSend".equals(name)) {
+            CoreBridge.packetSend(arg);
+        } else if ("packetReceive".equals(name)) {
+            CoreBridge.packetReceive(arg);
         } else if ("clientTick".equals(name)) {
             onClientTick(arg);
         } else if ("clientRender".equals(name)) {

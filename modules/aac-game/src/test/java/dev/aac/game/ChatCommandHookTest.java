@@ -98,6 +98,12 @@ class ChatCommandHookTest {
         RootState state = RootState.get();
         GameApi previous = state.game();
         RecordingGameApi fake = new RecordingGameApi();
+        final String moduleId = "chat-hook-recursion-test";
+        dev.aac.core.state.AacModule module = new dev.aac.core.state.AacModule() {
+            @Override public dev.aac.core.state.Category category() { return dev.aac.core.state.Category.HUD; }
+            @Override public String id() { return moduleId; }
+        };
+        state.modules().register(module);
         state.setGameApi(fake);
         try {
             assertTrue(state.handleChatMessage(".toggle"));
@@ -108,11 +114,12 @@ class ChatCommandHookTest {
 
             assertTrue(state.handleChatMessage(".modules"));
             assertEquals(2, fake.sent.size());
-            assertFalse(fake.sent.get(1).startsWith("."));
+            assertTrue(fake.sent.get(1).contains(moduleId + "(off)"));
             assertFalse(state.handleChatMessage(fake.sent.get(1)));
             assertEquals(2, fake.sent.size());
         } finally {
             state.setGameApi(previous);
+            state.modules().unregister(moduleId);
         }
     }
 

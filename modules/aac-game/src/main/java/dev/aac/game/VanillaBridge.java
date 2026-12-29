@@ -16,6 +16,7 @@ import dev.aac.core.modules.AutoRespawnModule;
 import dev.aac.core.modules.AutoToolModule;
 import dev.aac.core.modules.BlinkModule;
 import dev.aac.core.modules.BlockInModule;
+import dev.aac.core.modules.ChamsModule;
 import dev.aac.core.modules.ChestStealerModule;
 import dev.aac.core.modules.FakeLagModule;
 import dev.aac.core.modules.FastBreakModule;
@@ -27,6 +28,7 @@ import dev.aac.core.modules.ScaffoldModule;
 import dev.aac.core.modules.SilentAuraModule;
 import dev.aac.core.modules.ThrowDebuffModule;
 import dev.aac.core.modules.inventory.InventoryCleanerModel;
+import dev.aac.core.modules.render.ChamsModel;
 import dev.aac.core.state.AacModule;
 import dev.aac.mapping.Mappings;
 
@@ -34,13 +36,19 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+import java.nio.IntBuffer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -598,6 +606,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
 
     @Override
     public void tick(Object minecraft) {
+        finishChams();
         blocks.nextTick();
         synchronized (renderedEntities) {
             renderedEntities.clear();
@@ -762,21 +771,86 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         }
     }
 
-    // Decision diagnostics only. Blink and FakeLag need a packet hook to hold/release actual
-    // packets. Do not invent onPacket timestamps, drain Blink.due(), or sleep on the game thread.
+    // ENTRY notifications cannot cancel or delay traffic. Never retain or replay a packet.
+    // Network threads only record type counts and a bounded batch of outbound timestamps.
+    // Hooks supply no connection identity, so counts describe all observed method entries.
+    private final PacketObservations packets = new PacketObservations();
+    private final long[] sendTimes = new long[PacketObservations.LIMIT];
+    private Object packetWorld;
     private int blinkPending;
+    private long blinkDue;
+    private long lagDecisions;
     private long suggestedLagMillis;
 
+    @Override
+    public void onPacketSend(Object packet) {
+        if (packet != null) packets.record(packet.getClass().getName(), true);
+    }
+
+    @Override
+    public void onPacketReceive(Object packet) {
+        // handleChat can run twice for one chat packet. Count entries, not unique packets.
+        if (packet != null) packets.record(packet.getClass().getName(), false);
+    }
+
+    private static final class PacketObservations {
+        static final int LIMIT = 512;
+        private final Map<String, Long> counts = new LinkedHashMap<>();
+        private final long[] times = new long[LIMIT];
+        private int size;
+        private long droppedTimes;
+
+        synchronized void record(String type, boolean outbound) {
+            String direction = outbound ? "send:" : "receive:";
+            String key = direction + type;
+            if (counts.size() >= 256 && !counts.containsKey(key)) key = direction + "other";
+            counts.put(key, counts.getOrDefault(key, 0L) + 1);
+            if (outbound) {
+                if (size < LIMIT) times[size++] = System.nanoTime();
+                else droppedTimes++;
+            }
+        }
+
+        synchronized int drain(long[] batch) {
+            int count = size;
+            System.arraycopy(times, 0, batch, 0, count);
+            size = 0;
+            return count;
+        }
+
+        synchronized String describe() {
+            return " packetEntries=" + counts + " droppedSendTimes=" + droppedTimes;
+        }
+    }
+
     private void updatePacketDecisions() {
+        int sends = packets.drain(sendTimes);
         blinkPending = 0;
         suggestedLagMillis = 0;
-        if (!inWorld()) return;
+        Object current = player() == null ? null : world();
         BlinkModule blink = enabled(RootState.get().modules().get("blink"), BlinkModule.class);
+        if (packetWorld != current) {
+            // A direct world swap can bypass the core's inWorld -> out-of-world event.
+            if (packetWorld != null && blink != null) blink.onWorldLeave(this);
+            packetWorld = current;
+            sends = 0;
+        }
+        if (current == null) return;
+        if (blink != null) {
+            for (int i = 0; i < sends; i++) blink.onPacket(sendTimes[i]);
+            if (blink.active()) blinkDue += blink.due(System.nanoTime()).size();
+            blinkPending = blink.pending();
+        }
+        if (sends == 0) return;
         FakeLagModule lag = enabled(RootState.get().modules().get("fake_lag"), FakeLagModule.class);
-        if (blink != null && blink.active()) blinkPending = blink.pending();
-        if (lag != null && lag.shouldLag(playerHurtTime() > 0 || (hasTarget()
-                && (attackKeyDown() || lastLeftClickTick == tickCount())), this)) {
-            suggestedLagMillis = lag.lagMillis();
+        if (lag == null) return;
+        boolean combat = playerHurtTime() > 0 || (hasTarget()
+                && (attackKeyDown() || lastLeftClickTick == tickCount()));
+        for (int i = 0; i < sends; i++) {
+            if (lag.shouldLag(combat, this)) {
+                lagDecisions++;
+                suggestedLagMillis = lag.lagMillis();
+            }
         }
     }
 
@@ -2257,6 +2331,32 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     @Override
     public void onRenderEntity(Object entity) {
         if (entity == null) return;
+        collectEntity(entity);
+        if (chamsFailed.get()) return;
+        ChamsPass pass = chamsPass.get();
+        try {
+            ChamsModule module = enabled(RootState.get().modules().get("chams"), ChamsModule.class);
+            if (module != null) {
+                if (!chamsPlayerBound && names != null) {
+                    chamsPlayer = runtimeClass(PLAYER);
+                    chamsPlayerBound = true;
+                }
+                if (!module.shouldRender(chamsPlayer != null && chamsPlayer.isInstance(entity))) module = null;
+            }
+            if (pass == null) {
+                if (module == null) return;
+                Class<?> gl = Class.forName("org.lwjgl.opengl.GL11", false, loader);
+                pass = new ChamsPass(gl, this);
+                chamsPass.set(pass);
+            }
+            pass.enter(entity, module);
+        } catch (Throwable failure) {
+            disableChams(failure);
+            finishChams();
+        }
+    }
+
+    private void collectEntity(Object entity) {
         synchronized (renderedEntities) {
             int size = renderedEntities.size();
             if (size >= MAX_RENDERED_ENTITIES) return;
@@ -2264,6 +2364,135 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 if (renderedEntities.get(i) == entity) return;
             }
             renderedEntities.add(entity);
+        }
+    }
+
+    private final ThreadLocal<ChamsPass> chamsPass = new ThreadLocal<>();
+    private final AtomicBoolean chamsFailed = new AtomicBoolean();
+    private Class<?> chamsPlayer;
+    private boolean chamsPlayerBound;
+
+    private void disableChams(Throwable failure) {
+        if (chamsFailed.compareAndSet(false, true)) {
+            Throwable cause = failure instanceof java.lang.reflect.InvocationTargetException
+                    ? failure.getCause() : failure;
+            AacLog.warn("Chams disabled for this bridge: " + cause);
+        }
+    }
+
+    @Override
+    public void onRenderEntityReturn(Object entity) {
+        ChamsPass pass = chamsPass.get();
+        if (entity == null || pass == null) return;
+        try {
+            pass.exit(entity);
+        } catch (Throwable failure) {
+            disableChams(failure);
+            finishChams();
+        }
+    }
+
+    // BEFORE_RETURN misses exceptional exits. Unwind on the same thread before HUD or tick.
+    private void finishChams() {
+        ChamsPass pass = chamsPass.get();
+        if (pass == null) return;
+        pass.overflow = 0;
+        while (pass.depth > 0) {
+            try {
+                pass.pop();
+            } catch (Throwable failure) {
+                disableChams(failure);
+            }
+        }
+    }
+
+    /** Single visible pass. Depth testing, depth writes and blending are left to the game. */
+    static final class ChamsPass {
+        private static final int CURRENT_COLOR = 0x0B00, TEXTURE_2D = 0x0DE1, POLYGON_MODE = 0x0B40;
+        private static final int FRONT = 0x0404, BACK = 0x0405, BOTH = 0x0408, LINE = 0x1B01, FILL = 0x1B02;
+        private static final String STATE = "net/minecraft/client/renderer/GlStateManager";
+        private final Method getFloat, getInteger, isEnabled, enable, disable, color, polygon;
+        private final Method cachedColor, cachedEnable, cachedDisable;
+        private final Frame[] frames = new Frame[16];
+        private int depth, overflow;
+
+        private static final class Frame {
+            Object entity;
+            boolean saved, textured;
+            // LWJGL 2 requires space for 16 values even for the 4- and 2-value queries.
+            final FloatBuffer rgba = ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder()).asFloatBuffer();
+            final IntBuffer modes = ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder()).asIntBuffer();
+        }
+
+        ChamsPass(Class<?> gl, VanillaBridge bridge) throws NoSuchMethodException {
+            getFloat = gl.getMethod("glGetFloat", int.class, FloatBuffer.class);
+            getInteger = gl.getMethod("glGetInteger", int.class, IntBuffer.class);
+            isEnabled = gl.getMethod("glIsEnabled", int.class);
+            enable = gl.getMethod("glEnable", int.class);
+            disable = gl.getMethod("glDisable", int.class);
+            color = gl.getMethod("glColor4f", float.class, float.class, float.class, float.class);
+            polygon = gl.getMethod("glPolygonMode", int.class, int.class);
+            cachedColor = bridge.mappedMethod(STATE, "color", "(FFFF)V");
+            cachedEnable = bridge.mappedMethod(STATE, "enableTexture2D", "()V");
+            cachedDisable = bridge.mappedMethod(STATE, "disableTexture2D", "()V");
+        }
+
+        void enter(Object entity, ChamsModule module) throws ReflectiveOperationException {
+            if (depth == 0 && module == null) return;
+            if (depth == frames.length) {
+                overflow++;
+                return;
+            }
+            Frame frame = frames[depth];
+            if (frame == null) frames[depth] = frame = new Frame();
+            depth++;
+            frame.entity = entity;
+            frame.saved = false;
+            // Even a skipped nested call may render the very same object.
+            if (module == null) return;
+            getFloat.invoke(null, CURRENT_COLOR, frame.rgba);
+            getInteger.invoke(null, POLYGON_MODE, frame.modes);
+            frame.textured = (boolean) isEnabled.invoke(null, TEXTURE_2D);
+            frame.saved = true;
+            ChamsModel.RenderType type = module.renderType();
+            int argb = module.visibleColor();
+            (ChamsModel.useTexture(type) ? enable : disable).invoke(null, TEXTURE_2D);
+            polygon.invoke(null, BOTH, type == ChamsModel.RenderType.WIREFRAME ? LINE : FILL);
+            color.invoke(null, (argb >> 16 & 255) / 255f, (argb >> 8 & 255) / 255f,
+                    (argb & 255) / 255f, (argb >>> 24) / 255f);
+        }
+
+        void exit(Object entity) throws ReflectiveOperationException {
+            if (overflow > 0) {
+                overflow--;
+                return;
+            }
+            int index = depth - 1;
+            while (index >= 0 && frames[index].entity != entity) index--;
+            if (index < 0) return;
+            while (depth > index) pop();
+        }
+
+        private void pop() throws ReflectiveOperationException {
+            Frame frame = frames[--depth];
+            frame.entity = null;
+            if (!frame.saved) return;
+            // Restore each part independently, including after a partially failed entry.
+            try {
+                polygon.invoke(null, FRONT, frame.modes.get(0));
+                polygon.invoke(null, BACK, frame.modes.get(1));
+            } finally {
+                try {
+                    (frame.textured ? enable : disable).invoke(null, TEXTURE_2D);
+                    Method cached = frame.textured ? cachedEnable : cachedDisable;
+                    if (cached != null) cached.invoke(null);
+                } finally {
+                    FloatBuffer c = frame.rgba;
+                    color.invoke(null, c.get(0), c.get(1), c.get(2), c.get(3));
+                    // The renderer may have changed Minecraft's cached values inside this pass.
+                    if (cachedColor != null) cachedColor.invoke(null, c.get(0), c.get(1), c.get(2), c.get(3));
+                }
+            }
         }
     }
 
@@ -2276,6 +2505,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
 
     @Override
     public void renderOverlay(Object guiIngame) {
+        finishChams();
         OverlayRenderer o = overlay;
         if (o == null) return;
         // Forge/Lunar call us from GuiIngame/GuiScreen (and clientRender); only draw from those
@@ -2917,6 +3147,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 + " settings=" + (fGameSettings != null) + " click=" + (mClickMouse != null)
                 + " keys=" + (kbAttack != null) + " sprint=" + (mSetSprinting != null)
                 + " hurt=" + (fHurtTime != null) + " chat=" + (ctChatText != null)
-                + " blinkPending=" + blinkPending + " suggestedLagMillis=" + suggestedLagMillis;
+                + packets.describe() + " blinkPending=" + blinkPending + " blinkDue=" + blinkDue
+                + " lagDecisions=" + lagDecisions + " suggestedLagMillis=" + suggestedLagMillis;
     }
 }

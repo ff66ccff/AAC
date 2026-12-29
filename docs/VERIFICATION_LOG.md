@@ -127,3 +127,55 @@ Lunar 启动较慢；上述数据来自 40 秒窗口。bridge 与 overlay 初始
 ### 仍未验证
 
 进入世界后实际绘制 3D 方块、CB 准星目标信息，以及在游戏聊天栏实机输入聊天命令，均尚未验证。CB 聊天类已被 hook 插桩不等于命令端到端可用。
+
+## 热 attach 实测（CheatBreaker 1.8.9）
+
+**通过。** 2026-12-29 20:15–20:16（UTC+8），在未带 `-javaagent` 启动的 CB 进程（PID 73844，Java 25）上，用 JDK 17.0.19 执行热 attach。Agent 重新转换了 2 个已加载的类。核心、CB 桥接和 overlay 均完成初始化，三次采样中 `ticks` 和 `renders` 持续增长。本次未验证进入世界后的 HUD 或 ClickGUI 实际绘制。
+
+### 实测命令
+
+在 `E:\AAC` 下执行，核对标准见[冒烟测试](SMOKE_TEST.md)。下列命令中的 `73844` 是本次启动脚本打印的 PID，复测时两处都要换成新 PID。
+
+```powershell
+$logs = "$env:USERPROFILE\.aac\logs"
+Clear-Content -LiteralPath "$logs\aac.log","$logs\agent.log"
+& 'E:\personal\Temp\opencode\gradle-8.10.2\gradle-8.10.2\bin\gradle.bat' -q :aac-agent:shadowJar
+python tools\run_cb_1889.py --seconds 0 --log E:\personal\Temp\opencode\cb_attach.out
+Start-Sleep -Seconds 10
+python tools\attach_agent.py --pid 73844 --jar E:\AAC\modules\aac-agent\build\libs\aac-agent.jar
+Start-Sleep -Seconds 15
+Get-Content -LiteralPath "$logs\agent.log","$logs\aac.log" -Encoding UTF8
+Select-String -LiteralPath 'E:\personal\Temp\opencode\cb_attach.out' -Pattern '\[AAC\]'
+taskkill /PID 73844 /F
+```
+
+构建、attach 和 `taskkill` 的退出码均为 0。启动脚本打印 `pid=73844` 后立即返回，游戏继续在后台运行。采样结束后已确认该进程退出。
+
+### 日志摘录
+
+`agent.log` 中的 `hot-inject` 对应 [AacAgent.agentmain](../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java) 入口。
+
+```text
+[2026-12-29 20:15:58.732] [INFO] ---- agent start (hot-inject) on Java 25 ----
+[2026-12-29 20:15:58.752] [INFO] detected environment: CHEATBREAKER (java 25)
+[2026-12-29 20:15:58.875] [INFO] patched IlllIIIIlllIIIllllIIlIllI (1 hook spec(s), loader=jdk.internal.loader.ClassLoaders$AppClassLoader)
+[2026-12-29 20:15:58.900] [INFO] patched IlIIIlIlIllIllIllIIllIlIl (2 hook spec(s), loader=jdk.internal.loader.ClassLoaders$AppClassLoader)
+[2026-12-29 20:15:58.968] [INFO] retransformed 2 class(es)
+[2026-12-29 20:15:58.971] [INFO] AAC agent installed (hot-inject), retransformable=true
+```
+
+`aac.log` 同期还有 `[Test worker]` 写入的记录，其中桥接字段均为 `false`。以下只摘录本次 attach 后的 `[Client thread]` 记录。
+
+```text
+[20:15:59.032] [Client thread] [INFO] root started: env=CHEATBREAKER version=1.8.9 profile=default modules=99 enabled=7
+[20:15:59.033] [Client thread] [INFO] cb bridge installed: player=true world=true screen=true click=true pos=true yaw=true keys=true/true health=true hurt=true fps=true
+[20:15:59.045] [Client thread] [INFO] cb overlay ready (font=CB FontRenderer, custom ortho)
+```
+
+`cb_attach.out` 在加载 agent 前出现一次日期解析异常（`java.text.ParseException`）。之后 JVM 提示已动态加载 agent，游戏继续输出以下统计。
+
+```text
+[AAC] started=true ticks=92 renders=435 overlays=0 guiInputs=0 avgTickMs=53.33 mc=IlIIIlIlIllIllIllIIllIlIl
+[AAC] started=true ticks=190 renders=885 overlays=0 guiInputs=0 avgTickMs=52.19 mc=IlIIIlIlIllIllIllIIllIlIl
+[AAC] started=true ticks=289 renders=1335 overlays=0 guiInputs=0 avgTickMs=51.57 mc=IlIIIlIlIllIllIllIIllIlIl
+```

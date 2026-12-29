@@ -2,6 +2,7 @@ package dev.aac.game;
 
 import java.lang.reflect.Method;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 
 /**
  * Bridge between the game runtime and the version independent core. The 1.8.9 game bridge
@@ -18,6 +19,9 @@ public final class CoreBridge {
         default void onRenderBlock(Object blockState) {}
         default void onRenderBlockPos(Object blockPos) {}
         default void onRenderEntity(Object entity) {}
+        default void onRenderEntityReturn(Object entity) {}
+        default void onPacketSend(Object packet) {}
+        default void onPacketReceive(Object packet) {}
     }
 
     private static volatile Object adapter;
@@ -59,6 +63,10 @@ public final class CoreBridge {
         installed = true;
         boolean cbClient = minecraft != null
                 && "IlIIIlIlIllIllIllIIllIlIl".equals(minecraft.getClass().getName());
+        if (!cbClient) {
+            installPacketListener("packetSend", CoreBridge::packetSend);
+            installPacketListener("packetReceive", CoreBridge::packetReceive);
+        }
         try {
             if (!cbClient && System.getProperties().get(BLOCK_CANCEL_KEY) == null) {
                 System.getProperties().put(BLOCK_CANCEL_KEY,
@@ -101,6 +109,17 @@ public final class CoreBridge {
                 installMethod.invoke(adapter, minecraft);
             } catch (Throwable ignored) {
             }
+        }
+    }
+
+    // Network notifications have independent property slots and no cancellation result.
+    private static void installPacketListener(String hook, java.util.function.Consumer<Object> handler) {
+        try {
+            BiConsumer<Object, Object> listener = (name, packet) -> {
+                if (hook.equals(name)) handler.accept(packet);
+            };
+            System.getProperties().putIfAbsent("aac." + hook, listener);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -229,10 +248,26 @@ public final class CoreBridge {
     }
 
     public static void renderEntity(Object entity) {
+        notifyAdapter(entity, Adapter::onRenderEntity);
+    }
+
+    public static void renderEntityReturn(Object entity) {
+        notifyAdapter(entity, Adapter::onRenderEntityReturn);
+    }
+
+    public static void packetSend(Object packet) {
+        notifyAdapter(packet, Adapter::onPacketSend);
+    }
+
+    public static void packetReceive(Object packet) {
+        notifyAdapter(packet, Adapter::onPacketReceive);
+    }
+
+    private static void notifyAdapter(Object argument, BiConsumer<Adapter, Object> callback) {
         Object a = adapter;
-        if (entity == null || !(a instanceof Adapter)) return;
+        if (argument == null || !(a instanceof Adapter)) return;
         try {
-            ((Adapter) a).onRenderEntity(entity);
+            callback.accept((Adapter) a, argument);
         } catch (Throwable ignored) {
         }
     }
