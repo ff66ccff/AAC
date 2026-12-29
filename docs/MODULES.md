@@ -1,120 +1,131 @@
 # AAC 模块参考
 
-这里记录 Minecraft 1.8.9 中由 `Modules.createAll()` 注册的模块。核对当前源码后，实际注册数量为 82 个：Combat 18、Movement 14、Render 21、Inventory 10、World 7、HUD 12；其中 `anti_debuff` 也已在 `createAll()` 和 `ids()` 中注册。模块核心通过 `GameApi` 暴露决策与操作接口；对应单元测试可用 `FakeGame` 提供游戏状态与操作替身。`RootState.start()` 在模块管理器为空时调用 `Modules.register(manager)` 注册。
+这里记录 Minecraft 1.8.9 中由 `Modules.createAll()` 注册的模块。核对 `Modules.createAll()` 与 `Modules.ids()` 后，实际注册数量为 93 个：Combat 18、Movement 16、Render 25、Inventory 12、World 8、HUD 14。模块核心通过 `GameApi` 暴露决策与操作接口；对应单元测试可用 `FakeGame` 提供游戏状态与操作替身。`RootState.start()` 在模块管理器为空时调用 `Modules.register(manager)` 注册。
 
 ## 模块总表
 
 ### Combat（战斗，18 个）
 
-| id | 英文名 | 分类 | 一句话行为 | 源码文件 |
+| id | 类名 | 类别 | 一句话说明 | 源码文件 |
 | --- | --- | --- | --- | --- |
-| `aim_assist` | Aim Assist | `COMBAT`（战斗） | 将视角逐步转向目标提供者返回的角度。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AimAssistModule.java` |
-| `auto_clicker` | Auto Clicker | `COMBAT`（战斗） | 按设定频率在 tick 内发出左键点击请求。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoClickerModule.java` |
-| `hit_select` | Hit Select | `COMBAT`（战斗） | 根据模式和本地玩家受伤后的时间窗口决定是否放行攻击。 | `modules/aac-core/src/main/java/dev/aac/core/modules/HitSelectModule.java` |
-| `w_tap` | W-Tap | `COMBAT`（战斗） | 收到攻击事件后按条件取消一次疾跑。 | `modules/aac-core/src/main/java/dev/aac/core/modules/WTapModule.java` |
-| `velocity` | Velocity | `COMBAT`（战斗） | 受伤计时上升时按水平、垂直比例缩放玩家运动。 | `modules/aac-core/src/main/java/dev/aac/core/modules/VelocityModule.java` |
-| `no_hit_delay` | No Hit Delay | `COMBAT`（战斗） | 按模式和 tick 延迟决定桥接是否放行左键攻击。 | `modules/aac-core/src/main/java/dev/aac/core/modules/NoHitDelayModule.java` |
-| `reach` | Reach | `COMBAT`（战斗） | 按固定值或随机距离及概率判断目标是否在可攻击范围内。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ReachModule.java` |
-| `right_clicker` | Right Clicker | `COMBAT`（战斗） | 按 CPS、使用键条件及概率定时请求右键。 | `modules/aac-core/src/main/java/dev/aac/core/modules/RightClickerModule.java` |
-| `triggerbot` | Triggerbot | `COMBAT`（战斗） | 根据桥接提供的准星目标、距离、按键、间隔和概率决定是否攻击。 | `modules/aac-core/src/main/java/dev/aac/core/modules/TriggerBotModule.java` |
-| `anti_bot` | Anti Bot | `COMBAT`（战斗） | 按所选规则检查候选实体快照是否疑似假人。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AntiBotModule.java` |
-| `anti_fireball` | Anti Fireball | `COMBAT`（战斗） | 根据距离、速度、tick 间隔和概率判断是否攻击火球。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AntiFireballModule.java` |
-| `backtrack` | Backtrack | `COMBAT`（战斗） | 保存最近 64 个位置样本，按固定或随机延迟返回历史坐标，并受概率控制。 | `modules/aac-core/src/main/java/dev/aac/core/modules/BacktrackModule.java` |
-| `lag_range` | Lag Range | `COMBAT`（战斗） | 按静态距离或每次采样的合法距离、概率判断目标是否可攻击。 | `modules/aac-core/src/main/java/dev/aac/core/modules/LagRangeModule.java` |
-| `jump_reset` | Jump Reset | `COMBAT`（战斗） | 在落地、移动和冷却条件满足时按概率请求一次跳跃以重置战斗节奏。 | `modules/aac-core/src/main/java/dev/aac/core/modules/JumpResetModule.java` |
-| `auto_block` | Auto Block | `COMBAT`（战斗） | 手持剑且目标在范围内、未主动使用物品时按冷却和概率请求格挡。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoBlockModule.java` |
-| `sprint_reset` | Sprint Reset | `COMBAT`（战斗） | 攻击时在前进且疾跑的条件下按冷却和概率请求疾跑重置。 | `modules/aac-core/src/main/java/dev/aac/core/modules/SprintResetModule.java` |
-| `auto_weapon` | Auto Weapon | `COMBAT`（战斗） | 从允许的剑和斧中选择伤害最高的槽位，并控制切换冷却。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoWeaponModule.java` |
-| `silent_aura` | Silent Aura | `COMBAT`（战斗） | 在不改变视角的情况下检查单个候选目标的距离、视野角、冷却和概率。 | `modules/aac-core/src/main/java/dev/aac/core/modules/SilentAuraModule.java` |
+| `aim_assist` | `AimAssistModule` | `COMBAT`（战斗） | 将视角逐步转向目标提供者返回的角度。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AimAssistModule.java` |
+| `auto_clicker` | `AutoClickerModule` | `COMBAT`（战斗） | 按设定频率在 tick 内发出左键点击请求。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoClickerModule.java` |
+| `hit_select` | `HitSelectModule` | `COMBAT`（战斗） | 根据模式和本地玩家受伤后的时间窗口决定是否放行攻击。 | `modules/aac-core/src/main/java/dev/aac/core/modules/HitSelectModule.java` |
+| `w_tap` | `WTapModule` | `COMBAT`（战斗） | 收到攻击事件后按条件取消一次疾跑。 | `modules/aac-core/src/main/java/dev/aac/core/modules/WTapModule.java` |
+| `velocity` | `VelocityModule` | `COMBAT`（战斗） | 受伤计时上升时按水平、垂直比例缩放玩家运动。 | `modules/aac-core/src/main/java/dev/aac/core/modules/VelocityModule.java` |
+| `no_hit_delay` | `NoHitDelayModule` | `COMBAT`（战斗） | 按模式和 tick 延迟决定桥接是否放行左键攻击。 | `modules/aac-core/src/main/java/dev/aac/core/modules/NoHitDelayModule.java` |
+| `reach` | `ReachModule` | `COMBAT`（战斗） | 按固定值或随机距离及概率判断目标是否在可攻击范围内。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ReachModule.java` |
+| `right_clicker` | `RightClickerModule` | `COMBAT`（战斗） | 按 CPS、使用键条件及概率定时请求右键。 | `modules/aac-core/src/main/java/dev/aac/core/modules/RightClickerModule.java` |
+| `triggerbot` | `TriggerBotModule` | `COMBAT`（战斗） | 根据桥接提供的准星目标、距离、按键、间隔和概率决定是否攻击。 | `modules/aac-core/src/main/java/dev/aac/core/modules/TriggerBotModule.java` |
+| `anti_bot` | `AntiBotModule` | `COMBAT`（战斗） | 按所选规则检查候选实体快照是否疑似假人。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AntiBotModule.java` |
+| `anti_fireball` | `AntiFireballModule` | `COMBAT`（战斗） | 根据距离、速度、tick 间隔和概率判断是否攻击火球。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AntiFireballModule.java` |
+| `backtrack` | `BacktrackModule` | `COMBAT`（战斗） | 保存最近 64 个位置样本，按固定或随机延迟返回历史坐标，并受概率控制。 | `modules/aac-core/src/main/java/dev/aac/core/modules/BacktrackModule.java` |
+| `lag_range` | `LagRangeModule` | `COMBAT`（战斗） | 按静态距离或每次采样的合法距离、概率判断目标是否可攻击。 | `modules/aac-core/src/main/java/dev/aac/core/modules/LagRangeModule.java` |
+| `jump_reset` | `JumpResetModule` | `COMBAT`（战斗） | 在落地、移动和冷却条件满足时按概率请求一次跳跃以重置战斗节奏。 | `modules/aac-core/src/main/java/dev/aac/core/modules/JumpResetModule.java` |
+| `auto_block` | `AutoBlockModule` | `COMBAT`（战斗） | 手持剑且目标在范围内、未主动使用物品时按冷却和概率请求格挡。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoBlockModule.java` |
+| `sprint_reset` | `SprintResetModule` | `COMBAT`（战斗） | 攻击时在前进且疾跑的条件下按冷却和概率请求疾跑重置。 | `modules/aac-core/src/main/java/dev/aac/core/modules/SprintResetModule.java` |
+| `auto_weapon` | `AutoWeaponModule` | `COMBAT`（战斗） | 从允许的剑和斧中选择伤害最高的槽位，并控制切换冷却。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoWeaponModule.java` |
+| `silent_aura` | `SilentAuraModule` | `COMBAT`（战斗） | 在不改变视角的情况下检查单个候选目标的距离、视野角、冷却和概率。 | `modules/aac-core/src/main/java/dev/aac/core/modules/SilentAuraModule.java` |
 
-### Movement（移动，14 个）
+### Movement（移动，16 个）
 
-| id | 英文名 | 分类 | 一句话行为 | 源码文件 |
+| id | 类名 | 类别 | 一句话说明 | 源码文件 |
 | --- | --- | --- | --- | --- |
-| `sprint` | Sprint | `MOVEMENT`（移动） | 满足模式条件且尚未疾跑时请求开启疾跑。 | `modules/aac-core/src/main/java/dev/aac/core/modules/SprintModule.java` |
-| `strafe` | Strafe | `MOVEMENT`（移动） | 按模式缩放前后、横向输入分量。 | `modules/aac-core/src/main/java/dev/aac/core/modules/StrafeModule.java` |
-| `no_jump_delay` | No Jump Delay | `MOVEMENT`（移动） | 按记录的跳跃 tick 与延迟设置判断是否放行跳跃。 | `modules/aac-core/src/main/java/dev/aac/core/modules/NoJumpDelayModule.java` |
-| `fake_lag` | Fake Lag | `MOVEMENT`（移动） | 提供延迟时长并按战斗条件和概率判断是否应用模拟延迟。 | `modules/aac-core/src/main/java/dev/aac/core/modules/FakeLagModule.java` |
-| `bridge_assist` | Bridge Assist | `MOVEMENT`（移动） | 根据地面、移动方向和延迟条件提供潜行/放置辅助判断。 | `modules/aac-core/src/main/java/dev/aac/core/modules/BridgeAssistModule.java` |
-| `scaffold` | Scaffold | `MOVEMENT`（移动） | 结合模式、延迟及概率提供自动放置决策和搭塔选项。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ScaffoldModule.java` |
-| `anti_afk` | Anti AFK | `MOVEMENT`（移动） | 按间隔及模式决定是否执行防挂机动作。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AntiAfkModule.java` |
-| `auto_pearl` | Auto Pearl | `MOVEMENT`（移动） | 按敌人距离、下落状态、冷却及概率决定是否使用珍珠。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoPearlModule.java` |
-| `block_in` | Block In | `MOVEMENT`（移动） | 按模式、方块数、延迟和概率判断是否执行围护放置。 | `modules/aac-core/src/main/java/dev/aac/core/modules/BlockInModule.java` |
-| `timer` | Timer | `MOVEMENT`（移动） | 提供静态或随机游戏 tick 速度倍率。 | `modules/aac-core/src/main/java/dev/aac/core/modules/TimerModule.java` |
-| `no_slow` | No Slow | `MOVEMENT`（移动） | 使用物品时按模式、冷却和概率判断是否保持疾跑。 | `modules/aac-core/src/main/java/dev/aac/core/modules/NoSlowModule.java` |
-| `anti_void` | Anti Void | `MOVEMENT`（移动） | 按模式、危险高度、冷却和概率判断是否执行防坠虚空动作。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AntiVoidModule.java` |
-| `no_fall` | No Fall | `MOVEMENT`（移动） | 按模式、最小坠落高度、冷却和概率判断是否重置摔落伤害。 | `modules/aac-core/src/main/java/dev/aac/core/modules/NoFallModule.java` |
-| `safe_walk` | Safe Walk | `MOVEMENT`（移动） | 在地面边缘前方缺少实心方块时，按前探距离决定是否请求潜行。 | `modules/aac-core/src/main/java/dev/aac/core/modules/SafeWalkModule.java` |
+| `sprint` | `SprintModule` | `MOVEMENT`（移动） | 满足模式条件且尚未疾跑时请求开启疾跑。 | `modules/aac-core/src/main/java/dev/aac/core/modules/SprintModule.java` |
+| `strafe` | `StrafeModule` | `MOVEMENT`（移动） | 按模式缩放前后、横向输入分量。 | `modules/aac-core/src/main/java/dev/aac/core/modules/StrafeModule.java` |
+| `no_jump_delay` | `NoJumpDelayModule` | `MOVEMENT`（移动） | 按记录的跳跃 tick 与延迟设置判断是否放行跳跃。 | `modules/aac-core/src/main/java/dev/aac/core/modules/NoJumpDelayModule.java` |
+| `fake_lag` | `FakeLagModule` | `MOVEMENT`（移动） | 提供延迟时长并按战斗条件和概率判断是否应用模拟延迟。 | `modules/aac-core/src/main/java/dev/aac/core/modules/FakeLagModule.java` |
+| `bridge_assist` | `BridgeAssistModule` | `MOVEMENT`（移动） | 根据地面、移动方向和延迟条件提供潜行/放置辅助判断。 | `modules/aac-core/src/main/java/dev/aac/core/modules/BridgeAssistModule.java` |
+| `scaffold` | `ScaffoldModule` | `MOVEMENT`（移动） | 结合模式、延迟及概率提供自动放置决策和搭塔选项。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ScaffoldModule.java` |
+| `anti_afk` | `AntiAfkModule` | `MOVEMENT`（移动） | 按间隔及模式决定是否执行防挂机动作。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AntiAfkModule.java` |
+| `auto_pearl` | `AutoPearlModule` | `MOVEMENT`（移动） | 按敌人距离、下落状态、冷却及概率决定是否使用珍珠。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoPearlModule.java` |
+| `block_in` | `BlockInModule` | `MOVEMENT`（移动） | 按模式、方块数、延迟和概率判断是否执行围护放置。 | `modules/aac-core/src/main/java/dev/aac/core/modules/BlockInModule.java` |
+| `timer` | `TimerModule` | `MOVEMENT`（移动） | 提供静态或随机游戏 tick 速度倍率。 | `modules/aac-core/src/main/java/dev/aac/core/modules/TimerModule.java` |
+| `no_slow` | `NoSlowModule` | `MOVEMENT`（移动） | 使用物品时按模式、冷却和概率判断是否保持疾跑。 | `modules/aac-core/src/main/java/dev/aac/core/modules/NoSlowModule.java` |
+| `anti_void` | `AntiVoidModule` | `MOVEMENT`（移动） | 按模式、危险高度、冷却和概率判断是否执行防坠虚空动作。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AntiVoidModule.java` |
+| `no_fall` | `NoFallModule` | `MOVEMENT`（移动） | 按模式、最小坠落高度、冷却和概率判断是否重置摔落伤害。 | `modules/aac-core/src/main/java/dev/aac/core/modules/NoFallModule.java` |
+| `safe_walk` | `SafeWalkModule` | `MOVEMENT`（移动） | 在地面边缘前方缺少实心方块时，按前探距离决定是否请求潜行。 | `modules/aac-core/src/main/java/dev/aac/core/modules/SafeWalkModule.java` |
+| `blink` | `BlinkModule` | `MOVEMENT`（移动） | 队列缓存带时间戳的数据包，并按固定窗口或随机窗口释放，受最大队列数限制。 | `modules/aac-core/src/main/java/dev/aac/core/modules/BlinkModule.java` |
+| `mlg` | `MLGModule` | `MOVEMENT`（移动） | 设置 LEGIT/STATIC 模式、最低坠落高度、延迟和概率，并据后几项判断水桶落地时机（当前两种模式行为相同）。 | `modules/aac-core/src/main/java/dev/aac/core/modules/MLGModule.java` |
 
-### Render（渲染，21 个）
+### Render（渲染，25 个）
 
-| id | 英文名 | 分类 | 一句话行为 | 源码文件 |
+| id | 类名 | 类别 | 一句话说明 | 源码文件 |
 | --- | --- | --- | --- | --- |
-| `fullbright` | Fullbright | `RENDER`（渲染） | 启用时提高 `GameSettings.gammaSetting`，可选夜视模式。 | `modules/aac-core/src/main/java/dev/aac/core/modules/FullbrightModule.java` |
-| `tracers` | Tracers | `RENDER`（渲染） | 按实体类型、距离和视线条件筛选应绘制的目标。 | `modules/aac-core/src/main/java/dev/aac/core/modules/EspTracersModule.java` |
-| `hitboxes` | Hitboxes | `RENDER`（渲染） | 按实体类型、模式和视线条件提供碰撞箱绘制判断。 | `modules/aac-core/src/main/java/dev/aac/core/modules/HitboxesModule.java` |
-| `pitch_lock` | Pitch Lock | `RENDER`（渲染） | 锁定视角水平线，或把俯仰角限制在配置的最小和最大值之间。 | `modules/aac-core/src/main/java/dev/aac/core/modules/PitchLockModule.java` |
-| `chams` | Chams | `RENDER`（渲染） | 配置模型的可见/遮挡颜色、透明度和玩家过滤，并提供 Chams 绘制判断。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ChamsModule.java` |
-| `xray` | Xray | `RENDER`（渲染） | 配置方块可见模式、透明度和是否显示全部方块，用于 X-ray 渲染决策。 | `modules/aac-core/src/main/java/dev/aac/core/modules/XrayModule.java` |
-| `storage_esp` | Storage ESP | `RENDER`（渲染） | 按容器距离、显示模式、连线开关和概率筛选储物 ESP 目标。 | `modules/aac-core/src/main/java/dev/aac/core/modules/StorageEspModule.java` |
-| `item_esp` | Item ESP | `RENDER`（渲染） | 按有价值物品/全部物品、距离和连线设置筛选掉落物 ESP 目标。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ItemEspModule.java` |
-| `bed_plates` | Bed Plates | `RENDER`（渲染） | 按简单或详细模式、距离和文字开关配置床防御板渲染。 | `modules/aac-core/src/main/java/dev/aac/core/modules/BedPlatesModule.java` |
-| `trajectories` | Trajectories | `RENDER`（渲染） | 按最大 tick 数、采样步长和持有条件配置投射物轨迹的线/点绘制。 | `modules/aac-core/src/main/java/dev/aac/core/modules/TrajectoriesModule.java` |
-| `freelook` | Free Look | `RENDER`（渲染） | 让摄像机视角独立于玩家真实视角移动，支持按住或切换模式。 | `modules/aac-core/src/main/java/dev/aac/core/modules/FreeLookModule.java` |
-| `nametags` | Nametags | `RENDER`（渲染） | 配置实体名牌的显示模式、生命值、距离、缩放、背景和颜色。 | `modules/aac-core/src/main/java/dev/aac/core/modules/NametagsModule.java` |
-| `clear_water` | Clear Water | `RENDER`（渲染） | 为水面选择透明或着色模式，并提供透明度和颜色。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ClearWaterModule.java` |
-| `block_overlay` | Block Overlay | `RENDER`（渲染） | 配置准星方块覆盖层的轮廓/填充模式、颜色、线宽和透明度。 | `modules/aac-core/src/main/java/dev/aac/core/modules/BlockOverlayModule.java` |
-| `hit_color` | Hit Color | `RENDER`（渲染） | 为普通目标和受伤目标选择颜色模式及对应颜色。 | `modules/aac-core/src/main/java/dev/aac/core/modules/HitColorModule.java` |
-| `inventory_blur` | Inventory Blur | `RENDER`（渲染） | 配置物品栏背景使用模糊或变暗效果，以及半径和透明度。 | `modules/aac-core/src/main/java/dev/aac/core/modules/InventoryBlurModule.java` |
-| `player_esp` | Player ESP | `RENDER`（渲染） | 按绘制模式、颜色、距离、连线、实体类型和缩放筛选玩家 ESP。 | `modules/aac-core/src/main/java/dev/aac/core/modules/PlayerEspModule.java` |
-| `block_esp` | Block ESP | `RENDER`（渲染） | 按绘制模式、颜色、距离、数量上限和概率筛选方块 ESP 候选。 | `modules/aac-core/src/main/java/dev/aac/core/modules/BlockEspModule.java` |
-| `cape` | Cape | `RENDER`（渲染） | 选择披风纹理来源，支持自定义 URL，并控制鞘翅是否显示。 | `modules/aac-core/src/main/java/dev/aac/core/modules/CapeModule.java` |
-| `search` | Search | `RENDER`（渲染） | 按逗号分隔的方块 ID 列表、距离和概率高亮匹配方块。 | `modules/aac-core/src/main/java/dev/aac/core/modules/SearchModule.java` |
-| `anti_debuff` | Anti Debuff | `RENDER`（渲染） | 选择隐藏或着色负面状态效果，并控制是否保留效果等级强度。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AntiDebuffModule.java` |
+| `fullbright` | `FullbrightModule` | `RENDER`（渲染） | 启用时提高 `GameSettings.gammaSetting`，可选夜视模式。 | `modules/aac-core/src/main/java/dev/aac/core/modules/FullbrightModule.java` |
+| `tracers` | `EspTracersModule` | `RENDER`（渲染） | 按实体类型、距离和视线条件筛选应绘制的目标。 | `modules/aac-core/src/main/java/dev/aac/core/modules/EspTracersModule.java` |
+| `hitboxes` | `HitboxesModule` | `RENDER`（渲染） | 按实体类型、模式和视线条件提供碰撞箱绘制判断。 | `modules/aac-core/src/main/java/dev/aac/core/modules/HitboxesModule.java` |
+| `pitch_lock` | `PitchLockModule` | `RENDER`（渲染） | 锁定视角水平线，或把俯仰角限制在配置的最小和最大值之间。 | `modules/aac-core/src/main/java/dev/aac/core/modules/PitchLockModule.java` |
+| `chams` | `ChamsModule` | `RENDER`（渲染） | 配置模型的可见/遮挡颜色、透明度和玩家过滤，并提供 Chams 绘制判断。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ChamsModule.java` |
+| `xray` | `XrayModule` | `RENDER`（渲染） | 配置方块可见模式、透明度和是否显示全部方块，用于 X-ray 渲染决策。 | `modules/aac-core/src/main/java/dev/aac/core/modules/XrayModule.java` |
+| `storage_esp` | `StorageEspModule` | `RENDER`（渲染） | 按容器距离、显示模式、连线开关和概率筛选储物 ESP 目标。 | `modules/aac-core/src/main/java/dev/aac/core/modules/StorageEspModule.java` |
+| `item_esp` | `ItemEspModule` | `RENDER`（渲染） | 按有价值物品/全部物品、距离和连线设置筛选掉落物 ESP 目标。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ItemEspModule.java` |
+| `bed_plates` | `BedPlatesModule` | `RENDER`（渲染） | 按简单或详细模式、距离和文字开关配置床防御板渲染。 | `modules/aac-core/src/main/java/dev/aac/core/modules/BedPlatesModule.java` |
+| `trajectories` | `TrajectoriesModule` | `RENDER`（渲染） | 按最大 tick 数、采样步长和持有条件配置投射物轨迹的线/点绘制。 | `modules/aac-core/src/main/java/dev/aac/core/modules/TrajectoriesModule.java` |
+| `freelook` | `FreeLookModule` | `RENDER`（渲染） | 让摄像机视角独立于玩家真实视角移动，支持按住或切换模式。 | `modules/aac-core/src/main/java/dev/aac/core/modules/FreeLookModule.java` |
+| `nametags` | `NametagsModule` | `RENDER`（渲染） | 配置实体名牌的显示模式、生命值、距离、缩放、背景和颜色。 | `modules/aac-core/src/main/java/dev/aac/core/modules/NametagsModule.java` |
+| `clear_water` | `ClearWaterModule` | `RENDER`（渲染） | 为水面选择透明或着色模式，并提供透明度和颜色。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ClearWaterModule.java` |
+| `block_overlay` | `BlockOverlayModule` | `RENDER`（渲染） | 配置准星方块覆盖层的轮廓/填充模式、颜色、线宽和透明度。 | `modules/aac-core/src/main/java/dev/aac/core/modules/BlockOverlayModule.java` |
+| `hit_color` | `HitColorModule` | `RENDER`（渲染） | 为普通目标和受伤目标选择颜色模式及对应颜色。 | `modules/aac-core/src/main/java/dev/aac/core/modules/HitColorModule.java` |
+| `inventory_blur` | `InventoryBlurModule` | `RENDER`（渲染） | 配置物品栏背景使用模糊或变暗效果，以及半径和透明度。 | `modules/aac-core/src/main/java/dev/aac/core/modules/InventoryBlurModule.java` |
+| `player_esp` | `PlayerEspModule` | `RENDER`（渲染） | 按绘制模式、颜色、距离、连线、实体类型和缩放筛选玩家 ESP。 | `modules/aac-core/src/main/java/dev/aac/core/modules/PlayerEspModule.java` |
+| `block_esp` | `BlockEspModule` | `RENDER`（渲染） | 按绘制模式、颜色、距离、数量上限和概率筛选方块 ESP 候选。 | `modules/aac-core/src/main/java/dev/aac/core/modules/BlockEspModule.java` |
+| `cape` | `CapeModule` | `RENDER`（渲染） | 选择披风纹理来源，支持自定义 URL，并控制鞘翅是否显示。 | `modules/aac-core/src/main/java/dev/aac/core/modules/CapeModule.java` |
+| `search` | `SearchModule` | `RENDER`（渲染） | 按逗号分隔的方块 ID 列表、距离和概率高亮匹配方块。 | `modules/aac-core/src/main/java/dev/aac/core/modules/SearchModule.java` |
+| `anti_debuff` | `AntiDebuffModule` | `RENDER`（渲染） | 选择隐藏或着色负面状态效果，并控制是否保留效果等级强度。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AntiDebuffModule.java` |
+| `freecam` | `FreeCamModule` | `RENDER`（渲染） | 按按住/切换模式和速度控制独立摄像机移动；另有连线开关设置，但当前模块接口尚未暴露该设置。 | `modules/aac-core/src/main/java/dev/aac/core/modules/FreeCamModule.java` |
+| `projectiles` | `ProjectilesModule` | `RENDER`（渲染） | 按方框/连线模式、距离、颜色及箭、投掷物和珍珠筛选绘制目标。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ProjectilesModule.java` |
+| `spawner_finder` | `SpawnerFinderModule` | `RENDER`（渲染） | 按方框/追踪线模式、距离、颜色、概率和生物类型显示刷怪笼信息。 | `modules/aac-core/src/main/java/dev/aac/core/modules/SpawnerFinderModule.java` |
+| `rearview` | `RearviewModule` | `RENDER`（渲染） | 按按住或切换模式提供后视摄像机偏移，可调距离、视野角和反向。 | `modules/aac-core/src/main/java/dev/aac/core/modules/RearviewModule.java` |
 
-### Inventory（物品栏，10 个）
+### Inventory（物品栏，12 个）
 
-| id | 英文名 | 分类 | 一句话行为 | 源码文件 |
+| id | 类名 | 类别 | 一句话说明 | 源码文件 |
 | --- | --- | --- | --- | --- |
-| `auto_armor` | Auto Armor | `INVENTORY`（物品栏） | 根据装备条件和候选防具数据判断是否穿戴或替换。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoArmorModule.java` |
-| `auto_tool` | Auto Tool | `INVENTORY`（物品栏） | 根据工具等级、耐久和挖掘状态选择/切换工具栏槽位。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoToolModule.java` |
-| `throw_pot` | Throw Potion | `INVENTORY`（物品栏） | 按生命值、治疗药水数量、间隔和概率决定是否投药。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ThrowPotModule.java` |
-| `auto_heal` | Auto Heal | `INVENTORY`（物品栏） | 按生命值、治疗物品数量、持有条件和冷却判断是否治疗。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoHealModule.java` |
-| `auto_totem` | Auto Totem | `INVENTORY`（物品栏） | 按生命值、图腾库存、模式和冷却判断是否装备图腾。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoTotemModule.java` |
-| `auto_eat` | Auto Eat | `INVENTORY`（物品栏） | 按饥饿值、食物库存、持有状态和冷却判断是否进食。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoEatModule.java` |
-| `chest_stealer` | Chest Stealer | `INVENTORY`（物品栏） | 从候选容器槽位中选择符合价值、冷却和概率条件的物品。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ChestStealerModule.java` |
-| `refill` | Refill | `INVENTORY`（物品栏） | 低于阈值时判断补充时机，并选择下一个非空候选槽位。 | `modules/aac-core/src/main/java/dev/aac/core/modules/RefillModule.java` |
-| `auto_gap` | Auto Gap | `INVENTORY`（物品栏） | 按生命值、模式、冷却和概率判断是否开始食用金苹果。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoGapModule.java` |
-| `inventory_cleaner` | Inventory Cleaner | `INVENTORY`（物品栏） | 按保留数量、掉落概率和 tick 冷却选择应丢弃的多余物品栏槽位。 | `modules/aac-core/src/main/java/dev/aac/core/modules/InventoryCleanerModule.java` |
+| `auto_armor` | `AutoArmorModule` | `INVENTORY`（物品栏） | 根据装备条件和候选防具数据判断是否穿戴或替换。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoArmorModule.java` |
+| `auto_tool` | `AutoToolModule` | `INVENTORY`（物品栏） | 根据工具等级、耐久和挖掘状态选择/切换工具栏槽位。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoToolModule.java` |
+| `throw_pot` | `ThrowPotModule` | `INVENTORY`（物品栏） | 按生命值、治疗药水数量、间隔和概率决定是否投药。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ThrowPotModule.java` |
+| `auto_heal` | `AutoHealModule` | `INVENTORY`（物品栏） | 按生命值、治疗物品数量、持有条件和冷却判断是否治疗。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoHealModule.java` |
+| `auto_totem` | `AutoTotemModule` | `INVENTORY`（物品栏） | 按生命值、图腾库存、模式和冷却判断是否装备图腾。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoTotemModule.java` |
+| `auto_eat` | `AutoEatModule` | `INVENTORY`（物品栏） | 按饥饿值、食物库存、持有状态和冷却判断是否进食。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoEatModule.java` |
+| `chest_stealer` | `ChestStealerModule` | `INVENTORY`（物品栏） | 从候选容器槽位中选择符合价值、冷却和概率条件的物品。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ChestStealerModule.java` |
+| `refill` | `RefillModule` | `INVENTORY`（物品栏） | 低于阈值时判断补充时机，并选择下一个非空候选槽位。 | `modules/aac-core/src/main/java/dev/aac/core/modules/RefillModule.java` |
+| `auto_gap` | `AutoGapModule` | `INVENTORY`（物品栏） | 按生命值、模式、冷却和概率判断是否开始食用金苹果。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoGapModule.java` |
+| `inventory_cleaner` | `InventoryCleanerModule` | `INVENTORY`（物品栏） | 按保留数量、掉落概率和 tick 冷却选择应丢弃的多余物品栏槽位。 | `modules/aac-core/src/main/java/dev/aac/core/modules/InventoryCleanerModule.java` |
+| `armor_switch` | `ArmorSwitchModule` | `INVENTORY`（物品栏） | 设置模式、延迟、耐久阈值和概率；目前按候选耐久高于当前耐久、延迟及概率判断是否切换，阈值未参与判断。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ArmorSwitchModule.java` |
+| `throw_debuff` | `ThrowDebuffModule` | `INVENTORY`（物品栏） | 设置 LEGIT/STATIC 模式、延迟、最低生命值和概率，并按负面药水类型、敌方距离及自身状态判断是否投掷（当前两种模式行为相同）。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ThrowDebuffModule.java` |
 
-### World（世界，7 个）
+### World（世界，8 个）
 
-| id | 英文名 | 分类 | 一句话行为 | 源码文件 |
+| id | 类名 | 类别 | 一句话说明 | 源码文件 |
 | --- | --- | --- | --- | --- |
-| `chat_spammer` | Chat Spammer | `WORLD`（世界） | 按间隔从多行文本中顺序或随机返回下一条消息。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ChatSpammerModule.java` |
-| `fast_place` | Fast Place | `WORLD`（世界） | 记录使用 tick，并按模式和延迟判断是否允许放置。 | `modules/aac-core/src/main/java/dev/aac/core/modules/FastPlaceModule.java` |
-| `fastbreak` | Fast Break | `WORLD`（世界） | 记录挖掘 tick，并按模式和延迟判断是否允许继续破坏。 | `modules/aac-core/src/main/java/dev/aac/core/modules/FastBreakModule.java` |
-| `time_changer` | Time Changer | `WORLD`（世界） | 提供预设或自定义世界时间及覆盖开关。 | `modules/aac-core/src/main/java/dev/aac/core/modules/TimeChangerModule.java` |
-| `weather_changer` | Weather Changer | `WORLD`（世界） | 提供晴雨雷暴强度及天气覆盖开关。 | `modules/aac-core/src/main/java/dev/aac/core/modules/WeatherChangerModule.java` |
-| `auto_respawn` | Auto Respawn | `WORLD`（世界） | 按死亡界面起始 tick、延迟和概率判断是否请求重生。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoRespawnModule.java` |
-| `auto_reconnect` | Auto Reconnect | `WORLD`（世界） | 按断开/踢出条件、时间间隔和概率判断是否重连。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoReconnectModule.java` |
+| `chat_spammer` | `ChatSpammerModule` | `WORLD`（世界） | 按间隔从多行文本中顺序或随机返回下一条消息。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ChatSpammerModule.java` |
+| `fast_place` | `FastPlaceModule` | `WORLD`（世界） | 记录使用 tick，并按模式和延迟判断是否允许放置。 | `modules/aac-core/src/main/java/dev/aac/core/modules/FastPlaceModule.java` |
+| `fastbreak` | `FastBreakModule` | `WORLD`（世界） | 记录挖掘 tick，并按模式和延迟判断是否允许继续破坏。 | `modules/aac-core/src/main/java/dev/aac/core/modules/FastBreakModule.java` |
+| `time_changer` | `TimeChangerModule` | `WORLD`（世界） | 提供预设或自定义世界时间及覆盖开关。 | `modules/aac-core/src/main/java/dev/aac/core/modules/TimeChangerModule.java` |
+| `weather_changer` | `WeatherChangerModule` | `WORLD`（世界） | 提供晴雨雷暴强度及天气覆盖开关。 | `modules/aac-core/src/main/java/dev/aac/core/modules/WeatherChangerModule.java` |
+| `auto_respawn` | `AutoRespawnModule` | `WORLD`（世界） | 按死亡界面起始 tick、延迟和概率判断是否请求重生。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoRespawnModule.java` |
+| `auto_reconnect` | `AutoReconnectModule` | `WORLD`（世界） | 按断开/踢出条件、时间间隔和概率判断是否重连。 | `modules/aac-core/src/main/java/dev/aac/core/modules/AutoReconnectModule.java` |
+| `panic` | `PanicModule` | `WORLD`（世界） | 按按住或切换触发方式请求关闭全部模块，并提供淡出选项。 | `modules/aac-core/src/main/java/dev/aac/core/modules/PanicModule.java` |
 
-### Hud（HUD，12 个）
+### Hud（HUD，14 个）
 
-| id | 英文名 | 分类 | 一句话行为 | 源码文件 |
+| id | 类名 | 类别 | 一句话说明 | 源码文件 |
 | --- | --- | --- | --- | --- |
-| `target_indicator` | Target Indicator | `HUD`（HUD） | 把目标的生命值、距离、方向、缩放和颜色同步到 HUD 指示器模型。 | `modules/aac-core/src/main/java/dev/aac/core/modules/TargetIndicatorModule.java` |
-| `potion_status` | Potion Status | `HUD`（HUD） | 按文字/图标模式和持续时间设置生成药水状态 HUD 行，并提供环境效果过滤开关。 | `modules/aac-core/src/main/java/dev/aac/core/modules/PotionStatusModule.java` |
-| `armor_status` | Armor Status | `HUD`（HUD） | 按百分比、耐久条或两者生成装备耐久 HUD 行，并控制颜色显示。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ArmorStatusModule.java` |
-| `text_gui` | Text GUI | `HUD`（HUD） | 配置已启用模块列表的文字 HUD，包括分类、数量、顺序、紧凑模式和颜色。 | `modules/aac-core/src/main/java/dev/aac/core/modules/TextGuiModule.java` |
-| `radar` | Radar | `HUD`（HUD） | 按玩家/生物过滤、距离和形状把目标转换为 HUD 雷达 blip。 | `modules/aac-core/src/main/java/dev/aac/core/modules/RadarModule.java` |
-| `compass` | Compass | `HUD`（HUD） | 提供朝向标题和目标标记位置，支持条形或文本显示。 | `modules/aac-core/src/main/java/dev/aac/core/modules/CompassModule.java` |
-| `keystrokes` | Keystrokes | `HUD`（HUD） | 提供按键 HUD 的矩形布局，并可隐藏空格键和显示 CPS。 | `modules/aac-core/src/main/java/dev/aac/core/modules/KeystrokesModule.java` |
-| `clock` | Clock | `HUD`（HUD） | 按时区把时间格式化为 24 小时、12 小时或小时分钟形式的 HUD 文本。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ClockModule.java` |
-| `coords_fps` | Coords/FPS | `HUD`（HUD） | 按开关生成坐标、FPS 和朝向 HUD 行，并应用颜色设置。 | `modules/aac-core/src/main/java/dev/aac/core/modules/CoordsFpsModule.java` |
-| `reach_display` | Reach Display | `HUD`（HUD） | 记录最近一次攻击距离，在淡出窗口内显示带可选秒数的 HUD 文本。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ReachDisplayModule.java` |
-| `watermark` | Watermark | `HUD`（HUD） | 按完整或最简模式生成客户端水印，可包含名称、FPS、延迟和时间。 | `modules/aac-core/src/main/java/dev/aac/core/modules/WatermarkModule.java` |
-| `scoreboard` | Scoreboard | `HUD`（HUD） | 启用时解析记分板原始行，并可在解析前移除颜色代码。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ScoreboardModule.java` |
+| `target_indicator` | `TargetIndicatorModule` | `HUD`（HUD） | 把目标的生命值、距离、方向、缩放和颜色同步到 HUD 指示器模型。 | `modules/aac-core/src/main/java/dev/aac/core/modules/TargetIndicatorModule.java` |
+| `potion_status` | `PotionStatusModule` | `HUD`（HUD） | 按文字/图标模式和持续时间设置生成药水状态 HUD 行，并提供环境效果过滤开关。 | `modules/aac-core/src/main/java/dev/aac/core/modules/PotionStatusModule.java` |
+| `armor_status` | `ArmorStatusModule` | `HUD`（HUD） | 按百分比、耐久条或两者生成装备耐久 HUD 行，并控制颜色显示。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ArmorStatusModule.java` |
+| `text_gui` | `TextGuiModule` | `HUD`（HUD） | 配置已启用模块列表的文字 HUD，包括分类、数量、顺序、紧凑模式和颜色。 | `modules/aac-core/src/main/java/dev/aac/core/modules/TextGuiModule.java` |
+| `radar` | `RadarModule` | `HUD`（HUD） | 按玩家/生物过滤、距离和形状把目标转换为 HUD 雷达 blip。 | `modules/aac-core/src/main/java/dev/aac/core/modules/RadarModule.java` |
+| `compass` | `CompassModule` | `HUD`（HUD） | 提供朝向标题和目标标记位置，支持条形或文本显示。 | `modules/aac-core/src/main/java/dev/aac/core/modules/CompassModule.java` |
+| `keystrokes` | `KeystrokesModule` | `HUD`（HUD） | 提供按键 HUD 的矩形布局，并可隐藏空格键和显示 CPS。 | `modules/aac-core/src/main/java/dev/aac/core/modules/KeystrokesModule.java` |
+| `clock` | `ClockModule` | `HUD`（HUD） | 按时区把时间格式化为 24 小时、12 小时或小时分钟形式的 HUD 文本。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ClockModule.java` |
+| `coords_fps` | `CoordsFpsModule` | `HUD`（HUD） | 按开关生成坐标、FPS 和朝向 HUD 行，并应用颜色设置。 | `modules/aac-core/src/main/java/dev/aac/core/modules/CoordsFpsModule.java` |
+| `reach_display` | `ReachDisplayModule` | `HUD`（HUD） | 记录最近一次攻击距离，在淡出窗口内显示带可选秒数的 HUD 文本。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ReachDisplayModule.java` |
+| `watermark` | `WatermarkModule` | `HUD`（HUD） | 按完整或最简模式生成客户端水印，可包含名称、FPS、延迟和时间。 | `modules/aac-core/src/main/java/dev/aac/core/modules/WatermarkModule.java` |
+| `scoreboard` | `ScoreboardModule` | `HUD`（HUD） | 启用时解析记分板原始行，并可在解析前移除颜色代码。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ScoreboardModule.java` |
+| `chat_filter` | `ChatFilterModule` | `HUD`（HUD） | 按逗号分隔词表和大小写选项过滤聊天，可选择屏蔽整条消息或替换匹配词，并设置是否过滤自己的消息。 | `modules/aac-core/src/main/java/dev/aac/core/modules/ChatFilterModule.java` |
+| `name_protect` | `NameProtectModule` | `HUD`（HUD） | 用可配置别名替换真实名称，并可分别启用聊天和玩家列表文本保护。 | `modules/aac-core/src/main/java/dev/aac/core/modules/NameProtectModule.java` |
 
 ## 模块详情
 
