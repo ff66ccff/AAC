@@ -36,7 +36,7 @@ Windows 的模块任务同样可使用 Gradle Wrapper 8.10.2 运行。
 
 ## 测试类清单
 
-以下数量按两个测试源码目录中实际存在的 `*Test.java` 文件统计，每个文件计为一个测试类；包子目录分别计数。`FakeGame.java` 等非 `*Test.java` 文件不计入。 清单中的 `aac-core/` 路径相对 `modules/aac-core/src/test/java/dev/aac/core/`，`aac-game/` 路径相对 `modules/aac-game/src/test/java/`。
+以下数量按两个测试源码目录中实际存在的 `*Test.java` 文件统计，每个文件计为一个测试类；包子目录分别计数。`FakeGame.java` 等非 `*Test.java` 文件不计入。清单中的 `aac-core/` 路径相对 `modules/aac-core/src/test/java/dev/aac/core/`，`aac-game/` 路径相对 `modules/aac-game/src/test/java/`。
 
 | 模块 | 包 | 测试类数量 |
 | --- | --- | ---: |
