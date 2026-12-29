@@ -25,10 +25,10 @@ A：先启动游戏，再用完整 JDK 运行 AacLauncher attach <pid> --jar <ag
 A：运行 AacLauncher auto --jar <agent.jar>，它只会在恰好找到一个疑似 Minecraft JVM 时自动注入；多个或零个候选进程都会失败。
 
 **Q：为什么 launcher 显示成功但游戏没有效果？**  
-A：ok 只表示 agent 加载请求成功；还要检查 agent.log 的 patched/retransformed，以及游戏输出中的 [AAC] started=true ticks=... 是否持续增长。
+A：ok 只表示 agent 加载请求成功；还要检查 agent.log 的 patched/retransformed，以及游戏输出中的 [AAC] started=true ticks=... 是否持续增长。可按[故障排查](TROUBLESHOOTING.md)逐项检查。
 
 **Q：为什么 Lunar 更新后 AAC 失效？**  
-A：Lunar 的 Genesis 可能重新随机化类名、loader 类名或成员，原来的 hook 计划和桥接绑定就可能不再匹配。
+A：Lunar 的 Genesis 可能重新随机化类名、loader 类名或成员，原来的 hook 计划和桥接绑定就可能不再匹配；旧类或 NoSuchMethodError 的处理步骤见[故障排查](TROUBLESHOOTING.md)。
 
 **Q：Lunar 注入时最容易踩什么坑？**  
 A：不要把 AAC agent 扩展进 java.class.path，也不要把它加入 Genesis loader；Genesis 会把加载到的类烘焙进 bake.zip，跨次复用后可能运行旧类或报 NoSuchMethodError。
@@ -46,7 +46,7 @@ A：重新核对实际补丁 JAR 中的 tick/render 目标，更新 HookPlan 中
 A：不算；还要确认 tick 日志持续增长，并分别重测 -javaagent 冷启动和 AacLauncher attach 热注入。
 
 **Q：如何在游戏聊天栏使用本地命令，例如 `.toggle sprint`？**
-A：在 Minecraft 1.8.9 Vanilla/OptiFine 或 Forge 的游戏聊天栏输入 `.toggle sprint`（别名 `.t sprint`），可在本地切换模块。还支持 `.help`、`.modules`、`.profile` 和 `.lang`。已接入的聊天 Hook 会拦截命令原文，避免把它作为普通聊天发送；命令反馈由游戏桥接发送，VanillaBridge 下反馈文本可能发往服务器。CheatBreaker 尚未接入聊天命令 Hook。
+A：在 Minecraft 1.8.9 Vanilla/OptiFine 或 Forge 的游戏聊天栏输入 `.toggle sprint`（别名 `.t sprint`），可在本地切换模块。还支持 `.help`、`.modules`、`.profile` 和 `.lang`。已接入的聊天 Hook 会拦截命令原文，避免把它作为普通聊天发送；命令反馈由游戏桥接发送，VanillaBridge 下反馈文本可能发往服务器。CheatBreaker 尚未接入聊天命令 Hook。更多操作示例见[使用示例](EXAMPLES.md)。
 
 **Q：为什么 ClickGUI 打不开？**  
 A：GUI 只在主菜单，或已经进入世界且当前没有其他 GUI 界面时处理输入；在设置、背包等其他界面中不会打开，已打开时也会关闭。
@@ -61,7 +61,7 @@ A：游戏中每个 HUD 控件都受对应模块开关控制；模块未启用�
 A：当前有 13 个可拖动控件：`watermark`（`watermark` 模块）、`coords`（`coords_fps`）、`arraylist`（`text_gui`）、`potions`（`potion_status`）、`armor`（`armor_status`）、`target_info`（`target_indicator`）、`radar`（`radar`）、`keystrokes`（`keystrokes`），以及 `clock`（`clock`）、`compass`（`compass`）、`reach_display`（`reach_display`）、`duel_info`（`duel_info`）、`friends`（`friends`）。通常模块关闭时对应控件不显示；HUD 编辑器会显示控件边框，便于调整位置。实体 ESP/Tracers 不是可拖动控件，由 `tracers` 模块单独控制。
 
 **Q：如何进入 HUD 编辑器并保存布局？**
-A：打开 ClickGUI 后点击顶部的 `HUD` 按钮。左键按住控件并拖动，松开鼠标左键时会自动保存；在编辑器中点击鼠标右键会重置全部自定义位置并保存。按 RSHIFT 或 ESC 退出编辑器，布局默认保存到 `~/.aac/hud.json`；若设置了 `-Daac.home=...`，则保存在对应 AAC 根目录下。
+A：打开 ClickGUI 后点击顶部的 `HUD` 按钮。左键按住控件并拖动，松开鼠标左键时会自动保存；在编辑器中点击鼠标右键会重置全部自定义位置并保存。按 RSHIFT 或 ESC 退出编辑器，布局默认保存到 `~/.aac/hud.json`；若设置了 `-Daac.home=...`，则保存在对应 AAC 根目录下。控件布局示例见[使用示例](EXAMPLES.md)。
 
 **Q：如何搜索模块？**
 A：在 ClickGUI 顶部点击 `Search...`，输入字母、数字、空格或连字符筛选模块；Backspace 删除最后一个字符，Enter 结束输入。ESC 会按全局规则关闭 ClickGUI。
@@ -105,7 +105,7 @@ A：`Modules.ids()` 当前包含 99 个唯一模块 ID；`en_us.json` 有 438 �
 
 **Q：如何运行档案、语言和汇总检查？**
 
-A：在仓库根目录运行 `python tools/verify_profiles.py` 检查档案中的模块及设置 ID，运行 `python tools/check_i18n.py` 检查中英文资源键和模块/设置翻译覆盖。运行 `python tools/check_all.py` 会执行这两项及 Java 源码静态检查，默认跳过 Gradle；如需同时运行核心测试，使用 `python tools/check_all.py --run-gradle`。
+A：在仓库根目录运行 `python tools/verify_profiles.py` 检查档案中的模块及设置 ID，运行 `python tools/check_i18n.py` 检查中英文资源键和模块/设置翻译覆盖。运行 `python tools/check_docs.py` 可核对文档中的模块数和语言键数；`python tools/check_all.py` 会执行前两项及 Java 源码静态检查，默认跳过 Gradle，如需同时运行核心测试则使用 `python tools/check_all.py --run-gradle`。更多说明见[使用示例](EXAMPLES.md)。
 
 **Q：如何做真实客户端验收？**  
-A：使用 tools/run_*_1889.py 启动对应客户端，分别验证冷启动和热 attach，并检查 agent.log、aac.log、patched、retransformed 及持续增长的 ticks。
+A：使用 tools/run_*_1889.py 启动对应客户端，分别验证冷启动和热 attach，并检查 agent.log、aac.log、patched、retransformed 及持续增长的 ticks。已有记录见[客户端实测记录](VERIFICATION_LOG.md)，操作步骤见[故障排查](TROUBLESHOOTING.md)。
