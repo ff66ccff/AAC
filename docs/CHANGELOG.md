@@ -1,3 +1,16 @@
+## 最新一期 · 渲染与网络回调、CB 与 Lunar 热 attach 实测
+
+- **参考仓库审计**　[参考项目](REFERENCES.md)补充了事件分发、网络处理和渲染状态管理的源码对照及许可说明。RiptermsGhost 镜像、Mujina-Public 和 OpenCommunity 采用 MIT 许可，复用时须保留适用的版权和许可声明。DarkClient 主项目采用 GPL v3，需单独核对兼容性和分发义务。MujinaBaseV2 未找到项目级许可证，取得明确授权前仅作设计对照。
+- **Xray**　agent 在 `renderBlock` 入口调用 [`renderBlockCancel`](RENDER_HOOKS.md)。在非 CB 客户端，游戏侧的 `CoreBridge` 会在 `aac.blockCancel` 未设置时注册判定函数。进入世界并启用 Xray 后，桥接层按矿石白名单和 `show_all` 判断是否跳过方块。无法取得方块名称时保留原版渲染。更改设置后尚不会自动重建区块。
+- **Chams**　`VanillaBridge` 在 `renderEntity` 时为选中的实体应用着色，在 `renderEntityReturn` 时按嵌套顺序恢复颜色、纹理开关和多边形模式。异常退出不会触发返回回调，桥接层会在同一线程后续的 tick 或覆盖层回调中尝试恢复。
+- **AntiBot**　启用后，`VanillaBridge.espTargets()` 按所选模式从 ESP 目标中滤除疑似机器人。`HYPIXEL_2` 模式还会检查整批玩家中是否存在同名但 UUID 不同的目标。
+- **[网络回调](NETWORK_HOOKS.md)**　单参数 `sendPacket` 先发出 `packetSend` 通知，再由 `packetCancel` 判定是否取消发送。`packetReceive` 目前只在处理入站聊天包时触发。CB 尚未接入这三项回调。
+- **Blink 与 FakeLag**　`VanillaBridge` 仅暂存客户端主线程发出的包，队列上限为 512 个，队满时直接放行新包。两个模块同时命中一次发送请求时只入队一次，成功入队才取消原发送。两项等待条件都满足后按入队顺序重发，断线或切换世界时清空队列。
+- **[热 attach 实测](VERIFICATION_LOG.md)**　2026-12-29，CheatBreaker（CB）和 Lunar Client 1.8.9 均通过热 attach 复测。CB 重转换了 2 个类，`ticks` 从 92 增至 289，`renders` 从 435 增至 1335。Lunar 重转换了 8 个类，`ticks` 从 97 增至 297，`overlays` 从 1147 增至 3607，`renders` 始终为 0。两端均未验证进入世界后的实际绘制效果。
+- **[核心微基准](BENCHMARKS.md)**　记录了 99 个模块全部启用时的 tick 分发、HUD 坐标与朝向格式化、ESP 方框投影三项[基线](../tools/bench/baseline.json)。`bench_core.py` 可用 `--output` 保存结果。用 `--baseline` 比较时，默认在耗时增幅超过 20% 时报告回归。
+- **静态检查**　新增 [`tools/scan_detection.py`](../tools/scan_detection.py)，汇总 agent JAR 中的 AAC 标记，也可检查 agent 和游戏侧的 Java 源码。
+- **本地化**　经 Python 核对，`en_us.json` 与 `zh_cn.json` 各含 **441 个顶层翻译键**，两份文件的键集合一致。
+
 ## 最新一期 · M28/M29 模型与测试、档案和文档链接校验
 
 `aac-core` 新增四个模型，配套的四个测试类共包含 31 个测试用例。
