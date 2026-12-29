@@ -18,7 +18,7 @@
 .\gradlew.bat :aac-agent:shadowJar
 ```
 
-Linux/macOS 可将命令中的 `.\gradlew.bat` 换为 `./gradlew`。按当前 `modules/*/src/test/java` 的文件统计，共有 216 个 `*Test.java` 测试类：`aac-core` 206 个、`aac-game` 9 个、`aac-agent` 1 个。映射和 launcher 测试通过第二条命令单独运行；各模块测试类统计见 [TESTING.md](TESTING.md)。第一条命令覆盖其中的 core、game、agent 三个模块；完整统计和测试类范围见 [TESTING.md](TESTING.md)。`Modules.createAll()` 当前注册 99 个模块；`en_us.json` 和 `zh_cn.json` 各有 438 个顶层本地化键。
+Linux/macOS 可将命令中的 `.\gradlew.bat` 换为 `./gradlew`。按当前 `modules/*/src/test/java` 的文件统计，共有 236 个 `*Test.java` 测试类：`aac-core` 222 个、`aac-game` 9 个、`aac-agent` 1 个、`aac-launcher` 3 个、`aac-mapping` 1 个。映射和 launcher 测试通过第二条命令单独运行；测试范围和测试类清单见 [TESTING.md](TESTING.md)。第一条命令覆盖其中的 core、game、agent 三个模块；完整统计和测试类范围见 [TESTING.md](TESTING.md)。`Modules.createAll()` 当前注册 99 个模块；`en_us.json` 和 `zh_cn.json` 各有 438 个顶层本地化键。
 
 日常提交前按以下顺序运行校验：
 
@@ -65,7 +65,7 @@ core 源码按职责分布在 `game/`、`modules/`、`state/`、`hud/`、`invent
 模块实现位于 `modules/` 包，游戏契约位于 `game/`，运行状态位于 `state/`；新增模块时应优先复用这些模型和契约，避免把客户端反射代码放进 core 模块。
 
 
-当前源码中的 66 个 `*Model.java` 文件按相对目录列出如下。路径相对于 `modules/aac-core/src/main/java/dev/aac/core/`；例如 `TabListModel` 的实际路径是 `modules/hud/TabListModel.java`，`KeybindConflictModel` 的实际路径是 `state/KeybindConflictModel.java`。
+当前源码中的 71 个 `*Model.java` 文件按相对目录列出如下。路径相对于 `modules/aac-core/src/main/java/dev/aac/core/`；例如 `TabListModel` 的实际路径是 `modules/hud/TabListModel.java`，`KeybindConflictModel` 的实际路径是 `state/KeybindConflictModel.java`。
 
 ```text
 command/
@@ -80,6 +80,7 @@ modules/
   SafeWalkModel.java
 modules/combat/
   ClickDelayModel.java
+  ReachDistanceModel.java
   TargetSwitchModel.java
 modules/hud/
   ArmorStatusModel.java
@@ -116,14 +117,18 @@ modules/inventory/
   InventorySortModel.java
 modules/movement/
   BlinkModel.java
+  TimerCalculationModel.java
 modules/render/
+  AngleMathModel.java
   BedPlatesModel.java
   BlockEspCollectModel.java
   BlockEspModel.java
   BlockFaceModel.java
+  BlockReachModel.java
   BoxOutlineModel.java
   ChamsModel.java
   EspModel.java
+  FovModel.java
   EntityFilterModel.java
   ItemEspModel.java
   LookVectorModel.java
@@ -133,11 +138,11 @@ modules/render/
   StorageEspModel.java
   TrajectoryModel.java
   XrayModel.java
+  RayTraceModel.java
 modules/world/
   DeathScreenModel.java
 render/
   ProjectileModel.java
-  RayTraceModel.java
 state/
   FriendsModel.java
   KeyChordModel.java
