@@ -27,7 +27,7 @@
 | 映射表 | Mapping Table | 将 MCP 类、字段、方法查找键对应到运行时符号的数据表。AAC 使用按版本组织的 TSV；方法查找还使用描述符区分签名。 |
 | 钩子（hook） | Hook | 在游戏执行到某个位置时交出事件的接入点。AAC 的 tick 和渲染 hook 会把事件转交给运行时，再由桥接分发。 |
 | 启动时入口（premain） | `premain` | JVM 加载启动时指定的 Java agent 后、应用主入口运行前调用的入口。 |
-| 热附加（热 attach） | Hot Attach / Dynamic Attach | 在游戏 JVM 已运行时加载 agent 的方式；JVM 调用 `agentmain`，无需重启游戏。 |
+| 热附加 / 热注入 | Hot Attach / Dynamic Attach / `hot-inject` | 在游戏 JVM 已运行时通过 [`agentmain`](../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java) 加载 agent，无需重启游戏；验证日志用 `hot-inject` 标记这种注入方式，见[验证记录](VERIFICATION_LOG.md)。 |
 | Java 代理（agent） | Java Agent | 加载到目标 JVM 中、可使用 Java Instrumentation 的组件。`aac-agent` 负责安装字节码转换器和 hook。 |
 | 字节码改写 | Bytecode Transformation | 在类加载或重转换时修改 JVM 字节码。AAC 使用 ASM 在匹配的方法中插入事件分发代码。 |
 | 重转换 | Class Retransformation | 让已加载且允许修改的类重新经过转换器；热附加时可用它处理已经加载的目标类。 |
@@ -79,11 +79,25 @@
 | --- | --- | --- |
 | HUD 门控 | HUD Visibility Gating | `HudVisibilityModel` 将已注册控件映射到模块 ID，模块关闭时隐藏控件，编辑器模式则放行全部已注册控件。 |
 | HUD 控件（13 项） | HUD Widgets (13) | `HudWidgetRegistry` 注册的可拖动控件为 `watermark`、`coords`、`arraylist`、`potions`、`armor`、`target_info`、`radar`、`keystrokes`、`clock`、`compass`、`reach_display`、`duel_info` 和 `friends`。 |
-| CheatBreaker 探测开关 | CheatBreaker Probe (`aac.cbprobe`) | 以 `-Daac.cbprobe=true` 启动 CB 时启用反射探测，用于记录玩家对象字段并核对盔甲与药水数据映射。 |
+| CheatBreaker 探测开关 | CheatBreaker Probe (`aac.cbprobe`) | 以 `-Daac.cbprobe=true` 启动 CB 时启用反射探测，用于记录玩家对象字段并核对盔甲与药水数据映射，详见[运行协议](PROTOCOL.md)。 |
 | 聊天函数属性 | Chat Function Property (`aac.chat`) | `CoreBridge.install` 安装的 `Function<String, Boolean>`；聊天发送 hook 将消息交给它，只有返回 `Boolean.TRUE` 才拦截原发送方法。 |
 | 聊天发送 hook | Chat Send Hook | 在 OBF 或 SRG 的 `EntityPlayerSP.sendChatMessage(String)` 入口检查消息，并通过 `aac.chat` 决定是否提前返回；当前支持的 AAC 点号命令会被拦截。 |
 | 方块渲染 hook | `renderBlock` Hook | `BlockRendererDispatcher#renderBlock` 的入口 hook，向运行时分发 `IBlockState`；当前已接入 Vanilla/Forge 的 OBF、SRG、NAMED 目标，绘制层过滤仍待接入。 |
+| 方块渲染位置通知 | [`renderBlockPos`](PROTOCOL.md) / Block Render Position Hook | 在同一次 `BlockRendererDispatcher#renderBlock` 调用入口，经 `aac.runtime` 分发槽 2 的 `BlockPos`。 |
+| 方块渲染取消 | [`renderBlockCancel`](RENDER_HOOKS.md) / Block Render Cancellation Hook | 在方块渲染入口读取 `aac.blockCancel`，回调返回 `Boolean.TRUE` 时让原方法返回 `false` 并跳过方块几何写入。 |
 | 实体渲染 hook | `renderEntity` Hook | `RenderManager#doRenderEntity` 的入口 hook，向运行时分发 `Entity`；当前已接入 Vanilla/Forge 的 OBF、SRG、NAMED 目标，实体绘制功能仍待接入。 |
+| 实体渲染返回通知 | [`renderEntityReturn`](RENDER_HOOKS.md) / Entity Render Return Hook | 在 `RenderManager#doRenderEntity` 每个正常 `IRETURN` 前经 `aac.runtime` 分发实体，用于配对处理渲染状态恢复。 |
+| 出站包通知 | [`packetSend`](NETWORK_HOOKS.md) / Outbound Packet Hook | 在单参数 `NetworkManager#sendPacket(Packet)` 入口通知出站请求，随后才执行 `packetCancel` 判定。 |
+| 入站聊天包通知 | [`packetReceive`](NETWORK_HOOKS.md) / Inbound Chat Packet Hook | 在 `NetHandlerPlayClient#handleChat(S02PacketChat)` 入口通知入站聊天包，其他入站包不触发该 hook。 |
+| 出站包取消 | [`packetCancel`](NETWORK_HOOKS.md) / Outbound Packet Cancellation Hook | 在 `packetSend` 之后同步判定包，回调返回 `Boolean.TRUE` 时跳过原始 `sendPacket` 方法体。 |
+| 方块渲染取消属性 | [`aac.blockCancel`](PROTOCOL.md) / Block Render Cancel Property | `System.getProperties()` 中的 `Function<Object, Boolean>`，接收 `IBlockState` 并决定是否取消方块渲染。 |
+| 出站包取消属性 | [`aac.packetCancel`](NETWORK_HOOKS.md) / Packet Cancel Property | `System.getProperties()` 中的 `Function<Object, Boolean>`，接收出站包并决定是否取消原始发送。 |
+| Blink 队列 | [Blink Queue](NETWORK_HOOKS.md) | `VanillaBridge` 为启用 Blink 时接管的出站包保存引用和入队时间，按等待条件和 FIFO 顺序在后续 tick 中释放。 |
+| 实体着色 | [Chams](RENDER_HOOKS.md) / Entity Chams | `ChamsModule` 决定目标后，`VanillaBridge` 在 `renderEntity` 与 `renderEntityReturn` 之间保存并恢复颜色、纹理和多边形模式等渲染状态。 |
+| 透视方块 | [Xray](RENDER_HOOKS.md) / Xray | `XrayModule` 按白名单和 `show_all` 设置决定可见方块，桥接通过 `aac.blockCancel` 过滤不应写入的方块几何。 |
+| 关闭文件日志参数 | [`-Daac.nolog`](PROTOCOL.md) / No-File-Log JVM Flag | 将 `aac.nolog` 设为 `true` 可关闭 agent 与 core 的文件日志，但不影响周期统计的标准输出。 |
+| 检测扫描工具 | [`scan_detection`](../tools/scan_detection.py) / Detection Scan | `tools/scan_detection.py` 扫描 agent JAR 的类路径、字符串常量和 manifest，也可用 `--source` 扫描 agent 与 game 源码。 |
+| 核心微基准工具 | [`bench_core`](../tools/bench_core.py) / Core Microbenchmark | `tools/bench_core.py` 编译并运行 AAC core 的 Java 8 微基准，以 JSON 行输出模块 tick、HUD 格式化和 ESP 投影指标。 |
 | 目标切换滞回 | Target-Switch Hysteresis | `TargetSwitchModel` 在 `sticky_ticks` 窗口内保留当前目标，除非新目标的距离优势超过 `switch_margin`，以减少频繁切换。 |
 | 按键绑定冲突 | Keybind Conflict | 两个或更多不同模块共享同一正按键码时形成的冲突；`KeybindConflictModel` 可查询冲突，`BindManager.wouldConflict` 可预检新绑定。 |
 | CB 盔甲 / 药水映射 | CB Armor / Potion Map | CB 探测确认背包的 `ItemStack[4]` 护甲数组按靴子、护腿、胸甲、头盔排列，药水效果存于玩家相关类的 `Map<Integer, PotionEffect>`；`CbBridge` 据此填充盔甲和药水 HUD 模型。 |
