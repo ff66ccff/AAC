@@ -66,3 +66,17 @@ javap -p -classpath $root IlIIIlIlIllIllIllIIllIlIl | Select-String -CaseSensiti
 javap -p -classpath $root IllIlIlIlIllIlllIIIlIlIll | Select-String -CaseSensitive 'IlIIIlIlIIlllIllIlIIIIllI|IlIIIllIIIllIlllIlIIIIIlI|IlIllIIIllIIlIIllIllIIIIl|IlIIlllIIIllIlIIIllIIIlII'
 javap -p -classpath $root IlIlIIlllIlIIllIlIllIIlII | Select-String -CaseSensitive 'IllllIIlIIIlllllIIIlIlIlI'
 ```
+
+## 运行时探测确认（cbprobe）
+
+以下内容由 `docs/CB_ARMOR_POTIONS.md` 的 CB 1.8.9（2026.11.0）运行时探测记录，并与 `CbBridge.java` 的读取代码及 `docs/CB_WORLD_ENTITIES.md` 核对：
+
+- 玩家运行时类为 `IlIIIlIlIIlllIIlIlllIlIlI`。其背包字段 `IlIIllIlllIlIlIIIIIIllIIl` 指向 `IllIIIlIIlIlllllIlIllIIlI`（InventoryPlayer）。背包字段 `IlIIllIIIIlIlIllIlIIlIlll` 是 `ItemStack[36]` 主背包；`IlIIIIlIIlIlIlIllllIlIllI` 是 `ItemStack[4]` 护甲数组，索引依次为靴子、护腿、胸甲、头盔。
+- ItemStack 运行时类为 `IllllIIlIlIIIIIIIIIIIIIlI`。显示名 getter 为 `IlIlIllllIIIllIlIIlIllI()String`，最大耐久 getter 为 `IlIIllIIIIlIlIllIlIIlIlll()int`，损耗值 getter 为 `IlIlIlIIlIIllIIIlllIIlIII()int`；剩余耐久按最大耐久减损耗值计算。
+- `activePotionsMap` 是 `IllIIllIlIllllllllIlIlIlI.IlIIIllIIIIIIIIllIIllIllI`，类型为 `Map<Integer, IlllIllIIlIlIllIIIlIIllIl>`。PotionEffect 的 id、持续时间和 amplifier getter 依次为 `IlIIllIIIIlIlIllIlIIlIlll()int`、`IlIIllllIIIIIlIIIIllIIIll()int`、`IlIlIllllIIIllIlIlIIlIllI()int`。
+- World 实体列表字段为 `IlIIIIIlIIlIllIIIIllIIIll`（`List<Entity>`）；Entity 显示名称由无参 `String f_()` 返回。`CbBridge` 分别以该字段遍历实体、调用 `f_()` 读取名称。
+- 添加 JVM 参数 `-Daac.cbprobe=true` 可在游戏启动后的 tick 中重新在日志中输出字段清单。探测需在玩家对象可用时执行。
+
+**废弃字段名**：本文前文所列旧 MC 字段名 `IlIIIllIlIlllIllIlIIIIlIl` 和旧 GS `use` 字段名 `IlllIIllIlIllIlIllIIllIIl` 已核对为错误名称，均不可用于反射查找；对应正确名称分别为 `IlIIIllIIIlllIllIlIIIIlIl` 和 `IlIIIllIIIllIlllIlIIIIIlI`。本文早期静态分析中对玩家类、背包、装备数组及药水 Map 标为“未确认”的结论也由本节运行时结果更新。
+
+报告行数：82
