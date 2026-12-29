@@ -74,27 +74,21 @@ AimAssistModule 按 game.tickCount() 计时，每 tick 为 0.05 秒。新目标�
 
 ## 2. 字节码注入的最小侵入策略
 
-BytecodePatcher.patch(byte[] bytes, List<HookSpec> specs) 只在匹配方法中插入静态 INVOKESTATIC：
+BytecodePatcher.patch(byte[] bytes, List<HookSpec> specs) 只在匹配的方法入口或返回点插入分发指令：普通通知从 `objectArgs[0]` 指定的局部变量槽位读取对象（未指定时传 `null`），聊天拦截读取槽 1 的消息。普通通知从 `aac.runtime` 取得 `BiConsumer`；聊天拦截独立从 `aac.chat` 取得 `Function`，两条路径互不混用。
 
-- visitCode() 在入口插入 HookSpec.Point.ENTRY。
-- visitInsn(int opcode) 在 IRETURN 到 RETURN 的返回指令前插入 HookSpec.Point.BEFORE_RETURN。
-- 常规 hook 将 objectArgs 指定的局部变量槽位用 ALOAD 取出，传给 `aac.runtime` 中的 `BiConsumer`；聊天 hook 通过独立的 `aac.chat` 函数处理消息。
+写入器是 `new ClassWriter(reader, ClassWriter.COMPUTE_MAXS)`，不重算 frames，保留原有栈映射帧。普通通知只增加 JDK 类型的调用，不改变原方法控制流；聊天拦截为 `Boolean.TRUE` 增加条件返回，并捕获 `Throwable` 后继续原方法的异常路径。补丁不增加方法或字段，以符合 JVM 重转换不得改变类结构的限制；聊天路径会在原方法内增加捕获 `Throwable` 的异常表项。被改写的方法内联分发逻辑，只引用 JDK 类型，不调用 `Hooks` 或其他 AAC 类。
 
-写入器是 `new ClassWriter(reader, ClassWriter.COMPUTE_MAXS)`。常规 hook 的分发调用不改变原方法控制流；聊天 hook 会增加条件返回分支和捕获 `Throwable` 后继续执行的异常路径。写入器不重算 frames，保留原有栈映射帧，并由聊天 hook 为新增路径写入对应帧。
+`BytecodePatcher.isPatched(byte[] bytes)` 扫描 `aac.runtime` 和 `aac.chat` 两个属性键；`GameTransformer.transform` 看到任一标记便跳过，避免重复改写。没有匹配方法时 `patch` 返回 `null`。
 
-BytecodePatcher.isPatched(byte[] bytes) 扫描 `aac.runtime` 和 `aac.chat` 属性键。GameTransformer.transform 看到任一标记就跳过改写，避免重复 patch。没有匹配方法时 patch 返回 null。
+冷启动由 `AacAgent.premain(String, Instrumentation)` 安装 transformer，目标类在首次加载时转换。热注入由 `agentmain` 安装同一 transformer，并尝试重转换当时已加载、属于计划且可修改的类；随后调用 `retransformClasses`。源码未预先检查 JVM 是否支持重转换，调用失败会被捕获并记入日志；尚未加载的目标类仍走之后的正常加载路径。安装顺序是追加 agent JAR 到 bootstrap 搜索路径、注册可重转换 transformer、发布 `aac.runtime`，再处理已加载类，因此普通 hook 执行前分发对象已就绪。
 
-冷启动由 `AacAgent.premain(String, Instrumentation)` 安装 transformer；尚未加载的目标类在首次加载时进入 `transform`。热注入由 `agentmain` 安装同一 transformer，并调用 `GameTransformer.retransformLoaded`，只对已加载且可重转换的计划类调用 `retransformClasses`；当时尚未加载的目标类仍由之后的正常加载路径处理。
-
-安装时先把 agent JAR 追加到 bootstrap 搜索路径、注册可重转换的 transformer，并在执行已加载类重转换前发布 `aac.runtime`。补丁不增加方法或字段，使用 `COMPUTE_MAXS`。普通 hook 在入口插入 JDK 类型分发调用；聊天 hook 另有条件返回和捕获 `Throwable` 后放行的分支。被改写的方法不引用 AAC 类。
-
-premain 默认会把 agent JAR 加入 `java.class.path`，可用 `-Daac.extendClassPath=false` 关闭。检测到 Lunar（`lunar.dataDir` 系统属性或 Genesis 类资源）时会跳过这一步。热注入的 `exposeToGameLoaders` 也只在非 Lunar 宿主执行；Lunar 的 Genesis 会把可见类烘焙进缓存，因此不向它的加载器追加 agent JAR。该隔离依赖补丁内联的 JDK-only 分发，以及 `CoreBridge` 通过自身加载器加载桥接类。
+premain 默认会把 agent JAR 加入 `java.class.path`，可用 `-Daac.extendClassPath=false` 关闭。检测到 Lunar（`lunar.dataDir` 系统属性或 Genesis 类资源）时跳过 classpath 扩展；热注入也跳过 `exposeToGameLoaders`。Genesis 会将其可见类烘焙进缓存，因而不应把 agent JAR 暴露给它的加载器。隔离依赖于补丁内联的 JDK-only 分发，以及 `CoreBridge` 通过自身加载器加载桥接类。
 
 ## 3. 类加载器隔离与运行时共享
 
 AacAgent.install 会尝试通过 `appendToBootstrapClassLoaderSearch` 追加 agent JAR。非 Lunar 热注入还会检查已加载类的 `URLClassLoader`，并对符合条件的 Lunar/LaunchWrapper/游戏类加载器候选尝试反射调用 `addURL(URL)`；Lunar 宿主明确跳过 `exposeToGameLoaders`，避免 Genesis 烘焙缓存混入 agent 类。
 
-`aac.runtime` 是常规 hook 使用的 JVM 全局属性，保存实现 `BiConsumer` 的运行时对象。另有独立的 `aac.chat` 属性，保存 `Function<String, Boolean>`；聊天入口只调用此函数，不经过 `aac.runtime`。`CoreBridge.install` 在该键为空时安装默认函数，已有值会保留。两条分发路径都让被改写的游戏方法不需要解析 AAC 类型。
+`aac.runtime` 是普通 hook 共用的 JVM 全局分发属性，保存实现 `BiConsumer<String, Object>` 的运行时对象；`renderBlock` 和 `renderEntity` 也通过它传递 hook 名及原对象。`aac.chat` 单独保存 `Function<String, Boolean>`，聊天入口不经过 `aac.runtime`；`CoreBridge.install` 仅在该键为空时安装默认函数。包括两个世界渲染 hook 在内，被改写的方法都只内联 JDK 类型分发，不含 AAC 类引用；AAC 逻辑在分发对象之后运行。
 
 ## 4. 性能设计
 
@@ -110,9 +104,10 @@ OverlayRenderer.render(Object receiver) 每次 overlay hook 会轮询输入，�
 
 这些实现细节描述工程行为，不代表规避检测的保证：
 
-- 普通 hook 在目标方法入口内联 JDK-only 分发，不新增 AAC 方法调用引用；聊天 hook 则单独读取 `aac.chat` 并调用 `Function.apply`。聊天 hook 仅为 OBF/SRG 的 1.8.9 `EntityPlayerSP.sendChatMessage(String)` 注册：去除首尾空白后，只有以半角 `.` 开头且长度至少为 2 的消息才进入命令处理。普通聊天直接放行；回调缺失、返回非 `Boolean.TRUE` 或抛出异常时也继续原方法，因此异常时点号命令可能照常发出。当前没有 CB 聊天 hook。
-- Lunar 宿主跳过 `java.class.path` 扩展和热注入 `exposeToGameLoaders`，以避开 Genesis 对可见类的 bake cache；内联分发和桥接类加载路径不要求被改写的类引用 AAC 类。这减少加载器耦合，但不隐藏 agent 或运行时属性。
-- CB bridge 使用特定 CheatBreaker 构建的混淆类名和字段/方法名，并通过反射绑定；`-Daac.cbprobe=true` 会在安装后及首次 tick 输出字段探测日志。构建变化可能使绑定失效，防御式查找失败时会退化为默认值；探针也会暴露运行时结构信息。
+- 普通 hook 在目标方法入口内联 JDK-only 分发，经 `aac.runtime` 调用 `BiConsumer`；聊天 hook 独立读取 `aac.chat` 并调用 `Function.apply`。聊天 hook 只注册于 OBF/SRG 的 1.8.9 `EntityPlayerSP.sendChatMessage(String)`：处理前去除首尾空白，仅以半角 `.` 开头且长度至少为 2 的消息进入本地命令分发。普通聊天放行；回调缺失、返回值不是 `Boolean.TRUE` 或抛出异常时也继续原方法，所以异常时点号命令可能照常发出。当前没有 CB 聊天 hook。
+- `renderBlock` 与 `renderEntity` 分别向普通分发传递方块状态和实体对象。它们的注入代码只使用 JDK 类型，不含 AAC 类引用；后续桥接回调才进入 AAC。
+- Lunar 宿主跳过 `java.class.path` 扩展和热注入 `exposeToGameLoaders`，避免 Genesis 将可见类烘焙进缓存；内联分发和 `CoreBridge` 的加载路径不要求被改写类解析 AAC 类型。这减少加载器耦合，但不隐藏 agent 或运行时属性。
+- CB bridge 使用特定 CheatBreaker 构建的混淆类名和字段/方法名，并通过反射绑定。只有设置 `-Daac.cbprobe=true` 时，才会在安装后和首次 tick 输出字段探测日志；默认关闭。构建变化可能使绑定失效，防御式查找失败时会退化为默认值；启用探针会暴露运行时结构信息。
 - `VanillaBridge` 的 yaw/pitch 写入、点击调用及 OverlayRenderer 的输入轮询仍是可观察的客户端行为。它们可能被客户端监控或完整性检查发现；行为拟真不能消除这类信号。
 - `renderBlock` 和 `renderEntity` hook 当前用于回调/数据采集，没有实现无世界 3D 绘制。HUD Tracers 等屏幕空间绘制不等同于世界内 3D 效果。
 - 当前实现没有混淆层或加密通信机制。注入 agent、系统属性分发、反射绑定及游戏状态变化仍可能留下可检查特征。
