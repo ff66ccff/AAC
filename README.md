@@ -31,16 +31,23 @@ Minecraft 1.8.9 的四个客户端均已实测冷启动（`premain`）、热 att
 | CheatBreaker（CB） | ✅ `premain`、热 attach（构建 2026.11.0），用 CB 自带的 `FontRenderer` 和自定义正交投影绘制 HUD 与 ClickGUI | 规划中，未实测 |
 | Fabric | 未验证 | 规划中，未实测 |
 
-CB 的攻击、使用、前进和跳跃键位已实测通过，world、screen、GameSettings 字段绑定也已完成；实体列表已改为精确字段绑定，但运行时列表内容仍待实测，实体属性与部分 HUD 数据也有桥接限制。Minecraft 1.8.9 的 OBF/SRG 聊天 hook 已接入，本地命令 `.help`、`.toggle`、`.modules`、`.profile`、`.lang` 可端到端使用；该聊天入口目前覆盖 Vanilla/OptiFine 与 Forge，CB 尚未接入。HUD 控件会按对应模块开关门控，编辑器模式仍显示全部控件。世界渲染的 agent hook 管线与 `VanillaBridge` 收集已就绪，但 3D 世界绘制尚未完成。其他版本按 [路线图](docs/ROADMAP.md) 分阶段接入，规划范围为 1.7.10–26.x。各端实测构建与限制见 [兼容性矩阵](docs/COMPATIBILITY.md) 和[已知问题](docs/KNOWN_ISSUES.md)。
+CB 的攻击、使用、前进和跳跃键位已通过实测，`world`、`screen` 和 `GameSettings` 字段已绑定。盔甲和药水数据已接入 HUD。实体列表字段已绑定，列表内容仍待实测。准星目标还需进入世界后在运行时探测 `hitResult` 字段。
+
+Minecraft 1.8.9 的 Vanilla/OptiFine 和 Forge 已通过 OBF/SRG 聊天 hook 支持本地命令 `.help`、`.toggle`、`.modules`、`.profile` 和 `.lang`。CB 尚未接入聊天 hook。agent 已接入世界渲染 hook，`VanillaBridge` 已能收集方块和实体回调，3D 世界渲染仍未完成。各端实测范围与后续计划见[兼容性矩阵](docs/COMPATIBILITY.md)、[已知问题](docs/KNOWN_ISSUES.md)和[路线图](docs/ROADMAP.md)。
 
 ### HUD 与 ClickGUI
 
-HUD 编辑器提供 **8 个可拖动控件**。有些控件需要进入世界或取得相应数据才会显示内容。
+HUD 编辑器支持 **13 个可拖动控件**。游戏中，开启对应模块后控件才会显示。编辑器会绕过模块开关，方便预览和调整布局。坐标、准星目标等内容仍需相应的游戏数据。
 
 - **基础信息**包括 AAC 水印、坐标与朝向、已启用模块列表（TextGUI）和按键显示（Keystrokes）。按键控件显示 WASD、空格和鼠标左右键的状态，左右键分别统计每秒点击次数（CPS）。
-- **状态与目标**包括药水效果、盔甲耐久、准星目标信息和雷达（Radar，半径 32 格）。另可开启 `tracers`，在游戏画面上绘制 ESP 方框和连线。
+- **状态与目标**包括药水效果、盔甲耐久、准星目标信息和雷达（Radar，半径 32 格）。
+- **新增的 5 个控件**分别是本地时钟（Clock）、指南针（Compass）、最近命中距离（ReachDisplay）、决斗信息（DuelInfo）和好友列表（Friends，最多显示 8 人）。
 
-Vanilla、Forge + OptiFine 和 Lunar 通过 `VanillaBridge` 读取盔甲、药水、准星目标和附近玩家。CB 已接入基础 HUD；键位已实测通过，world、screen、GameSettings 字段绑定已完成，实体列表使用精确字段绑定但其运行时内容仍待实测。盔甲、药水和准星目标数据仍不完整，实体目标属性也有近似值。
+ReachDisplay 和 DuelInfo 需要相应的命中记录和决斗数据。即使模块已开启，缺少数据时也只会显示 `Reach --` 或 `No duel`。
+
+`tracers` 单独控制屏幕上的 ESP 方框和连线，不计入这 13 个控件。
+
+Vanilla、Forge + OptiFine 和 Lunar 通过 `VanillaBridge` 读取盔甲、药水、准星目标和附近玩家。CB 通过 `CbBridge` 从 `InventoryPlayer` 的四个盔甲槽读取装备和剩余耐久，从玩家的药水 `Map` 字段读取效果、等级和剩余时间。`CbBridge` 每次读取前都会先清空对应模型，再跳过空槽、空条目和已过期的效果。若读取时缺少玩家、背包或药水数据，对应模型会保持为空。
 
 进入世界后，按 **右 Shift** 开关 ClickGUI，按 **Esc** 也能关闭。悬停在模块上查看设置，左键切换模块，右键点击开关、模式或滑块可恢复该项的默认值。
 
@@ -217,16 +224,23 @@ Four Minecraft 1.8.9 clients have been tested with `premain`, hot attach, and HU
 | CheatBreaker (CB) | ✅ `premain` and hot attach on build 2026.11.0. The HUD and ClickGUI use CB’s own `FontRenderer` and a custom orthographic projection. | Planned, untested |
 | Fabric | Unverified | Planned, untested |
 
-CB bindings for attack, use, forward, and jump have passed runtime testing, and its world, screen, and GameSettings fields are bound. Its entity list now uses the exact field binding, though runtime contents remain unverified; entity attributes and some HUD data are still limited. Local chat commands (`.help`, `.toggle`, `.modules`, `.profile`, and `.lang`) are wired end to end through the Minecraft 1.8.9 OBF/SRG hook for Vanilla/OptiFine and Forge; CB has no chat hook yet. HUD widgets are gated by their corresponding module toggles, while the editor shows all widgets. The agent world-render hook pipeline and `VanillaBridge` collection are ready, but 3D world drawing is not implemented. See the [roadmap](docs/ROADMAP.md), [compatibility matrix](docs/COMPATIBILITY.md), and [known issues](docs/KNOWN_ISSUES.md) for coverage and limitations.
+CB’s attack, use, forward, and jump bindings have passed runtime tests. The `world`, `screen`, and `GameSettings` fields are bound, and the HUD now reads armor and potion effects. The entity list field is bound, but its contents still need verification. Identifying the crosshair’s `hitResult` field requires a runtime probe after joining a world.
+
+The Minecraft 1.8.9 OBF/SRG chat hook supports local commands (`.help`, `.toggle`, `.modules`, `.profile`, and `.lang`) on Vanilla/OptiFine and Forge. CB still lacks a chat hook. The agent’s world-render hook and block and entity callback collection in `VanillaBridge` are in place, but 3D world rendering remains unfinished. See the [compatibility matrix](docs/COMPATIBILITY.md), [known issues](docs/KNOWN_ISSUES.md), and [roadmap](docs/ROADMAP.md).
 
 ### HUD and ClickGUI
 
-The HUD editor has **eight draggable widgets**. Some need an active world or a target to display data.
+The HUD editor supports **13 draggable widgets**. Each widget requires its module to be enabled in play. The editor bypasses these toggles for layout previews. Coordinates and crosshair target details still depend on game data.
 
 - **Basics** include the AAC watermark, coordinates and facing direction, the enabled module list (TextGUI), and Keystrokes (WASD, space, mouse buttons, and CPS for each button).
-- **Status and targets** include potion effects, armor durability, crosshair target info, and Radar (32-block radius). Enable `tracers` to draw ESP boxes and tracer lines over the game.
+- **Status and targets** include potion effects, armor durability, crosshair target info, and Radar (32-block radius).
+- **Five new widgets** show local time (Clock), facing direction (Compass), recent hit distance (ReachDisplay), duel information (DuelInfo), and up to eight friend names (Friends).
 
-Vanilla, Forge + OptiFine, and Lunar use `VanillaBridge` to read armor, potion effects, crosshair targets, and nearby players. CB supports the basic HUD; its key bindings have passed runtime testing, and its world, screen, and GameSettings fields are bound. Its entity list uses the exact field binding, but runtime contents remain unverified. Armor, potion, and crosshair target data remain incomplete, and some entity attributes are approximate.
+Even when enabled, ReachDisplay shows `Reach --` until it receives a hit measurement, and DuelInfo shows `No duel` until it receives duel data.
+
+The `tracers` module draws ESP boxes and lines separately from the 13 draggable widgets.
+
+Vanilla, Forge + OptiFine, and Lunar use `VanillaBridge` to read armor, potion effects, crosshair targets, and nearby players. On CB, `CbBridge` reads equipment and remaining durability from the four armor slots in `InventoryPlayer`, and active effects, levels, and remaining time from the player’s potion `Map` field. Each read clears the corresponding model first, then skips empty slots, null entries, and expired effects. If the player, inventory, or potion data is unavailable at read time, the corresponding model stays empty.
 
 In a world, press **Right Shift** to toggle ClickGUI or **Esc** to close it. Hover over a module to see its settings and left-click to toggle it. Right-click a switch, mode, or slider to reset that setting.
 

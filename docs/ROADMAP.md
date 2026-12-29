@@ -22,21 +22,22 @@
 
 - ✅ 核心注册表含 99 个模块（含 `duel_info` 和新增的 `no_click_delay`）；`Modules.createAll()` 与 `Modules.ids()` 数量一致。模块清单见 [Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 和[功能矩阵](FEATURE_MATRIX.md)。注册数量不等同于 99 个模块都已完成游戏桥接。
 - ✅ ClickGUI 提供分类浏览、搜索、模块启停、设置调整与重置、快捷键绑定、语言和配置档案切换。
-- ✅ HUD 提供按键、坐标、朝向和模块列表等组件；编辑器支持拖动和重置布局，布局保存在 `hud.json`。
+- ✅ HUD 现有 13 个可拖动控件，新增 Clock（本地时钟）、Compass（指南针）、ReachDisplay（最近命中距离）、DuelInfo（决斗信息）和 Friends（好友列表）。编辑器支持拖动和重置布局，布局保存在 `hud.json`。
 - ✅ 配置档案支持保存、加载和校验模块开关、设置与按键绑定；切换档案时先保存当前档案。
-- ✅ 英文资源 `en_us.json` 经 Python 解析实测有 436 个顶层键；中英文资源均覆盖 99 个模块的名称和说明键。
-- ✅ 已整理桥接与缺口文档：[接线状态](WIRING_STATUS.md)、[缺口分析](GAP_ANALYSIS.md)、[渲染 Hook](RENDER_HOOKS.md)、[聊天命令 Hook](COMMAND_HOOKS.md) 和 [CB 按键桥接](CB_KEYBINDING.md)。剩余工作集中在世界 3D 绘制、CB 实体列表和目标信息运行时验证，以及更多客户端覆盖。
+- ✅ 用 Python 核对了 `Modules.ids()` 中的 99 个唯一模块 ID。`en_us.json` 和 `zh_cn.json` 各有 436 个顶层键，均覆盖全部模块的名称和说明。
+- ✅ 已整理[接线状态](WIRING_STATUS.md)、[缺口分析](GAP_ANALYSIS.md)、[渲染 Hook](RENDER_HOOKS.md)、[聊天命令 Hook](COMMAND_HOOKS.md) 和 [CB 按键桥接](CB_KEYBINDING.md)文档。
 
 **验收：** 以上基础实现与文档已具备；模块逐项接线及跨客户端回归属于后续工作。
 
 ## M3 — 渲染、HUD 与客户端桥接（进行中）
 
-| 待办 | 涉及文件 | 验收标准 |
+| 进展 | 涉及文件 | 验收标准 |
 | --- | --- | --- |
-| ✅ agent 世界渲染 hook 管线与 `VanillaBridge` 的块/实体回调收集已就绪；Xray、Chams、Block ESP、Storage ESP、Item ESP、Bed Plates、Trajectories 和 Hitboxes 的可执行 3D 世界绘制仍未完成。 | `modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java`、`AacAgent.java`、`BytecodePatcher.java`；`modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java`、`OverlayRenderer.java`、`VanillaBridge.java`；`modules/aac-core/src/main/java/dev/aac/core/modules/`；`docs/RENDER_HOOKS.md`、`docs/KNOWN_ISSUES.md` | 1.8.9 映射目标在 Vanilla/Forge 与 Lunar 实际字节码中唯一命中；上述效果完成世界绘制、过滤或着色，切换世界或关闭模块后无残留。HUD Tracers 属于屏幕空间绘制，不能替代这项验收；当前剩余验收是完成 3D 绘制并记录客户端结果。 |
-| ✅ HUD 门控已完成：`OverlayRenderer.hudVisible` 让 HUD 绘制按对应模块开关门控；编辑器模式仍显示全部组件供布局。 | `modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java`、`VanillaBridge.java`、`CbBridge.java`；`modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java`；`docs/WIRING_STATUS.md` | 非编辑器模式下对应模块关闭时不绘制，开启时按配置绘制；编辑器模式始终显示全部组件供布局。 |
-| ✅ CB 盔甲和药水数据已接入 `CbBridge`；CB 实体列表的运行时内容和准星目标信息仍待验证或接入。 | `modules/aac-game/src/main/java/dev/aac/game/CbBridge.java`；`docs/CB_ARMOR_POTIONS.md`、`docs/CB_TARGET_FIELDS.md`、`docs/CB_FIELDS_WORLD.md` | 盔甲槽位、剩余耐久和药水效果已填充对应模型；进入世界后仍需确认实体列表非空且实体、坐标符合 ESP 语义。准星目标字段及 `targetName()`、`targetHealth()`、`hasTarget()` 仍不可用，需完成运行时探测后接入。 |
-| ✅ Minecraft 1.8.9 OBF/SRG 聊天 hook 已端到端接入本地 AAC 命令；继续扩展其他客户端入口。 | `modules/aac-agent/src/main/java/dev/aac/agent/HookSpec.java`、`BytecodePatcher.java`、`HookPlan.java`、`AacAgent.java`、`Hooks.java`；`modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java`、`CoreBridge.java`、`VanillaBridge.java`；`modules/aac-core/src/main/java/dev/aac/core/RootState.java`、`command/`；`docs/COMMAND_HOOKS.md` | `.toggle sprint` 等命令在 1.8.9 OBF/SRG 入口执行并拦截原消息，普通聊天照常发送；已覆盖 hook 参数、布尔分支、反馈不递归及无玩家/世界时安全路径。CB 和其他客户端仍需分别接入并实测。 |
+| 3D 世界渲染尚未完成。agent 的世界渲染 hook 和 `VanillaBridge` 的方块、实体回调收集已就绪。Xray、Chams、Block ESP、Storage ESP、Item ESP、Bed Plates、Trajectories 和 Hitboxes 仍需实现 3D 绘制。 | `modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java`、`AacAgent.java`、`BytecodePatcher.java`；`modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java`、`OverlayRenderer.java`、`VanillaBridge.java`；`modules/aac-core/src/main/java/dev/aac/core/modules/`；`docs/RENDER_HOOKS.md`、`docs/KNOWN_ISSUES.md` | 1.8.9 映射目标在 Vanilla/Forge 与 Lunar 实际字节码中唯一命中；上述效果完成世界绘制、过滤或着色，切换世界或关闭模块后无残留。HUD Tracers 属于屏幕空间绘制，不能替代这项验收；当前剩余验收是完成 3D 绘制并记录客户端结果。 |
+| ✅ 13 个 HUD 控件均由 `OverlayRenderer.hudVisible` 按对应模块开关控制。 | `OverlayRenderer.java`、`Modules.java` | 游戏中关闭模块即隐藏对应控件。开启后若没有命中记录或决斗数据，ReachDisplay 和 DuelInfo 分别显示 `Reach --` 和 `No duel`。编辑器绕过模块开关，新增的 5 个控件均可借助占位文本调整布局。 |
+| ✅ CB 盔甲和药水数据已接入 HUD。 | `CbBridge.java`、[CB 运行时探测记录](CB_ARMOR_POTIONS.md#运行时实测补充已接入-cbbridge) | `fillArmor()` 从 `InventoryPlayer` 的四个盔甲槽读取装备和剩余耐久。`fillPotions()` 从玩家的药水 `Map` 字段读取效果、等级和剩余时间。两个方法都先清空对应模型，读取时跳过空槽、空条目和已过期的效果。 |
+| CB 准星目标尚未接入，实体列表内容待验证。 | `CbBridge.java`、[准星目标](CB_TARGET_FIELDS.md)、[世界字段](CB_FIELDS_WORLD.md) | 进入世界后，在运行时对比未命中、命中方块和命中实体时的 `hitResult`，确认字段和结果类型，再接入 `hasTarget()`、`targetName()` 和 `targetHealth()`。另需核对实体列表中的对象和坐标。 |
+| Minecraft 1.8.9 的 Vanilla/OptiFine 和 Forge 已通过 OBF/SRG 聊天 hook 支持本地命令。CB 聊天 hook 尚未接入。 | `modules/aac-agent/src/main/java/dev/aac/agent/HookSpec.java`、`BytecodePatcher.java`、`HookPlan.java`、`AacAgent.java`、`Hooks.java`；`modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java`、`CoreBridge.java`、`VanillaBridge.java`；`modules/aac-core/src/main/java/dev/aac/core/RootState.java`、`command/`；`docs/COMMAND_HOOKS.md` | `.toggle sprint` 等命令在 1.8.9 OBF/SRG 入口执行并拦截原消息，普通聊天照常发送；已覆盖 hook 参数、布尔分支、反馈不递归及无玩家/世界时安全路径。CB 和其他客户端仍需分别接入并实测。 |
 | 增加 Forge 与 Lunar 的自动回归脚本，检查注入、hook 匹配和关键界面路径。 | 新增 `tools/regression/forge-1.8.9.ps1`、`tools/regression/lunar-1.8.9.ps1` 和 `docs/CLIENT_REGRESSION.md`；`modules/aac-agent/src/test/java/dev/aac/agent/` | 脚本能在目标环境启动测试实例、收集注入日志并对必需 hook 做匹配断言；非零退出能报告失败原因；Forge 与 Lunar 均有可重复的通过记录，且不把 HUD 首次绘制通过误报为所有模块通过。 |
 
 ## M4 — 更多客户端与加载器（规划中，未实测）
