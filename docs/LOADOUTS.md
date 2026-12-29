@@ -1,16 +1,16 @@
 # 场景档案与模块推荐
 
-本文按仓库内五份 JSON 预设和 `Modules.ids()` 整理。当前共登记 **99 个模块 ID**。清单中的名称均为实际模块 ID；未列出的设置沿用模块默认值。开启模块数按各 JSON 中 `moduleState.enabled` 为 `true` 的条目统计。
+本文按仓库内五份 JSON 预设和 `Modules.ids()` 整理。当前共登记 **99 个模块 ID**。场景建议中的模块 ID 均来自注册表；未列出的设置沿用模块默认值。开启模块数按各 JSON 中 `moduleState.enabled` 为 `true` 的条目统计。
 
 ## 预设档案定位
 
 | 档案 | 适用场景 | 开启数量 | 关键参数（JSON 原值） |
 | --- | --- | ---: | --- |
-| `legit` | 基础辅助和 HUD，参数相对保守 | 19 | `aim_assist`: range 10、speed 110、smoothness 0.8、humanize `HUMAN`；`auto_clicker`: 10 CPS、jitter 0.15、burst `false`；`w_tap`: chance 0.5、delay 2；`velocity`: horizontal 85、vertical 100。 |
-| `balanced` | 中等强度战斗辅助、目标可视化和常用 HUD | 29 | `aim_assist`: range 20、speed 170、smoothness 0.65；`auto_clicker`: 12 CPS、jitter 0.18、burst `true`；`reach`: 3.15；`velocity`: horizontal 80、vertical 100；`search`: 钻石矿与绿宝石矿、distance 64。 |
-| `rage` | 高强度战斗、自动化和本地功能验证 | 34 | `aim_assist`: range 60、speed 280、smoothness 0.45；`auto_clicker`: 16 CPS、jitter 0.22；`reach`: 3.6；`silent_aura`: range 4.5；`backtrack`: delay 100；`anti_fireball`: range 8、delay 0。 |
-| `skywars` | 空岛战争：近战、补给、反火球和按键 HUD | 21 | `aim_assist`: range 12、speed 130、smoothness 0.7；`auto_clicker`: 11 CPS、jitter 0.16；`reach`: `LEGIT`，min 3.0、max 3.2；`velocity`: horizontal 80；`auto_gap`: health 8、delay 3；`anti_fireball`: range 6、delay 1。 |
-| `bedwars` | 起床战争：近战、补给、搭桥和反火球 | 25 | `aim_assist`: range 12、speed 130、smoothness 0.7；`auto_clicker`: 11 CPS、jitter 0.16；`reach`: `STATIC`，range 3.15；`velocity`: horizontal 75；`scaffold`: rotation `STATIC`、tower `true`；`auto_gap`: health 8、delay 3。 |
+| [`legit`](../config/profiles/legit.json) | 基础辅助和 HUD，参数相对保守 | 19 | `aim_assist`: range 10、speed 110、smoothness 0.8、humanize `HUMAN`；`auto_clicker`: 10 CPS、jitter 0.15、burst `false`；`w_tap`: chance 0.5、delay 2；`velocity`: horizontal 85、vertical 100。 |
+| [`balanced`](../config/profiles/balanced.json) | 中等强度战斗辅助、目标可视化和常用 HUD | 29 | `aim_assist`: range 20、speed 170、smoothness 0.65；`auto_clicker`: 12 CPS、jitter 0.18、burst `true`；`reach`: 3.15；`velocity`: horizontal 80、vertical 100；`search`: 钻石矿与绿宝石矿、distance 64。 |
+| [`rage`](../config/profiles/rage.json) | 高强度战斗、自动化和本地功能验证 | 34 | `aim_assist`: range 60、speed 280、smoothness 0.45；`auto_clicker`: 16 CPS、jitter 0.22；`reach`: 3.6；`silent_aura`: range 4.5；`backtrack`: delay 100；`anti_fireball`: range 8、delay 0。 |
+| [`skywars`](../config/profiles/skywars.json) | 空岛战争：近战、补给、反火球和按键 HUD | 21 | `aim_assist`: range 12、speed 130、smoothness 0.7；`auto_clicker`: 11 CPS、jitter 0.16；`reach`: `LEGIT`，min 3.0、max 3.2；`velocity`: horizontal 80；`auto_gap`: health 8、delay 3；`anti_fireball`: range 6、delay 1。 |
+| [`bedwars`](../config/profiles/bedwars.json) | 起床战争：近战、补给、搭桥和反火球 | 25 | `aim_assist`: range 12、speed 130、smoothness 0.7；`auto_clicker`: 11 CPS、jitter 0.16；`reach`: `STATIC`，range 3.15；`velocity`: horizontal 75；`scaffold`: rotation `STATIC`、tower `true`；`auto_gap`: health 8、delay 3。 |
 
 `skywars` 与 `bedwars` 还都设有 `w_tap` chance 0.8、delay 2，`hit_select` 为 `DYNAMIC` 且 wait_ticks 2，`triggerbot` range 3.2，`fullbright` gamma 8，`tracers` distance 96，`throw_pot` health 14、`auto_heal` health 12、`auto_totem` health 6；两者都给 `aim_assist` 绑定键码 33。`bedwars` 额外启用 `bridge_assist`、`scaffold` 和 `chest_stealer`（only_valuable 为 true）。
 
@@ -18,7 +18,7 @@
 
 下列是可按需组合的建议，不要求一次全部开启。战斗类和自动化模块是否可用、是否符合服务器规则，取决于具体环境；多人服务器请遵守其规则。
 
-游戏内 HUD 控件必须启用对应模块才会显示（HUD 编辑器中已知控件可预览）；可按需要组合：基础状态可用 `watermark`、`coords_fps`、`clock`、`compass`；战斗信息可用 `target_indicator`、`reach_display`、`duel_info`；状态与操作可用 `potion_status`、`armor_status`、`keystrokes`；界面和周边信息可用 `text_gui`、`radar`、`friends`。这 13 个模块分别控制同名或对应的 HUD 控件，具体门控关系见 `docs/HUD_WIDGETS.md`。其中 `duel_info` 需要有决斗数据才会显示双方信息，`friends` 需要先有好友名单；启用模块本身不会生成这些数据。
+游戏内 HUD 控件必须启用对应模块才会显示（HUD 编辑器中已知控件可预览）；可按需要组合：基础状态可用 `watermark`、`coords_fps`、`clock`、`compass`；战斗信息可用 `target_indicator`、`reach_display`、`duel_info`；状态与操作可用 `potion_status`、`armor_status`、`keystrokes`；界面和周边信息可用 `text_gui`、`radar`、`friends`。这 13 个模块分别控制同名或对应的 HUD 控件，具体门控关系见 [`docs/HUD_WIDGETS.md`](HUD_WIDGETS.md)。其中 `duel_info` 需要有决斗数据才会显示双方信息，`friends` 需要先有好友名单；启用模块本身不会生成这些数据。
 
 ### 空岛战争（SkyWars）
 

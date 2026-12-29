@@ -37,17 +37,25 @@
 python tools/verify_profiles.py
 ```
 
-也可以运行汇总检查。它会依次检查预设、本地化资源和 Java 源码，默认跳过 Gradle 测试：
+也可以运行汇总检查。它依次检查预设、本地化资源、README 和文档中的相对链接、文档数字及 Java 源码静态一致性，默认跳过 Gradle 测试：
 
 ```powershell
 python tools/check_all.py
 ```
 
-当前 `check_all.py` 只接受 `--skip-gradle` 和 `--run-gradle` 两个互斥选项；`--run-gradle` 会额外运行 `:aac-core:test`。不要继续使用旧版本脚本中已经移除的参数。
+需要单独核对时，可在仓库根目录分别运行以下命令：
+
+```powershell
+python tools/verify_profiles.py
+python tools/check_docs.py
+python tools/check_links.py
+```
+
+`verify_profiles.py` 检查预设 JSON、模块 ID 和设置 ID；`check_docs.py` 对照 `Modules.ids()` 与 `en_us.json` 核验文档中的模块数和键数；`check_links.py` 检查 README 与 `docs/*.md` 中的相对 Markdown 链接（含图片链接）。汇总脚本 `check_all.py` 只接受 `--skip-gradle` 和 `--run-gradle` 两个互斥选项；`--run-gradle` 会额外运行 `:aac-core:test`。不要继续使用旧版本脚本中已经移除的参数。
 
 ## CheatBreaker 诊断
 
-在 CheatBreaker 目标游戏 JVM 的系统属性中加入 `-Daac.cbprobe=true`，即可开启 CB 字段诊断。启动后的安装阶段、桥接初始化完成后和首次 tick 会输出探测信息，适合核对客户端构建变化后的字段绑定。诊断完成后应移除该属性，避免每次启动都输出探测日志。
+在 CheatBreaker 目标游戏 JVM 的系统属性中加入 `-Daac.cbprobe=true`，即可开启 CB 字段诊断。探测会在桥接安装阶段、桥接初始化完成后各运行一次，并在玩家对象可用后的首次 tick 再运行一次；如果 tick 时玩家仍不可用，会等到后续 tick，且每个桥接实例只执行一次 tick 探测。结果写入 AAC 日志，可用于核对客户端构建变化后的字段绑定。诊断完成后应移除该属性，避免每次启动都输出探测日志。
 
 ## CheatBreaker 更新后重建类名表
 

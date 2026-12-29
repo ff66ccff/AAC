@@ -18,14 +18,16 @@
 .\gradlew.bat :aac-core:test :aac-game:test :aac-agent:test
 ```
 
-Linux 和 macOS 使用 `./gradlew :aac-core:test :aac-game:test :aac-agent:test`。下表按各目录下的 `*Test.java` 文件递归统计，每个文件计一个测试类，`FakeGame.java` 等辅助文件不计入。按包划分的清单见 [TESTING.md](TESTING.md#测试类清单)。
+Linux 和 macOS 使用 `./gradlew :aac-core:test :aac-game:test :aac-agent:test`。
+
+下表按测试源码统计，递归查找各目录下的 `*Test.java` 文件，每个文件计一个测试类。`FakeGame.java` 等辅助文件不计入。按包查找测试时可参考 [TESTING.md](TESTING.md#测试类清单)。
 
 | 测试目录 | 测试类数量 |
 | --- | ---: |
-| `modules/aac-core/src/test/java` | 237 |
+| `modules/aac-core/src/test/java` | 241 |
 | `modules/aac-game/src/test/java` | 9 |
 | `modules/aac-agent/src/test/java` | 1 |
-| **合计** | **247** |
+| **合计** | **251** |
 
 新增或删除测试类后，可在仓库根目录用 Python 重新统计。
 
@@ -48,18 +50,27 @@ python -c "from pathlib import Path; counts = {m: len(list(Path('modules', m, 's
 
 ### 提交前校验
 
-在仓库根目录运行 `python tools/check_all.py`，依次完成下列四项检查；前三项也可以按表中的命令单独运行，方便修改后复查。当前 CI 工作流 `.github/workflows/ci.yml` 先运行 `./gradlew build`，再运行 `python tools/check_all.py`；其中 `check_all.py` 会调用 `python tools/check_docs.py` 核对文档统计。
+在仓库根目录运行以下命令，依次执行表中的五项检查。前四项也可以用表中的命令单独复查。
+
+```powershell
+python tools/check_all.py
+```
 
 | 顺序 | 命令或步骤 | 检查内容 |
 | --- | --- | --- |
 | 1 | `python tools/verify_profiles.py` | 检查 `config/profiles/*.json` 的结构，以及档案引用的模块 ID 和设置 ID。 |
 | 2 | `python tools/check_i18n.py` | 比较中英文键集合，检查模块名称、描述和设置的翻译键。 |
-| 3 | `python tools/check_docs.py` | 对照 `Modules.ids()` 和 `en_us.json`，核对 `docs/*.md` 中的模块总数和语言键总数。 |
-| 4 | Java 源码静态检查 | 检查模块 ID 是否重复，按 `ModulesTest.SPEC` 核对 `createAll()`、`ids()` 的顺序和模块分类。core 源码中的非 ASCII 行只触发警告。 |
+| 3 | `python tools/check_links.py` | 检查根目录 `README.md` 和 `docs/*.md` 中的相对链接（含图片）指向的文件或目录是否存在，跳过外部链接和锚点。 |
+| 4 | `python tools/check_docs.py` | 对照 `Modules.ids()` 和 `en_us.json`，核对 `docs/*.md` 中的模块总数和语言键总数。 |
+| 5 | Java 源码静态检查 | 检查模块 ID 是否重复，按 `ModulesTest.SPEC` 核对 `createAll()`、`ids()` 的顺序和模块分类。core 源码中的非 ASCII 行只触发警告。 |
 
-当前 `Modules.ids()` 列出 99 个唯一模块 ID，`en_us.json` 和 `zh_cn.json` 各有 438 个顶层键。单独复查文档统计可运行 `python tools/check_docs.py`；该脚本默认跳过 `CHANGELOG.md` 和 `VERIFICATION_LOG.md`。要同时核对根目录 README 中的模块总数，可运行 `python tools/check_docs.py --readme`。测试类数量需按上表的目录另行统计。
+`Modules.ids()` 列出 99 个互不重复的模块 ID。`en_us.json` 和 `zh_cn.json` 的键集合相同，各有 438 个顶层键。`check_docs.py` 默认跳过 `CHANGELOG.md` 和 `VERIFICATION_LOG.md`。要同时核对根目录 `README.md` 中的模块总数，可运行 `python tools/check_docs.py --readme`。测试类数量需用[运行单元测试](#运行单元测试)中的 Python 命令另行统计。
 
 `check_all.py` 默认跳过 Gradle，等同于 `python tools/check_all.py --skip-gradle`。要加跑 `:aac-core:test`，使用 `python tools/check_all.py --run-gradle`。脚本优先使用环境变量 `GRADLE` 指定的可执行文件，未设置时在 `PATH` 中查找 `gradle`。两个选项互斥。要同时测试 game 和 agent，请运行上面的三模块测试命令。
+
+### 持续集成（CI）
+
+推送代码或发起拉取请求时，[CI 工作流](../.github/workflows/ci.yml) 在 `ubuntu-latest` 上使用 Temurin JDK 21 运行 `./gradlew build`，构建通过后再配置 Python 3.13，运行 `python tools/check_all.py`。这一步已包含 `check_links.py` 和 `check_docs.py`，无需再加 `--run-gradle`。任一检查失败，脚本都会在汇总后以状态码 1 退出，CI 随之失败。
 
 ## 目录结构速览
 
@@ -92,24 +103,26 @@ core 源码按职责分布在 `game/`、`modules/`、`state/`、`hud/`、`invent
 | `render/` | 渲染计算模型，例如投射物轨迹所需的几何数据。 |
 | `ui/` | ClickGUI、HUD 编辑器、控件注册表和控件布局状态。 |
 
-### m23–m26 新增模型
+### 常用模型与职责
 
-下表按用途列出近期模型。源码路径见后面的文件清单。对应的单元测试放在 `modules/aac-core/src/test/java` 下的同名包中，测试类名在模型名后加 `Test`。
+下表按用途列举部分模型，完整路径见[模型文件清单](#模型文件清单)。对应的单元测试放在 `modules/aac-core/src/test/java` 下的同名包中，测试类名在模型名后加 `Test`。
 
 | 用途 | 模型与职责 |
 | --- | --- |
 | 按键与计时 | `KeyChordModel` 匹配和格式化组合键。`CooldownTrackerModel` 按 tick 跟踪各项冷却时间。`TimerCalculationModel` 按速度换算时长，并保留毫秒取整后的余数。 |
-| HUD 与聊天 | `TabListModel` 清理玩家列表文本，`ChatMessageSplitModel` 尽量按单词分段，`PotionColorModel` 根据药水效果 ID 选取显示颜色。 |
+| 聊天消息 | `ChatMessageSplitModel` 尽量按单词分段。`ChatCooldownModel` 根据最短发送间隔和次数上限判断能否发送，也可单独检查消息是否重复。 |
+| HUD 显示 | `TabListModel` 清理玩家列表文本，`PotionColorModel` 根据药水效果 ID 选取显示颜色。`ArmorPointsModel` 根据仍有耐久的护甲部位估算护甲值和减伤比例。 |
 | 背包与快捷栏 | `ArmorSwapSelectorModel` 按防护值和耐久选择护甲，`HotbarSelectionModel` 按物品名称和剩余耐久选择快捷栏槽位。`InventoryRefillModel` 在快捷栏中匹配的槽位不足时查找可补充物品的背包槽位。 |
 | 目标与距离 | `EntityFilterModel` 筛选并排序实体，`TargetSwitchModel` 判断是否保留当前目标，`ReachDistanceModel` 计算到目标包围盒的最近距离。 |
 | 视角与方向 | `AimAngleModel` 根据视点和目标坐标计算偏航角与俯仰角，`AimSmoothingModel` 平滑调整视角，`AngleMathModel` 计算最短角差和角度插值。 |
 | 视野与射线 | `FovModel` 换算水平与垂直视野角，`LookVectorModel` 计算视点和视线方向，`RayTraceModel` 沿射线查找命中的方块和面。 |
+| 方块搜索 | `SearchQueryModel` 解析搜索词，按包含和排除条件匹配方块 ID。`BlockScanModel` 在指定半径的球形范围内查找符合条件的坐标，并限制返回数量。 |
 | 方块交互 | `BlockReachModel` 判断方块是否在触及范围内，`BlockFaceModel` 计算面中心和相邻方块坐标。 |
 | 方块放置 | `BlockPlacementSolverModel` 逐面查找实心方块周围的空位。`ScaffoldPlacementModel` 计算玩家脚下的方块坐标和朝向放置点的偏航角，并判断何时需要潜行。 |
 
 ### 模型文件清单
 
-以下 77 个 `*Model.java` 文件按目录列出，路径相对于 `modules/aac-core/src/main/java/dev/aac/core/`。注意 `AimSmoothingModel.java` 位于 `modules/`，`AimAngleModel.java`、`JumpResetTimingModel.java` 和 `VelocityMathModel.java` 位于 `modules/combat/`。
+以下 81 个 `*Model.java` 文件按目录列出，路径相对于 `modules/aac-core/src/main/java/dev/aac/core/`。
 
 ```text
 command/
@@ -119,9 +132,11 @@ hud/
 modules/
   AimSmoothingModel.java
   AntiBotModel.java
+  ChatCooldownModel.java
   CooldownTrackerModel.java
   FreeLookModel.java
   SafeWalkModel.java
+  SearchQueryModel.java
 modules/combat/
   AimAngleModel.java
   ClickDelayModel.java
@@ -130,6 +145,7 @@ modules/combat/
   TargetSwitchModel.java
   VelocityMathModel.java
 modules/hud/
+  ArmorPointsModel.java
   ArmorStatusModel.java
   CapeModel.java
   ChatFilterModel.java
@@ -190,6 +206,7 @@ modules/render/
   TrajectoryModel.java
   XrayModel.java
 modules/world/
+  BlockScanModel.java
   DeathScreenModel.java
 render/
   ProjectileModel.java
@@ -307,9 +324,10 @@ python tools/run_cb_1889.py --seconds 40 --jvm-arg=-javaagent:E:\AAC\modules\aac
 
 | 路径 | 用途 |
 | --- | --- |
-| `tools/check_all.py` | 依次校验档案、翻译、文档和 Java 源码，参数见[提交前校验](#提交前校验)。 |
+| `tools/check_all.py` | 依次检查档案、翻译、相对链接、文档统计和 Java 源码，参数见[提交前校验](#提交前校验)。 |
 | `tools/verify_profiles.py` | 校验 `config/profiles/*.json` 中的模块 ID、设置 ID 和结构。 |
 | `tools/check_i18n.py` | 检查中英文资源覆盖、模块文案和设置翻译键。 |
+| `tools/check_links.py` | 检查根目录 `README.md` 和 `docs/*.md` 中的相对链接，列出目标缺失的链接及其行号。 |
 | `tools/check_docs.py` | 核对文档中的模块总数和语言键总数。 |
 | `tools/run_vanilla_1889.py`、`run_forge_1889.py`、`run_lunar_1889.py`、`run_cb_1889.py` | 用本机已有文件启动相应的 1.8.9 客户端，支持 JVM 参数及日志输出，供集成验证使用。 |
 | `tools/regression/forge-1.8.9.ps1`、`lunar-1.8.9.ps1` | 构建并启动客户端回归流程，检查 agent、桥接、overlay 和 tick 日志；环境已准备时可用 `-SkipBuild`。 |

@@ -14,20 +14,27 @@
 
 ### 轻量检查
 
-在仓库根目录按需选择一条命令。`check_all.py` 默认检查配置档案、翻译、文档统计和 `aac-core` 的 Java 源码，跳过 Gradle 测试。
+在仓库根目录运行以下命令，默认跳过 Gradle 测试。
 
 ```sh
 python tools/check_all.py
-python tools/check_docs.py
-python tools/check_all.py --run-gradle
 ```
 
-- `check_all.py` 已包含 `check_docs.py`。只想核对文档中的模块总数和语言键总数时，单独运行 `check_docs.py` 即可。两个脚本都不统计测试类。
-- 加上 `--run-gradle` 后，`check_all.py` 还会运行 `:aac-core:test`。脚本优先使用环境变量 `GRADLE` 指定的可执行文件，否则在 `PATH` 中查找 `gradle`。
+`check_all.py` 按下表顺序执行。前四项也可以单独运行。
+
+| 命令或步骤 | 检查内容 |
+| --- | --- |
+| `python tools/verify_profiles.py` | 核对配置档案的结构、模块 ID、设置 ID 和设置值的类型。 |
+| `python tools/check_i18n.py` | 比对中英文翻译键，检查模块名称、描述和设置的英文翻译是否齐全。 |
+| `python tools/check_links.py` | 检查根目录 `README.md` 和 `docs/*.md` 中的相对链接及图片路径。 |
+| `python tools/check_docs.py` | 按 `Modules.ids()` 和 `en_us.json` 核对文档中的模块总数和语言键总数。测试类数量需另行统计。 |
+| Java 源码静态检查 | 扫描 `modules/aac-core/src/main/java`。含非 ASCII 字符的行只触发警告，最多列出 20 处。另检查模块 ID 是否重复，并按 `ModulesTest.SPEC` 核对 `createAll()` 和 `ids()` 的顺序、模块 ID 及类别。 |
+
+`python tools/check_all.py --skip-gradle` 与默认命令等效。`python tools/check_all.py --run-gradle` 会额外运行 `:aac-core:test`，优先使用环境变量 `GRADLE` 指定的可执行文件，否则在 `PATH` 中查找 `gradle`。要测试全部三个模块，请使用下方的 Gradle Wrapper 命令。
 
 ### 单元测试
 
-项目使用 JDK 21 工具链，编译目标为 Java 8。在仓库根目录用 Gradle Wrapper 运行三个模块的单元测试。
+项目使用 JDK 21 工具链，编译目标为 Java 8，单元测试使用 JUnit 5。在仓库根目录运行三个模块的测试。
 
 Windows（PowerShell）
 
@@ -44,9 +51,13 @@ Linux / macOS
 只想复查最近的改动时，可以用 `--tests` 指定测试类。以下命令适用于 PowerShell。在 Linux 或 macOS 上，将 `.\gradlew.bat` 换成 `./gradlew` 即可。
 
 ```powershell
+.\gradlew.bat :aac-core:test --tests VelocityMathModelTest --tests JumpResetTimingModelTest --tests ChatCooldownModelTest --tests ArmorPointsModelTest
+.\gradlew.bat :aac-core:test --tests SearchQueryModelTest --tests BlockScanModelTest --tests FallDamageModelTest
+.\gradlew.bat :aac-agent:test --tests AgentCoreTest
+.\gradlew.bat :aac-game:test --tests ChatCommandHookTest --tests RenderHookWiringTest --tests NameResolverTest --tests CbRoutingTest
 .\gradlew.bat :aac-core:test --tests AacLogTest --tests AacPathsTest --tests LanguageTest --tests LangFormatTest --tests AacModuleTest --tests ProfileTest
 .\gradlew.bat :aac-core:test --tests RootStateTest --tests GameApiTest --tests TextGuiModelEdgeTest --tests HudVisibilityConsistencyTest --tests ReachDisplayFadeTest
-.\gradlew.bat :aac-core:test --tests AngleMathModelTest --tests AimAngleModelTest --tests JumpResetTimingModelTest --tests VelocityMathModelTest --tests BlockReachModelTest --tests BlockPlacementSolverEdgeTest --tests FovModelTest
+.\gradlew.bat :aac-core:test --tests AngleMathModelTest --tests AimAngleModelTest --tests BlockReachModelTest --tests BlockPlacementSolverEdgeTest --tests FovModelTest
 .\gradlew.bat :aac-core:test --tests TimerCalculationModelTest --tests ReachDistanceModelTest
 .\gradlew.bat :aac-core:test --tests InventoryRefillModelTest --tests InventoryRefillEdgeTest --tests AutoArmorEquipTest --tests ScaffoldPlacementModelTest --tests BlockPlacementSolverModelTest
 .\gradlew.bat :aac-core:test --tests '*KeyChordModelTest' --tests '*PotionColorModelTest' --tests '*BlockFaceModelTest' --tests '*LookVectorModelTest'
