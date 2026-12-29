@@ -49,6 +49,22 @@ public final class CoreBridge {
     public static void install(Object minecraft) {
         if (installed) return;
         installed = true;
+        // Local chat commands: the agent hook calls this Function<String, Boolean>; true cancels
+        // the outgoing chat packet. Installed before the adapter so early chat is still handled.
+        try {
+            if (System.getProperties().get("aac.chat") == null) {
+                System.getProperties().put("aac.chat", new java.util.function.Function<String, Boolean>() {
+                    @Override public Boolean apply(String message) {
+                        try {
+                            return Boolean.valueOf(dev.aac.core.RootState.get().handleChatMessage(message));
+                        } catch (Throwable t) {
+                            return Boolean.FALSE;
+                        }
+                    }
+                });
+            }
+        } catch (Throwable ignored) {
+        }
         if (adapter == null && minecraft != null) {
             try {
                 String bridgeName = "IlIIIlIlIllIllIllIIllIlIl".equals(minecraft.getClass().getName())

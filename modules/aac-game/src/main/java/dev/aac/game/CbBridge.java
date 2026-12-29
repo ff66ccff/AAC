@@ -90,7 +90,10 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             fPitch = field(entity, "IlIIIlllIIlllIllllIIllIlI");
             fSprinting = field(entity, "IlIIlIllIllllIlIIIIlIllIl");
             mSetSprinting = methodWith(entity, "IlIIIllIlIlIlllIlIlIIllII", boolean.class);
-            mGetEntityName = methodWith(entity, "IllIllllIIIIIlIIlIllllllI", null);
+            // docs/CB_WORLD_ENTITIES.md: Entity.f_() returns the display name; the older
+            // IllIllllIIIIIlIIlIllllllI() is only a helper call.
+            mGetEntityName = methodWith(entity, "f_", null);
+            if (mGetEntityName == null) mGetEntityName = methodWith(entity, "IllIllllIIIIIlIIlIllllllI", null);
         }
         Class<?> kb = classFor(CB_KEYBIND);
         if (kb != null) {
@@ -346,7 +349,13 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                     }
                 } catch (Throwable ignored) {
                 }
-                boolean isPlayer = CB_PLAYER.equals(ec.getName());
+                boolean isPlayer = false;
+                Class<?> playerType = classFor(CB_PLAYER);
+                if (playerType != null) {
+                    for (Class<?> c = ec; c != null; c = c.getSuperclass()) {
+                        if (CB_PLAYER.equals(c.getName())) { isPlayer = true; break; }
+                    }
+                }
                 out.add(new EspTarget(x, y, z, 0.6, 1.8, name, 20.0, isPlayer, dist));
             }
         } catch (Throwable t) {
@@ -368,8 +377,15 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         try {
             Object w = mcField(fWorld);
             if (w == null) return;
-            // Best-effort: pick the first List-typed field of the world object whose elements
-            // carry the entity position field (posX). Exact field names are build-specific.
+            // Exact field from docs/CB_WORLD_ENTITIES.md: World (superclass of WorldClient)
+            // IlIIIIIlIIlIllIIIIllIIIll = List<Entity>, the authoritative tracked entity list.
+            Field exact = field(w.getClass(), "IlIIIIIlIIlIllIIIIllIIIll");
+            if (exact != null && java.util.List.class.isAssignableFrom(exact.getType())) {
+                fWorldEntities = exact;
+                return;
+            }
+            // Fallback: pick the first List-typed field of the world object whose elements
+            // carry the entity position field (posX).
             for (Field f : allFields(w.getClass())) {
                 if (java.util.List.class.isAssignableFrom(f.getType())) {
                     f.setAccessible(true);

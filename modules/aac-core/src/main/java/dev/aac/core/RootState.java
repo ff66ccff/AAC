@@ -2,6 +2,8 @@ package dev.aac.core;
 
 import dev.aac.api.Environment;
 import dev.aac.api.McVersion;
+import dev.aac.core.command.BuiltinCommands;
+import dev.aac.core.command.CommandRegistry;
 import dev.aac.core.game.GameApi;
 import dev.aac.core.i18n.I18n;
 import dev.aac.core.i18n.Language;
@@ -36,8 +38,58 @@ public final class RootState {
     private ProfileStore profiles;
     private volatile String activeProfile = "default";
     private final dev.aac.core.game.EventDetector events = new dev.aac.core.game.EventDetector();
+    private CommandRegistry commands;
+    private boolean chatHandling;
 
-    private RootState() {}
+    private RootState() {
+        commands = BuiltinCommands.create(new BuiltinCommands.Context() {
+            @Override public ModuleManager modules() { return modules; }
+            @Override public List<String> profiles() {
+                return profiles == null ? java.util.Collections.<String>emptyList() : profiles.list();
+            }
+            @Override public boolean switchProfile(String name) {
+                if (profiles == null || name == null || !profiles.list().contains(name)) return false;
+                RootState.this.switchProfile(name);
+                return true;
+            }
+            @Override public Language language() { return I18n.get().language(); }
+            @Override public boolean setLanguage(String languageId) {
+                if (languageId == null) return false;
+                for (Language lang : Language.values()) {
+                    if (lang.id().equalsIgnoreCase(languageId)) {
+                        I18n.get().setLanguage(lang);
+                        return true;
+                    }
+                }
+                return false;
+            }
+        });
+    }
+
+    /**
+     * Handles chat text intercepted by the agent hook. Returns true when the message was a
+     * local AAC command and must not be sent to the server.
+     */
+    public boolean handleChatMessage(String text) {
+        if (text == null || chatHandling || commands == null) return false;
+        String trimmed = text.trim();
+        if (trimmed.length() < 2 || trimmed.charAt(0) != '.') return false;
+        chatHandling = true;
+        try {
+            String feedback = commands.dispatch(trimmed, '.');
+            if (feedback != null && !feedback.isEmpty()) {
+                GameApi api = game;
+                if (api != null) api.sendChat(feedback);
+                AacLog.info("command " + trimmed + " -> " + feedback);
+            }
+            return true;
+        } catch (Throwable t) {
+            AacLog.error("chat command failed", t);
+            return false;
+        } finally {
+            chatHandling = false;
+        }
+    }
 
     public static RootState get() {
         return INSTANCE;
