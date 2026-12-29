@@ -46,17 +46,19 @@ agent 的 hook 事件由 `GameRuntime` 接收，再经 `CoreBridge` 转给所选
 
 ### 内置模块与 core 目录
 
-`Modules.createAll()` 当前创建并注册 **57 个**内置模块，`ids()` 也列出相同数量的稳定 ID。按 `createAll()` 中的分类清单统计如下；“46 个”与当前源码注册表不符：
+`Modules.createAll()` 当前创建并注册 **99 个**内置模块，`ids()` 列出相同数量的稳定 ID。按分类清单统计如下：
 
 | 分类 | 数量 |
 | --- | ---: |
-| Combat | 16 |
-| Movement | 11 |
-| Render | 11 |
-| Inventory | 8 |
-| World | 7 |
-| HUD | 4 |
-| **合计** | **57** |
+| Combat | 18 |
+| Movement | 16 |
+| Render | 25 |
+| Inventory | 14 |
+| World | 8 |
+| HUD | 18 |
+| **合计** | **99** |
+
+英文与简体中文语言资源各有 **438 个顶层键**，键数与当前资源一致。
 
 核心源码以 `modules/aac-core/src/main/java/dev/aac/core/` 为根。`modules/` 顶层放各功能模块及注册表 `Modules`，其 `hud/`、`render/`、`inventory/` 子目录分别放 HUD 状态模型、渲染/投影模型和背包算法模型；`ui/` 放 ClickGUI 与 HUD 布局状态，`human/` 放点击时序、旋转路径等独立行为数学，`util/` 放通用格式与颜色工具。根下另有 `game/`、`state/`、`i18n/`、`command/` 等契约和状态支撑包。这里的子目录是模型/算法分层，不代表每个文件都是可注册模块。
 
@@ -94,7 +96,19 @@ CB 的 `fillArmor()` 和 `fillPotions()` 每次先清空模型，再通过上述
 
 HUD 使用 13 个注册控件。`drawHudInternal()` 通过 `visibleWidgets(state.modules(), editor)` 取得可见性谓词，该方法实际调用 `HudVisibilityModel.visible(widgetId, editor, enabled)`：正常模式按模块开关门控，编辑器模式放行控件以便预览和拖动。控件与门控模块为：`watermark→watermark`、`coords→coords_fps`、`arraylist→text_gui`、`potions→potion_status`、`armor→armor_status`、`target_info→target_indicator`、`radar→radar`、`keystrokes→keystrokes`、`clock→clock`、`compass→compass`、`reach_display→reach_display`、`duel_info→duel_info`、`friends→friends`。其中 `clock` 由 `ClockModule` 控制，`drawExtraHudWidgets()` 调用 `clockText()`，再由 `HudClockModel` 按模块设置和系统时区格式化时间。
 
-HUD 与 ESP 的当前流程是：bridge 的 overlay 回调 → `OverlayRenderer.render()` → 在可绘制界面/世界条件下建立 2D 绘制状态 → `updateHudModels()` 每个渲染帧从 `HudSource` 更新护甲、药水和目标模型 → 按 13 个控件的门控绘制 HUD。Tracers 开启时，`drawEsp()` 获取 `espTargets()`，用 bridge 提供的眼位、yaw/pitch、FOV 与屏幕宽高比构造 `CameraMath.viewMatrix()` 和 `perspective()`；每个通过模块过滤的目标交给 `EspModel.projectBox()`，有效矩形再绘出方框、从屏幕底部中心发出的连线及可用名称/生命值标签。Radar 从同一数据源的目标快照计算并绘制附近点。该过程是屏幕空间覆盖层投影，不是世界渲染 hook，也不会改写区块网格或实体模型渲染阶段。
+HUD 与 ESP 的当前流程是：bridge 的 overlay 回调 → `OverlayRenderer.render()` → 建立 2D 绘制状态 → `updateHudModels()` 从 `HudSource` 更新护甲、药水和目标模型 → 按 `HudVisibilityModel` 的 13 项映射绘制注册控件。普通模式要求对应模块启用；编辑器模式放行映射内的已知控件，未知 ID 始终隐藏。独立 ESP 不属于这 13 个 HUD 控件，也不受其门控。
+
+当前 `drawEsp()` 分别读取已启用的 `tracers`、`player_esp` 和 `nametags`：`tracers` 通过距离与玩家类型过滤后绘制方框和从屏幕底部中心发出的连线；`player_esp` 按自身距离、玩家类型筛选并在 `drawBox()` 为真时绘制方框；`nametags` 控制名称与可用生命值文字。三者均关闭时不取实体快照。`tracers.shouldDraw()` 的视线参数目前固定传 `true`，所以 `through_walls` 设置不影响此路径；`player_esp` 的轮廓模式、独立 tracer 与比例设置也未由该绘制路径采用。名称标签使用 `NametagScaleModel.alpha()` 在 32–64 格间淡出，但没有调用 `scale()`，因此当前没有按距离改变文字大小；`NametagsModule.lines()` 及其距离文本选项也未用于这里拼接的名称/血量标签。
+
+通过模块筛选后，所有候选还会由 `espVisible()` 和 `RenderCullingModel` 剔除超过 64 格、位于相机后方或近裁剪面以内的目标，再由 `CameraMath` 构造视图/投影矩阵，并由 `EspModel.projectBox()` 检查投影框。框、连线和标签都依赖有效投影框。Radar 独立从同一目标快照计算附近点。整体是屏幕空间覆盖层投影，不是世界渲染 hook，也不改写区块网格或实体模型渲染阶段。
+
+### 目标选择与按键冲突模型
+
+`AimAssistModule` 在接入 `CandidateProvider` 时将候选 ID 和距离交给 `TargetSwitchModel`。模型默认保留期为 8 tick、切换距离优势为 1 格；当前目标仍在候选中且距离不比最近候选远出超过该优势时，在保留期内继续选当前目标。无效候选会跳过；候选列表为空或没有有效项时返回当前 ID。`AimAssistModule` 通过 `switch_margin`、`sticky_ticks` 设置更新模型参数，目标提供器替换、禁用、启用清理和离开世界时重置相关状态。
+
+`BindManager` 汇总模块键位并调用 `KeybindConflictModel`。键码小于等于 0 不参与冲突；同一正键码分配给至少两个不同模块时形成冲突。冲突结果按键码排序，冲突中的模块 ID 按字典序排列；`wouldConflict` 可在不改键位时检查候选分配。按键按下分发按模块注册顺序切换所有匹配模块，重复 key-down 在收到 key-up 前只处理一次。
+
+相关独立模型包括：`HudVisibilityModel`（13 个 HUD 控件到模块 ID 的映射与可见性）、`TargetSwitchModel`（AimAssist 目标滞回）、`KeybindConflictModel`（键位冲突分组与查询）、`NametagScaleModel`（距离缩放和透明度；当前 ESP 只调用 `alpha()`）、`RenderCullingModel`（距离与相机前方剔除）、`EspModel`/`CameraMath`（实体框投影与相机矩阵），以及 HUD 数据/布局模型 `ArmorStatusModel`、`PotionStatusModel`、`TargetInfoModel`、`HudClockModel`、`HudEditorState`、`HudWidgetRegistry` 和 `HudWidgetLayout`。
 
 `renderBlock`/`renderEntity` 的 agent → `GameRuntime` → `CoreBridge` → bridge 分发链已接入；`VanillaBridge` 只统计方块调用并缓存实体，当前没有在这些回调中执行世界效果绘制。聊天命令链路为 OBF/SRG 下的 `EntityPlayerSP.sendChatMessage(String)` → `chatSend` → `aac.chat` 的 `Function<String, Boolean>` → `RootState.handleChatMessage` → `CommandRegistry.dispatch(trimmed, '.')` → `GameApi.sendChat(feedback)`。`handleChatMessage` 只对去除首尾空白后以 `.` 开头且长度至少为 2 的消息进行分发；普通聊天、空消息和单独的 `.` 放行，正常处理完成时拦截原消息，异常时返回 `false` 并继续原方法。
 
