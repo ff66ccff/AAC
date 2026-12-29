@@ -1,3 +1,21 @@
+## 最新一期 · M26 八个模型、测试覆盖率审计与 CB 字段探测
+
+`aac-core` 新增 8 个模型及对应的单元测试，详见[测试清单](TESTING.md)。
+
+| 新增模型 | 对应测试 | 主要验证内容 |
+| --- | --- | --- |
+| `RayTraceModel` | `RayTraceModelTest` | 从六个方向追踪射线，核对首个实心方块的命中面和距离，检查距离与步数上限。 |
+| `EntityFilterModel` | `EntityFilterModelTest` | 按距离和玩家身份筛选实体，按距离排序时保留等距目标的原有顺序。 |
+| `CooldownTrackerModel` | `CooldownTrackerModelTest` | 分别跟踪各项冷却，检查到期的临界 tick、剩余时间和时钟回退时的处理。 |
+| `AngleMathModel` | `AngleMathModelTest` | 角度归一化、跨越 ±180° 时的最短角差与插值，以及俯仰角限制。 |
+| `ReachDistanceModel` | `ReachDistanceModelTest` | 视点到目标包围盒的最短距离、触及范围上限和随距离增加的线性衰减。 |
+| `TimerCalculationModel` | `TimerCalculationModelTest` | 按速度倍率换算时长，并将本次计算的余数带入下一次计算。 |
+| `FovModel` | `FovModelTest` | 疾跑和潜行对视野角的影响，以及按宽高比将垂直视野角换算为水平视野角的结果。 |
+| `BlockReachModel` | `BlockReachModelTest` | 按视点到方块最近点的距离判断能否交互，覆盖生存模式 4.5 格和创造模式 5 格的边界。 |
+
+- 根据覆盖率审计结果补充了 5 个测试类。`AacLogTest` 检查日志写入和末尾几行的读取，`AacPathsTest` 检查自定义目录和默认路径回退，`LanguageTest` 检查语言 ID 解析、默认语言和循环切换。`AacModuleTest` 验证模块启停回调与设置重置，`ProfileTest` 验证档案状态的深拷贝和改名复制。
+- 开启 `-Daac.cbprobe=true` 后，`CbBridge` 会等到首次能获取玩家对象的 tick 才执行一次字段探测。安装时和启动后的探测仍照常执行。
+
 ## 最新一期 · ESP 分项显示、Radar 设置与文档校验
 
 - ESP 按模块分别控制显示。符合 `tracers` 条件的目标会显示方框和追踪线，其余目标可由 `player_esp` 在 `BOX` 或 `BOTH` 模式下单独绘制方框。`nametags` 可独立显示名称，血量大于零时附上血量值。同一目标只需投影一次。
