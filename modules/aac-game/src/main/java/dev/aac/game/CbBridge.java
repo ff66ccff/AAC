@@ -73,8 +73,9 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
 
     private void bind() {
         fPlayer = field(mcClass, "IlllllIIlIIIlllIIIllIIIII");
-        fWorld = field(mcClass, "IllIIlIIllIIlIlIIllIlIIll");
-        fScreen = field(mcClass, "IllIllIllIIllllIIlIIIIIlI");
+        // WorldClient (IlIIIIllIIllIlIllllIlllll) and the current GuiScreen (IlIIIllIlIIIlIIIlIIIlllIl).
+        fWorld = field(mcClass, "IllIIIIIIllllIlIIIIIllIIl");
+        fScreen = field(mcClass, "IllIIlIIllIIlIlIIllIlIIll");
         fFpsCounter = field(mcClass, "IlIllIIlllllIlIlIlIllIlll");
         fSettings = field(mcClass, "IlIIIllIlIlllIllIlIIIIlIl");
         mClickMouse = method(mcClass, "IlllllIIlIIIlllIIIllIIIII");
@@ -363,15 +364,15 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         try {
             Object w = mcField(fWorld);
             if (w == null) return;
-            // Best-effort: pick the first List-typed field of the world object whose list holds entities.
-            // Exact field name is build-specific; when unknown, espTargets stays empty.
+            // Best-effort: pick the first List-typed field of the world object whose elements
+            // carry the entity position field (posX). Exact field names are build-specific.
             for (Field f : allFields(w.getClass())) {
                 if (java.util.List.class.isAssignableFrom(f.getType())) {
                     f.setAccessible(true);
                     Object list = f.get(w);
                     if (list instanceof List && ((List<?>) list).size() > 0) {
                         Object first = ((List<?>) list).get(0);
-                        if (first != null && CB_ENTITY.equals(first.getClass().getName())) {
+                        if (first != null && field(first.getClass(), "IlIIIlIlIIlllIllIlIIIIllI") != null) {
                             fWorldEntities = f;
                             break;
                         }
