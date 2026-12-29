@@ -11,3 +11,5 @@ Integration: `tools/native_inject.py` builds `ui/injector/AacInjectorUi.cpp` tog
 in `tools/native_injector/`, then `python tools/native_inject.py --package` produces `dist/AacInjector/`.
 The headless contract (`--list-out <tsv>`, `--inject <pid> --result-out <file>`) lives in `AacInjectorUi.cpp`
 and must keep working when the UI is restyled.
+
+Reference material now includes downloaded screenshots and short video clips under `reference/external/`, brand assets under `reference/branding/`, and a full source index in `reference/REFERENCES.md`.

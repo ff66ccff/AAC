@@ -12,3 +12,5 @@ Clean, isolated path for the in-game overlay menu (ClickGUI) rendering code.
 
 Only `ClickGuiView.java` needs to be edited for visual/layout work; it has no LWJGL or reflection imports.
 Keep `ClickGuiView.Host`, the public `HIT_*` constants, and the `render(...)` signature stable.
+
+Reference material now includes downloaded screenshots and short video clips under `reference/external/`, brand assets under `reference/branding/`, and a full source index in `reference/REFERENCES.md`.

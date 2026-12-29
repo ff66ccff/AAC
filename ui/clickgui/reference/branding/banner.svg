@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-labelledby="aac-banner-title" aria-describedby="aac-banner-subtitle aac-banner-compatibility aac-banner-desc">
+  <title id="aac-banner-title">AAC — Aether Assist Client</title>
+  <desc id="aac-banner-desc">An AAC title and compatibility line sit alongside a softly lit HUD with three floating geometric layers.</desc>
+  <defs>
+    <linearGradient id="aac-banner-surface" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#0B1020"/>
+      <stop offset=".55" stop-color="#10182A"/>
+      <stop offset="1" stop-color="#151228"/>
+    </linearGradient>
+    <radialGradient id="aac-banner-aura" gradientUnits="userSpaceOnUse" cx="1005" cy="182" r="330" gradientTransform="translate(0 54.6) scale(1 .7)">
+      <stop stop-color="#67E8F9" stop-opacity=".22"/>
+      <stop offset=".54" stop-color="#34D399" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#34D399" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="aac-banner-facet" gradientUnits="userSpaceOnUse" x1="14" y1="47" x2="46" y2="17">
+      <stop stop-color="#34D399"/>
+      <stop offset=".52" stop-color="#67E8F9"/>
+      <stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+    <linearGradient id="aac-banner-plane" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#34D399" stop-opacity=".22"/>
+      <stop offset=".54" stop-color="#67E8F9" stop-opacity=".07"/>
+      <stop offset="1" stop-color="#A78BFA" stop-opacity=".19"/>
+    </linearGradient>
+    <linearGradient id="aac-banner-edge" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#34D399"/>
+      <stop offset=".56" stop-color="#67E8F9"/>
+      <stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+    <linearGradient id="aac-banner-rule" gradientUnits="userSpaceOnUse" x1="72" y1="334" x2="1208" y2="334">
+      <stop stop-color="#34D399" stop-opacity=".54"/>
+      <stop offset=".27" stop-color="#67E8F9" stop-opacity=".17"/>
+      <stop offset="1" stop-color="#A78BFA" stop-opacity=".19"/>
+    </linearGradient>
+    <pattern id="aac-banner-grid" width="24" height="24" patternUnits="userSpaceOnUse" x="793" y="73">
+      <path d="M24 0H0V24" fill="none" stroke="#B4D7E9" stroke-opacity=".095" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect x="1" y="1" width="1278" height="418" rx="27" fill="url(#aac-banner-surface)" stroke="#26344C"/>
+  <rect x="2" y="2" width="1276" height="416" rx="26" fill="url(#aac-banner-aura)"/>
+
+  <g transform="translate(71 57) scale(1.125)" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="1" y="1" width="62" height="62" rx="15" fill="#0B1020" stroke="#67E8F9" stroke-opacity=".22"/>
+    <path d="M14 48 32 14 50 48M32 26 42.59 34 32 44 21.41 34Z" fill="none" stroke="url(#aac-banner-facet)" stroke-width="3.1"/>
+  </g>
+  <g font-family="'Segoe UI', 'Inter', 'Microsoft YaHei', sans-serif">
+    <text x="68" y="230" fill="#F2F7FF" font-size="106" font-weight="700" letter-spacing="-3">AAC</text>
+    <text id="aac-banner-subtitle" x="73" y="277" fill="#BDCADD" font-size="21">Aether Assist Client · Cross-version Minecraft hot-inject layer</text>
+    <text id="aac-banner-compatibility" x="89" y="372" fill="#B3C3D9" font-size="16" letter-spacing=".25">Lunar · CheatBreaker · Vanilla · Forge · Fabric — 1.7.10 → latest</text>
+  </g>
+
+  <g aria-hidden="true">
+    <rect x="775.5" y="56.5" width="432" height="251" rx="17" fill="#0A1325" fill-opacity=".46" stroke="#95BAD6" stroke-opacity=".22"/>
+    <path d="M776 92.5H1207" stroke="#95BAD6" stroke-opacity=".17"/>
+    <rect x="790" y="101" width="402" height="192" rx="8" fill="url(#aac-banner-grid)"/>
+    <g fill="none" stroke-linecap="round">
+      <path d="M796 75H826" stroke="#67E8F9" stroke-opacity=".64" stroke-width="2"/>
+      <path d="M835 75H850M1143 75H1152M1161 75H1170M1179 75H1188" stroke="#9FB8D4" stroke-opacity=".41" stroke-width="2"/>
+      <path d="M807 121V113H815M1174 113H1182V121M1182 270V278H1174M815 278H807V270" stroke="#BCD3E8" stroke-opacity=".29"/>
+      <path d="M833 196H1150M992 107V281" stroke="#A8CEE4" stroke-opacity=".17" stroke-dasharray="3 6"/>
+      <path d="M899 191 857 171H837M1085 191 1127 171H1147" stroke="#90BFDA" stroke-opacity=".49"/>
+    </g>
+    <g stroke-linejoin="round">
+      <path d="M992 180 1090 226 992 272 894 226Z" fill="url(#aac-banner-plane)" fill-opacity=".3" stroke="url(#aac-banner-edge)" stroke-opacity=".28"/>
+      <path d="M992 151 1090 197 992 243 894 197Z" fill="url(#aac-banner-plane)" fill-opacity=".48" stroke="url(#aac-banner-edge)" stroke-opacity=".53"/>
+      <path d="M894 168V226M992 214V272M1090 168V226" fill="none" stroke="#ADD3E7" stroke-opacity=".33" stroke-dasharray="2 4"/>
+      <path d="M992 122 1090 168 992 214 894 168Z" fill="#12273A" fill-opacity=".91"/>
+      <path d="M992 122 1090 168 992 214 894 168Z" fill="url(#aac-banner-plane)" stroke="url(#aac-banner-edge)" stroke-width="1.6"/>
+      <path d="M992 150 1030 168 992 186 954 168Z" fill="#67E8F9" fill-opacity=".09" stroke="url(#aac-banner-edge)" stroke-opacity=".71"/>
+      <path d="M974 168 992 160 1010 168 992 176Z" fill="#67E8F9" fill-opacity=".49"/>
+    </g>
+    <g fill="#B6F3FF">
+      <circle cx="992" cy="122" r="2.3"/><circle cx="1090" cy="168" r="2.3"/><circle cx="992" cy="214" r="2.3"/><circle cx="894" cy="168" r="2.3"/>
+      <circle cx="837" cy="171" r="2" opacity=".64"/><circle cx="1147" cy="171" r="2" opacity=".64"/>
+    </g>
+    <rect x="806.5" y="250.5" width="77" height="35" rx="6" fill="#121D30" stroke="#81A6C4" stroke-opacity=".23"/>
+    <path d="M818 272H826L833 263L841 272H849L856 267H872" fill="none" stroke="#67E8F9" stroke-opacity=".63" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="1101.5" y="250.5" width="78" height="35" rx="6" fill="#121D30" stroke="#81A6C4" stroke-opacity=".23"/>
+    <path d="M1113 264H1155M1113 272H1140" stroke="#9EB4D3" stroke-opacity=".53" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="1168" cy="264" r="2.25" fill="#34D399" fill-opacity=".82"/>
+  </g>
+  <path d="M72 334.5H1208" stroke="url(#aac-banner-rule)"/>
+  <circle cx="75" cy="366.5" r="3" fill="#34D399"/>
+  <path d="M1168 366.5H1176M1183 366.5H1191M1198 366.5H1206" fill="none" stroke="#A78BFA" stroke-opacity=".47" stroke-width="2" stroke-linecap="round"/>
+</svg>

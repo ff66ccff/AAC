@@ -1,3 +1,9 @@
+## 2026-12-30 UI 参考资料升级（视频/图片 + AAC 品牌 Prompt）
+
+- 为 `ui/injector/reference/external/` 下载并保存了 Vape V4 加载器/注入进度截图与短片、Drip Lite 注入控制台/流程截图与短片、视频封面及社区 Vape Loader 重制参考图。
+- 为 `ui/clickgui/reference/external/` 下载并保存了 Vape V4 游戏内 ClickGUI 多帧截图与片段、Drip Lite 控制面板/网页 ClickGUI 截图与片段、Drip Lite 游戏内 HUD 风格图与封面；各目录 `reference/branding/` 放入 AAC 官方 logo/banner SVG。
+- 两个 `README.md`/`REFERENCES.md` 增加素材索引与来源链接；`ui/injector/PROMPT.md` 与 `ui/clickgui/PROMPT.md` 重写为以 **AAC / Aether Assist Client** 名称与 logo（midnight-blue 底、角形 A + 菱形、emerald→cyan→violet 渐变）为准，要求仿照参考视频/截图的布局与气质但重绘为适合 AAC 的原创设计，不复制第三方商标/logo。
+
 ## 2026-12-30 收尾批次四：UI 路径隔离与 Prompt、ClickGUI idle/键位修复、SilentAura 目标选择
 
 - **UI 代码独立路径与交接材料**：注入器 UI 移到 `ui/injector/AacInjectorUi.cpp`（`tools/native_inject.py` 同步），ClickGUI 视图移到 `ui/clickgui/src/dev/aac/game/ui/ClickGuiView.java`，由 `modules/aac-game/build.gradle.kts` 添加源码目录、`OverlayRenderer` 通过 `ClickGuiView.Host` 提供绘制原语与命中注册；两个路径下各有 `README.md`、`PROMPT.md` 以及 `reference/`（当前截图、设计说明、`REFERENCES.md`，已克隆 LiquidBounce 参考仓库到本地临时目录）。
