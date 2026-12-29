@@ -222,7 +222,7 @@ powershell -ExecutionPolicy Bypass -File tools/regression/lunar-1.8.9.ps1 -SkipB
 
 ### `tools/check_all.py`
 
-依次运行 `verify_profiles.py`、`check_i18n.py`、`check_links.py`、`check_docs.py` 和轻量 Java 源码静态检查。静态检查会报告 `modules/aac-core/src/main/java` 中含非 ASCII 字符的文件与行号（最多 20 条，作为警告），检查 `Modules.ids()` 无重复 ID，并按 `ModulesTest.SPEC` 核对 `createAll()` 模块构造顺序、模块 ID、`ids()` 顺序和各模块源码中的类别。默认跳过 Gradle 测试。
+依次运行 `verify_profiles.py`、`check_i18n.py`、`check_links.py`、`check_docs.py`、轻量 Java 源码静态检查，以及 agent JAR 校验。若 `modules/aac-agent/build/libs/aac-agent.jar` 存在，会运行 `verify_agent_jar.py`；若不存在则记为 `SKIP` 并提示先构建 `:aac-agent:shadowJar`。静态检查会报告 `modules/aac-core/src/main/java` 中含非 ASCII 字符的文件与行号（最多 20 条，作为警告），检查 `Modules.ids()` 无重复 ID，并按 `ModulesTest.SPEC` 核对 `createAll()` 模块构造顺序、模块 ID、`ids()` 顺序和各模块源码中的类别。默认跳过 Gradle 测试。
 
 用法：
 
@@ -232,7 +232,7 @@ python tools/check_all.py --skip-gradle
 python tools/check_all.py --run-gradle
 ```
 
-`--skip-gradle` 和 `--run-gradle` 是互斥参数；不传参数时也是跳过 Gradle。`--run-gradle` 会查找 PATH 中的 `gradle`，或使用 `GRADLE` 环境变量指定的可执行文件，然后运行 `:aac-core:test`。所有已运行步骤成功时退出码为 `0`，任一步骤失败时为 `1`。
+`--skip-gradle` 和 `--run-gradle` 是互斥参数；不传参数时也是跳过 Gradle。`--run-gradle` 会查找 PATH 中的 `gradle`，或使用 `GRADLE` 环境变量指定的可执行文件，然后运行 `:aac-core:test`。所有已运行步骤成功且没有 FAIL 时退出码为 `0`；任一步骤失败时为 `1`。JAR 不存在的 `SKIP` 不会导致失败。
 
 ### `tools/check_links.py`
 

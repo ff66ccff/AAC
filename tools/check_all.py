@@ -173,13 +173,20 @@ def main() -> int:
     gradle_group.add_argument("--run-gradle", action="store_true", help="运行 gradle :aac-core:test")
     args = parser.parse_args()
 
-    results: list[tuple[str, bool]] = []
+    results: list[tuple[str, bool | None]] = []
     results.append(("verify_profiles.py", run_script("verify_profiles.py", "verify_profiles.py")))
     results.append(("check_i18n.py", run_script("check_i18n.py", "check_i18n.py")))
     results.append(("check_links.py", run_script("检查 Markdown 相对链接", "check_links.py")))
     results.append(("check_docs.py", run_script("check_docs.py", "check_docs.py")))
     static_ok, _ = check_java_source()
     results.append(("Java 源码静态检查", static_ok))
+
+    agent_jar = ROOT / "modules" / "aac-agent" / "build" / "libs" / "aac-agent.jar"
+    if agent_jar.is_file():
+        results.append(("verify_agent_jar.py", run_script("verify_agent_jar.py", "verify_agent_jar.py")))
+    else:
+        print("\nverify_agent_jar.py: SKIP（JAR 不存在；请先构建 :aac-agent:shadowJar）")
+        results.append(("verify_agent_jar.py", None))
 
     if args.run_gradle:
         results.append(("Gradle :aac-core:test", run_gradle()))
@@ -188,8 +195,9 @@ def main() -> int:
 
     print("\n== 汇总 ==")
     for label, passed in results:
-        print(f"{'PASS' if passed else 'FAIL'}  {label}")
-    overall = all(passed for _, passed in results)
+        status = "SKIP" if passed is None else "PASS" if passed else "FAIL"
+        print(f"{status}  {label}")
+    overall = all(passed is not False for _, passed in results)
     print(f"结果: {'PASS' if overall else 'FAIL'}")
     return 0 if overall else 1
 
