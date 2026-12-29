@@ -103,3 +103,9 @@
 | 冷却追踪 | CooldownTracker | `CooldownTrackerModel` 按标识分别记录上次触发的游戏刻，判断冷却是否结束并计算剩余的游戏刻数。 |
 | DDA 体素射线追踪 | RayTrace | `RayTraceModel` 用 DDA 算法沿射线逐格查找首个实心方块，返回方块坐标、命中面和距离（若起点就在实心方块内，面编号为 `-1`，距离为 `0`）。 |
 | 实体筛选 | EntityFilter | `EntityFilterModel` 按最大距离筛选实体，可选择只保留玩家，默认按距离从近到远排序。 |
+| 瞄准角度 | AimAngle | `AimAngleModel` 根据眼睛与目标位置计算偏航角和俯仰角，并可计算方向夹角及判断目标是否在视野范围内。 |
+| 方块放置求解器 | Block Placement Solver | `BlockPlacementSolverModel` 查找目标实心方块周围的空位，并按方块面顺序返回可放置位置。 |
+| 物品栏补充 | Inventory Refill | `InventoryRefillModel` 在快捷栏匹配物品数量低于要求时，从背包中查找首个名称匹配的槽位。 |
+| 搭路放置 | Scaffold Placement | `ScaffoldPlacementModel` 计算玩家脚下的目标方块位置、朝向该位置的偏航角，并判断是否应在边缘潜行。 |
+| 速度计算 | Velocity Math | `VelocityMathModel` 按概率缩放水平与垂直速度分量；未触发时保留原速度。 |
+| 跳跃重置时机 | Jump Reset Timing | `JumpResetTimingModel` 根据受伤后的等待时间、受伤计时范围和概率判断是否应跳跃。 |
