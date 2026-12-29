@@ -1,6 +1,6 @@
 # 发布前检查清单
 
-从仓库根目录按候选版本逐项验收。记录候选版本、日期、JDK、客户端构建、运行方式及日志/证据位置；所有测试和冒烟均使用本次生成的产物。四客户端既有实测状态见[验证记录](VERIFICATION_LOG.md)，本次候选仍须按[冒烟测试](SMOKE_TEST.md)复核。
+从仓库根目录按候选版本逐项验收。记录候选版本、日期、JDK、客户端构建、运行方式及日志/证据位置；所有测试和冒烟均使用本次生成的产物。当前实测快照见[验证记录](VERIFICATION_LOG.md)，Vanilla/Forge 的历史记录见仓库 [README](../README.md#当前状态)，本次候选仍须按[冒烟测试](SMOKE_TEST.md)复核。
 
 ## 构建与自动检查
 
@@ -14,20 +14,19 @@
 
 ```powershell
 python tools/check_all.py
-python tools/verify_profiles.py
-python tools/check_i18n.py
 python tools/check_docs.py
 ```
 
-`check_all.py` 会运行 `verify_profiles.py`、`check_i18n.py` 和源码静态检查，默认跳过 Gradle；`check_docs.py` 核对文档中的模块数与翻译键数。两者均不能替代上面的三个模块测试。若候选仓库没有 `tools/check_docs.py`，跳过该命令。
+`check_all.py` 会运行档案、翻译和源码检查，默认跳过 Gradle；`check_docs.py` 核对文档中的模块数与翻译键数。两者均不能替代上面的三个模块测试。
 
 - [ ] 三个 Gradle 测试任务和 `:aac-agent:shadowJar` 均成功；确认 `I18nCoverageTest` 没有被跳过。保存测试报告及本次执行结果。
-- [ ] `Modules.ids()` 为 **99 个唯一模块 ID**；英文 `en_us.json` 和中文 `zh_cn.json` 各有 **438 个顶层键**且键集合一致。确认 `check_all.py` 中档案、i18n、源码检查均为 PASS，存在时 `check_docs.py` 也为 PASS。
+- [ ] 运行 `python tools/check_all.py`，确认档案、翻译和源码检查均为 PASS。
+- [ ] 运行 `python tools/check_docs.py`，确认 `Modules.ids()` 为 **99 个唯一模块 ID**，英文和中文语言文件各有 **438 个顶层键**且键集合一致。
 - [ ] 确认本次产物 `modules/aac-agent/build/libs/aac-agent.jar` 存在，并用于后续冒烟。
 
 ## 四客户端冒烟
 
-严格按 [SMOKE_TEST.md](SMOKE_TEST.md) 的前置条件、各客户端命令、检查点和通过标准，分别覆盖 Vanilla 1.8.9、Forge + OptiFine 1.8.9、Lunar Client 1.8.9、CheatBreaker 1.8.9。每端分别进行 `premain` 冷启动和热 attach；实际日志核对方法见[验证记录](VERIFICATION_LOG.md)。该记录当前记载四端冷启动、热 attach 均已实测：Vanilla 官方客户端、Forge 与 OptiFine 组合实例、Lunar Genesis、CheatBreaker 构建 2026.11.0。它记录的是既有实测，不代替对候选版本的验收。
+严格按 [SMOKE_TEST.md](SMOKE_TEST.md) 的前置条件、各客户端命令、检查点和通过标准，分别覆盖 Vanilla 1.8.9、Forge + OptiFine 1.8.9、Lunar Client 1.8.9、CheatBreaker 1.8.9。每端分别进行 `premain` 冷启动和热 attach；实际日志核对方法见[验证记录](VERIFICATION_LOG.md)。当前记录已实测 Lunar Genesis 和 CheatBreaker 构建 2026.11.0；Vanilla 官方客户端、Forge 与 OptiFine 组合实例的既有冷启动、热 attach 及 HUD/ClickGUI 记录见仓库 README。既有实测不代替对候选版本的验收。
 
 Forge 和 Lunar 可运行仓库内回归脚本；脚本会先构建 agent（除非传 `-SkipBuild`），启动客户端并检查日志证据：
 
