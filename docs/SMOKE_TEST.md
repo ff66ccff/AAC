@@ -63,18 +63,18 @@
 
 ## 热 attach 命令
 
-对每个客户端都先执行对应脚本的无 agent 命令，将 --seconds 40 改为 --seconds 0，等待脚本打印 PID：
+推荐使用 [tools/attach_agent.py](../tools/attach_agent.py) 执行热 attach。先运行对应客户端脚本，不传 `-javaagent`，将 `--seconds` 设为 `0`；脚本打印 `pid=<PID>` 后会立即返回，游戏继续运行：
 
     python tools/run_vanilla_1889.py --java D:\JDK8\bin\java.exe --cp E:\AAC\cp-vanilla.txt --assets D:\MC\assets --game-dir D:\MC\vanilla --natives D:\MC\vanilla\natives --seconds 0
     python tools/run_forge_1889.py --java D:\JDK8\bin\java.exe --cp E:\AAC\cp-forge.txt --assets D:\MC\assets --game-dir D:\MC\forge --natives D:\MC\forge\natives --optifine --seconds 0
     python tools/run_lunar_1889.py --java D:\jdk17\bin\java.exe --seconds 0
     python tools/run_cb_1889.py --seconds 0
 
-把脚本输出的 <PID> 代入 launcher 命令：
+把脚本输出的 PID 传给 attach 工具（JDK 17 默认路径为 `D:\jdk17\bin\java.exe`，也可用 `--java` / `--javac` 覆盖）：
 
-    java -cp modules/aac-launcher/build/libs/aac-launcher-0.1.0-SNAPSHOT.jar dev.aac.launcher.AacLauncher attach <PID> --jar modules/aac-agent/build/libs/aac-agent.jar
+    python tools/attach_agent.py --pid <PID>
 
-launcher 输出 attached to <PID> -> <agent 路径> (ok) 后，检查 agent.log 中的 agent start (hot-inject)。目标类已经加载时还应出现 retransformed ... class(es)；若目标类尚未加载，后续首次加载时出现 patched ... 即可。冷启动的 agent start (premain) 和 retransformed 都不是必需同时出现的。
+attach 后等待初始化，再检查 `%USERPROFILE%\.aac\logs\agent.log` 和 `%USERPROFILE%\.aac\logs\aac.log`（若设置了非空 `-Daac.home`，则检查对应目录的 `logs`）。`agent.log` 应有 `agent start (hot-inject)`；已加载且可修改的目标类应有 `retransformed ... class(es)`，之后才加载的目标类则应在首次加载时出现 `patched ...`。`aac.log` 应有本次客户端对应的 `root started`。确认后用 `taskkill /PID <PID> /F` 结束目标进程。CB 按此流程完成的实测记录见[验证记录：2026-12-29 CB 热 attach](VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189)。
 
 ## 期望日志
 
