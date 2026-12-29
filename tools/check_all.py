@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -39,6 +40,50 @@ def run_script(label: str, script: str) -> bool:
     status = result.returncode == 0
     print(f"{label}: {'PASS' if status else 'FAIL'} (exit {result.returncode})")
     return status
+
+
+def run_detection_scan() -> bool | None | str:
+    label = "scan_detection.py（报告模式）"
+    agent_jar = ROOT / "modules" / "aac-agent" / "build" / "libs" / "aac-agent.jar"
+    print(f"\n== {label} ==", flush=True)
+    if not agent_jar.is_file():
+        print(f"{label}: SKIP（JAR 不存在）")
+        return None
+
+    try:
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "scan_detection.py"), "--json"],
+            cwd=ROOT,
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+    except OSError as exc:
+        print(f"FAIL: 无法启动 scan_detection.py: {exc}")
+        return False
+
+    if result.returncode != 0:
+        detail = result.stderr.strip() or result.stdout.strip()
+        if detail:
+            print(detail)
+        print(f"{label}: FAIL (exit {result.returncode})")
+        return False
+
+    try:
+        report = json.loads(result.stdout)
+        counts = report["counts"]
+        total = report["total"]
+        accepted_risk = report["accepted_risk"]
+        needs_processing = report["needs_processing"]
+        category_summary = ", ".join(f"{name}: {counts[name]}" for name in counts)
+    except (json.JSONDecodeError, KeyError, TypeError) as exc:
+        print(f"FAIL: 无法读取 scan_detection.py 报告: {exc}")
+        return False
+
+    print(f"检测项: {category_summary}")
+    print(f"总计: {total}; 已接受风险: {accepted_risk}; 需处理: {needs_processing}")
+    print(f"{label}: PASS-INFO (exit {result.returncode})")
+    return "PASS-INFO"
 
 
 def check_python_syntax() -> bool:
@@ -209,7 +254,7 @@ def main() -> int:
     gradle_group.add_argument("--run-gradle", action="store_true", help="运行 gradle :aac-core:test")
     args = parser.parse_args()
 
-    results: list[tuple[str, bool | None]] = []
+    results: list[tuple[str, bool | None | str]] = []
     results.append(("Python 语法检查", check_python_syntax()))
     results.append(("verify_profiles.py", run_script("verify_profiles.py", "verify_profiles.py")))
     results.append(("check_i18n.py", run_script("check_i18n.py", "check_i18n.py")))
@@ -217,6 +262,8 @@ def main() -> int:
     results.append(("check_docs.py", run_script("check_docs.py", "check_docs.py")))
     static_ok, _ = check_java_source()
     results.append(("Java 源码静态检查", static_ok))
+    detection_scan = run_detection_scan()
+    results.append(("scan_detection.py（报告模式）", detection_scan))
 
     agent_jar = ROOT / "modules" / "aac-agent" / "build" / "libs" / "aac-agent.jar"
     if agent_jar.is_file():
@@ -232,7 +279,14 @@ def main() -> int:
 
     print("\n== 汇总 ==")
     for label, passed in results:
-        status = "SKIP" if passed is None else "PASS" if passed else "FAIL"
+        if passed is None:
+            status = "SKIP"
+        elif passed is False:
+            status = "FAIL"
+        elif passed is True:
+            status = "PASS"
+        else:
+            status = passed
         print(f"{status}  {label}")
     overall = all(passed is not False for _, passed in results)
     print(f"结果: {'PASS' if overall else 'FAIL'}")

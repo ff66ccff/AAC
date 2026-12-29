@@ -13,7 +13,7 @@ AAC 把 Minecraft 1.8.9 的类名、方法签名和字段差异留在 agent、�
 | `aac-mapping` | 读取并缓存 TSV，将 MCP 键解析成运行时符号，供 hook 计划和游戏桥接层使用。 |
 | `aac-api` | 定义 `Environment`、`McVersion`、`Namespace` 和 `Platform` 等共享契约。 |
 
-目标方法在调用线程上同步读取 `System.getProperties()` 中的回调对象。补丁只引用 JDK 类型，游戏类无需加载 [Hooks][hooks]。`Hooks` 提供同加载器调用和测试入口。
+目标方法在调用线程上同步读取 `System.getProperties()` 中的回调对象。补丁只引用 JDK 类型，游戏类无需加载 [Hooks][hooks]。`Hooks` 提供同加载器调用和测试入口。协议键的文本保持不变，但 `Hooks.reconstruct(int[])`、`CoreBridge.keyFromCodes(int[])` 和 `GameRuntime.keyFromCodes(int[])` 在运行时逐字符构造键，补丁器则用 `StringBuilder.append(char)` 生成键，所以完整的 `aac.*` key 不进入补丁类的常量池。
 
 ```text
 普通通知   → aac.runtime → GameRuntime.accept → onHook
@@ -61,7 +61,7 @@ AAC 把 Minecraft 1.8.9 的类名、方法签名和字段差异留在 agent、�
 
 ### aac.* 属性协议
 
-以下 **6 个键**保存 Java 对象。通知调用 `accept(hookName, arg)`，判定调用 `apply(arg)`。`-D` 提供的字符串不能替代这些对象。
+以下 **6 个逻辑键**保存 Java 对象。通知调用 `accept(hookName, arg)`，判定调用 `apply(arg)`。`-D` 提供的字符串不能替代这些对象。键名和协议语义不变；Java 侧通过字符码重建键，补丁字节码通过 `new StringBuilder()`、逐个 `append(char)` 和 `toString()` 生成键，常量池中没有完整 `aac.*` key 字面量。
 
 | 属性 | 回调类型 | 默认发布者与时机 |
 | --- | --- | --- |
@@ -73,6 +73,8 @@ AAC 把 Minecraft 1.8.9 的类名、方法签名和字段差异留在 agent、�
 | `aac.packetCancel` | `Function<Object, Boolean>` | 非 CB 首次 tick 时安装出站判定，调用当前适配器。 |
 
 `CoreBridge.install` 在安装适配器前检查属性。聊天和方块判定只在键缺失时写入，三个网络键用 `putIfAbsent` 保留已有值。`Hooks.attach` 和 `detach` 只操作 `aac.runtime`。直接调用判定的测试入口分别为 `Hooks.chatSend`、`Hooks.blockCancel` 和 `Hooks.packetCancel`。
+
+这些属性位于 JVM 共享的 `System.getProperties()` 中，是不同游戏 loader 之间的通信边界。补丁代码只依赖 JDK 的 `BiConsumer`、`Function` 和属性 API，不引用 AAC 类；各 loader 必须用完全相同的字符序列构造键，发布方也必须把回调对象放入同一个 JVM 属性表。`CoreBridge` 使用 `CoreBridge.class.getClassLoader()` 加载 bridge，并缓存其反射方法，从而不依赖 Minecraft loader 对 AAC bridge 的可见性或缓存副本。
 
 - **普通通知**直接把 `aac.runtime` 转成 `BiConsumer` 并调用。内联代码不检查空值，也不捕获调用异常。
 - **网络通知**各自检查监听器类型。属性缺失、类型不符或读取和调用抛出异常时继续后续步骤。`GameRuntime.onHook` 也能转发两个网络事件名，但插桩不会回退到 `aac.runtime`。
@@ -242,7 +244,7 @@ AAC 把 Minecraft 1.8.9 的类名、方法签名和字段差异留在 agent、�
 
 1. **进入目标 JVM。** launcher 通过 `VirtualMachine.attach(pid)` 和 `loadAgent` 触发 [AacAgent.agentmain][agent]，后者调用 `install(inst, args, "hot-inject")`。`install` 同步执行，开始时设置 `installed`，重复调用会直接返回。当前实现没有解析 `args`，安装异常时也没有重置标记。
 2. **识别宿主并构建计划。** 检查 `lunar.dataDir` 和 Genesis 类资源，启动 agent 日志，尝试把 agent JAR 加入 bootstrap 搜索路径。`HookPlan.detectEnvironment` 根据已加载类给出诊断，Lunar 宿主优先。`buildSpecs` 并列装配各套 1.8.9 候选，按 owner 分组。`add` 在组内按方法名、描述符和 hook 名去重。
-3. **注册转换器，发布 runtime。** `GameTransformer.setSpecs` 后调用 `inst.addTransformer(t, true)`。接着 [GameBootstrap.attachToAgent][bootstrap] 发布 `aac.runtime` 并启动守护线程 `StatsThread`，每 5 秒向标准输出写一次统计。其他回调由首次 tick 负责安装。
+3. **注册转换器，发布 runtime。** `GameTransformer.setSpecs` 后调用 `inst.addTransformer(t, true)`。接着 [GameBootstrap.attachToAgent][bootstrap] 用运行时重建的 `aac.runtime` 键发布 `GameRuntime` 并启动守护线程 `StatsThread`，每 5 秒向标准输出写一次统计。其他回调由首次 tick 负责安装。
 4. **重转换已加载的目标。** `retransformLoaded` 选出计划内已加载且可修改的类，跳过数组、基本类型和接口，批量调用 `retransformClasses`。尚未加载的目标由同一转换器在类加载时处理。没有已加载目标时记录等待日志。
 5. **补充加载器搜索路径。** `install` 返回后，非 Lunar 宿主的 `agentmain` 调用 `exposeToGameLoaders`，对符合条件的自定义 `URLClassLoader` 尝试调用公开的 `addURL`。此步骤不负责发布回调。
 
@@ -255,7 +257,7 @@ AAC 把 Minecraft 1.8.9 的类名、方法签名和字段差异留在 agent、�
 ### 类加载器与补丁边界
 
 - 冷启动从 `premain` 进入同一 `install` 流程。非 Lunar 宿主默认尝试把 agent JAR 追加到 `java.class.path`，仅当 `aac.extendClassPath` 严格等于字符串 `false` 时关闭。Lunar 宿主跳过冷启动的属性扩展和热 attach 的 `addURL`，避免 Genesis 缓存 AAC 类。
-- `BytecodePatcher.isPatched` 按类检查重复插桩，命中标记后跳过整类。ASM 使用 `COMPUTE_MAXS`，保留原有栈映射帧，为网络通知和入口判定新增的分支及异常处理器显式写帧。补丁不新增字段或方法。
+- `BytecodePatcher.isPatched` 按类检查重复插桩，补丁器用 `StringBuilder` 构造 key，因此以 `(C)Ljava/lang/StringBuilder;` 构造器签名作为主要标记，同时保留完整 key 的兼容性扫描。命中标记后跳过整类。ASM 使用 `COMPUTE_MAXS`，保留原有栈映射帧，为网络通知和入口判定新增的分支及异常处理器显式写帧。补丁不新增字段或方法。
 - [CB 入口核对记录][cb-findings] 对应构建 `2026.11.0`。`HookPlan.cheatbreaker1889()` 在上述 CB 客户端类上匹配 `IlIIlIllIlIIIlIlIlllllIlI()V` 和 `IlIIlIIIllIIIlIllIIllIIlI()V`，分别触发 `clientTick` 和 `clientRender`。
 
 ## 参考项目与实现边界

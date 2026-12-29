@@ -140,11 +140,11 @@ ESP 先做距离（至多 64 格）和相机前方剔除，再投影包围框。
 | 安装与探针 | 绑定 CB 1.8.9 混淆字段/方法；`aac.cbprobe=true` 时在 install、post 和首次出现玩家的 tick 阶段记录探针。安装后设置 GameApi 并启动 RootState。 |
 | 游戏、视角与目标 | 读取 Minecraft、世界、玩家、坐标、偏航/俯仰、生命、受击时间和界面；动态目标绑定读取准星实体名称、生命、距离及目标状态。 |
 | 输入与动作 | 结构扫描绑定攻击、使用、前进、跳跃、潜行键；支持左右键点击、冲刺、潜行、跳跃、挥手和快捷栏读写。点击后分发攻击事件。 |
-| CB 专用模块路径 | 显式处理 `safe_walk`、`auto_gap`、`auto_heal`、`throw_pot`、`auto_eat`、`auto_item`、`throw_debuff`、`auto_pearl`、`auto_tool`、`auto_armor`、`armor_switch`、`refill`、`auto_weapon`、`no_slow`、`anti_afk`；RootState 的自驱动模块也可用 GameApi 运行。 |
+| CB 专用模块路径 | `tick()` 在 `RootState.tick()` 后显式处理 `safe_walk`、`no_slow`、`anti_afk`，并由 `applyHotbar` 处理 `auto_gap`、`auto_heal`、`throw_pot`、`auto_eat`、`auto_item`、`throw_debuff`、`auto_pearl`、`auto_tool`、`auto_weapon`；其中消耗品按热栏物品、生命/食物状态和模块条件选槽并短暂按住使用键，工具/武器路径可切槽。`auto_armor`、`armor_switch`、`refill` 虽进入管理分支，但 `manageInventory(...)` 当前直接返回 `false`，没有整理/换装动作。RootState 自驱动模块也能使用 CB 的 GameApi。 |
 | 攻击门控 | 点击前应用 `no_hit_delay`、`reach`、`lag_range` 和 `fastbreak`；没有 Vanilla 的 `hit_select` 路径，且未接入 `no_click_delay`。右键使用 `fast_place`。 |
 | HUD 数据 | 读取四个护甲槽、活动药水效果、准星目标数据；不正的药水时长被过滤。 |
 | ESP 数据 | 尝试遍历世界实体，跳过自身，读取坐标/名称并识别玩家类型；尺寸固定为 0.6×1.8、生命值固定为 20，没有 VanillaBridge 的 AntiBot 事实采样。 |
-| Overlay 与世界渲染 | CB `runGameLoop` 驱动 OverlayRenderer；没有实现 Adapter 的方块/实体回调，没有方块记录，也不运行 Chams/Xray 世界 Hook。Overlay 的实体 ESP 可用其目标枚举。 |
+| Overlay 与世界渲染 | CB `runGameLoop` 驱动 OverlayRenderer；没有实现 Adapter 的方块/实体回调，没有方块记录，也不运行 Chams/Xray 世界 Hook。Overlay 的实体 ESP 可用其目标枚举；`block_esp`、`search`、`spawner_finder` 因缺少方块记录来源而无标记。 |
 | 聊天与网络 | Agent 有 CB `chatSend` 目标，但 CbBridge 的 `chat()` 为空；网络计划返回空列表，也没有 packetCancel/Blink/FakeLag 包通路。 |
 
 ## 待接线、纯配置或尚无游戏入口（19）

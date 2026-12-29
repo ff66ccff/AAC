@@ -27,26 +27,26 @@ python tools/check_links.py
 python tools/check_docs.py
 ```
 
-`check_all.py` 会检查 `tools/` 下所有 Python 文件的语法，然后运行 `verify_profiles.py`、`check_i18n.py`、`check_links.py`、`check_docs.py`、Java 源码静态检查，并在 agent JAR 存在时运行 `verify_agent_jar.py`；默认跳过 Gradle。JAR 不存在时校验会显示 `SKIP`，因此发布验收应先生成 JAR。`check_links.py` 检查 README 与 `docs/*.md` 的相对 Markdown 链接，`check_docs.py` 核对文档数字。自动检查不能替代 Gradle 模块测试和客户端冒烟。
+`check_all.py` 当前依次检查 `tools/` 下 Python 语法、档案、i18n、Markdown 链接、文档数字、Java 源码静态规则，再对已生成的 agent JAR 执行 `scan_detection.py --json` 报告扫描和 `verify_agent_jar.py`；默认跳过 Gradle。扫描结果以 `PASS-INFO` 汇报，须审阅报告而不是把它当作零发现检查。JAR 不存在时，扫描和 JAR 校验会显示 `SKIP`，因此发布验收应先生成 JAR 再运行。`check_links.py` 检查 README 与 `docs/*.md` 的相对 Markdown 链接，`check_docs.py` 核对文档数字。自动检查不能替代 Gradle 模块测试和客户端冒烟。
 
 - [ ] 三个 Gradle 测试任务和 `:aac-agent:shadowJar` 均成功；确认 `I18nCoverageTest` 没有被跳过。保存测试报告及本次执行结果。
-- [ ] 运行 `python tools/check_all.py`，确认 Python 语法、档案、i18n、链接、文档数字和 Java 源码静态检查均为 PASS；确认 JAR 校验为 PASS（若显示 `SKIP`，先构建 `:aac-agent:shadowJar` 后重跑）。该脚本默认跳过 Gradle 测试，不能替代上方的 Gradle 测试任务。
+- [ ] 在生成候选 JAR 后运行 `python tools/check_all.py`，确认 Python 语法、档案、i18n、链接、文档数字和 Java 源码静态检查均为 PASS；检查扫描报告并确认 `verify_agent_jar.py` 为 PASS，不能只看汇总退出码。若扫描或 JAR 校验显示 `SKIP`，先构建 `:aac-agent:shadowJar` 后重跑。该脚本默认跳过 Gradle 测试，不能替代上方的 Gradle 测试任务。
 - [ ] 直接运行 `python tools/check_links.py`，确认 README 与 `docs/*.md` 的相对链接均存在。
 - [ ] 运行 `python tools/check_docs.py`，确认 `Modules.ids()` 为 **99 个唯一模块 ID**，英文和中文语言文件各有 **441 个顶层键**且键集合一致。
 - [ ] 确认本次产物 `modules/aac-agent/build/libs/aac-agent.jar` 存在，并用于后续冒烟。
 
-对本次 agent JAR 生成检测特征报告，并保存输出供发布审阅：
+对本次 agent JAR 生成检测特征报告，并保存输出供发布审阅。默认扫描覆盖 JAR；另运行源码模式以便交叉核对：
 
 ```powershell
 python tools/scan_detection.py
 python tools/scan_detection.py --source
 ```
 
-默认模式是报告扫描，发现项仍以退出码 `0` 结束；逐项记录明文属性键等“需处理”项和已接受风险。`--strict` 遇到明文属性键会按设计以退出码 `1` 结束，不应把它当作普通报告的通过条件。该扫描只列出明显特征，不证明不存在其他可检测面。
+默认模式是报告扫描，发现项仍以退出码 `0` 结束；`--source` 是额外源码扫描，不替代 JAR 扫描。报告中的 `property keys` 验收数为 **7 条**，逐项核对并在候选发布记录中作为已接受配置项登记；该类属性键无需清零。扫描器会把它们标为“需处理”，所以应保留原始报告并明确记录接受处置，不得把扫描器标签改述为工具判定已接受。其他类路径、日志字符串和 manifest 属性逐项确认接受依据。`--strict` 遇到明文属性键会按设计以退出码 `1` 结束，不应把它当作普通报告的通过条件。该扫描只列出明显特征，不证明不存在其他可检测面。
 
-- [ ] 对本次 JAR 运行上述报告扫描，保存结果并确认每项风险均有处理或接受记录；如需机器可读完整清单，可使用 `python tools/scan_detection.py --json`。
+- [ ] 对本次 JAR 运行 `python tools/scan_detection.py` 和 `python tools/scan_detection.py --json`，保存完整报告；确认 `property keys` 为 7 条并逐项登记为已接受配置项，不要求为 0。另运行 `python tools/scan_detection.py --source`，保存源码扫描结果并核对差异；逐项记录其余风险的接受或处理结论。
 
-当前 `aac.runtime` 等明文属性键仍是 `scan_detection.py` 标出的待处理风险；普通报告模式返回成功不代表风险已消除，`--strict` 遇到这些键会按设计返回状态码 `1`。类路径、日志标记和 manifest 属性属于已接受的可观察风险。该扫描只覆盖明显特征，不能证明不存在其他检测面。发布记录应注明处置或接受情况。
+当前明文属性键仍是 `scan_detection.py` 标出的“需处理”项；普通报告模式返回成功不代表风险已消除，`--strict` 遇到这些键会按设计返回状态码 `1`。验收按审阅后的风险处置记录进行：7 条配置项逐项接受并记录，类路径、日志标记和 manifest 属性也注明接受依据。该扫描只覆盖明显特征，不能证明不存在其他检测面。审计背景见[反检测审计](ANTI_DETECTION_AUDIT.md#7-agent-jar-扫描结果2026-12-29)。
 
 按[核心微基准记录](BENCHMARKS.md)建立并比较同环境基线：
 
@@ -54,11 +54,11 @@ python tools/scan_detection.py --source
 python tools/bench_core.py --iterations 20000 --baseline tools/bench/baseline.json --threshold 20
 ```
 
-- [ ] 确认 `tools/bench/baseline.json` 是候选版本之前在相同环境保存的基线；固定并记录 JDK、CPU 和电源模式，保存比较输出。当前基线记录环境为 Windows 11（10.0.26100，AMD64）、AMD Ryzen 9 8945HX、Zulu OpenJDK 21.0.11 LTS；脚本也记录 Python/JDK/操作次数，比较前核对环境与指标。当前基线相对旧读数的模块 tick 耗时下降 41.30%，超出 ±20% 区间；两轮复测分别为 +28.33% 和 +86.29%，第二轮触发状态码 `1`，因此不得将基线变化宣称为稳定提升。保存候选版本的比较输出；有越阈时独立复测并调查。该单轮微基准用于同环境回归参考，不代表客户端帧率。
+- [ ] 确认 `tools/bench/baseline.json` 是候选版本之前在相同环境保存的基线；固定并记录 JDK、CPU 和电源模式，保存候选与基线的比较输出。当前基线记录环境为 Windows 11（10.0.26100，AMD64）、AMD Ryzen 9 8945HX、Zulu OpenJDK 21.0.11 LTS；脚本也记录 Python/JDK/操作次数，比较前核对环境与指标。当前基线相对旧读数的模块 tick 耗时下降 41.30%，超出 ±20% 区间；两轮复测分别为 +28.33% 和 +86.29%，第二轮触发状态码 `1`，因此不得将基线变化宣称为稳定提升。有越阈时独立复测并调查；该单轮微基准用于同环境回归参考，不代表客户端帧率。基线方法与现有复测见[基准记录](BENCHMARKS.md)。
 
 ## 四客户端冒烟
 
-严格按 [SMOKE_TEST.md](SMOKE_TEST.md) 的前置条件、各客户端命令、检查点和通过标准，分别覆盖 Vanilla 1.8.9、Forge + OptiFine 1.8.9、Lunar Client 1.8.9、CheatBreaker 1.8.9。每端分别进行 `premain` 冷启动和热 attach；实际日志核对方法见[验证记录](VERIFICATION_LOG.md)。当前记录已实测 Lunar Genesis 和 CheatBreaker 构建 2026.11.0；Vanilla 官方客户端、Forge 与 OptiFine 组合实例的既有冷启动、热 attach 及 HUD/ClickGUI 记录见仓库 README。既有实测不代替对候选版本的验收。
+严格按 [SMOKE_TEST.md](SMOKE_TEST.md) 的前置条件、各客户端命令、检查点和通过标准，分别覆盖 Vanilla 1.8.9、Forge + OptiFine 1.8.9、Lunar Client 1.8.9、CheatBreaker 1.8.9。每端分别进行 `premain` 冷启动和热 attach；当前 2026-12-29 冷启动摘录及四端历史实测矩阵见[验证记录](VERIFICATION_LOG.md#2026-12-29-冷启动-premain-日志摘录)和[四客户端注入实测历史](VERIFICATION_LOG.md#四客户端注入实测历史)。CB 构建 2026.11.0 与 Lunar Genesis 的冷启动日志在验证记录中；两端热 attach 记录分别见[CB 热 attach](VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189)和[Lunar 热 attach](VERIFICATION_LOG.md#热-attach-实测lunar-client-189)。Vanilla 官方客户端和 Forge + OptiFine 组合实例也有冷启动与热 attach 历史记录。既有实测不代替对候选版本的验收。
 
 Forge 和 Lunar 可运行仓库内回归脚本；脚本会先构建 agent（除非传 `-SkipBuild`），启动客户端并检查日志证据：
 
@@ -67,7 +67,7 @@ powershell -ExecutionPolicy Bypass -File tools/regression/forge-1.8.9.ps1
 powershell -ExecutionPolicy Bypass -File tools/regression/lunar-1.8.9.ps1
 ```
 
-Vanilla 和 CB 按 `SMOKE_TEST.md` 使用 `tools/run_vanilla_1889.py`、`tools/run_cb_1889.py`；热 attach 时用 `--seconds 0` 启动并记下脚本输出的 PID，再运行 `python tools/attach_agent.py --pid <PID> --jar modules/aac-agent/build/libs/aac-agent.jar`。按冒烟文档使用本机实际路径和客户端环境。CB 与 Lunar 的热 attach 均已有实测通过记录：CB 重转换 2 个类，Lunar 重转换 8 个类；两端均完成桥接和 overlay 初始化，统计回调持续增长。详细日志、运行时限制和 Vanilla/Forge 历史记录见[验证记录](VERIFICATION_LOG.md)。既有实测不代替候选版本验收。
+Vanilla 和 CB 按 `SMOKE_TEST.md` 使用 `tools/run_vanilla_1889.py`、`tools/run_cb_1889.py`；热 attach 时用 `--seconds 0` 启动并记下脚本输出的 PID，再运行 `python tools/attach_agent.py --pid <PID> --jar modules/aac-agent/build/libs/aac-agent.jar`。CB 与 Lunar 已分别完成冷启动和热 attach 实测；CB 热 attach 重转换 2 个类，Lunar 重转换 8 个类，两端均完成桥接和 overlay 初始化。证据见[CB 热 attach](VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189)、[Lunar 热 attach](VERIFICATION_LOG.md#热-attach-实测lunar-client-189)及[冷启动记录](VERIFICATION_LOG.md#2026-12-29-冷启动-premain-日志摘录)。既有实测不代替候选版本验收。
 
 - [ ] 每种冷/热注入方式核对 `agent start (premain)` 或 `agent start (hot-inject)` 及目标类 `patched ...`；热 attach 时，目标类已加载且可重转换的情况核对 `retransformed ... class(es)`。当前 CB 与 Lunar 热 attach 实测均通过，但本次候选仍须留存自己的结果。
 - [ ] 核对 root、bridge、overlay 初始化日志；比较同次运行多条 `[AAC] started=true`，确认 `ticks` 增长。检查 HUD 与 ClickGUI 首帧日志及实际画面；CB 同时观察 `renders`，`overlays=0` 不单独判失败。
@@ -77,7 +77,7 @@ Vanilla 和 CB 按 `SMOKE_TEST.md` 使用 `tools/run_vanilla_1889.py`、`tools/r
 
 按 [SMOKE_TEST.md 聊天命令回归](SMOKE_TEST.md#聊天命令回归vanilla--forge)，只在 Vanilla/OptiFine（OBF）和 Forge（SRG）1.8.9 单人世界手测 `.help`、`.modules`、`.toggle sprint`（两次）、`.lang zh_cn`、存在/不存在的 `.profile <name>` 及普通聊天。核实命令拦截、反馈和普通聊天行为，并记录 `aac.log`。CB 聊天发送目标已有 hook 插桩记录，但聊天命令端到端行为仍未验证，不得据此宣称 CB 聊天命令可用。
 
-- [ ] 按[验证记录](VERIFICATION_LOG.md)核对本次冒烟证据，并在发布说明和功能描述中引用[已知问题](KNOWN_ISSUES.md)：世界 3D 绘制尚未完成；CB 准星目标 `hitResult`、实体列表内容和聊天命令端到端行为待验证；Xray/Chams 等进世界表现仍待验证；除已测的 Minecraft 1.8.9 客户端外，其他 Minecraft 版本与 Fabric 未验证。
+- [ ] 按[验证记录](VERIFICATION_LOG.md)核对本次冒烟证据，并在发布说明和功能描述中引用[仍开放项](KNOWN_ISSUES.md)：世界 3D 绘制尚未完成；CB 准星目标 `hitResult`、实体列表内容和聊天命令端到端行为待验证；Xray/Chams 等进世界表现仍待验证；除已测的 Minecraft 1.8.9 客户端外，其他 Minecraft 版本与 Fabric 未验证。
 - [ ] 只声明已验证的 Minecraft 1.8.9 客户端范围；1.7.10 及其他版本、Fabric 和未验证的客户端构建不得写成已支持。按 KNOWN_ISSUES.md 同步说明版本扩展尚未完成验证。
 
 ## 版本、变更记录与发布产物

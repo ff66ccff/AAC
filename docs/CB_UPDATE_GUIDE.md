@@ -62,7 +62,7 @@ python tools/run_cb_1889.py --seconds 0
 java -cp modules/aac-launcher/build/libs/aac-launcher-0.1.0-SNAPSHOT.jar dev.aac.launcher.AacLauncher attach 1234 --jar modules/aac-agent/build/libs/aac-agent.jar
 ~~~
 
-2026-12-29 的 CB 1.8.9 build 2026.11.0 热 attach 已实测通过：agent 识别 CHEATBREAKER，对聊天类和 Minecraft 类执行 patched，重转换 2 个已加载类；CB 桥接和 overlay 初始化，采样中的 ticks 与 renders 持续增长。该次未验证进世界后的 HUD、ClickGUI 或聊天输入。完整命令和日志见 [VERIFICATION_LOG.md](VERIFICATION_LOG.md)。
+2026-12-29 20:15–20:16（UTC+8）的 CB 1.8.9 build 2026.11.0 热 attach 已实测通过：在未带 `-javaagent` 启动的进程上 attach，agent 识别 CHEATBREAKER，改写聊天类和 Minecraft 类并重转换 2 个已加载类；CB 桥接、overlay 初始化，三次采样的 ticks 从 92 增至 289、renders 从 435 增至 1335。该次未验证进世界后的 HUD/ClickGUI 实际绘制、模块动作或聊天输入。启动日志报告 `modules=99 enabled=7`，数量不代表逐项行为通过。完整命令和日志见 [VERIFICATION_LOG.md](VERIFICATION_LOG.md)。
 
 ## 5. 用 cbprobe 复核字段
 
@@ -72,29 +72,32 @@ java -cp modules/aac-launcher/build/libs/aac-launcher-0.1.0-SNAPSHOT.jar dev.aac
 python tools/run_cb_1889.py --seconds 0 --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar --jvm-arg=-Daac.cbprobe=true
 ~~~
 
-主菜单阶段可能只有 cbprobe no player yet。进入世界后等待首次有玩家的 tick，再筛选 cbprobe。探针输出 Minecraft 字段、非空对象类型、玩家字段以及背包数组和药水 Map 的大小；它不输出准星候选字段当前值，也不直接证明命中状态。
+主菜单阶段可能只有 `cbprobe no player yet`。进入世界后等待首次有玩家的 tick，再筛选 cbprobe。探针输出 Minecraft 字段、非空对象类型、玩家字段以及背包数组和药水 Map 的大小；它不输出准星候选字段当前值，也不直接证明命中状态。准星读取为 best-effort：精确字段失败时只接受唯一的最高优先级候选。
 
 ~~~bat
 findstr /C:"cbprobe" "%USERPROFILE%\.aac\logs\aac.log"
 ~~~
 
-目标验证需要分别瞄准空气、方块和实体，核对 hasTarget()、targetName()、targetHealth() 和 targetDistance()。盔甲与药水验证需要在世界中穿脱装备、施加和清除效果。具体接线见 [CB_TARGET_FIELDS.md](CB_TARGET_FIELDS.md) 和 [CB_ARMOR_POTIONS.md](CB_ARMOR_POTIONS.md)。
+确认清单：分别瞄准空气、方块和不同实体，核对 `hasTarget()`、`targetName()`、`targetHealth()`、`targetDistance()`、目标切换及回菜单后的空值回退；穿脱装备、施加/清除药水效果并核对 HUD；逐项验证消耗、工具、武器、safe_walk、疾跑和 anti_afk。`auto_armor`、`armor_switch`、`refill` 当前只到 `manageInventory()` 占位且该方法返回 `false`，需先绑定 CB 窗口槽点击才能验证自动操作。CB 的 xray、chams、packet hook 当前未接。具体准星接线见 [CB_TARGET_FIELDS.md](CB_TARGET_FIELDS.md)，模块状态见 [CB_WIRING_PLAN.md](CB_WIRING_PLAN.md)，盔甲与药水字段见 [CB_ARMOR_POTIONS.md](CB_ARMOR_POTIONS.md)。
 
 ## 6. 动作接线核对
 
-当前 CbBridge.tick() 在世界中且没有 Screen 时执行：
+当前 `CbBridge.tick()` 在世界中且没有 Screen 时执行：
 
-- safe_walk 的支撑碰撞查询和自动潜行。
-- no_slow 条件满足时的疾跑保持。
-- auto_gap、auto_heal、throw_pot、auto_eat 的物品扫描、槽位切换和右击使用。
-- auto_weapon 的 hotbar 武器分类和槽位切换。
-- anti_afk 的视角旋转、挥手和跳跃。
+- `safe_walk`：支撑碰撞查询和自动潜行。
+- `no_slow`：条件满足时调用疾跑设置。
+- `auto_gap`、`auto_heal`、`throw_pot`、`auto_eat`、`auto_item`、`throw_debuff`、`auto_pearl`：扫描 hotbar 并按模块条件切槽右击使用。
+- `auto_tool`：调用工具选择逻辑后切换 hotbar 槽。
+- `auto_weapon`：分类 hotbar 武器并按选择结果切槽。
+- `anti_afk`：按设置旋转视角、挥手和跳跃。
+- `auto_armor`、`armor_switch`、`refill`：仅读取模块并经过 `manageInventory()` 占位；该方法固定返回 `false`，不会自动操作库存，需 CB 窗口槽点击绑定。
+- `xray`、`chams` 和 packet hook：CB 当前未接对应 hook。
 
-leftClick() 调用 CB 左击并分发攻击事件；rightClick() 调用 CB 右击并设置 4 tick 使用冷却。进入本地世界后逐项按下、释放相关按键，并核对动作是否按当前模块条件执行。
+`leftClick()` 调用 CB 左击并分发攻击事件；`rightClick()` 调用 CB 右击并设置 4 tick 使用冷却。以上是源码接线状态，不等于各模块已实机验证。进入本地世界后逐项核对触发条件、按键释放、槽位选择和动作效果。整体状态见 [CB_WIRING_PLAN.md](CB_WIRING_PLAN.md)。
 
 ## 7. 聊天 hook 核对
 
-HookPlan.cheatbreakerChat1889() 和 AacAgent.buildSpecs() 已完成源码接线。2026-12-29 的 agent 日志已有 patched IlllIIIIlllIIIllllIIlIllI (1 hook spec(s))；这只证明 agent 已插桩。还要在 CB 游戏聊天栏实机输入本地命令和普通聊天，核对 hook 命中、命令处理、聊天包发送和反馈显示。详见 [CB_CHAT_HOOK.md](CB_CHAT_HOOK.md)。
+HookPlan.cheatbreakerChat1889() 和 AacAgent.buildSpecs() 已完成源码接线。2026-12-29 的冷启动与热 attach 日志均有聊天类 `patched ... (1 hook spec(s))`；热 attach 还记录 Minecraft 类 patched、`retransformed 2 class(es)`、桥接/overlay ready 及增长中的 ticks/renders。这只证明 agent 已插桩和运行初始化，不证明聊天端到端。还要在 CB 游戏聊天栏实机输入本地命令和普通聊天，核对 hook 命中、命令处理、聊天包发送和反馈显示。`CbBridge.chat(String)` 当前为空实现。详见 [CB_CHAT_HOOK.md](CB_CHAT_HOOK.md) 与 [VERIFICATION_LOG.md](VERIFICATION_LOG.md)。
 
 ## 常见问题
 

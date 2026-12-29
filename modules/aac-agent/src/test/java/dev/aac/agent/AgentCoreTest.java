@@ -736,6 +736,22 @@ class AgentCoreTest {
     }
 
     @Test
+    void naturalStringBuilderCharAppendDoesNotBlockPatching() {
+        byte[] source = classWithNaturalCharBuilder();
+        assertTrue(new String(source, java.nio.charset.StandardCharsets.ISO_8859_1)
+                .contains("(C)Ljava/lang/StringBuilder;"));
+        assertFalse(BytecodePatcher.isPatched(source));
+
+        List<HookSpec> specs = Collections.singletonList(
+                new HookSpec("test/CharBuilder", "tick", "()V", HookSpec.Point.ENTRY,
+                        "clientTick", "(Ljava/lang/Object;)V", new int[]{0}, false));
+        byte[] patched = BytecodePatcher.patch(source, specs);
+        assertNotNull(patched);
+        assertTrue(BytecodePatcher.isPatched(patched));
+        assertNull(BytecodePatcher.patch(patched, specs));
+    }
+
+    @Test
     void patchedClassDispatchesToRuntimeWithoutReferencingAgentClasses() throws Exception {
         byte[] fake = minimalRunTickClass();
         byte[] patched = BytecodePatcher.patch(fake, Collections.singletonList(
@@ -843,6 +859,40 @@ class AgentCoreTest {
         block.visitInsn(Opcodes.IRETURN);
         block.visitMaxs(2, 3);
         block.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] classWithNaturalCharBuilder() {
+        org.objectweb.asm.ClassWriter cw = new org.objectweb.asm.ClassWriter(0);
+        cw.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, "test/CharBuilder", null, "java/lang/Object", null);
+        MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(1, 1);
+        ctor.visitEnd();
+
+        MethodVisitor tick = cw.visitMethod(Opcodes.ACC_PUBLIC, "tick", "()V", null, null);
+        tick.visitCode();
+        tick.visitInsn(Opcodes.RETURN);
+        tick.visitMaxs(0, 1);
+        tick.visitEnd();
+
+        MethodVisitor format = cw.visitMethod(Opcodes.ACC_PUBLIC, "format", "(C)Ljava/lang/String;", null, null);
+        format.visitCode();
+        format.visitTypeInsn(Opcodes.NEW, "java/lang/StringBuilder");
+        format.visitInsn(Opcodes.DUP);
+        format.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/StringBuilder", "<init>", "()V", false);
+        format.visitVarInsn(Opcodes.ILOAD, 1);
+        format.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
+                "(C)Ljava/lang/StringBuilder;", false);
+        format.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString",
+                "()Ljava/lang/String;", false);
+        format.visitInsn(Opcodes.ARETURN);
+        format.visitMaxs(2, 2);
+        format.visitEnd();
         cw.visitEnd();
         return cw.toByteArray();
     }

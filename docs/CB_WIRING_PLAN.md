@@ -1,37 +1,59 @@
 # CheatBreaker 1.8.9 接线计划
 
-适用于 CB 2026.11.0。本文只记录当前源码和已登记实测结果；字段静态证据见 [CB_KEYBINDING.md](CB_KEYBINDING.md)、[CB_WORLD_ENTITIES.md](CB_WORLD_ENTITIES.md)、[CB_FIELDS_WORLD.md](CB_FIELDS_WORLD.md)，盔甲与药水对象链见 [CB_ARMOR_POTIONS.md](CB_ARMOR_POTIONS.md)。
+适用于 CB 2026.11.0。本文按当前源码和已登记实测记录说明接线状态；静态字段依据见 [CB_KEYBINDING.md](CB_KEYBINDING.md)、[CB_WORLD_ENTITIES.md](CB_WORLD_ENTITIES.md)、[CB_FIELDS_WORLD.md](CB_FIELDS_WORLD.md)，盔甲与药水对象链见 [CB_ARMOR_POTIONS.md](CB_ARMOR_POTIONS.md)。
 
-## 已接入或已确认
+## 总体状态
 
-| 项目 | 当前源码事实 | 状态 |
+| 范围 | 当前事实 | 状态 |
 | --- | --- | --- |
-| 基础桥接与按键 | bind() 读取玩家、世界、Screen、GameSettings、FPS、点击方法和 Entity 坐标；bindKeys() 读取攻击、使用、前进、跳跃和潜行字段；pressed() 读取 KeyBinding 的持续按住布尔字段。 | 已接入；实际按下/松开和改键仍需进世界复测。 |
-| 实体列表 | ensureWorld() 优先从 World 继承链读取 IlIIIIIlIIlIllIIIIllIIIll（List<Entity>），失败时扫描带有 X 坐标字段的非空列表；espTargets() 遍历列表并排除本地玩家，坐标用实体位置字段，尺寸固定为 0.6/1.8，血量固定为 20.0。 | 字段接线已完成；列表内容和 HUD 显示仍待进世界验证。 |
-| 盔甲与药水 | fillArmor() 先清空模型；有玩家时读取背包的护甲数组，按下标映射靴子、护腿、胸甲、头盔并计算剩余耐久。fillPotions() 先清空模型；有玩家时遍历药水 Map 的 values，读取 ID、持续时间和等级增量。 | 已实现。无玩家时保留空模型并安全返回；主菜单空数据安全，进世界 HUD 实际显示仍待验证。 |
-| CB 准星目标 | currentTarget() 先要求玩家和世界存在，优先绑定 IlIIllIIlllIlllIllllllIlI 及结果对象的 IllIIlIlIlllIllIlIlllIlll；精确绑定失败时扫描非静态对象字段，最高优先级候选唯一才绑定。targetName()、targetHealth()、targetDistance() 和 hasTarget() 均复用当前目标。 | t-620 best-effort 实现已在源码中；需进世界用 -Daac.cbprobe=true 并分别瞄准空气、方块、实体验证。 |
-| CB 聊天 hook | HookPlan.cheatbreakerChat1889() 声明 IlllIIIIlllIIIllllIIlIllI.IllIIIIllIIlIIIllIIllIlll(String)V 的 ENTRY hook，参数槽为 1；AacAgent.buildSpecs() 将该规格加入 CB 规格。 | agent 已插桩；2026-12-29 的 patched 记录见 [VERIFICATION_LOG.md](VERIFICATION_LOG.md)。实机聊天输入、命令拦截和普通聊天行为仍待验证。 |
-| CB 热 attach | 2026-12-29 的 CB 热 attach 通过：agent 识别 CB、改写聊天类和 Minecraft 类，共重转换 2 个类；桥接和 overlay 初始化，采样中的 ticks、renders 持续增长。 | 已实测通过；HUD、ClickGUI 和进世界显示不在本次验证范围。详见 [VERIFICATION_LOG.md](VERIFICATION_LOG.md)。 |
-| 动作接线 | tick() 在游戏世界且无 Screen 时调用 applySafeWalk()、applyHotbar()；启用 no_slow 且条件满足时调用 setSprinting(true)；启用 anti_afk 时可转向、挥手和跳跃。leftClick() 调 CB 左击并分发攻击，rightClick() 调 CB 右击并设置 4 tick 使用冷却。 | t-635 动作接线已在源码中。 |
-| 模块数量 | 实测启动日志中的 root started 报告 modules=99；当前配置样本启用数为 enabled=7。 | 仅记录日志事实。 |
+| 基础桥接与按键 | `bind()` 读取玩家、世界、Screen、GameSettings、FPS、点击方法和 Entity 坐标；`bindKeys()` 读取攻击、使用、前进、跳跃和潜行字段；`pressed()` 读取 KeyBinding 的持续按住布尔字段。 | 字段接线已实现；按键实际按下/松开、改键仍需进世界复测。 |
+| 实体列表与 ESP 数据 | `ensureWorld()` 优先绑定 World 的 `IlIIIIIlIIlIllIIIIllIIIll`（`List<Entity>`），失败时扫描符合实体坐标特征的非空列表；`espTargets()` 排除本地玩家，使用实体坐标、固定 0.6/1.8 尺寸和固定 20.0 血量。 | 数据接线已实现；列表内容和 HUD 表现仍待进世界核对。 |
+| 盔甲与药水 HUD 数据 | `fillArmor()` 读取背包护甲数组并映射靴子、护腿、胸甲、头盔及剩余耐久；`fillPotions()` 遍历药水 Map 的 values，读取 ID、持续时间和等级增量。 | 数据读取已实现；游戏内显示仍待验证。 |
+| 准星目标 | `currentTarget()` 要求玩家和世界存在，先精确绑定 `IlIIllIIlllIlllIllllllIlI` 与结果对象 `IllIIlIlIlllIllIlIlllIlll`，失败时扫描非静态对象字段，最高优先级候选唯一才绑定。目标名称、血量、距离及 `hasTarget()` 复用该目标。 | best-effort 读取已实现；需用 `-Daac.cbprobe=true` 进世界分别瞄准空气、方块和实体验证。 |
+| 聊天 hook | `HookPlan.cheatbreakerChat1889()` 声明玩家发送方法 ENTRY hook，参数槽 1；`AacAgent.buildSpecs()` 加入 CB 聊天规格。`CbBridge.chat(String)` 为空实现。 | agent hook 已插桩；实机输入、命令处理、聊天发送及反馈仍待验证，不能以桥接空方法代替 hook 状态。 |
+| 热 attach | 2026-12-29 CB 热 attach 识别环境并改写聊天类、Minecraft 类，重转换 2 个类；桥接和 overlay 初始化，采样 ticks/renders 增长。 | attach 与运行循环实测通过；进世界后的 HUD、ClickGUI 实际绘制未在该次记录中验证。见 [VERIFICATION_LOG.md](VERIFICATION_LOG.md)。 |
+| 模块数 | 实测启动日志报告 `modules=99`、`enabled=7`。 | 仅为注册/启用数量，不代表模块逐项行为已验证。 |
 
-## 动作接线现状
+## 模块逐项接线
 
-- safe_walk：通过世界碰撞查询判断脚下是否有支撑；需要时按住潜行字段，条件消失或模块停用时释放自动按下状态。
-- no_slow：当玩家未疾跑且模块判断需要保持疾跑时调用玩家的设置疾跑方法。
-- auto_gap、auto_heal、throw_pot、auto_eat：applyHotbar() 扫描主背包前 9 个槽位，按物品注册 ID 识别金苹果、治疗药水、喷溅药水和食物；需要使用时切换槽位、调用右击，并在 CB 下一 tick 仍在使用时保持使用键。
-- auto_weapon：同一 hotbar 扫描按武器注册 ID 分类，调用模块选择结果后切换槽位。
-- anti_afk：按设置执行视角旋转、挥手和跳跃。
-- leftClick()、rightClick()：分别调用 CB 的左击、右击方法；左击随后分发攻击事件，右击设置 nextUseTick = tickCount() + 4。
-- CbBridge.chat(String) 当前为空实现；CB 聊天命令入口由 agent hook 处理，不能把两条路径混为同一接线。
+`CbBridge.tick()` 在世界中且没有 Screen 时调用 `applySafeWalk()`、`applyHotbar()`；`applyHotbar()` 负责 hotbar 模块扫描和动作。以下“已接”表示源码执行路径存在，不表示已完成 CB 游戏内行为实测。
 
-## 仍需实机验证
+| 模块 | 当前源码事实 | 状态 |
+| --- | --- | --- |
+| `auto_gap` | 扫描 hotbar 金苹果，调用 `shouldEat()` 后选槽并右击使用。 | 已接入执行路径。 |
+| `auto_heal` | 扫描治疗药水/金苹果，按 mode 和 `shouldHeal()` 选择槽位并使用。 | 已接入执行路径。 |
+| `throw_pot` | 扫描可投掷治疗药水，满足 `shouldThrow()` 后切槽并使用。 | 已接入执行路径。 |
+| `auto_eat` | 扫描食物，依据饥饿值、数量和当前槽位调用 `shouldEat()`，再切槽使用。 | 已接入执行路径。 |
+| `auto_item` | 获取 hotbar 物品名，按设置关键词找槽，并调用 `shouldUse()` 后切槽使用。 | 已接入执行路径。 |
+| `throw_debuff` | 扫描带可识别负面效果的喷溅药水；结合准星目标、距离、生命值和效果状态判断，再切槽使用。 | 已接入执行路径；目标/效果运行时条件仍待实测。 |
+| `auto_pearl` | 统计 hotbar 末影珍珠，并依据其他玩家距离、落地和潜行状态判断，再切槽使用。 | 已接入执行路径；世界内行为仍待实测。 |
+| `auto_tool` | 调用 `selectTool()` 按当前选择结果切换 hotbar 槽位。 | 已接入执行路径；工具选择效果仍待实测。 |
+| `auto_weapon` | 按物品 ID 分类 hotbar 武器，调用 `bestSlot()` / `shouldSwitch()` 后切换槽位。 | 已接入执行路径；切换效果仍待实测。 |
+| `safe_walk` | 通过碰撞查询检查脚下支撑，必要时按住潜行字段；条件消失或停用时释放自动按下状态。 | 已接入执行路径；需进世界复测。 |
+| `no_slow` | 条件满足且当前未疾跑时调用玩家设置疾跑方法。 | 已接入执行路径；需进世界复测。 |
+| `anti_afk` | 按设置执行视角旋转、挥手和跳跃。 | 已接入执行路径；需进世界复测。 |
+| `auto_armor` | 模块被读取并传入 `manageInventory()`；该方法当前固定返回 `false`。 | 仅占位，未自动执行；需要 CB 窗口槽点击绑定。 |
+| `armor_switch` | 模块被读取并传入 `manageInventory()`；该方法当前固定返回 `false`。 | 仅占位，未自动执行；需要 CB 窗口槽点击绑定。 |
+| `refill` | 模块被读取并传入 `manageInventory()`；该方法当前固定返回 `false`。 | 仅占位，未自动执行；需要 CB 窗口槽点击绑定。 |
+| `xray`、`chams`、packet hook | 当前 CB 接线未提供这些模块所需的渲染或网络 packet hook。 | CB 未接入。 |
+
+## 其他动作与目标/聊天边界
+
+- `leftClick()` 调用 CB 左击方法，并分发攻击事件；`rightClick()` 调用 CB 右击方法并设置 `nextUseTick = tickCount() + 4`。
+- `applyHotbar()` 在未启用或不可操作时释放自动使用状态；消费类按模块判断依次选择，成功后切槽并右击。实际输入和游戏效果仍待复测。
+- 准星读取是 best-effort：精确字段绑定失败时只接受唯一的最高优先级候选；没有有效目标时返回空/默认值。`cbprobe` 输出字段与候选信息，不直接证明命中目标值。
+- CB 聊天发送路径由 agent 的 `chatSend` hook 处理；`CbBridge.chat(String)` 与 `notify(String)` 当前为空/转调空方法，不构成 CB 聊天输出实现。
+- 已登记 CB 热 attach 仅证明 agent 注入、类改写、桥接/overlay 初始化和 tick/render 统计增长；不证明模块动作、聊天端到端或实际 HUD 绘制通过。
+
+## 待实机确认清单
 
 | 项目 | 验证内容 |
 | --- | --- |
-| 准星目标 | 进入世界后用 -Daac.cbprobe=true 运行，并分别瞄准空气、方块、不同实体，核对 hasTarget()、名称、生命值、距离和目标切换；退出世界或回主菜单后核对空值回退。 |
-| 实体列表与 ESP | 核对列表内容、实体出现/离开、坐标、距离、玩家分类以及固定尺寸和固定血量在 HUD 中的表现。 |
+| 准星目标 | 带 `-Daac.cbprobe=true` 进世界，分别瞄准空气、方块、不同实体，核对 `hasTarget()`、名称、血量、距离、切换和无目标回退。 |
+| 消耗与工具/武器 | 逐项启用 `auto_gap`、`auto_heal`、`throw_pot`、`auto_eat`、`auto_item`、`throw_debuff`、`auto_pearl`、`auto_tool`、`auto_weapon`，核对槽位选择、右击/切换及冷却。 |
+| 占位库存动作 | 绑定 CB 窗口槽点击后，才验证 `auto_armor`、`armor_switch`、`refill` 的库存交互。 |
+| safe_walk、疾跑与 anti_afk | 在世界内逐项验证支撑判断、潜行释放、疾跑条件、视角旋转、挥手和跳跃。 |
 | 盔甲与药水 | 穿脱装备、施加和清除药水效果，核对 HUD 槽位、名称、耐久、等级和倒计时。 |
-| 聊天 hook | 在 CB 游戏聊天栏输入本地命令和普通聊天，核对 hook 命中、命令处理、聊天包是否发送以及反馈显示。 |
-| 动作 | 在世界中逐项复测 safe_walk、疾跑保持、消费品使用、武器切换、左击、右击和 anti_afk 的实际行为。 |
-
+| 聊天 hook | 输入本地命令和普通聊天，核对 hook 命中、命令处理、聊天包路径及反馈显示。 |
+| xray/chams/packet | 当前 CB 未接；对应 hook 接线后再验证实际行为。 |
+| HUD / ClickGUI | 热 attach 记录未验证进世界后的首帧和画面显示，需按实机画面确认。 |

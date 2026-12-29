@@ -1,8 +1,8 @@
 # AAC 反检测审计
 
-2026-12-29 按本地源码和仓库内的参考审计核对。**优先处理普通通知中断宿主、安装失败后仍显示已安装、命令反馈外发和日志隐私问题。** 这些问题都有明确的代码路径。GL 状态泄漏、反射耗时和实际 JAR 内容还需要分别验证。
+2026-12-29 按本地源码、当前 agent JAR 和仓库内的参考审计核对。**优先处理普通通知中断宿主、安装失败后仍显示已安装、命令反馈外发和日志隐私问题。** 这些问题都有明确的代码路径。GL 状态泄漏、反射耗时和客户端实际行为还需要分别验证。
 
-本次只做静态核对，未运行测试、构建 JAR 或启动客户端。下文的“已实现”限于对应代码路径，“部分实现”注明缺失环节，“未见”限于所查材料。“计划”均为审计建议，未承诺排期。历史实测单列依据，不从源码推断反作弊、截图或录制结果。
+本次未运行测试、未启动客户端；另已实际运行 `tools/scan_detection.py` 及其 JSON 模式。下文的“已实现”限于对应代码路径，“部分实现”注明缺失环节，“未见”限于所查材料。“计划”均为审计建议，未承诺排期。历史实测单列依据，不从源码推断反作弊、截图或录制结果。
 
 ## 1. 审计范围
 
@@ -18,8 +18,8 @@
 
 | 参考仓库与证据 | 参考实现 | AAC 已实现 | AAC 未落地或证据不足 |
 | --- | --- | --- | --- |
-| [RiptermsGhost][rm] · `Patcher.cpp`、`Event.cpp` | 初始化和清理会替换、恢复第三方日志库的共享对象，事件取消依赖同一状态。 | [Hooks][hooks] 定义五个独立的 JVM 属性键，通知与取消分开。[CoreBridge][bridge] 仅在相应决策键为空时设置默认值。 | 未见沿用第三方日志对象的做法。共享属性发生冲突时的归属与恢复仍未解决。 |
-| [RiptermsGhost][rm] · `ClassPatcher.java`、`String.cpp` | ASM 改写选定方法中的常量加载指令。另有 JNI 字符串转换。 | [BytecodePatcher][patcher] 用 ASM 修改匹配方法体，按明文键判断是否跳过。 | 未证实参考项目有独立的常量池清理流程。AAC 也未见该流程。编码转换和名称映射不能证明隐藏效果。 |
+| [RiptermsGhost][rm] · `Patcher.cpp`、`Event.cpp` | 初始化和清理会替换、恢复第三方日志库的共享对象，事件取消依赖同一状态。 | [Hooks][hooks] 定义六个独立的 JVM 属性键，通知与取消分开。[CoreBridge][bridge] 仅在相应决策键为空时设置默认值。 | 未见沿用第三方日志对象的做法。共享属性发生冲突时的归属与恢复仍未解决。 |
+| [RiptermsGhost][rm] · `ClassPatcher.java`、`String.cpp` | ASM 改写选定方法中的常量加载指令。另有 JNI 字符串转换。 | [BytecodePatcher][patcher] 用 ASM 修改匹配方法体，并通过 `emitKeyString` 逐字符生成属性键；[Hooks][hooks]、[GameRuntime][runtime] 和 [CoreBridge][bridge] 也不把分发键作为明文字符串常量保存。 | 该实现降低了类文件中的键名暴露，不能证明不存在其他可观察面，也没有独立的常量池清理流程。 |
 | [Mujina-Public][rm] · `Transformer.cpp`、`Patcher.java` | 原生转换器分开报告能力和回调错误，析构时停用回调并请求重转换。Java 侧计算栈帧并发出前后事件。 | [AacAgent][agent] 注册 Java transformer。[GameTransformer][transformer] 批量重转换，补丁器用 `COMPUTE_MAXS` 和显式帧。 | 未见 AAC 自行管理原生 JVMTI 环境或实现完整卸载。Panic 只负责关闭模块。 |
 | [Mujina-Public][rm] · `libMujina.cpp`、`StringCleaner.cpp` | `clean_classfiles` 调用已注释，函数构造列表后直接返回。 | AAC 文件日志开关只影响后续写入。 | 参考侧不能计为已运行的类文件清理。AAC 未见相应实现，也未把它列为计划。 |
 | [MujinaBaseV2][rm] · `EventHandlerProcessor`、`PatcherHelper` | 构建期校验签名并生成清单，运行时缺类可返回失败。 | [HookPlan][plan] 与 [HookSpec][spec] 描述目标、插入点和参数，`buildSpecs` 按类组织规则。 | 未见同等的构建期签名与参数槽校验。方法匹配不等于所有目标都已就绪。 |
@@ -27,7 +27,7 @@
 | [DarkClient][do] · `agent-loader`、`logging.rs` | 区分启动结果，关闭有重复调用保护，文件日志只初始化一次。 | AAC 有重复安装保护、文件日志开关和统计线程启动保护。 | `installed` 置位过早，尚无可靠的失败恢复。文件开关不控制标准输出。 |
 | [DarkClient][do] · `DarkChannelHandler.java`、`net/mod.rs` | 双向处理可转发、替换或丢弃，异常时沿用原对象。 | [网络入口](NETWORK_HOOKS.md)对单参数发包和入站聊天发出可选通知。非 CB 的 `CoreBridge` 已用 `putIfAbsent` 注册两个监听器。 | 没有通用包取消、替换或重放。`chatSend` 是单独的字符串决策。 |
 | [OpenCommunity][do] · `ModuleConfig.h`、`Bridge.cpp`、`Mapper.cpp` | 校验共享配置版本和大小，不兼容时运行层关闭映射。按环境应用名称映射。 | AAC 区分 Lunar 宿主和 CB 构建，内联分发只依赖 JDK 类型。 | 未见相同的跨进程配置协议。AAC 的共享对象仍需验证类型、定义加载器和所有者。 |
-| [OpenCommunity][do] · `XorString.h`、`MemoryScrub.h` | 参考审计确认文件存在，未据此认定具体调用路径或有效性。 | AAC 的分发键保留明文，构建脚本明确声明 agent 入口。 | 未见同类字符串处理或内存清理接入。明文键的维护风险见第 3 节。 |
+| [OpenCommunity][do] · `XorString.h`、`MemoryScrub.h` | 参考审计确认文件存在，未据此认定具体调用路径或有效性。 | AAC 的分发键由字符码数组和 `BytecodePatcher.emitKeyString` 生成，构建脚本明确声明 agent 入口。 | 未见内存清理接入。属性协议仍可从运行时属性、注入指令和公开配置推断，不能把去明文实现等同于不可检测。 |
 | [OpenCommunity 与 DarkClient](RENDER_HOOKS.md) · `ItemChams.cpp`、`gl_state.rs` | 前者成对保存与恢复 GL 属性和矩阵，后者在同一线程和上下文中恢复捕获值。 | Vanilla 的 `ChamsPass` 按线程保存颜色、纹理开关及多边形模式。[OverlayRenderer.drawFrame][overlay] 在 `finally` 中执行矩阵等清理。 | **部分实现**。覆盖层未按入口值恢复混合状态。两条绘制路径都还需在真实 GL 上下文验证。 |
 
 ### AAC 当前调用链的核对结果
@@ -46,7 +46,7 @@
 | 风险 | 等级 | 当前证据与可能影响 |
 | --- | --- | --- |
 | 安装与就绪状态不一致 | 高 | `install` 在注册前设 `installed = true`，失败未复位。注册 transformer 后才经 [GameBootstrap][bootstrap] 发布运行时，并发类加载可能提前触发普通通知。批量重转换失败后外层仍可能记录安装完成。 |
-| 属性键明文字符串与共享对象归属 | 高 | `aac.runtime`、`aac.chat`、`aac.blockCancel`、`aac.packetSend`、`aac.packetReceive` 都是进程内可读的协议键。`GameRuntime.get` 可覆盖其他类型的现有值，`Hooks.detach` 只删除 `aac.runtime`，未核对当前对象归属。`aac.nolog` 是配置项。 |
+| 属性键与共享对象归属 | 中 | 六个分发键在源码和注入字节码中已改为字符码重建：`BytecodePatcher.emitKeyString` 逐字符发出 `StringBuilder.append(char)`，`Hooks.reconstruct`、`GameRuntime.keyFromCodes`、`CoreBridge.keyFromCodes` 按实际源码恢复键。当前 JAR 扫描不再命中这些分发键；运行时属性仍可读，`GameRuntime.get` 可覆盖其他类型的现有值，`Hooks.detach` 只删除运行时键，未核对当前对象归属。 |
 | 普通通知中断原方法 | 高 | 内联 `emitAccept` 直接强转并调用。属性为空、类型错误或回调抛错时，普通通知可能中断 tick 或绘制。网络和决策分支的异常保护不覆盖前置普通通知。 |
 | 命令原文、反馈与文件日志 | 高 | `handleChatMessage` 异常时放行原文。反馈重入可经 [VanillaBridge.sendChat][vanilla] 发出，而 [CbBridge][cb] 的 `chat` 为空实现。有非空反馈时命令和反馈可能写入 `aac.log`。两个日志类还会记录异常信息和部分栈帧。 |
 | Panic 按键语义 | 高 | `pollModuleBinds` 向 [PanicModule][panic] 传入 `!wasDown` 和固定的 `false`。首次按下时 `TOGGLE` 判断为假，[BindManager][bind] 随后还会切换绑定模块。全关方法的单测不能覆盖这个顺序。 |

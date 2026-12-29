@@ -21,11 +21,11 @@ agent 通过两个 JVM Instrumentation 入口安装。
 | `aac.nolog` | 设为 `true`（不区分大小写）时关闭 agent 与 core 文件日志，例如 `-Daac.nolog=true`。周期统计的 stdout 输出不受此属性影响。 |
 | `aac.cbprobe` | 设为 `true` 时，`CbBridge` 在安装期间以及首次检测到玩家对象的 tick 中调用 `probeFields`，将字段信息写入日志。 |
 
-安装时，[`AacAgent.install`](../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java) 先注册 transformer，再由 [`GameBootstrap.attachToAgent()`](../modules/aac-game/src/main/java/dev/aac/game/GameBootstrap.java) 发布 `aac.runtime`，最后尝试重转换已加载的目标类。`installed` 标记防止重复安装。非 Lunar 环境下，`agentmain` 还会尝试把 agent JAR 加入已加载的游戏类加载器。
+安装时，[`AacAgent.install`](../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java) 先注册 transformer，再由 [`GameBootstrap.attachToAgent()`](../modules/aac-game/src/main/java/dev/aac/game/GameBootstrap.java) 发布 `aac.runtime`（键名在运行时重建），最后尝试重转换已加载的目标类。`installed` 标记防止重复安装。非 Lunar 环境下，`agentmain` 还会尝试把 agent JAR 加入已加载的游戏类加载器。
 
 ## Hook 回调属性协议
 
-以下六个键在 `System.getProperties()` 中保存回调对象。`-D` 设置的字符串不能充当回调。注入代码在目标方法的调用线程上同步读取属性并调用回调。
+以下六个逻辑键在 `System.getProperties()` 中保存回调对象。协议中的键名和调用语义不变，但 Java 源码和注入字节码都不把完整 `aac.*` 键作为常量池字符串保存：[`Hooks`](../modules/aac-agent/src/main/java/dev/aac/agent/Hooks.java) 通过 `reconstruct(int[])`，[`CoreBridge`](../modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java) 和 [`GameRuntime`](../modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java) 通过 `keyFromCodes(int[])` 逐字符构造键。`-D` 设置的字符串不能充当回调。注入代码在目标方法的调用线程上同步读取属性并调用回调。
 
 | 属性 | 对象类型 | 调用 | 对原方法的影响与异常处理 |
 | --- | --- | --- | --- |
@@ -50,7 +50,7 @@ agent 通过两个 JVM Instrumentation 入口安装。
 | `point` | `ENTRY` 在方法入口执行，`BEFORE_RETURN` 在每条正常返回指令前执行，不覆盖 `ATHROW`。 |
 | `hookName`、`hookDescriptor` | 逻辑名称和回调描述符。通知为 `(Ljava/lang/Object;)V`，`chatSend` 为 `(Ljava/lang/String;)Z`，`renderBlockCancel` 为 `(Ljava/lang/Object;)Z`。 |
 | `objectArgs` | JVM 局部变量槽数组。补丁器只用 `ALOAD` 读取 `objectArgs[0]`。通知未指定槽时传 `null`。 |
-| `notificationKey`、`cancelFunctionKey` | `HookSpec` 构造时，通知键由 `Hooks.notificationKey(hookName)` 选择；入口判定则使用对应的 `cancelFunctionKey`，另一字段为 `null`。当前映射为普通通知 `aac.runtime`、`packetSend`/`packetReceive` 各自的 `aac.packetSend`/`aac.packetReceive`，判定为 `aac.chat`、`aac.blockCancel`、`aac.packetCancel`。 |
+| `notificationKey`、`cancelFunctionKey` | `HookSpec` 构造时，通知键由 `Hooks.notificationKey(hookName)` 选择；入口判定则使用对应的 `cancelFunctionKey`，另一字段为 `null`。当前映射为普通通知 `aac.runtime`、`packetSend`/`packetReceive` 各自的 `aac.packetSend`/`aac.packetReceive`，判定为 `aac.chat`、`aac.blockCancel`、`aac.packetCancel`。这些字段保存的是运行时构造出的字符串。 |
 | `returnsBoolean`、`chatSend` | `chatSend`、`packetCancel`、`renderBlockCancel` 判定规则的 `returnsBoolean` 均为 `true`；只有聊天规则的 `chatSend` 为 `true`。补丁器按目标方法返回类型选择取消指令：`V` 用 `RETURN`，布尔方法用 `ICONST_0`、`IRETURN`。 |
 
 ### 1.8.9 注入目标
@@ -106,7 +106,9 @@ agent 通过两个 JVM Instrumentation 入口安装。
 
 [`BytecodePatcher`](../modules/aac-agent/src/main/java/dev/aac/agent/BytecodePatcher.java) 将分发代码直接写入目标方法，只引用 JDK 类型。游戏类无需解析 AAC 类，也不会直接调用 [`Hooks`](../modules/aac-agent/src/main/java/dev/aac/agent/Hooks.java)。补丁器使用 ASM 的 `COMPUTE_MAXS`，保留原有栈映射帧，为新增分支和异常处理器显式写帧，不新增字段或方法。
 
-`loadProperty` 用明文键调用 `System.getProperties().get(key)`。回调协议表中的六个键也用作类级插桩标记。`isPatched` 在类字节中找到任一键的 ASCII 字节序列（或内部构造器签名标记）时，`patch` 就跳过整个类。
+`loadProperty` 先创建 `StringBuilder`，再对键的每个字符发出 `append(char)`，最后调用 `toString()`，随后执行 `System.getProperties().get(key)`。因此补丁类的常量池没有完整的 `aac.*` 键字面量；六个键的协议文本仍由字符序列重建。回调协议中的键也保留为重复插桩检查的兼容性扫描项，实际注入字节码主要由 `(C)Ljava/lang/StringBuilder;` 构造器签名标记识别，`isPatched` 命中该标记或兼容性键序列时，`patch` 就跳过整个类。
+
+属性表是 JVM 进程级共享边界。宿主 loader 定义的补丁代码只解析 `System`、`Properties`、`StringBuilder` 以及 bootstrap loader 提供的 `BiConsumer`/`Function`，不解析 AAC 类；因此不同游戏 loader 只要用相同字符序列构造相同键，就能访问同一属性槽。发布方必须把对象放入同一个 JVM 的 `System.getProperties()`，并保证键的字符完全一致。`CoreBridge` 通过自身的 class loader 反射加载并缓存 `VanillaBridge` 或 `CbBridge`，避免依赖 Minecraft loader 中可能隐藏、缓存或重复定义的 bridge 副本。
 
 - **普通通知**走 `emit`，直接将属性值转换为 `BiConsumer` 并调用 `accept(hookName, arg)`。这里没有 `Hooks.dispatch` 中的 `instanceof` 检查和异常保护。
 - **网络通知**走 `emitOptionalNotification`，用 `instanceof BiConsumer` 检查各自的监听器。两个键互相独立，不回退到 `aac.runtime`，也不经过 `aac.chat`。出站只覆盖单参数 `sendPacket(Packet)`，入站只覆盖 `handleChat(S02PacketChat)`。这两个通知都不能取消或替换包。`network1889(CB)` 返回空列表；Vanilla/Forge/NAMED 的 `sendPacket(Packet)` 同时注册 `packetSend` 通知和 `packetCancel` 判定。详见[网络 Hook](NETWORK_HOOKS.md)。
