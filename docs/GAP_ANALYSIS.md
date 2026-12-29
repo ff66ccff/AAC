@@ -5,35 +5,36 @@
 ## 已完成
 
 - ✅ **模块注册**。[Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()` 创建 97 个模块，`ids()` 列出 97 个唯一 ID。
-- ✅ **HUD 开关门控**。[OverlayRenderer.java](../modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java) 通过 `hudVisible` 控制 8 个组件的显示。涉及的模块有 `watermark`、`coords_fps`、`text_gui`、`potion_status`、`armor_status`、`target_indicator`、`radar`、`keystrokes`。正常游戏中只绘制已启用的组件，编辑器允许预览关闭的组件，方便调整布局。
-- ✅ **CB 按键绑定**。[CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 已按 `GameSettings` 字段绑定攻击、使用、前进和跳跃，并读取按下状态。只有找不到跳跃字段时，才按键码查找缺失的移动键绑定。详见 [CB 按键核对记录](CB_KEYBINDING.md)。
+- ✅ **本地聊天命令链路**。1.8.9 Vanilla/Forge 的出站聊天 hook 将点号命令交给 `RootState.handleChatMessage()` 和 `CommandRegistry`；例如 `.toggle sprint` 会本地执行并反馈，普通聊天继续发送。CB 尚未接入这条聊天 hook。
+- ✅ **Agent 世界渲染 hook 管线**。[HookPlan.worldRender1889()](../modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java) 声明 `renderBlock`、`renderEntity` 目标，[Hooks](../modules/aac-agent/src/main/java/dev/aac/agent/Hooks.java) 将参数分发到运行时。该管线已加入，但游戏侧实际世界绘制和过滤仍未完成。
+- ✅ **CB 实体列表与名称绑定**。[CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 已绑定世界实体列表字段 `IlIIIIIlIIlIllIIIIllIIIll` 和实体显示名方法 `f_()`；这表示字段与方法已接入，不代表 Xray、Chams 等世界效果已经实现。
+- ✅ **HUD 开关门控与编辑器显示**。[OverlayRenderer.java](../modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java) 在正常显示时按模块开关门控 HUD 组件；HUD 编辑器始终显示组件以便布局，这是设计行为。
+- ✅ **CB 按键绑定**。[CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 已读取攻击、使用、前进和跳跃按键绑定及按下状态，并有实测记录，详见 [CB 按键核对记录](CB_KEYBINDING.md)。
 - ✅ **i18n 键名对齐**。用 Python 的 `json.load` 读取 [en_us.json](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 和 [zh_cn.json](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)，两份文件各有 **431 个顶层键**，键名集合完全一致。
 
-## P0 核实 CheatBreaker 数据源
+## P0：补齐 CB 核心 HUD 数据
 
-以 Minecraft 1.8.9、CB 2026.11.0 为核对基线。CB 的 `tick()` 调用 `RootState.tick()`，没有执行 [VanillaBridge.java](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 的专用接线。下列限制仅针对 CB。
+以 Minecraft 1.8.9、CB 2026.11.0 为核对基线。CB 的 `tick()` 调用 `RootState.tick()`，没有执行 [VanillaBridge.java](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 的专用接线。以下未完成项仅针对 CB。
 
-| 数据或接口 | 源码现状 | 待确认或补齐 |
+| 数据或接口 | 源码现状 | 待补齐 |
 | --- | --- | --- |
-| `espTargets()` | `ensureWorld()` 检查列表首个元素的坐标字段，据此推测哪个列表存放实体，首次查找失败后不会重试。目标宽、高和生命值固定为 0.6、1.8 和 20。 | [实体集合静态核查](CB_WORLD_ENTITIES.md) 已列出候选字段。需实机核对实体、玩家类型、坐标和属性，覆盖首次列表为空和切换世界时的雷达与连线显示。 |
-| 盔甲 `fillArmor()` | 只调用 `clearAll()`。 | 确认装备槽与耐久字段，验证穿戴、换装和卸下后的显示。 |
-| 药水 `fillPotions()` | 只调用 `clear()`。 | 确认效果列表、名称、等级和剩余时间，验证效果到期后及时消失。 |
+| 盔甲 `fillArmor()` | 只调用 `clearAll()`。 | 读取装备槽与耐久字段，验证穿戴、换装和卸下后的显示。 |
+| 药水 `fillPotions()` | 只调用 `clear()`。 | 读取效果列表、名称、等级和剩余时间，验证效果到期后及时消失。 |
 | 准星目标 | `hasTarget()`、`targetName()`、`targetHealth()` 固定返回 `false`、`null`、`-1.0`。 | 接入准星实体，核对切换目标和移开准星时的 HUD。 |
-| 聊天反馈 | `chat()` 为空，`notify()` 只转调它。 | 补齐本地提示，分别验证命令反馈和普通聊天。 |
 
-## P1 补齐游戏入口与模块桥接
+实体列表字段和名称方法已绑定；实体枚举及属性的运行时表现仍应随 CB HUD 数据回归核对。详见 [CB 世界实体核对](CB_WORLD_ENTITIES.md)。
 
-### 世界渲染 hook 已有入口，游戏侧绘制与过滤尚未实现
+## P1：接通世界效果与 CB 命令入口
 
-[HookPlan.worldRender1889()](../modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java) 已声明方块和实体渲染入口，[AacAgent](../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java) 已注册这些目标。[GameRuntime.onHook()](../modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java) 尚未处理 `renderBlock` 和 `renderEntity`。现有 `tracers` 只在 HUD 上投影并绘制二维框和连线。
+### 世界渲染实际绘制未完成
 
-按 [渲染方案](RENDER_HOOKS.md)，优先接入 `xray` 的方块过滤、`chams` 的实体着色和 `block_esp` 的世界空间绘制。验收时检查关闭模块或切换世界后，方块显示和渲染状态能否恢复。
+Agent 已有方块和实体 render hook 管线，但游戏侧还没有把这些回调用于实际世界绘制或过滤。`tracers` 目前仍是 HUD 上的二维投影框和连线，不等于世界空间效果已完成。
 
-### 聊天命令 hook 已有拦截方案，本地命令分发尚未接通
+按 [渲染方案](RENDER_HOOKS.md) 接入 `xray` 方块过滤、`chams` 实体着色和 `block_esp` 世界空间绘制，并检查关闭模块或切换世界后渲染状态能否恢复。Storage ESP、Item ESP、Bed Plates、Trajectories、Hitboxes 等世界效果也仍需逐项接入。
 
-`HookPlan.chat1889()` 已声明 Vanilla / Forge 的 `sendChatMessage` 入口，[BytecodePatcher](../modules/aac-agent/src/main/java/dev/aac/agent/BytecodePatcher.java) 已有条件返回逻辑。游戏侧尚未注册 `aac.chat` 命令处理函数，缺少处理函数时消息会继续发送。当前不能依赖聊天栏拦截 AAC 命令。
+### CB 聊天命令尚未接入
 
-按 [聊天命令方案](COMMAND_HOOKS.md) 验证 `.toggle sprint` 只在本地执行并显示反馈，命令文本不发往服务器，普通消息照常发送，反馈不会再次触发命令。
+`.toggle` 等本地命令已接入 1.8.9 Vanilla/Forge 聊天发送路径；CB 目前没有对应的聊天 hook 接线。因此在 CB 中不能据此认为命令会本地执行并阻止文本发往服务器。按 [聊天命令方案](COMMAND_HOOKS.md) 为 CB 接通入口，并分别验证本地反馈、命令拦截和普通聊天放行。
 
 ### 待桥接清单（56 个）
 
@@ -56,7 +57,7 @@ C 表中扣除已接入的 `tracers` 后有 52 个待桥接 ID。对照注册表
 - **物品栏** 需要读取槽位并执行选取、交换、整理和使用操作。`inventory_cleaner` 的 `onTick()` 只读取计数，不计为自驱动。
 - **聊天、好友与宏** 还缺消息过滤、名称替换、好友提示和高亮，以及按键触发与聊天文本展开。
 
-## P2 客户端回归与版本覆盖
+## P2：客户端与版本覆盖
 
 - **1.8.9 回归**。路线图记录了 Vanilla、Forge + OptiFine、Lunar 和 CB 的注入与界面首次绘制结果。按 [客户端回归说明](CLIENT_REGRESSION.md) 复查 Forge 和 Lunar，并按构建记录各模块开关、数据缺失和切换世界时的表现。
-- **扩展覆盖**。CB 1.7.10、其他游戏版本及新版 Lunar 仍需验证。按路线图 M4/M5 分别核对 Fabric、Badlion、Feather 和更多 Forge 版本的映射、入口与代表性模块行为。
+- **1.7.10 及扩展覆盖**。CB 1.7.10 尚未适配；其他游戏版本及新版 Lunar 也仍需验证。按路线图 M4/M5 分别核对 Fabric、Badlion、Feather 和更多 Forge 版本的映射、入口与代表性模块行为。
