@@ -16,6 +16,7 @@ import java.util.Locale;
  */
 final class AgentLog {
     private static final Object LOCK = new Object();
+    private static final String PROP_NO_LOG = "aac.nolog";
     private static File file;
 
     private AgentLog() {}
@@ -29,8 +30,6 @@ final class AgentLog {
         File dir = home != null && !home.trim().isEmpty()
                 ? new File(home.trim(), "logs")
                 : new File(System.getProperty("user.home", "."), ".aac/logs");
-        //noinspection ResultOfMethodCallIgnored
-        dir.mkdirs();
         file = new File(dir, "agent.log");
         info("---- agent start (" + mode + ") on Java " + System.getProperty("java.version") + " ----");
     }
@@ -54,13 +53,23 @@ final class AgentLog {
     }
 
     private static void write(String tag, String msg) {
+        if (isDisabled()) return;
         String line = "[" + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.ROOT).format(new Date()) + "] [" + tag + "] " + msg + "\n";
         synchronized (LOCK) {
+            if (isDisabled()) return;
             if (file == null) return;
-            try (Writer w = new OutputStreamWriter(new FileOutputStream(file, true), StandardCharsets.UTF_8)) {
-                w.write(line);
+            try {
+                File parent = file.getParentFile();
+                if (parent != null) parent.mkdirs();
+                try (Writer w = new OutputStreamWriter(new FileOutputStream(file, true), StandardCharsets.UTF_8)) {
+                    w.write(line);
+                }
             } catch (IOException ignored) {
             }
         }
+    }
+
+    private static boolean isDisabled() {
+        return "true".equalsIgnoreCase(System.getProperty(PROP_NO_LOG));
     }
 }

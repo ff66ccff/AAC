@@ -82,7 +82,7 @@ Linux / macOS
 
 下表按包分别计数，父包不含子包。例如，`dev.aac.core.modules` 包本身有 108 个测试类，6 个子包共有 69 个，整个分支合计 **177 个**。
 
-`Modules.ids()` 按注册顺序列出 **99 个互不重复的模块 ID**。英文语言文件 `modules/aac-core/src/main/resources/assets/aac/lang/en_us.json` 有 **438 个顶层键**。`I18nCoverageTest` 比较中英文语言文件的键集合，并逐个检查模块名称、描述和设置的翻译键。
+`Modules.ids()` 按注册顺序列出 **99 个互不重复的模块 ID**。英文语言文件 `modules/aac-core/src/main/resources/assets/aac/lang/en_us.json` 有 **441 个顶层键**。`I18nCoverageTest` 比较中英文语言文件的键集合，并逐个检查模块名称、描述和设置的翻译键。
 
 | 模块 | 包 | 测试类数量 |
 | --- | --- | ---: |

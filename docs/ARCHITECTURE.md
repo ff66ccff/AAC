@@ -58,7 +58,7 @@ agent 的 hook 事件由 `GameRuntime` 接收，再经 `CoreBridge` 转给所选
 | HUD | 18 |
 | **合计** | **99** |
 
-英文与简体中文语言资源各有 **438 个顶层键**，键数与当前资源一致。
+英文与简体中文语言资源各有 **441 个顶层键**，键数与当前资源一致。
 
 核心源码以 `modules/aac-core/src/main/java/dev/aac/core/` 为根。`modules/` 顶层放各功能模块及注册表 `Modules`，其 `hud/`、`render/`、`inventory/` 子目录分别放 HUD 状态模型、渲染/投影模型和背包算法模型；`ui/` 放 ClickGUI 与 HUD 布局状态，`human/` 放点击时序、旋转路径等独立行为数学，`util/` 放通用格式与颜色工具。根下另有 `game/`、`state/`、`i18n/`、`command/` 等契约和状态支撑包。这里的子目录是模型/算法分层，不代表每个文件都是可注册模块。
 

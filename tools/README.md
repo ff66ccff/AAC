@@ -5,6 +5,7 @@
 | 路径 | 类型 |
 | --- | --- |
 | `tools/build_mappings.py` | Python |
+| `tools/bench_core.py` | Python |
 | `tools/cb_build_table.py` | Python |
 | `tools/cb_map.py` | Python |
 | `tools/check_all.py` | Python |
@@ -20,6 +21,18 @@
 | `tools/regression/lunar-1.8.9.ps1` | PowerShell |
 
 ## Python 脚本
+
+### `tools/bench_core.py`
+
+将 `tools/bench/Benchmark.java` 以 Java 8 语法编译到 `tools/bench/build`，再运行 AAC 核心微基准。输出为 JSON 行，包含全部模块 tick、HUD 格式化和 ESP 投影的操作数、纳秒/次、毫秒/次及 checksum。要求 PATH 中可用 Python 3、`javac`、`java`，并已存在 `aac-core`、`aac-api` 的 Gradle class 输出。
+
+```powershell
+python tools/bench_core.py
+python tools/bench_core.py 50000
+python tools/bench_core.py --gradle
+```
+
+位置参数指定模块 tick 的测量次数（默认 20,000）；`--gradle` 会先运行 `:aac-core:classes :aac-api:classes`。不传该选项时，缺少编译输出会提示先运行 Gradle，不会自动构建。此工具是参考用微基准，并非 JMH；方法说明和实测记录见 [BENCHMARKS.md](../docs/BENCHMARKS.md)。
 
 ### `tools/mcclasspath.py`
 
@@ -242,3 +255,14 @@ python tools/check_docs.py --exclude FAQ.md --exclude ROADMAP.md
 `--readme` 额外核对仓库根目录 `README.md` 中的中英文模块总数。可重复使用 `--exclude 文件名` 跳过其他文档。检查规则聚焦注册总数、模块分类表合计和语言键总数，避免把预设启用数或待接线数当成模块总数。
 
 通过时输出 `PASS`，退出码为 `0`。发现可疑数字时按 `文件:行号: 原文` 列出位置，并注明文档值和实际值。发现不一致或读取、解析失败时输出 `FAIL`，退出码为 `1`。
+
+### `tools/verify_agent_jar.py`
+
+验证 AAC agent 的 shadow JAR 是否可以作为 Java agent 使用。默认检查 `modules/aac-agent/build/libs/aac-agent.jar`，也可以用 `--jar` 指定其他 JAR：
+
+```powershell
+python tools/verify_agent_jar.py
+python tools/verify_agent_jar.py --jar <aac-agent.jar>
+```
+
+脚本检查 JAR 是否存在、`META-INF/MANIFEST.MF` 中的 `Premain-Class` 和 `Agent-Class`、可选的 `Can-Retransform-Classes`，以及 `AacAgent`、`Hooks`、`GameRuntime`、`CoreBridge`、`VanillaBridge` 和 `CbBridge` 类文件。它还会拒绝 `.java` 源文件和明显的 `*Test.class`。JAR 不存在时会提示先运行 `.\gradlew.bat :aac-agent:shadowJar`；检查失败退出码为 `1`，通过时退出码为 `0`，并打印 JAR 大小和条目数。

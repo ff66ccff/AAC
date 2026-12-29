@@ -64,7 +64,7 @@ python tools/check_all.py
 | 4 | `python tools/check_docs.py` | 对照 `Modules.ids()` 和 `en_us.json`，核对 `docs/*.md` 中的模块总数和语言键总数。 |
 | 5 | Java 源码静态检查 | 检查模块 ID 是否重复，按 `ModulesTest.SPEC` 核对 `createAll()`、`ids()` 的顺序和模块分类。core 源码中的非 ASCII 行只触发警告。 |
 
-`Modules.ids()` 列出 99 个互不重复的模块 ID。`en_us.json` 和 `zh_cn.json` 的键集合相同，各有 438 个顶层键。`check_docs.py` 默认跳过 `CHANGELOG.md` 和 `VERIFICATION_LOG.md`。要同时核对根目录 `README.md` 中的模块总数，可运行 `python tools/check_docs.py --readme`。测试类数量需用[运行单元测试](#运行单元测试)中的 Python 命令另行统计。
+`Modules.ids()` 列出 99 个互不重复的模块 ID。`en_us.json` 和 `zh_cn.json` 的键集合相同，各有 441 个顶层键。`check_docs.py` 默认跳过 `CHANGELOG.md` 和 `VERIFICATION_LOG.md`。要同时核对根目录 `README.md` 中的模块总数，可运行 `python tools/check_docs.py --readme`。测试类数量需用[运行单元测试](#运行单元测试)中的 Python 命令另行统计。
 
 `check_all.py` 默认跳过 Gradle，等同于 `python tools/check_all.py --skip-gradle`。要加跑 `:aac-core:test`，使用 `python tools/check_all.py --run-gradle`。脚本优先使用环境变量 `GRADLE` 指定的可执行文件，未设置时在 `PATH` 中查找 `gradle`。两个选项互斥。要同时测试 game 和 agent，请运行上面的三模块测试命令。
 

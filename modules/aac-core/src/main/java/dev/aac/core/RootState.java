@@ -104,6 +104,19 @@ public final class RootState {
     public long ticks() { return ticks; }
     public String activeProfile() { return activeProfile; }
 
+    /** Disables every enabled module, preserves its bindings/settings, and saves the active profile. */
+    public int disableAllModules() {
+        int disabled = 0;
+        for (AacModule module : modules.all()) {
+            if (module.isEnabled()) {
+                module.setEnabled(false);
+                disabled++;
+            }
+        }
+        saveActiveProfile();
+        return disabled;
+    }
+
     public void setGameApi(GameApi api) { this.game = api; }
     public void setEnvironment(Environment env) { if (env != null) this.environment = env; }
     public void setVersion(McVersion v) { if (v != null) this.version = v; }

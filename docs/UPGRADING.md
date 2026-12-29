@@ -7,7 +7,7 @@
 升级后可以按以下口径检查用户数据和资源是否与当前版本一致：
 
 - `Modules.ids()` 当前注册 **99 个唯一模块 ID**。旧档案中仍存在的模块和设置会继续加载；新模块未出现在旧档案中时保持关闭并使用默认设置。
-- 中英文语言资源各有 **438 个 i18n 键**。旧文档或旧检查记录中的 436 个键是历史数字，当前应以 438 个为准。
+- 中英文语言资源各有 **441 个 i18n 键**。旧文档或旧检查记录中的 436 个键是历史数字，当前应以 441 个为准。
 - `hud.json` 保存的是扁平的 `控件 ID -> {"x": int, "y": int}` 映射。当前共有 **13 个可拖动控件 ID**：`watermark`、`coords`、`potions`、`armor`、`arraylist`、`keystrokes`、`target_info`、`radar`、`clock`、`compass`、`reach_display`、`duel_info`、`friends`。其中 `clock`、`compass`、`reach_display`、`duel_info` 和 `friends` 是新增控件。
 - 旧版 `hud.json` 中已有的坐标会继续使用；缺少新控件 ID 时使用默认位置。无法识别的 ID 不参与绘制，因此可以保留在文件中，也可以在需要时手动删除。
 

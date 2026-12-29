@@ -153,30 +153,34 @@ public final class HookPlan {
     /** World renderer entry hooks for 1.8.9 vanilla, Forge and named runtimes. */
     public static List<Target> worldRender1889(Namespace namespace) {
         List<Target> out = new ArrayList<>();
-        addWorldTarget(out, namespace,
+        addWorldTargets(out, namespace,
                 "net/minecraft/client/renderer/BlockRendererDispatcher", "renderBlock",
                 "(Lnet/minecraft/block/state/IBlockState;Lnet/minecraft/util/BlockPos;Lnet/minecraft/world/IBlockAccess;Lnet/minecraft/client/renderer/WorldRenderer;)Z",
-                "(Lalz;Lcj;Ladq;Lbfd;)Z", Hooks.RENDER_BLOCK);
-        addWorldTarget(out, namespace,
+                "(Lalz;Lcj;Ladq;Lbfd;)Z", Hooks.RENDER_BLOCK, Hooks.RENDER_BLOCK_POS);
+        addWorldTargets(out, namespace,
                 "net/minecraft/client/renderer/entity/RenderManager", "doRenderEntity",
                 "(Lnet/minecraft/entity/Entity;DDDFFZ)Z",
                 "(Lpk;DDDFFZ)Z", Hooks.RENDER_ENTITY);
         return out;
     }
 
-    private static void addWorldTarget(List<Target> out, Namespace namespace, String mcpOwner, String mcpMethod,
-                                       String mcpDesc, String obfDesc, String hook) {
-        if (namespace == Namespace.NAMED) {
-            out.add(new Target(mcpOwner, mcpMethod, mcpDesc, HookSpec.Point.ENTRY, hook, 1));
-        } else if (namespace == Namespace.SRG) {
-            MappingTable table = Mappings.forSrg("1.8.9");
-            String method = table.methodName(mcpOwner, mcpMethod, mcpDesc);
-            if (method != null) out.add(new Target(mcpOwner, method, mcpDesc, HookSpec.Point.ENTRY, hook, 1));
-        } else {
+    /** One hook per leading reference argument, in slot order after the receiver. */
+    private static void addWorldTargets(List<Target> out, Namespace namespace, String mcpOwner, String mcpMethod,
+                                        String mcpDesc, String obfDesc, String... argumentHooks) {
+        String owner = mcpOwner;
+        String method = mcpMethod;
+        String descriptor = mcpDesc;
+        if (namespace == Namespace.SRG) {
+            method = Mappings.forSrg("1.8.9").methodName(mcpOwner, mcpMethod, mcpDesc);
+        } else if (namespace != Namespace.NAMED) {
             MappingTable table = Mappings.forObf("1.8.9");
-            String owner = table.className(mcpOwner);
-            String method = table.methodName(mcpOwner, mcpMethod, mcpDesc);
-            if (owner != null && method != null) out.add(new Target(owner, method, obfDesc, HookSpec.Point.ENTRY, hook, 1));
+            owner = table.className(mcpOwner);
+            method = table.methodName(mcpOwner, mcpMethod, mcpDesc);
+            descriptor = obfDesc;
+        }
+        if (owner == null || method == null) return;
+        for (int i = 0; i < argumentHooks.length; i++) {
+            out.add(new Target(owner, method, descriptor, HookSpec.Point.ENTRY, argumentHooks[i], i + 1));
         }
     }
 

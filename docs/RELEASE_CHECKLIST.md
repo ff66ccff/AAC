@@ -32,7 +32,7 @@ python tools/check_docs.py
 - [ ] 三个 Gradle 测试任务和 `:aac-agent:shadowJar` 均成功；确认 `I18nCoverageTest` 没有被跳过。保存测试报告及本次执行结果。
 - [ ] 运行 `python tools/check_all.py`，确认档案、翻译、链接、`check_docs.py` 和 Java 源码静态检查均为 PASS。
 - [ ] 直接运行 `python tools/check_links.py`，确认 README 与 `docs/*.md` 的相对链接均存在。
-- [ ] 运行 `python tools/check_docs.py`，确认 `Modules.ids()` 为 **99 个唯一模块 ID**，英文和中文语言文件各有 **438 个顶层键**且键集合一致。
+- [ ] 运行 `python tools/check_docs.py`，确认 `Modules.ids()` 为 **99 个唯一模块 ID**，英文和中文语言文件各有 **441 个顶层键**且键集合一致。
 - [ ] 确认本次产物 `modules/aac-agent/build/libs/aac-agent.jar` 存在，并用于后续冒烟。
 
 ## 四客户端冒烟

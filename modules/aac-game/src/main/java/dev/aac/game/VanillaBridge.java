@@ -5,12 +5,30 @@ import dev.aac.api.Namespace;
 import dev.aac.core.AacLog;
 import dev.aac.core.RootState;
 import dev.aac.core.game.GameApi;
+import dev.aac.core.modules.ArmorSwitchModule;
+import dev.aac.core.modules.AutoArmorModule;
+import dev.aac.core.modules.AutoItemModule;
+import dev.aac.core.modules.AutoPearlModule;
+import dev.aac.core.modules.AutoToolModule;
+import dev.aac.core.modules.ChestStealerModule;
+import dev.aac.core.modules.InventoryCleanerModule;
+import dev.aac.core.modules.RefillModule;
+import dev.aac.core.modules.ThrowDebuffModule;
+import dev.aac.core.modules.inventory.InventoryCleanerModel;
+import dev.aac.core.state.AacModule;
+import dev.aac.mapping.Mappings;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -24,9 +42,20 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private static final String MC = "net/minecraft/client/Minecraft";
     private static final String ENTITY = "net/minecraft/entity/Entity";
+    private static final String VEC3I = "net/minecraft/util/Vec3i";
+    private static final String MUTABLE_POS = "net/minecraft/util/BlockPos$MutableBlockPos";
     private static final String LIVING = "net/minecraft/entity/EntityLivingBase";
     private static final String GAME_SETTINGS = "net/minecraft/client/settings/GameSettings";
     private static final String KEY_BINDING = "net/minecraft/client/settings/KeyBinding";
+    private static final String PLAYER = "net/minecraft/entity/player/EntityPlayer";
+    private static final String INVENTORY = "net/minecraft/entity/player/InventoryPlayer";
+    private static final String STACK = "net/minecraft/item/ItemStack";
+    private static final String ITEM = "net/minecraft/item/Item";
+    private static final String HIT = "net/minecraft/util/MovingObjectPosition";
+    private static final String ARMOR = "net/minecraft/item/ItemArmor";
+    private static final String CONTAINER = "net/minecraft/inventory/Container";
+    private static final String SLOT = "net/minecraft/inventory/Slot";
+    private static final String GUI = "net/minecraft/client/gui/inventory/";
 
     private static volatile Namespace namespace = Namespace.OBF;
 
@@ -75,6 +104,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private static final int MAX_RENDERED_ENTITIES = 128;
     private final List<Object> renderedEntities = new ArrayList<>(MAX_RENDERED_ENTITIES);
     private final AtomicInteger blockRenderCalls = new AtomicInteger();
+    private final BlockRecords blocks = new BlockRecords();
 
     public static Namespace namespace() {
         return namespace;
@@ -551,6 +581,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
 
     @Override
     public void tick(Object minecraft) {
+        blocks.nextTick();
         synchronized (renderedEntities) {
             renderedEntities.clear();
         }
@@ -569,8 +600,10 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         applyNoFall();
         applyAntiVoid();
         applyAutoWeapon();
+        applyAutoTool(false);
         applyAutoBlock();
         applyConsumables();
+        applyInventoryActions();
         applyChatSpammer();
     }
 
@@ -819,7 +852,6 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         }
     }
 
-    /** Auto Heal / Throw Pot / Auto Eat / Auto Pearl. */
     /** Sprint Reset: clear sprint right after an attack according to the module. */
     private void applySprintReset() {
         try {
@@ -855,7 +887,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
 
     private void applyConsumables() {
         try {
-            ensureInventory();
+            // mainInventory/foodLevel bind lazily after the player and inventory exist.
             dev.aac.core.state.AacModule agm = RootState.get().modules().get("auto_gap");
             if (agm instanceof dev.aac.core.modules.AutoGapModule && agm.isEnabled()) {
                 dev.aac.core.modules.AutoGapModule m = (dev.aac.core.modules.AutoGapModule) agm;
@@ -907,6 +939,569 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 }
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    private InventoryActions inventoryActions;
+    private long lastRightClickTick = Long.MIN_VALUE;
+    private final Set<String> inventoryWarnings = new HashSet<>();
+
+    private void warnInventoryOnce(String reason, Throwable failure) {
+        if (inventoryWarnings.add(reason)) {
+            AacLog.warn("Inventory action skipped: " + reason + (failure == null ? "" : " (" + failure + ")"));
+        }
+    }
+
+    private boolean available(boolean bound, String reason) {
+        if (!bound) warnInventoryOnce(reason, null);
+        return bound;
+    }
+
+    private static <T extends AacModule> T enabled(AacModule module, Class<T> type) {
+        return type.isInstance(module) && module.isEnabled() ? type.cast(module) : null;
+    }
+
+    private InventoryActions inventoryActions() {
+        if (inventoryActions == null) inventoryActions = new InventoryActions();
+        return inventoryActions;
+    }
+
+    private void applyAutoTool(boolean clicking) {
+        if (!inWorld()) return;
+        AutoToolModule tool = enabled(RootState.get().modules().get("auto_tool"), AutoToolModule.class);
+        if (tool == null) return;
+        try {
+            if (!available(fCurrentScreen != null, "Minecraft.currentScreen") || fCurrentScreen.get(minecraft) != null) return;
+            if (!clicking && tool.setting("only_while_mining").asBool()) {
+                ensureKeys();
+                if (!available(kbAttack != null && fKeyPressed != null, "attack key") || !attackKeyDown()) return;
+            }
+            inventoryActions().selectTool(tool);
+        } catch (Throwable failure) {
+            warnInventoryOnce("auto_tool", failure);
+        }
+    }
+
+    private void applyInventoryActions() {
+        if (!inWorld()) return;
+        AutoItemModule item = enabled(RootState.get().modules().get("auto_item"), AutoItemModule.class);
+        ThrowDebuffModule debuff = enabled(RootState.get().modules().get("throw_debuff"), ThrowDebuffModule.class);
+        AutoPearlModule pearl = enabled(RootState.get().modules().get("auto_pearl"), AutoPearlModule.class);
+        AutoArmorModule armor = enabled(RootState.get().modules().get("auto_armor"), AutoArmorModule.class);
+        ArmorSwitchModule swap = enabled(RootState.get().modules().get("armor_switch"), ArmorSwitchModule.class);
+        ChestStealerModule chest = enabled(RootState.get().modules().get("chest_stealer"), ChestStealerModule.class);
+        RefillModule refill = enabled(RootState.get().modules().get("refill"), RefillModule.class);
+        InventoryCleanerModule cleaner = enabled(RootState.get().modules().get("inventory_cleaner"), InventoryCleanerModule.class);
+        if (item == null && debuff == null && pearl == null && armor == null && swap == null
+                && chest == null && refill == null && cleaner == null) return;
+        try {
+            if (!available(fCurrentScreen != null, "Minecraft.currentScreen")) return;
+            Object screen = fCurrentScreen.get(minecraft);
+            if (screen == null) {
+                if ((item != null || debuff != null || pearl != null) && lastRightClickTick != tickCount()) {
+                    inventoryActions().useHotbar(item, debuff, pearl);
+                }
+            } else if (armor != null || swap != null || chest != null || refill != null || cleaner != null) {
+                inventoryActions().handleWindow(screen, armor, swap, chest, refill, cleaner);
+            }
+        } catch (Throwable failure) {
+            warnInventoryOnce("inventory access", failure);
+        }
+    }
+
+    private Field mappedField(String owner, String name) {
+        return findField(runtimeClass(owner), names.fieldName(owner, name));
+    }
+
+    private Method mappedMethod(String owner, String name, String descriptor) {
+        return findMethod(runtimeClass(owner), names.methodName(owner, name, descriptor), paramTypes(descriptor));
+    }
+
+    /** Optional 1.8.9 members. Resolve once, including negative lookups, on the first enabled action. */
+    private final class InventoryActions {
+        final Field count = mappedField(STACK, "stackSize");
+        final Field damage = mappedField(STACK, "itemDamage");
+        final Field tag = mappedField(STACK, "stackTagCompound");
+        final Method maxDamage = mappedMethod(STACK, "getMaxDamage", "()I");
+        final Method damageable = mappedMethod(STACK, "isItemStackDamageable", "()Z");
+        final Method stackable = mappedMethod(STACK, "isStackable", "()Z");
+        final Field registry = mappedField(ITEM, "itemRegistry");
+        final Method registryKey = mappedMethod("net/minecraft/util/RegistryNamespaced", "getNameForObject",
+                "(Ljava/lang/Object;)Ljava/lang/Object;");
+
+        final Field hitType = mappedField(HIT, "typeOfHit");
+        final Method hitPos = mappedMethod(HIT, "getBlockPos", "()Lnet/minecraft/util/BlockPos;");
+        final Method stateAt = mappedMethod("net/minecraft/world/World", "getBlockState",
+                "(Lnet/minecraft/util/BlockPos;)Lnet/minecraft/block/state/IBlockState;");
+        final Method blockOf = mappedMethod("net/minecraft/block/state/IBlockState", "getBlock", "()Lnet/minecraft/block/Block;");
+        final Method material = mappedMethod("net/minecraft/block/Block", "getMaterial", "()Lnet/minecraft/block/material/Material;");
+        final Method optionalTool = mappedMethod("net/minecraft/block/material/Material", "isToolNotRequired", "()Z");
+        final Method strength = mappedMethod(STACK, "getStrVsBlock", "(Lnet/minecraft/block/Block;)F");
+        final Method harvest = mappedMethod(STACK, "canHarvestBlock", "(Lnet/minecraft/block/Block;)Z");
+
+        private Object[] hotbar() throws IllegalAccessException {
+            Object[] stacks = mainInventory();
+            if (!available(stacks != null && stacks.length >= 9 && fCurrentItem != null, "mainInventory/currentItem")) return null;
+            int selected = fCurrentItem.getInt(fInventoryPlayer.get(player()));
+            return selected >= 0 && selected < 9 ? stacks : null;
+        }
+
+        private void selectTool(AutoToolModule tool) throws ReflectiveOperationException {
+            if (!available(fObjectMouseOver != null && hitType != null && hitPos != null && stateAt != null
+                    && blockOf != null && material != null && optionalTool != null, "auto_tool block hit/material")) return;
+            Object hit = fObjectMouseOver.get(minecraft);
+            if (hit == null || !"BLOCK".equals(((Enum<?>) hitType.get(hit)).name())) return;
+            Object pos = hitPos.invoke(hit);
+            if (pos == null) return;
+            Object block = blockOf.invoke(stateAt.invoke(world(), pos));
+            if (block == null || !available(strength != null && harvest != null && maxDamage != null
+                    && damage != null && damageable != null, "auto_tool mining speed/harvest/durability")) return;
+            Object[] stacks = hotbar();
+            if (stacks == null) return;
+            boolean needsTool = !Boolean.TRUE.equals(optionalTool.invoke(material.invoke(block)));
+            // Vanilla already accounts for tool class and harvest level. Use speed as the
+            // effective tier, then let bestSlot break ties by remaining durability.
+            int[] tiers = new int[9], remaining = new int[9];
+            int fastest = 101;
+            for (int i = 0; i < 9; i++) {
+                Object stack = stacks[i];
+                if (stack == null || (needsTool && !Boolean.TRUE.equals(harvest.invoke(stack, block)))) continue;
+                float speed = (Float) strength.invoke(stack, block);
+                if (!(speed > 1.0f)) continue;
+                int max = (Integer) maxDamage.invoke(stack);
+                if (max <= 0) continue;
+                remaining[i] = Boolean.TRUE.equals(damageable.invoke(stack)) ? max - damage.getInt(stack) : max;
+                if (remaining[i] <= 0) continue;
+                tiers[i] = Math.round(speed * 100);
+                fastest = Math.max(fastest, tiers[i]);
+            }
+            int current = selectedSlot();
+            int best = tool.bestSlot(tiers, remaining, current, fastest);
+            if (best != current && tool.shouldSwitch(best, current, VanillaBridge.this)) setSelectedSlot(best);
+        }
+
+        final Method usingItem = mappedMethod(PLAYER, "isUsingItem", "()Z");
+        final Method alive = mappedMethod(ENTITY, "isEntityAlive", "()Z");
+        final Method spectator = mappedMethod(PLAYER, "isSpectator", "()Z");
+        final Method teammate = mappedMethod(LIVING, "isOnSameTeam", "(Lnet/minecraft/entity/EntityLivingBase;)Z");
+        final Method visible = mappedMethod(LIVING, "canEntityBeSeen", "(Lnet/minecraft/entity/Entity;)Z");
+        final Method distance = mappedMethod(ENTITY, "getDistanceToEntity", "(Lnet/minecraft/entity/Entity;)F");
+        final Class<?> playerType = runtimeClass(PLAYER);
+        final Field players = mappedField("net/minecraft/world/World", "playerEntities");
+        final Field effects = mappedField(LIVING, "activePotionsMap");
+        final Field effectId = mappedField("net/minecraft/potion/PotionEffect", "potionID");
+        final Method splash = mappedMethod("net/minecraft/item/ItemPotion", "isSplash", "(I)Z");
+        final Method potionEffects = mappedMethod("net/minecraft/item/ItemPotion", "getEffects",
+                "(Lnet/minecraft/item/ItemStack;)Ljava/util/List;");
+
+        private String itemId(Object stack) throws ReflectiveOperationException {
+            if (stack == null) return "";
+            if (registry != null && registryKey != null) {
+                Object key = registryKey.invoke(registry.get(null), fStackItem.get(stack));
+                if (key != null) return normalizeItem(key.toString());
+            }
+            String name = stackName(stack);
+            if (!available(name != null, "item registry/unlocalized name")) return "";
+            return normalizeItem(name);
+        }
+
+        private void useHotbar(AutoItemModule item, ThrowDebuffModule debuff, AutoPearlModule pearl)
+                throws ReflectiveOperationException {
+            Object[] stacks = hotbar();
+            if (stacks == null || !available(fStackItem != null && count != null && usingItem != null
+                    && mRightClickMouse != null, "item/stackSize/isUsingItem/rightClickMouse")
+                    || Boolean.TRUE.equals(usingItem.invoke(player()))) return;
+            // Decisions consume cooldowns. Stop after one action and respect earlier users of rightClick.
+            if (item != null) {
+                try {
+                    if (useConfiguredItem(item, stacks)) return;
+                } catch (Throwable failure) {
+                    warnInventoryOnce("auto_item", failure);
+                }
+            }
+            if (debuff != null) {
+                try {
+                    if (throwDebuff(debuff, stacks)) return;
+                } catch (Throwable failure) {
+                    warnInventoryOnce("throw_debuff", failure);
+                }
+            }
+            if (pearl != null) {
+                try {
+                    throwPearl(pearl, stacks);
+                } catch (Throwable failure) {
+                    warnInventoryOnce("auto_pearl", failure);
+                }
+            }
+        }
+
+        private boolean useConfiguredItem(AutoItemModule module, Object[] stacks) throws ReflectiveOperationException {
+            String configured = module.setting("item").asText();
+            String wanted = normalizeItem(configured);
+            if (wanted.isEmpty() || !available(mGetHealth != null || fHealth != null, "player health")) return false;
+            float health = playerHealth();
+            if (!(health > 0)) return false;
+            String held = itemId(stacks[selectedSlot()]);
+            if (wanted.equals(held)) return false;
+            for (int i = 0; i < 9; i++) {
+                if (stacks[i] != null && count.getInt(stacks[i]) > 0 && wanted.equals(itemId(stacks[i]))) {
+                    return module.shouldUse(held, health, true, VanillaBridge.this) && useSlot(i);
+                }
+            }
+            return false;
+        }
+
+        private double enemyDistance(Object target) throws ReflectiveOperationException {
+            Object self = player();
+            if (target == null || target == self || !available(playerType != null && alive != null
+                    && spectator != null && teammate != null && visible != null && distance != null,
+                    "enemy type/alive/team/visibility/distance") || !playerType.isInstance(target)
+                    || !(Boolean) alive.invoke(target) || (Boolean) spectator.invoke(target)
+                    || (Boolean) teammate.invoke(self, target) || !(Boolean) visible.invoke(self, target)) return 0;
+            double d = (Float) distance.invoke(self, target);
+            return Double.isFinite(d) ? d : 0;
+        }
+
+        private boolean throwDebuff(ThrowDebuffModule module, Object[] stacks) throws ReflectiveOperationException {
+            if (!available(fObjectMouseOver != null && fEntityHit != null, "throw_debuff entity hit")) return false;
+            Object target = crosshairEntity();
+            double range = enemyDistance(target);
+            if (range <= 0 || !available(effects != null && effectId != null && splash != null
+                    && potionEffects != null && damage != null && (mGetHealth != null || fHealth != null),
+                    "throw_debuff potion effects/splash/health")) return false;
+            Object active = effects.get(target);
+            if (!(active instanceof Map)) return false;
+            boolean hasDebuff = false;
+            for (Object id : ((Map<?, ?>) active).keySet()) {
+                if (id instanceof Integer && debuffName((Integer) id) != null) hasDebuff = true;
+            }
+            for (int i = 0; i < 9; i++) {
+                Object stack = stacks[i];
+                if (stack == null || count.getInt(stack) <= 0) continue;
+                Object potion = fStackItem.get(stack);
+                if (!potionEffects.getDeclaringClass().isInstance(potion)
+                        || !(Boolean) splash.invoke(null, damage.getInt(stack))) continue;
+                Object list = potionEffects.invoke(potion, stack);
+                if (!(list instanceof Iterable)) continue;
+                for (Object effect : (Iterable<?>) list) {
+                    String name = debuffName(effectId.getInt(effect));
+                    if (name != null) {
+                        return module.shouldThrow(name, range, playerHealth(), hasDebuff, VanillaBridge.this)
+                                && useSlot(i);
+                    }
+                }
+            }
+            return false;
+        }
+
+        private void throwPearl(AutoPearlModule module, Object[] stacks) throws ReflectiveOperationException {
+            int slot = -1, pearls = 0;
+            for (int i = 0; i < 9; i++) {
+                if (!"ender_pearl".equals(itemId(stacks[i])) || count.getInt(stacks[i]) <= 0) continue;
+                if (slot < 0) slot = i;
+                pearls += count.getInt(stacks[i]);
+            }
+            if (slot < 0 || !available(players != null && fOnGround != null && mIsSneaking != null,
+                    "auto_pearl playerEntities/onGround/isSneaking")) return;
+            Object list = players.get(world());
+            if (!(list instanceof Iterable)) return;
+            double nearest = Double.POSITIVE_INFINITY;
+            for (Object other : (Iterable<?>) list) {
+                double d = enemyDistance(other);
+                if (d > 0 && d < nearest) nearest = d;
+            }
+            if (Double.isFinite(nearest) && module.shouldThrow(nearest, fOnGround.getBoolean(player()),
+                    isSneaking(), pearls, VanillaBridge.this)) useSlot(slot);
+        }
+
+        private boolean useSlot(int slot) throws IllegalAccessException {
+            setSelectedSlot(slot);
+            if (!available(fCurrentItem.getInt(fInventoryPlayer.get(player())) == slot, "hotbar selection")) return false;
+            rightClick();
+            return true;
+        }
+
+        final Class<?> guiChest = runtimeClass(GUI + "GuiChest");
+        final Class<?> guiInventory = runtimeClass(GUI + "GuiInventory");
+        final Class<?> playerContainer = runtimeClass("net/minecraft/inventory/ContainerPlayer");
+        final Class<?> chestContainer = runtimeClass("net/minecraft/inventory/ContainerChest");
+        final Field chestInventory = mappedField("net/minecraft/inventory/ContainerChest", "lowerChestInventory");
+        final Field guiContainer = mappedField(GUI + "GuiContainer", "inventorySlots");
+        final Field openContainer = mappedField(PLAYER, "openContainer");
+        final Field inventoryContainer = mappedField(PLAYER, "inventoryContainer");
+        final Field windowId = mappedField(CONTAINER, "windowId");
+        final Field slots = mappedField(CONTAINER, "inventorySlots");
+        final Field carried = mappedField(INVENTORY, "itemStack");
+        final Field owner = mappedField(SLOT, "inventory");
+        final Field index = mappedField(SLOT, "slotIndex");
+        final Field number = mappedField(SLOT, "slotNumber");
+        final Method getStack = mappedMethod(SLOT, "getStack", "()Lnet/minecraft/item/ItemStack;");
+        final Field controller = mcField("playerController");
+        final Method windowClick = mappedMethod("net/minecraft/client/multiplayer/PlayerControllerMP",
+                "windowClick", "(IIIILnet/minecraft/entity/player/EntityPlayer;)Lnet/minecraft/item/ItemStack;");
+
+        private void handleWindow(Object screen, AutoArmorModule armor, ArmorSwitchModule swap,
+                                  ChestStealerModule chest, RefillModule refill, InventoryCleanerModule cleaner)
+                throws ReflectiveOperationException {
+            if (chest != null || refill != null) available(guiChest != null, "GuiChest");
+            if (armor != null || swap != null || refill != null || cleaner != null) {
+                available(guiInventory != null, "GuiInventory");
+            }
+            boolean isChest = screen.getClass() == guiChest;
+            if (isChest ? chest == null && refill == null : screen.getClass() != guiInventory
+                    || (armor == null && swap == null && refill == null && cleaner == null)) return;
+            Object[] inv = mainInventory();
+            if (!available(inv != null && inv.length == 36 && fStackItem != null && count != null
+                    && controller != null && windowClick != null && guiContainer != null && openContainer != null
+                    && carried != null && windowId != null && slots != null && owner != null && number != null
+                    && index != null && getStack != null, "windowClick/container/slot bindings")) return;
+            if (!available(isChest ? chestContainer != null && chestInventory != null
+                    : playerContainer != null && inventoryContainer != null, "container type/inventory")) return;
+            Object container = guiContainer.get(screen);
+            if (container == null || container.getClass() != (isChest ? chestContainer : playerContainer)) return;
+            if (!isChest && inventoryContainer.get(player()) != container) return;
+            Window window = new Window(screen, container, isChest);
+            if (!window.valid()) return;
+            // A decision may mutate the window immediately. Never reuse a snapshot after a click.
+            if (!isChest && (armor != null || swap != null) && equipArmor(window, armor, swap)) return;
+            if (refill != null && refillHotbar(window, refill)) return;
+            if (isChest && chest != null) takeChestSlot(window, chest);
+            // Never discard newly looted items in a chest or touch crafting, armor or hotbar slots.
+            if (!isChest && cleaner != null) cleanInventory(window, cleaner);
+        }
+
+        /** Vanilla layouts end in 27 storage and 9 hotbar slots. Validate ownership before using offsets. */
+        private final class Window {
+            final Object screen, container, self, inventory, control, chest;
+            final int id, storage, hotbar;
+            final List<?> slotList;
+            final Object[] stacks;
+
+            Window(Object screen, Object container, boolean isChest) throws IllegalAccessException {
+                this.screen = screen;
+                this.container = container;
+                self = player();
+                inventory = fInventoryPlayer.get(self);
+                control = controller.get(minecraft);
+                chest = isChest ? chestInventory.get(container) : null;
+                id = windowId.getInt(container);
+                slotList = (List<?>) slots.get(container);
+                storage = slotList.size() - 36;
+                hotbar = storage + 27;
+                stacks = new Object[slotList.size()];
+            }
+
+            boolean current() throws IllegalAccessException {
+                return inWorld() && player() == self && fCurrentScreen.get(minecraft) == screen
+                        && guiContainer.get(screen) == container && openContainer.get(self) == container
+                        && windowId.getInt(container) == id && controller.get(minecraft) == control
+                        && fInventoryPlayer.get(self) == inventory && carried.get(inventory) == null;
+            }
+
+            boolean valid() throws ReflectiveOperationException {
+                if (control == null || !current()) return false;
+                if (screen.getClass() == guiChest) {
+                    if (id <= 0 || chest == null || chest == inventory || storage < 9 || storage > 54 || storage % 9 != 0) return false;
+                } else if (id != 0 || storage != 9) return false;
+                for (int i = chest == null ? 5 : 0; i < stacks.length; i++) {
+                    Object slot = slotList.get(i);
+                    boolean fromChest = chest != null && i < storage;
+                    int expected = fromChest ? i : i < storage ? 44 - i : i < hotbar ? i - storage + 9 : i - hotbar;
+                    if (slot == null || owner.get(slot) != (fromChest ? chest : inventory)
+                            || index.getInt(slot) != expected || number.getInt(slot) != i) return false;
+                    stacks[i] = getStack.invoke(slot);
+                    if (stacks[i] != null && count.getInt(stacks[i]) <= 0) return false;
+                }
+                return true;
+            }
+
+            void click(int slot, int button, int mode) throws ReflectiveOperationException {
+                if (slot < 0 || slot >= stacks.length || !current() || slots.get(container) != slotList
+                        || slotList.size() != stacks.length || getStack.invoke(slotList.get(slot)) != stacks[slot]) return;
+                windowClick.invoke(control, id, slot, button, mode, self);
+            }
+        }
+
+        private void takeChestSlot(Window w, ChestStealerModule module) throws ReflectiveOperationException {
+            boolean space = false;
+            for (int i = w.storage; i < w.stacks.length; i++) {
+                if (w.stacks[i] == null) space = true;
+            }
+            if (!space) return;
+            int[] values = new int[w.storage];
+            for (int i = 0; i < values.length; i++) {
+                if (w.stacks[i] == null) continue;
+                String name = itemId(w.stacks[i]);
+                // nextSlot uses 10 as its valuable cutoff. Unknown IDs never qualify as valuables.
+                values[i] = name.startsWith("diamond") || name.startsWith("iron_") || name.startsWith("gold_")
+                        || "golden_apple".equals(name) || "ender_pearl".equals(name) || "emerald".equals(name)
+                        || "potion".equals(name) ? 10 : 1;
+            }
+            int next = module.nextSlot(values, 0, VanillaBridge.this);
+            if (next >= 0 && next < values.length && values[next] > 0) w.click(next, 0, 1);
+        }
+
+        private boolean refillHotbar(Window w, RefillModule module) throws ReflectiveOperationException {
+            if (!available(stackable != null && damage != null && tag != null, "refill stack comparison")) return false;
+            // Mode 2 swaps a player storage slot with the specified hotbar key. Never exchange
+            // the player's existing stack with a foreign inventory.
+            int[] counts = new int[w.hotbar];
+            for (int key = 0; key < 9; key++) {
+                Object held = w.stacks[w.hotbar + key];
+                if (held == null || !(Boolean) stackable.invoke(held)) continue;
+                int size = count.getInt(held);
+                if (size >= module.setting("threshold").asInt()) continue;
+                int best = -1;
+                for (int i = w.storage; i < w.hotbar; i++) {
+                    Object other = w.stacks[i];
+                    counts[i] = other != null && count.getInt(other) > size && sameItem(held, other)
+                            ? count.getInt(other) : 0;
+                    if (counts[i] > 0 && (best < 0 || counts[i] > counts[best])) best = i;
+                }
+                if (best < 0 || !module.shouldRefill(size, VanillaBridge.this)) continue;
+                int next = module.nextSlot(counts, "SMART".equals(module.mode()) ? best : w.storage, VanillaBridge.this);
+                if (next < w.storage || next >= w.hotbar || counts[next] <= size) return false;
+                w.click(next, key, 2);
+                return true;
+            }
+            return false;
+        }
+
+        private boolean sameItem(Object a, Object b) throws IllegalAccessException {
+            return a != null && b != null && fStackItem.get(a) != null && fStackItem.get(a) == fStackItem.get(b)
+                    && damage.getInt(a) == damage.getInt(b) && java.util.Objects.equals(tag.get(a), tag.get(b));
+        }
+
+        private void cleanInventory(Window w, InventoryCleanerModule module) throws ReflectiveOperationException {
+            if (!available(stackable != null && tag != null && damage != null && registry != null
+                    && registryKey != null, "inventory_cleaner stack identity/tags")) return;
+            List<InventoryCleanerModel.Entry> entries = new ArrayList<>();
+            for (int i = w.storage; i < w.hotbar; i++) {
+                Object stack = w.stacks[i];
+                if (stack == null || tag.get(stack) != null || !(Boolean) stackable.invoke(stack)) continue;
+                Object key = registryKey.invoke(registry.get(null), fStackItem.get(stack));
+                if (key == null || key.toString().isEmpty()) continue;
+                entries.add(new InventoryCleanerModel.Entry(i, key + "#" + damage.getInt(stack),
+                        count.getInt(stack), false, false));
+            }
+            int[] drops = module.slotsToDrop(entries);
+            if (drops.length > 0 && drops[0] >= w.storage && drops[0] < w.hotbar) w.click(drops[0], 1, 4);
+        }
+
+        final Field armorType = mappedField(ARMOR, "armorType");
+        final Field defense = mappedField(ARMOR, "damageReduceAmount");
+        final Method armorMaterial = mappedMethod(ARMOR, "getArmorMaterial", "()Lnet/minecraft/item/ItemArmor$ArmorMaterial;");
+        final Method accepts = mappedMethod(SLOT, "isItemValid", "(Lnet/minecraft/item/ItemStack;)Z");
+
+        private final class Piece {
+            final int slot, type, points, tier, remaining, max, percent;
+            final boolean unbreakable;
+            final double score;
+
+            Piece(int slot, Object stack, Object item) throws ReflectiveOperationException {
+                this.slot = slot;
+                type = armorType.getInt(item);
+                points = defense.getInt(item);
+                String name = ((Enum<?>) armorMaterial.invoke(item)).name();
+                tier = "DIAMOND".equals(name) ? 4 : "IRON".equals(name) ? 3 : "CHAIN".equals(name) ? 2
+                        : "GOLD".equals(name) ? 1 : 0;
+                max = (Integer) maxDamage.invoke(stack);
+                unbreakable = max > 0 && !(Boolean) damageable.invoke(stack);
+                remaining = unbreakable ? max : max - damage.getInt(stack);
+                percent = max <= 0 ? 0 : (int) (remaining * 100L / max);
+                score = AutoArmorModule.score(points, tier, remaining, max, unbreakable);
+            }
+        }
+
+        private boolean equipArmor(Window w, AutoArmorModule armor, ArmorSwitchModule swap)
+                throws ReflectiveOperationException {
+            if (!available(armorType != null && defense != null && armorMaterial != null && damage != null
+                    && maxDamage != null && damageable != null && accepts != null && tag != null,
+                    "armor type/defense/material/durability/slot validation")) return false;
+            Piece[] worn = new Piece[4], upgrade = new Piece[4], replacement = new Piece[4];
+            for (int i = 5; i < w.stacks.length; i++) {
+                Object stack = w.stacks[i];
+                if (stack == null || count.getInt(stack) != 1) continue;
+                Object item = fStackItem.get(stack);
+                if (!armorType.getDeclaringClass().isInstance(item)) continue;
+                Piece p = new Piece(i, stack, item);
+                int t = p.type;
+                if (t < 0 || t >= 4 || p.max <= 0) continue;
+                if (i < w.storage) {
+                    if (i == t + 5) worn[t] = p;
+                    continue;
+                }
+                Piece old = worn[t];
+                if (p.remaining <= 0 || (old == null && w.stacks[5 + t] != null)
+                        || !(Boolean) accepts.invoke(w.slotList.get(5 + t), stack)) continue;
+                // shouldEquip assumes a zero tier for worn armor. Compare both real tiers first.
+                if (armor != null && (old == null || p.score > old.score)
+                        && (upgrade[t] == null || p.score > upgrade[t].score)) upgrade[t] = p;
+                if (swap != null && old != null && p.points >= old.points && p.tier >= old.tier
+                        && p.percent > old.percent && (replacement[t] == null
+                        || p.percent > replacement[t].percent)) replacement[t] = p;
+            }
+            for (int t = 0; t < 4; t++) {
+                Piece old = worn[t], p = upgrade[t], spare = replacement[t];
+                if (armor != null && p != null && (!armor.setting("only_while_low").asBool()
+                        || (available(mGetHealth != null || fHealth != null, "player health") && playerHealth() > 0))
+                        && armor.shouldEquip(itemId(w.stacks[p.slot]), p.tier, p.points, p.remaining, p.max,
+                        p.unbreakable, old == null ? 0 : old.points, old == null ? 0 : old.remaining,
+                        old == null ? 0 : old.max, old != null && old.unbreakable, VanillaBridge.this)) {
+                    swapArmor(w, p);
+                    return true;
+                }
+                if (swap != null && spare != null && old.percent <= swap.setting("durability_threshold").asInt()
+                        && swap.shouldSwitch(old.percent, spare.percent, true, VanillaBridge.this)) {
+                    swapArmor(w, spare);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void swapArmor(Window w, Piece piece) throws ReflectiveOperationException {
+            int target = 5 + piece.type;
+            if (w.stacks[target] == null) {
+                w.click(piece.slot, 0, 1); // Shift-click into an empty armor slot.
+            } else if (piece.slot >= w.hotbar) {
+                w.click(target, piece.slot - w.hotbar, 2);
+            } else {
+                // Number-key swaps avoid leaving armor on the cursor. Vanilla copies stacks
+                // during a swap, so confirm each local result before the next click.
+                int key = 8;
+                for (int i = 0; i < 9; i++) {
+                    if (w.stacks[w.hotbar + i] == null) { key = i; break; }
+                }
+                Object candidate = w.stacks[piece.slot], old = w.stacks[target];
+                Object hotbarSlot = w.slotList.get(w.hotbar + key);
+                w.click(piece.slot, key, 2);
+                if (!sameItem(candidate, getStack.invoke(hotbarSlot))) return;
+                w.stacks[piece.slot] = getStack.invoke(w.slotList.get(piece.slot));
+                w.click(target, key, 2);
+                if (sameItem(old, getStack.invoke(hotbarSlot))
+                        && sameItem(candidate, getStack.invoke(w.slotList.get(target)))) w.click(piece.slot, key, 2);
+            }
+        }
+    }
+
+    private static String normalizeItem(String raw) {
+        String name = raw.trim().toLowerCase(Locale.ROOT).replace(' ', '_');
+        if (name.startsWith("minecraft:")) name = name.substring(10);
+        if (name.startsWith("item.") || name.startsWith("tile.")) name = name.substring(5);
+        if ("applegold".equals(name) || "goldenapple".equals(name)) return "golden_apple";
+        if ("enderpearl".equals(name)) return "ender_pearl";
+        return name;
+    }
+
+    private static String debuffName(int id) {
+        switch (id) {
+            case 2: return "slowness";
+            case 7: return "harming";
+            case 18: return "weakness";
+            case 19: return "poison";
+            case 20: return "wither";
+            default: return null;
         }
     }
 
@@ -1094,10 +1689,143 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         }
     }
 
-    /** Chunk workers supply only the block state, without a position. */
     @Override
     public void onRenderBlock(Object blockState) {
         if (blockState != null) blockRenderCalls.incrementAndGet();
+        blocks.begin(blockState);
+    }
+
+    @Override
+    public void onRenderBlockPos(Object blockPos) {
+        blocks.finish(blockPos);
+    }
+
+    /** Oldest first, covering this tick and the previous tick, up to 4096 records total. */
+    public List<BlockRecord> blockRecords() {
+        return blocks.snapshot();
+    }
+
+    public static final class BlockRecord {
+        public final int x, y, z;
+        public final String state;
+
+        private BlockRecord(int x, int y, int z, String state) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.state = state;
+        }
+    }
+
+    static final class BlockRecords {
+        private static final int LIMIT = 4096;
+        private final ArrayDeque<BlockRecord> records = new ArrayDeque<>(LIMIT);
+        // Previous tick's records form a prefix of the queue, even after eviction.
+        private int previousCount;
+        private volatile long tick;
+
+        // Each chunk worker receives the two entry hooks in order.
+        private static final class Pending {
+            long tick;
+            String state;
+        }
+
+        private final ThreadLocal<Pending> pending = ThreadLocal.withInitial(Pending::new);
+
+        void begin(Object blockState) {
+            Pending last = pending.get();
+            last.tick = tick;
+            last.state = blockState == null ? null : blockState.getClass().getName();
+        }
+
+        void finish(Object pos) {
+            Pending last = pending.get();
+            String state = last.state;
+            long started = last.tick;
+            last.state = null;
+            if (state == null || pos == null || started != tick) return;
+
+            BlockRecord record;
+            try {
+                record = POSITION_READERS.get(pos.getClass()).read(pos, state);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+                return;
+            }
+            if (record == null) return;
+            synchronized (this) {
+                if (started != tick) return;
+                if (records.size() == LIMIT) {
+                    records.removeFirst();
+                    if (previousCount > 0) previousCount--;
+                }
+                records.addLast(record);
+            }
+        }
+
+        synchronized void nextTick() {
+            tick++;
+            for (int i = 0; i < previousCount; i++) records.removeFirst();
+            previousCount = records.size();
+        }
+
+        synchronized List<BlockRecord> snapshot() {
+            return new ArrayList<>(records);
+        }
+    }
+
+    private interface PositionReader {
+        BlockRecord read(Object pos, String state) throws ReflectiveOperationException;
+    }
+
+    // Cache failures too. A chunk can submit thousands of positions of the same runtime class.
+    private static final ClassValue<PositionReader> POSITION_READERS = new ClassValue<PositionReader>() {
+        @Override
+        protected PositionReader computeValue(Class<?> type) {
+            PositionReader reader = positionReader(type, new NameResolver(NameResolver.Mode.NAMED, null));
+            if (reader == null) {
+                reader = positionReader(type, new NameResolver(NameResolver.Mode.SRG, Mappings.forSrg("1.8.9")));
+            }
+            if (reader == null) {
+                reader = positionReader(type, new NameResolver(NameResolver.Mode.OBF, Mappings.forObf("1.8.9")));
+            }
+            return reader != null ? reader : (pos, state) -> null;
+        }
+    };
+
+    private static PositionReader positionReader(Class<?> type, NameResolver resolver) {
+        // MutableBlockPos overrides Vec3i's getters and can reuse the same object for many blocks.
+        Method x = coordinateGetter(type, resolver, "getX");
+        Method y = coordinateGetter(type, resolver, "getY");
+        Method z = coordinateGetter(type, resolver, "getZ");
+        if (x != null && y != null && z != null) {
+            return (pos, state) -> new BlockRecord((int) x.invoke(pos), (int) y.invoke(pos), (int) z.invoke(pos), state);
+        }
+        // Obfuscated BlockPos constants shadow Vec3i fields. Only trust getters in that namespace.
+        if (resolver.mode() == NameResolver.Mode.OBF) return null;
+        if (resolver.mode() == NameResolver.Mode.SRG) {
+            PositionReader mutable = fieldReader(type, resolver, MUTABLE_POS);
+            if (mutable != null) return mutable;
+        }
+        return fieldReader(type, resolver, VEC3I);
+    }
+
+    private static Method coordinateGetter(Class<?> type, NameResolver resolver, String name) {
+        String mapped = resolver.methodName(VEC3I, name, "()I");
+        Method getter = findMethod(type, mapped, new Class<?>[0]);
+        return getter != null && getter.getReturnType() == int.class && !Modifier.isStatic(getter.getModifiers())
+                ? getter : null;
+    }
+
+    private static PositionReader fieldReader(Class<?> type, NameResolver resolver, String owner) {
+        Field x = findField(type, resolver.fieldName(owner, "x"));
+        Field y = findField(type, resolver.fieldName(owner, "y"));
+        Field z = findField(type, resolver.fieldName(owner, "z"));
+        if (!coordinateField(x) || !coordinateField(y) || !coordinateField(z)) return null;
+        return (pos, state) -> new BlockRecord(x.getInt(pos), y.getInt(pos), z.getInt(pos), state);
+    }
+
+    private static boolean coordinateField(Field field) {
+        return field != null && field.getType() == int.class && !Modifier.isStatic(field.getModifiers());
     }
 
     public int blockRenderCalls() {
@@ -1415,6 +2143,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                         && !((dev.aac.core.modules.LagRangeModule) lagRange).canHit(dist, this)) return;
             }
             if (mClickMouse != null) {
+                if (target == null) applyAutoTool(true);
                 // clickMouse only fires when the vanilla hit cooldown (leftClickCounter) is 0; the
                 // auto clicker's own humanized rate limiter decides when a click happens.
                 if (fLeftClickCounter != null) fLeftClickCounter.setInt(minecraft, 0);
@@ -1432,8 +2161,10 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (mRightClickMouse != null) {
                 if (fRightClickDelayTimer != null) fRightClickDelayTimer.setInt(minecraft, 0);
                 mRightClickMouse.invoke(minecraft);
+                lastRightClickTick = tickCount();
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable failure) {
+            warnInventoryOnce("rightClickMouse", failure);
         }
     }
 

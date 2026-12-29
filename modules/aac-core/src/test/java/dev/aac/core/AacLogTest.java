@@ -4,6 +4,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -58,5 +60,38 @@ class AacLogTest {
         assertTrue(AacLog.tail(2).get(0).contains("[WARN] careful"));
         assertTrue(AacLog.tail(2).get(1).contains("[ERROR] failed | java.lang.IllegalStateException: broken"));
         assertEquals(3, AacLog.tail(20).size());
+    }
+
+    @Test
+    void nologSuppressesWritesAndDoesNotCreateDirectories() throws Exception {
+        String oldNoLog = System.getProperty("aac.nolog");
+        PrintStream oldOut = System.out;
+        PrintStream oldErr = System.err;
+        ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+        ByteArrayOutputStream stderr = new ByteArrayOutputStream();
+        directory = Files.createTempDirectory("aac-log-disabled-test");
+        File file = directory.resolve("not-created").resolve("aac.log").toFile();
+
+        try {
+            System.setProperty("aac.nolog", "TrUe");
+            System.setOut(new PrintStream(stdout));
+            System.setErr(new PrintStream(stderr));
+            AacLog.setFile(file);
+            AacLog.info("hidden info");
+            AacLog.warn("hidden warning");
+            AacLog.error("hidden error", new IllegalStateException("hidden"));
+
+            assertTrue(!file.exists());
+            assertTrue(!file.getParentFile().exists());
+            assertTrue(AacLog.tail(10).isEmpty());
+        } finally {
+            System.setOut(oldOut);
+            System.setErr(oldErr);
+            if (oldNoLog == null) System.clearProperty("aac.nolog");
+            else System.setProperty("aac.nolog", oldNoLog);
+        }
+
+        assertEquals("", stdout.toString("UTF-8"));
+        assertEquals("", stderr.toString("UTF-8"));
     }
 }

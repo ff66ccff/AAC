@@ -22,7 +22,7 @@
 - ClickGUI 支持分类浏览、搜索、启停模块、调整和重置设置、绑定快捷键，以及切换语言和配置档案。
 - HUD 提供 13 个可拖动控件，包括 Clock、Compass、ReachDisplay、DuelInfo 和 Friends。编辑器支持拖动和重置布局，布局保存在 `hud.json`。
 - 配置档案可保存和加载模块开关、设置与按键绑定。切换档案前会自动保存当前档案。
-- [en_us.json](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 和 [zh_cn.json](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json) 各有 438 个顶层键，键名完全一致。99 个模块的 198 个名称和说明键、源码中声明的 133 个设置键均无缺失。
+- [en_us.json](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 和 [zh_cn.json](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json) 各有 441 个顶层键，键名完全一致。99 个模块的 198 个名称和说明键、源码中声明的 136 个设置键均无缺失。
 
 [本地校验记录](VERIFICATION_LOG.md#自动化校验)显示，5 个预设档案、本地化和文档数字校验均通过。模块注册和静态校验无法确认各模块在游戏中的表现，仍需按客户端逐项验证。
 

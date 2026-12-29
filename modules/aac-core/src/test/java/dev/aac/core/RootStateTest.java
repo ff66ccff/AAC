@@ -10,9 +10,12 @@ import dev.aac.api.McVersion;
 import dev.aac.core.game.GameApi;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
+import dev.aac.core.state.Setting;
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Tests the pure registry and command-facing behavior of the process state. */
 class RootStateTest {
@@ -70,12 +73,50 @@ class RootStateTest {
         }
     }
 
+    @Test
+    void disableAllModulesTurnsOffEnabledModulesAndKeepsTheirConfiguration() {
+        RootState state = RootState.get();
+        TestModule enabled = new TestModule("panic_test_enabled");
+        TestModule alreadyDisabled = new TestModule("panic_test_disabled");
+        enabled.addFlag();
+        enabled.setting("flag").setBool(true);
+        enabled.setKeybind(37);
+        enabled.setEnabled(true);
+
+        Map<AacModule, Boolean> previouslyEnabled = new LinkedHashMap<AacModule, Boolean>();
+        for (AacModule module : state.modules().all()) {
+            previouslyEnabled.put(module, Boolean.valueOf(module.isEnabled()));
+        }
+        state.register(enabled);
+        state.register(alreadyDisabled);
+        try {
+            int expectedDisabled = state.modules().enabled().size();
+            assertTrue(enabled.isEnabled());
+            assertFalse(alreadyDisabled.isEnabled());
+
+            assertEquals(expectedDisabled, state.disableAllModules());
+
+            assertTrue(state.modules().enabled().isEmpty());
+            assertEquals(37, enabled.keybind());
+            assertTrue(enabled.setting("flag").asBool());
+            assertFalse(alreadyDisabled.isEnabled());
+        } finally {
+            state.modules().unregister(enabled.id());
+            state.modules().unregister(alreadyDisabled.id());
+            for (Map.Entry<AacModule, Boolean> entry : previouslyEnabled.entrySet()) {
+                entry.getKey().setEnabled(entry.getValue().booleanValue());
+            }
+        }
+    }
+
     private static final class TestModule extends AacModule {
         private final String moduleId;
 
         TestModule(String moduleId) {
             this.moduleId = moduleId;
         }
+
+        void addFlag() { add(Setting.bool("flag", false)); }
 
         @Override public Category category() { return Category.HUD; }
         @Override public String id() { return moduleId; }

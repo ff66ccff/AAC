@@ -183,7 +183,7 @@ CB 的 `CbBridge.chat` 为空且 CB 不拦截聊天，不应在 CB 上执行或�
 
 ## 模块与 i18n 数量核对
 
-**通过：**启动日志 `root started` 显示 `modules=99`；`modules/aac-core/src/main/resources/assets/aac/lang/en_us.json` 和 `zh_cn.json` 各有 438 个顶层翻译键，键集合相同；`.modules` 输出与注册模块数一致。**失败：**日志仍为旧数量、命令列表明显缺项，或任一语言键数不是 438/键集合不一致。排查是否运行了旧 agent JAR，核对 `RootState.start` 注册表初始化与 `modules=modules.all().size()`，再检查两个 JSON 的解析和键集合；语言数量只统计 JSON 中直接定义的键，不把英文回退键重复计数。
+**通过：**启动日志 `root started` 显示 `modules=99`；`modules/aac-core/src/main/resources/assets/aac/lang/en_us.json` 和 `zh_cn.json` 各有 441 个顶层翻译键，键集合相同；`.modules` 输出与注册模块数一致。**失败：**日志仍为旧数量、命令列表明显缺项，或任一语言键数不是 441/键集合不一致。排查是否运行了旧 agent JAR，核对 `RootState.start` 注册表初始化与 `modules=modules.all().size()`，再检查两个 JSON 的解析和键集合；语言数量只统计 JSON 中直接定义的键，不把英文回退键重复计数。
 
 ## 最近实测快照（2026-12-29 17:58）
 

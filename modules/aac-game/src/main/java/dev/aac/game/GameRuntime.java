@@ -63,6 +63,8 @@ public final class GameRuntime implements java.util.function.BiConsumer<String, 
     public void onHook(String name, Object arg) {
         if ("renderBlock".equals(name)) {
             CoreBridge.renderBlock(arg);
+        } else if ("renderBlockPos".equals(name)) {
+            CoreBridge.renderBlockPos(arg);
         } else if ("renderEntity".equals(name)) {
             CoreBridge.renderEntity(arg);
         } else if ("clientTick".equals(name)) {

@@ -182,35 +182,112 @@ class AgentCoreTest {
     @Test
     void worldRenderPlanMapsBlockAndEntityHooksAcrossNamespaces() {
         List<HookPlan.Target> obf = HookPlan.worldRender1889(dev.aac.api.Namespace.OBF);
-        assertEquals(2, obf.size());
+        assertWorldTargets(obf);
         assertEquals("bgd", obf.get(0).owner);
         assertEquals("a", obf.get(0).method);
         assertEquals("(Lalz;Lcj;Ladq;Lbfd;)Z", obf.get(0).descriptor);
-        assertEquals(Hooks.RENDER_BLOCK, obf.get(0).hook);
-        assertEquals(1, obf.get(0).argumentSlot);
-        assertEquals("biu", obf.get(1).owner);
-        assertEquals("a", obf.get(1).method);
-        assertEquals("(Lpk;DDDFFZ)Z", obf.get(1).descriptor);
-        assertEquals(Hooks.RENDER_ENTITY, obf.get(1).hook);
-        assertEquals(1, obf.get(1).argumentSlot);
+        assertEquals("biu", obf.get(2).owner);
+        assertEquals("a", obf.get(2).method);
+        assertEquals("(Lpk;DDDFFZ)Z", obf.get(2).descriptor);
 
         List<HookPlan.Target> srg = HookPlan.worldRender1889(dev.aac.api.Namespace.SRG);
+        assertWorldTargets(srg);
         assertEquals("net/minecraft/client/renderer/BlockRendererDispatcher", srg.get(0).owner);
         assertEquals("func_175018_a", srg.get(0).method);
         assertEquals("(Lnet/minecraft/block/state/IBlockState;Lnet/minecraft/util/BlockPos;Lnet/minecraft/world/IBlockAccess;Lnet/minecraft/client/renderer/WorldRenderer;)Z", srg.get(0).descriptor);
-        assertEquals("net/minecraft/client/renderer/entity/RenderManager", srg.get(1).owner);
-        assertEquals("func_147939_a", srg.get(1).method);
-        assertEquals(Hooks.RENDER_ENTITY, srg.get(1).hook);
+        assertEquals("net/minecraft/client/renderer/entity/RenderManager", srg.get(2).owner);
+        assertEquals("func_147939_a", srg.get(2).method);
 
         List<HookPlan.Target> named = HookPlan.worldRender1889(dev.aac.api.Namespace.NAMED);
+        assertWorldTargets(named);
         assertEquals("renderBlock", named.get(0).method);
         assertEquals(srg.get(0).descriptor, named.get(0).descriptor);
-        assertEquals("doRenderEntity", named.get(1).method);
-        assertEquals("(Lnet/minecraft/entity/Entity;DDDFFZ)Z", named.get(1).descriptor);
+        assertEquals("doRenderEntity", named.get(2).method);
+        assertEquals("(Lnet/minecraft/entity/Entity;DDDFFZ)Z", named.get(2).descriptor);
 
         java.util.Map<String, List<HookSpec>> specs = AacAgent.buildSpecs();
-        assertTrue(specs.get("bgd").stream().anyMatch(s -> Hooks.RENDER_BLOCK.equals(s.hookName)));
+        for (List<HookPlan.Target> plan : Arrays.asList(obf, srg, named)) {
+            HookPlan.Target block = plan.get(0);
+            List<String> names = new ArrayList<>();
+            for (HookSpec spec : specs.get(block.owner)) {
+                if (block.method.equals(spec.methodName) && block.descriptor.equals(spec.descriptor)) {
+                    names.add(spec.hookName);
+                }
+            }
+            assertEquals(Arrays.asList("renderBlock", "renderBlockPos"), names, block.key());
+        }
         assertTrue(specs.get("biu").stream().anyMatch(s -> Hooks.RENDER_ENTITY.equals(s.hookName)));
+    }
+
+    private static void assertWorldTargets(List<HookPlan.Target> targets) {
+        assertEquals(3, targets.size());
+        HookPlan.Target state = targets.get(0);
+        HookPlan.Target pos = targets.get(1);
+        HookPlan.Target entity = targets.get(2);
+        assertEquals(state.owner, pos.owner);
+        assertEquals(state.method, pos.method);
+        assertEquals(state.descriptor, pos.descriptor);
+        for (HookPlan.Target target : targets) assertEquals(HookSpec.Point.ENTRY, target.point);
+        assertEquals(Hooks.RENDER_BLOCK, state.hook);
+        assertEquals(1, state.argumentSlot);
+        assertEquals(Hooks.RENDER_BLOCK_POS, pos.hook);
+        assertEquals(2, pos.argumentSlot);
+        assertEquals(Hooks.RENDER_ENTITY, entity.hook);
+        assertEquals(1, entity.argumentSlot);
+    }
+
+    @Test
+    void patchedBlockEntryDispatchesStateThenPosition() throws Exception {
+        List<HookSpec> specs = new ArrayList<>();
+        // Adapt the planned hooks to the fixture without loading Minecraft classes.
+        for (HookSpec spec : AacAgent.buildSpecs().get("bgd")) {
+            specs.add(new HookSpec("test/Fake", "renderBlock", "(Ljava/lang/Object;Ljava/lang/Object;)V",
+                    spec.point, spec.hookName, spec.hookDescriptor, spec.objectArgs, spec.returnsBoolean));
+        }
+        byte[] patched = BytecodePatcher.patch(minimalRunTickClass(), specs);
+        assertNotNull(patched);
+        Class<?> fixture = new ClassLoader(null) {
+            Class<?> define() {
+                return defineClass("test.Fake", patched, 0, patched.length);
+            }
+        }.define();
+        Object instance = fixture.getDeclaredConstructor().newInstance();
+        Object state = new Object();
+        Object pos = new Object();
+        List<String> calls = new ArrayList<>();
+        List<Object> args = new ArrayList<>();
+        Object previous = System.getProperties().get(Hooks.RUNTIME_KEY);
+        try {
+            Hooks.attach((java.util.function.BiConsumer<String, Object>) (name, arg) -> {
+                calls.add(name);
+                args.add(arg);
+            });
+            fixture.getMethod("renderBlock", Object.class, Object.class).invoke(instance, state, pos);
+            assertEquals(Arrays.asList("renderBlock", "renderBlockPos"), calls);
+            assertSame(state, args.get(0));
+            assertSame(pos, args.get(1));
+        } finally {
+            if (previous == null) Hooks.detach();
+            else System.getProperties().put(Hooks.RUNTIME_KEY, previous);
+        }
+    }
+
+    @Test
+    void directRenderBlockPosDispatchesThePosition() {
+        List<Object> received = new ArrayList<>();
+        Object previous = System.getProperties().get(Hooks.RUNTIME_KEY);
+        try {
+            Hooks.attach((java.util.function.BiConsumer<String, Object>) (name, arg) -> {
+                received.add(name);
+                received.add(arg);
+            });
+            Object pos = new Object();
+            Hooks.renderBlockPos(pos);
+            assertEquals(Arrays.asList("renderBlockPos", pos), received);
+        } finally {
+            if (previous == null) Hooks.detach();
+            else System.getProperties().put(Hooks.RUNTIME_KEY, previous);
+        }
     }
 
     @Test
@@ -350,7 +427,7 @@ class AgentCoreTest {
         return n;
     }
 
-    /** Builds a tiny class {@code test.Fake { public void tick() {} }} without ASM's ClassWriter. */
+    /** Builds test.Fake with tick overloads and a two-argument renderBlock method. */
     private static byte[] minimalRunTickClass() {
         org.objectweb.asm.ClassWriter cw = new org.objectweb.asm.ClassWriter(0);
         cw.visit(org.objectweb.asm.Opcodes.V1_8, org.objectweb.asm.Opcodes.ACC_PUBLIC, "test/Fake", null, "java/lang/Object", null);
@@ -372,6 +449,12 @@ class AgentCoreTest {
         withObject.visitInsn(org.objectweb.asm.Opcodes.RETURN);
         withObject.visitMaxs(0, 2);
         withObject.visitEnd();
+        org.objectweb.asm.MethodVisitor block = cw.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC,
+                "renderBlock", "(Ljava/lang/Object;Ljava/lang/Object;)V", null, null);
+        block.visitCode();
+        block.visitInsn(org.objectweb.asm.Opcodes.RETURN);
+        block.visitMaxs(0, 3);
+        block.visitEnd();
         cw.visitEnd();
         return cw.toByteArray();
     }

@@ -1,6 +1,6 @@
 # CheatBreaker 1.8.9 准星目标字段分析
 
-分析对象：CheatBreaker 1.8.9 build `2026.11.0`，解包类目录 `E:\personal\Temp\opencode\cb_patch`。结论来自 `javap` 静态检查；未运行游戏或构建项目。
+分析对象为 CheatBreaker 1.8.9 build `2026.11.0`，解包类目录为 `E:\personal\Temp\opencode\cb_patch`。前文保留最初对 tick 和渲染循环的分析。后续已从左右键处理方法确认字段，详见文末「实现状态」。
 
 ## 结论
 
@@ -58,3 +58,26 @@ javap -p -c -classpath $root IllIIllIlIllllllllIlIlIlI
 1. 在世界中分别将准星对准空气、方块和实体，记录候选对象及其字段值变化；确认哪个结果对象对应当前准星，并确认只有实体命中状态会提供目标 Entity。由此核实字段名、类型和命中判定，不以字段顺序或单次快照推断。
 2. 让 `target()` 从同一处解析当前准星结果：无实体命中（包括空气、方块、世界或玩家尚未就绪）时返回空；命中实体时返回该实体。`hasTarget()` 与该解析结果保持一致，空结果为 `false`，有效实体目标为 `true`。
 3. 在游戏内逐项验证上述三种准星状态，并检查切换目标、离开世界或返回主菜单后不会残留上一目标。确认 `hasTarget()` 与 `target()` 的空/非空结果一致后，再将实测字段和命中判定补入本文静态证据表；字段名和枚举值仅记录实测结果。
+
+## 实现状态
+
+### 2026.11.0 的静态映射
+
+用 `javap -p -c` 复查 Minecraft 左右键处理方法和命中结果构造器，确认了以下字段。偏移均相对于各自的方法起点。
+
+| 用途 | 字段及声明类型 | 字节码依据 |
+| --- | --- | --- |
+| Minecraft 的准星结果 | `IlIIllIIlllIlllIllllllIlI`，类型 `IlIIIIIlllllIIIIIllIIIllI` | 左键 `IlllllIIlIIIlllIIIllIIIII()` 在 75 读取后判空，在 123、169 再次读取。右键 `IlllIlIIIlIIllIIllIllIllI()` 在 72、104、149 读取同一字段。 |
+| 结果的命中实体 | `IllIIlIlIlllIllIlIlllIlll`，类型 `IllIllIIllllIllIIlIllllIl` | 左键在 172、右键在 152 和 182 读取该字段，并传入实体交互方法。结果类接收 Entity 和位置向量的构造器在 13 将 Entity 参数写入该字段。 |
+| 结果的命中类型 | `IllIIIIllIIlIIIllIIllIlll`，枚举类型 `IlIllllllIllIllIIllIlllll` | 左键在 126 读取，在 129 调用 `ordinal()`。上述实体构造器在 5 读取枚举常量 `IlIIIlIllIlIlIlIlIIIIIIll`，在 8 写入命中类型。带方块坐标的四参数构造器没有写入命中实体。 |
+
+### CbBridge 的 best-effort 读取
+
+- `currentTarget()` 在玩家和世界均可用时才调用 `ensureTargetBinding()`。优先按上表精确绑定两级实例字段，校验内层字段类型。即使准星结果暂时为 null，也能按声明类型绑定。已绑定的字段为空时直接返回无目标，避免误读其他实体引用。
+- 精确绑定失败后，扫描 Minecraft 及父类的实例对象字段，跳过基本类型、String 和实体自身。结果对象非空时检查运行时类，否则检查声明类，沿继承链查找 Entity 或其子类型的实例字段。优先选择包含枚举实例字段的候选。若最高优先级有多个候选或找不到候选，则返回无目标，查询期间最多每秒重试一次。枚举仅用于辅助筛选，不依赖常量顺序。
+- 缓存仅保留反射字段。每次读取当前结果和实体，排除本地玩家自身。无世界、无玩家、无结果或无有效实体时，`hasTarget()` 返回 `false`。现有 `probeFields()` 行为保持不变。
+- `targetName()` 使用 Entity 的 `f_()`，不可读时返回空串。`targetHealth()` 复用已绑定的生命值 getter，未知时返回 `-1`。`targetDistance()` 计算双方实体坐标的三维欧氏距离，无目标或坐标读取失败时返回 `0.0`。距离方法仅在 `CbBridge` 提供，`HudSource` 未声明它。
+
+### 验证范围
+
+`CbBridgeTargetBindingTest` 用纯 Java 伪对象覆盖精确绑定、按声明类型和运行时类型扫描、候选冲突、空值与自身过滤、目标切换、退出世界及属性读取。仍需进入游戏验证。可开启 `-Daac.cbprobe=true` 核对字段，依次瞄准空气、方块、不同实体，再退出世界。检查只有实体命中时出现目标，名称、生命值和距离随目标更新，移开准星或回到主菜单后不残留上一个目标。

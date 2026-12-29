@@ -25,6 +25,7 @@ public final class Hooks {
     public static final String GUI_INPUT = "guiInput";
     public static final String GUI_RENDER = "guiRender";
     public static final String RENDER_BLOCK = "renderBlock";
+    public static final String RENDER_BLOCK_POS = "renderBlockPos";
     public static final String RENDER_ENTITY = "renderEntity";
     public static final String RUNTIME_KEY = "aac.runtime";
     public static final String CHAT_KEY = "aac.chat";
@@ -97,6 +98,11 @@ public final class Hooks {
     /** Entry dispatch from BlockRendererDispatcher#renderBlock with its IBlockState argument. */
     public static void renderBlock(Object blockState) {
         dispatch(RENDER_BLOCK, blockState);
+    }
+
+    /** Entry dispatch from BlockRendererDispatcher#renderBlock with its BlockPos argument. */
+    public static void renderBlockPos(Object pos) {
+        dispatch(RENDER_BLOCK_POS, pos);
     }
 
     /** Entry dispatch from RenderManager#doRenderEntity with its Entity argument. */

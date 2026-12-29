@@ -234,7 +234,11 @@ public final class AacAgent {
             }
             boolean duplicate = false;
             for (HookSpec h : list) {
-                if (h.methodName.equals(target.method) && h.descriptor.equals(target.descriptor)) duplicate = true;
+                if (h.methodName.equals(target.method) && h.descriptor.equals(target.descriptor)
+                        && h.hookName.equals(target.hook)) {
+                    duplicate = true;
+                    break;
+                }
             }
             if (!duplicate) {
                 list.add(new HookSpec(target.owner, target.method, target.descriptor, target.point,

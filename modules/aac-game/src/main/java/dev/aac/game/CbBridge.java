@@ -8,6 +8,7 @@ import dev.aac.core.game.GameApi;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,6 +25,8 @@ import java.util.List;
 public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private static final String CB_MC = "IlIIIlIlIllIllIllIIllIlIl";
     private static final String CB_ENTITY = "IllIllIIllllIllIIlIllllIl";
+    private static final String CB_HIT_RESULT = "IlIIllIIlllIlllIllllllIlI";
+    private static final String CB_ENTITY_HIT = "IllIIlIlIlllIllIlIlllIlll";
     private static final String CB_PLAYER = "IllIIllIlIllllllllIlIlIlI";
     private static final String CB_SETTINGS = "IllIlIlIlIllIlllIIIlIlIll";
     private static final String CB_KEYBIND = "IlIlIIlllIlIIllIlIllIIlII";
@@ -35,6 +38,9 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private Field fPlayer, fWorld, fScreen, fSettings, fFpsCounter;
     private Method mClickMouse, mRightClickMouse, mGetEntityName;
     // Entity / player fields.
+    private Class<?> entityType;
+    private TargetBinding targetBinding;
+    private long nextTargetScan;
     private Field fPosX, fPosY, fPosZ, fYaw, fPitch;
     private Field fSprinting, fHurtTime, fHealthData;
     private Method mSetSprinting, mHealthGetter;
@@ -82,7 +88,10 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         fSettings = field(mcClass, "IlIIIllIIIlllIllIlIIIIlIl");
         mClickMouse = method(mcClass, "IlllllIIlIIIlllIIIllIIIII");
         mRightClickMouse = method(mcClass, "IlllIlIIIlIIllIIllIllIllI");
+        targetBinding = null;
+        nextTargetScan = 0;
         Class<?> entity = classFor(CB_ENTITY);
+        entityType = entity;
         if (entity != null) {
             fPosX = field(entity, "IlIIIlIlIIlllIllIlIIIIllI");
             fPosY = field(entity, "IlllllIIllIIllIIIIIllIIIl");
@@ -310,15 +319,18 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     @Override
     public float playerHealth() {
         Object p = player();
-        if (p == null) return 0f;
+        return p == null ? 0f : readHealth(p, 20f);
+    }
+
+    private float readHealth(Object entity, float fallback) {
         try {
-            if (mHealthGetter != null) {
-                Object v = mHealthGetter.invoke(p);
+            if (mHealthGetter != null && mHealthGetter.getDeclaringClass().isInstance(entity)) {
+                Object v = mHealthGetter.invoke(entity);
                 if (v instanceof Number) return ((Number) v).floatValue();
             }
         } catch (Throwable ignored) {
         }
-        return 20f;
+        return fallback;
     }
 
     @Override
@@ -512,16 +524,130 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         }
     }
 
-    public String targetName() {
+    // Cache only field handles. The client can replace the result on every frame.
+    static final class TargetBinding {
+        final Field result;
+        final Field entityHit;
+
+        TargetBinding(Field result, Field entityHit) {
+            this.result = result;
+            this.entityHit = entityHit;
+        }
+    }
+
+    private void ensureTargetBinding() {
+        if (targetBinding != null || entityType == null) return;
+        long now = System.nanoTime();
+        if (nextTargetScan != 0 && now - nextTargetScan < 0) return;
+        targetBinding = findTargetBinding(minecraft, entityType);
+        // An Object-typed result may still be null on the first in-world frame.
+        nextTargetScan = now + 1_000_000_000L;
+    }
+
+    static TargetBinding findTargetBinding(Object mc, Class<?> entityType) {
+        if (mc == null || entityType == null) return null;
+        // CB 2026.11.0: both mouse button handlers read this pair, even if other
+        // objects (e.g. the renderer) also hold references to entities.
+        Field exact = field(mc.getClass(), CB_HIT_RESULT);
+        if (exact != null && !Modifier.isStatic(exact.getModifiers())) {
+            Field hit = field(exact.getType(), CB_ENTITY_HIT);
+            if (hit != null && !Modifier.isStatic(hit.getModifiers())
+                    && entityType.isAssignableFrom(hit.getType())) {
+                return new TargetBinding(exact, hit);
+            }
+        }
+
+        List<TargetBinding> candidates = new ArrayList<TargetBinding>();
+        List<TargetBinding> withEnum = new ArrayList<TargetBinding>();
+        for (Field outer : allFields(mc.getClass())) {
+            Class<?> type = outer.getType();
+            if (Modifier.isStatic(outer.getModifiers()) || type.isPrimitive() || type == String.class) continue;
+            try {
+                outer.setAccessible(true);
+                Object value = outer.get(mc);
+                if (value != null) type = value.getClass();
+                // The player's own mount/passenger references are not crosshair hits.
+                if (entityType.isAssignableFrom(type)) continue;
+                List<Field> fields = allFields(type);
+                boolean hasEnum = false;
+                for (Field f : fields) {
+                    if (!Modifier.isStatic(f.getModifiers()) && f.getType().isEnum()) hasEnum = true;
+                }
+                for (Field inner : fields) {
+                    if (Modifier.isStatic(inner.getModifiers()) || !entityType.isAssignableFrom(inner.getType())) continue;
+                    inner.setAccessible(true);
+                    TargetBinding binding = new TargetBinding(outer, inner);
+                    candidates.add(binding);
+                    if (hasEnum) withEnum.add(binding);
+                }
+            } catch (Throwable ignored) {
+                // An inaccessible client field must not prevent scanning other fields.
+            }
+        }
+        // Prefer a possible hit-kind enum. Never break ties by field order.
+        List<TargetBinding> best = withEnum.isEmpty() ? candidates : withEnum;
+        return best.size() == 1 ? best.get(0) : null;
+    }
+
+    private Object currentTarget() {
+        Object self = player();
+        if (self == null || mcField(fWorld) == null) return null;
+        ensureTargetBinding();
+        if (targetBinding == null) return null;
+        Object result = mcField(targetBinding.result);
+        if (result == null) return null;
+        if (!targetBinding.entityHit.getDeclaringClass().isInstance(result)) {
+            // An Object-typed field changed runtime class. Recheck it on the next scan.
+            targetBinding = null;
+            return null;
+        }
+        try {
+            Object hit = targetBinding.entityHit.get(result);
+            return hit != self && entityType.isInstance(hit) ? hit : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private String entityName(Object entity) {
+        try {
+            if (entity != null && mGetEntityName != null) {
+                Object v = mGetEntityName.invoke(entity);
+                if (v instanceof String) return (String) v;
+            }
+        } catch (Throwable ignored) {
+        }
         return null;
     }
 
-    public double targetHealth() {
-        return -1.0;
+    @Override
+    public String targetName() {
+        String name = entityName(currentTarget());
+        return name == null ? "" : name;
     }
 
+    @Override
+    public double targetHealth() {
+        return readHealth(currentTarget(), -1f);
+    }
+
+    public double targetDistance() {
+        Object target = currentTarget();
+        Object self = player();
+        if (target == null || self == null || fPosX == null || fPosY == null || fPosZ == null) return 0.0;
+        try {
+            double dx = fPosX.getDouble(target) - fPosX.getDouble(self);
+            double dy = fPosY.getDouble(target) - fPosY.getDouble(self);
+            double dz = fPosZ.getDouble(target) - fPosZ.getDouble(self);
+            return Math.sqrt(dx * dx + dy * dy + dz * dz);
+        } catch (Throwable ignored) {
+            return 0.0;
+        }
+    }
+
+    @Override
     public boolean hasTarget() {
-        return false;
+        return currentTarget() != null;
     }
 
     public List<EspTarget> espTargets() {
@@ -541,14 +667,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 double y = readDouble(fPosY, e);
                 double z = readDouble(fPosZ, e);
                 double dist = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py) + (z - pz) * (z - pz));
-                String name = null;
-                try {
-                    if (mGetEntityName != null) {
-                        Object v = mGetEntityName.invoke(e);
-                        if (v instanceof String) name = (String) v;
-                    }
-                } catch (Throwable ignored) {
-                }
+                String name = entityName(e);
                 boolean isPlayer = false;
                 Class<?> playerType = classFor(CB_PLAYER);
                 if (playerType != null) {

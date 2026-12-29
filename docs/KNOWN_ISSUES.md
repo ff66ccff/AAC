@@ -2,7 +2,7 @@
 
 CB 和 Lunar 在 [2026-12-29 17:58 的复测](VERIFICATION_LOG.md#2026-12-29-1758-cheatbreaker-与-lunar-client-实测记录)中仅验证了注入、桥接、tick 回调和渲染初始化。以下五项问题仍待解决。
 
-经 Python 核对，`Modules.ids()` 列出 99 个唯一模块 ID，`en_us.json` 和 `zh_cn.json` 各有 438 个顶层键，键名完全一致。
+经 Python 核对，`Modules.ids()` 列出 99 个唯一模块 ID，`en_us.json` 和 `zh_cn.json` 各有 441 个顶层键，键名完全一致。
 
 ## 3D 世界渲染尚未完成
 

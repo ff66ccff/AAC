@@ -112,7 +112,7 @@ foreach ($name in 'balanced', 'my-balanced') {
 
 ## 6. 校验仓库预设和语言文件
 
-当前 `Modules.ids()` 登记 99 个模块 ID，中英文语言文件各有 438 个顶层键。在仓库根目录按需运行。只想做一次综合检查时，直接执行第三条即可。
+当前 `Modules.ids()` 登记 99 个模块 ID，中英文语言文件各有 441 个顶层键。在仓库根目录按需运行。只想做一次综合检查时，直接执行第三条即可。
 
 ```sh
 python tools/verify_profiles.py

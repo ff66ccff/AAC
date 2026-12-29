@@ -8,6 +8,7 @@ import dev.aac.core.modules.DuelInfoModule;
 import dev.aac.core.modules.EspTracersModule;
 import dev.aac.core.modules.FriendsModule;
 import dev.aac.core.modules.NametagsModule;
+import dev.aac.core.modules.PanicModule;
 import dev.aac.core.modules.PlayerEspModule;
 import dev.aac.core.modules.RadarModule;
 import dev.aac.core.modules.ReachDisplayModule;
@@ -481,8 +482,19 @@ final class OverlayRenderer {
             for (Integer code : map.keySet()) {
                 int k = code.intValue();
                 if (k == KEY_RSHIFT || k == KEY_ESCAPE) continue;
-                if (keyDown(k)) binds.onKeyDown(k);
+                boolean down = keyDown(k);
+                boolean wasDown = binds.isDown(k);
+                PanicModule panic = null;
+                AacModule registeredPanic = RootState.get().modules().get("panic");
+                if (registeredPanic instanceof PanicModule && registeredPanic.isEnabled()
+                        && registeredPanic.keybind() == k) {
+                    panic = (PanicModule) registeredPanic;
+                }
+                boolean triggerPanic = panic != null && panic.shouldDisableAll(
+                        down, !wasDown, false, RootState.get().game());
+                if (down) binds.onKeyDown(k);
                 else binds.onKeyUp(k);
+                if (triggerPanic) RootState.get().disableAllModules();
             }
         } catch (Throwable ignored) {
         }

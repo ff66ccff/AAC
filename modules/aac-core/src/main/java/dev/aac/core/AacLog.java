@@ -23,13 +23,14 @@ public final class AacLog {
     private static final Object LOCK = new Object();
     private static File file;
     private static int level = 1;
+    private static final String PROP_NO_LOG = "aac.nolog";
 
     private AacLog() {}
 
     public static void setFile(File f) {
         synchronized (LOCK) {
             file = f;
-            if (f != null) {
+            if (f != null && !isDisabled()) {
                 File parent = f.getParentFile();
                 if (parent != null) parent.mkdirs();
             }
@@ -53,11 +54,15 @@ public final class AacLog {
     }
 
     private static void write(String tag, String message) {
+        if (isDisabled()) return;
         String line = "[" + new java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(new java.util.Date())
                 + "] [" + Thread.currentThread().getName() + "] [" + tag + "] " + message + "\n";
         synchronized (LOCK) {
+            if (isDisabled()) return;
             if (file == null) return;
             try {
+                File parent = file.getParentFile();
+                if (parent != null) parent.mkdirs();
                 if (file.length() > MAX_BYTES) rotate();
                 try (Writer w = new OutputStreamWriter(new FileOutputStream(file, true), StandardCharsets.UTF_8)) {
                     w.write(line);
@@ -66,6 +71,10 @@ public final class AacLog {
                 // Logging must never break the game.
             }
         }
+    }
+
+    private static boolean isDisabled() {
+        return "true".equalsIgnoreCase(System.getProperty(PROP_NO_LOG));
     }
 
     private static void rotate() {

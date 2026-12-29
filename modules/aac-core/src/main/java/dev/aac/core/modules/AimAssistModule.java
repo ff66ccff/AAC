@@ -37,6 +37,8 @@ public final class AimAssistModule extends AacModule {
     private static final double MAX_PITCH = 90.0;
 
     private final Setting speed = add(Setting.number("speed", 120.0, 30.0, 600.0, 5.0));
+    private final Setting smoothSpeed = add(Setting.number("smooth_speed", 0.5, 0.05, 1.0, 0.05));
+    private final Setting maxStep = add(Setting.number("max_step", 10.0, 0.5, 180.0, 0.5));
     private final Setting smoothness = add(Setting.number("smoothness", 0.65, 0.0, 1.0, 0.05)
             .visibleWhen(() -> this.humanize.asMode() == HUMANIZE_HUMAN));
     private final Setting range = add(Setting.number("range", 25.0, 5.0, 180.0, 1.0));
@@ -47,6 +49,7 @@ public final class AimAssistModule extends AacModule {
     private final Setting stickyTicks = add(Setting.number("sticky_ticks", 8, 0, 100, 1));
 
     private final TargetSwitchModel switchModel = new TargetSwitchModel();
+    private final AimSmoothingModel smoothingModel = new AimSmoothingModel();
     private String targetId;
     private TargetProvider provider;
     private final Rng rng = new Rng();
@@ -176,9 +179,9 @@ public final class AimAssistModule extends AacModule {
             }
             double sampleTime = (tick - pathTick) * TICK_SECONDS;
             double[] sample = path.sample(sampleTime);
-            game.setYaw((float) Jitter.wrapDegrees(sample[0]));
+            setSmoothedYaw(game, sample[0]);
             if (vertical.asBool()) {
-                game.setPitch((float) Jitter.clamp(sample[1], -MAX_PITCH, MAX_PITCH));
+                setSmoothedPitch(game, sample[1]);
             }
             if (path.isFinished(sampleTime)) path = null;
         }
@@ -194,19 +197,33 @@ public final class AimAssistModule extends AacModule {
     }
 
     private void moveLinear(GameApi game, double yawErr, double pitchErr, double distance) {
+        smoothingModel.setSpeed(smoothSpeed.asNumber());
+        smoothingModel.setMaxStepDegrees(maxStep.asNumber());
         double maxStep = speed.asNumber() * TICK_SECONDS;
         if (distance <= maxStep) {
-            game.setYaw((float) Jitter.wrapDegrees(targetYaw));
+            setSmoothedYaw(game, targetYaw);
             if (vertical.asBool()) {
-                game.setPitch((float) Jitter.clamp(targetPitch, -MAX_PITCH, MAX_PITCH));
+                setSmoothedPitch(game, targetPitch);
             }
             return;
         }
         double fraction = maxStep / distance;
-        game.setYaw((float) Jitter.wrapDegrees(game.yaw() + yawErr * fraction));
+        setSmoothedYaw(game, game.yaw() + yawErr * fraction);
         if (vertical.asBool()) {
-            game.setPitch((float) Jitter.clamp(game.pitch() + pitchErr * fraction, -MAX_PITCH, MAX_PITCH));
+            setSmoothedPitch(game, game.pitch() + pitchErr * fraction);
         }
+    }
+
+    private void setSmoothedYaw(GameApi game, double target) {
+        smoothingModel.setSpeed(smoothSpeed.asNumber());
+        smoothingModel.setMaxStepDegrees(maxStep.asNumber());
+        game.setYaw((float) smoothingModel.stepTowards(game.yaw(), target));
+    }
+
+    private void setSmoothedPitch(GameApi game, double target) {
+        smoothingModel.setSpeed(smoothSpeed.asNumber());
+        smoothingModel.setMaxStepDegrees(maxStep.asNumber());
+        game.setPitch((float) Jitter.clamp(smoothingModel.stepTowards(game.pitch(), target), -MAX_PITCH, MAX_PITCH));
     }
 
     private void snap(GameApi game, double yawErr, double pitchErr) {

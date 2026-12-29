@@ -2,11 +2,14 @@ package dev.aac.game;
 
 import dev.aac.core.RootState;
 import dev.aac.core.command.CommandParser;
+import dev.aac.core.game.GameApi;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -73,6 +76,64 @@ class ChatCommandHookTest {
     }
 
     @Test
+    void helpCommandSendsFeedbackWithoutRecursing() {
+        RootState state = RootState.get();
+        GameApi previous = state.game();
+        RecordingGameApi fake = new RecordingGameApi();
+        state.setGameApi(fake);
+        try {
+            assertTrue(state.handleChatMessage(".help"));
+            assertEquals(1, fake.sent.size());
+            String feedback = fake.sent.get(0);
+            assertFalse(feedback.startsWith("."));
+            assertFalse(state.handleChatMessage(feedback));
+            assertEquals(1, fake.sent.size());
+        } finally {
+            state.setGameApi(previous);
+        }
+    }
+
+    @Test
+    void ordinaryChatDoesNotSendFeedback() {
+        RootState state = RootState.get();
+        GameApi previous = state.game();
+        RecordingGameApi fake = new RecordingGameApi();
+        state.setGameApi(fake);
+        try {
+            assertFalse(state.handleChatMessage("hello"));
+            assertTrue(fake.sent.isEmpty());
+        } finally {
+            state.setGameApi(previous);
+        }
+    }
+
+    @Test
+    void repeatedHelpCommandsDoNotLeaveChatHandlingSet() {
+        RootState state = RootState.get();
+        GameApi previous = state.game();
+        RecordingGameApi fake = new RecordingGameApi();
+        state.setGameApi(fake);
+        try {
+            assertTrue(state.handleChatMessage(".help"));
+            assertTrue(state.handleChatMessage(".help"));
+            assertTrue(state.handleChatMessage(".help"));
+            assertEquals(3, fake.sent.size());
+        } finally {
+            state.setGameApi(previous);
+        }
+    }
+
+    @Test
+    void installedChatFunctionReturnsFalseForNull() {
+        CoreBridge.install(null);
+        Object prop = System.getProperties().get("aac.chat");
+        assertTrue(prop instanceof Function);
+        @SuppressWarnings("unchecked")
+        Function<String, Boolean> fn = (Function<String, Boolean>) prop;
+        assertFalse(fn.apply(null).booleanValue());
+    }
+
+    @Test
     void parserRecognizesDotPrefix() {
         CommandParser.Parsed parsed = CommandParser.parse(".toggle sprint", '.');
         assertEquals("toggle", parsed.label);
@@ -89,5 +150,34 @@ class ChatCommandHookTest {
         Field field = CoreBridge.class.getDeclaredField("installed");
         field.setAccessible(true);
         field.setBoolean(null, value);
+    }
+
+    private static final class RecordingGameApi implements GameApi {
+        private final List<String> sent = new ArrayList<String>();
+
+        @Override public boolean inGame() { return true; }
+        @Override public boolean inWorld() { return true; }
+        @Override public double playerX() { return 0.0D; }
+        @Override public double playerY() { return 0.0D; }
+        @Override public double playerZ() { return 0.0D; }
+        @Override public float yaw() { return 0.0F; }
+        @Override public float pitch() { return 0.0F; }
+        @Override public void setYaw(float value) { }
+        @Override public void setPitch(float value) { }
+        @Override public float playerHealth() { return 20.0F; }
+        @Override public int playerHurtTime() { return 0; }
+        @Override public boolean isSprinting() { return false; }
+        @Override public void setSprinting(boolean value) { }
+        @Override public boolean attackKeyDown() { return false; }
+        @Override public boolean useKeyDown() { return false; }
+        @Override public boolean forwardKeyDown() { return false; }
+        @Override public boolean jumpKeyDown() { return false; }
+        @Override public void leftClick() { }
+        @Override public void rightClick() { }
+        @Override public int fps() { return 60; }
+        @Override public long tickCount() { return 0L; }
+        @Override public void chat(String text) { }
+        @Override public void notify(String text) { }
+        @Override public void sendChat(String text) { sent.add(text); }
     }
 }

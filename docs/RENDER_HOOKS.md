@@ -138,3 +138,15 @@ Select-String -LiteralPath $tables -CaseSensitive -Pattern $patterns |
 ## Agent 侧实现状态
 
 `aac-agent` 已为 1.8.9 Vanilla/Forge 增加 `renderBlock`（`BlockRendererDispatcher#renderBlock`）和 `renderEntity`（`RenderManager#doRenderEntity`）两个 `ENTRY` hook，并按 OBF、SRG、NAMED 映射选择运行时 owner、方法名和描述符。内联分发分别传入 `IBlockState` 与 `Entity` 参数；绘制层尚未接入，Xray 过滤、Chams 状态控制及各类世界标记仍待后续实现。
+
+### `renderBlock` / `renderBlockPos` / `renderEntity`
+
+OBF、SRG、NAMED 三套计划现均注册以下三个 `ENTRY` hook。每次进入 `BlockRendererDispatcher#renderBlock`，Agent 在原方法体执行前依次向 `aac.runtime` 分发两次通知。
+
+| Hook | 目标方法 | 局部变量槽与参数 |
+| --- | --- | --- |
+| `renderBlock` | `BlockRendererDispatcher#renderBlock` | 槽 1，`IBlockState` |
+| `renderBlockPos` | 同一次 `BlockRendererDispatcher#renderBlock` 调用 | 槽 2，`BlockPos` |
+| `renderEntity` | `RenderManager#doRenderEntity` | 槽 1，`Entity` |
+
+`AacAgent.add` 现按 owner、方法名、描述符和 hook 名去重。`BytecodePatcher.visitCode` 按注册顺序逐个分发，每次仍只传一个对象。区块重建可能并行执行，状态和位置的先后顺序只对同一线程上的同一次调用成立。这些通知不改变原方法的返回值。

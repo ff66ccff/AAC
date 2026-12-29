@@ -43,6 +43,7 @@ class AimAssistModuleTest {
         });
         m.setting("humanize").setMode("NONE");
         m.setting("reaction").setNumber(0);
+        m.setting("smooth_speed").setNumber(1.0);
         m.setEnabled(true);
         advance(g, m, 1);
         assertEquals(2.0, g.yaw, EPS);
@@ -122,6 +123,7 @@ class AimAssistModuleTest {
         m.setting("humanize").setMode("NONE");
         m.setting("reaction").setNumber(0.0);
         m.setting("speed").setNumber(120.0);
+        m.setting("smooth_speed").setNumber(1.0);
         m.setting("range").setNumber(90.0);
         advance(g, m, 1);
         assertEquals(6.0, g.yaw, 1e-3, "one tick at 120 deg/s is 6 degrees");
@@ -129,6 +131,41 @@ class AimAssistModuleTest {
         assertEquals(12.0, g.yaw, 1e-3);
         advance(g, m, 20);
         assertEquals(30.0, g.yaw, 0.05);
+    }
+
+    @Test
+    void smoothingSettingsLimitTheRotationStep() {
+        FakeGame g = new FakeGame();
+        AimAssistModule m = enabled(30.0, 0.0);
+        m.setting("humanize").setMode("NONE");
+        m.setting("reaction").setNumber(0.0);
+        m.setting("range").setNumber(90.0);
+        m.setting("smooth_speed").setNumber(1.0);
+        m.setting("max_step").setNumber(2.0);
+        advance(g, m, 1);
+        assertEquals(2.0, g.yaw, 1e-3);
+    }
+
+    @Test
+    void defaultSmoothSpeedInterpolatesTowardCandidateAngle() {
+        FakeGame g = new FakeGame();
+        AimAssistModule m = enabled(30.0, 0.0);
+        m.setting("humanize").setMode("NONE");
+        m.setting("reaction").setNumber(0.0);
+        m.setting("range").setNumber(90.0);
+        advance(g, m, 1);
+        assertEquals(3.0, g.yaw, 1e-3);
+    }
+
+    @Test
+    void terminalSnapReachesTargetWhenAlreadyInsideStopThreshold() {
+        FakeGame g = new FakeGame();
+        AimAssistModule m = enabled(0.03, 0.02);
+        advance(g, m, 1);
+        assertEquals(0.03, g.yaw, 1e-6);
+        assertEquals(0.02, g.pitch, 1e-6);
+        assertEquals(0.0, m.currentError()[0], 0.0);
+        assertEquals(0.0, m.currentError()[1], 0.0);
     }
 
     @Test
@@ -187,6 +224,7 @@ class AimAssistModuleTest {
         m.setting("humanize").setMode("NONE");
         m.setting("reaction").setNumber(0.0);
         m.setting("range").setNumber(180.0);
+        m.setting("smooth_speed").setNumber(1.0);
         advance(g, m, 30);
         assertEquals(10.0, g.yaw, 1e-3);
         final double[] next = new double[] {-15.0, 4.0};
@@ -203,6 +241,7 @@ class AimAssistModuleTest {
         AimAssistModule m = enabled(-175.0, 0.0);
         m.setting("humanize").setMode("NONE");
         m.setting("reaction").setNumber(0.0);
+        m.setting("smooth_speed").setNumber(1.0);
         advance(g, m, 30);
         assertTrue(Math.abs(g.yaw - (-175.0f)) <= 0.05 || Math.abs(g.yaw - 185.0f) <= 0.05,
                 "yaw did not wrap toward target: " + g.yaw);

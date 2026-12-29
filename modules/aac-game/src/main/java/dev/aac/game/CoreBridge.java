@@ -15,6 +15,7 @@ public final class CoreBridge {
         /** Called from the GuiIngame overlay hook with the GuiIngame instance. */
         default void renderOverlay(Object guiIngame) {}
         default void onRenderBlock(Object blockState) {}
+        default void onRenderBlockPos(Object blockPos) {}
         default void onRenderEntity(Object entity) {}
     }
 
@@ -116,6 +117,15 @@ public final class CoreBridge {
         if (blockState == null || !(a instanceof Adapter)) return;
         try {
             ((Adapter) a).onRenderBlock(blockState);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void renderBlockPos(Object blockPos) {
+        Object a = adapter;
+        if (blockPos == null || !(a instanceof Adapter)) return;
+        try {
+            ((Adapter) a).onRenderBlockPos(blockPos);
         } catch (Throwable ignored) {
         }
     }
