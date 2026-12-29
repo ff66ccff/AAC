@@ -131,6 +131,24 @@ class AgentCoreTest {
             calls.add(name + ":" + (arg == null ? "null" : arg.getClass().getSimpleName()));
         });
         try {
+            // Also verify the patched method kept the class schema (no added methods/fields):
+            // retransformClasses only accepts method body edits, so the class must not declare
+            // any helper method.
+            boolean hasHelper = false;
+            for (java.lang.reflect.Method m : Class.forName("test.Fake", false, new ClassLoader(null) {
+                @Override
+                protected Class<?> findClass(String name) throws ClassNotFoundException {
+                    if ("test.Fake".equals(name)) return defineClass(name, patched, 0, patched.length);
+                    throw new ClassNotFoundException(name);
+                }
+            }).getDeclaredMethods()) {
+                if (m.getName().contains("dispatch") || m.getName().contains("aac")) hasHelper = true;
+            }
+            assertFalse(hasHelper);
+        } catch (ClassNotFoundException impossible) {
+            throw new AssertionError(impossible);
+        }
+        try {
             ClassLoader loader = new ClassLoader(null) {
                 @Override
                 protected Class<?> findClass(String name) throws ClassNotFoundException {
@@ -157,7 +175,7 @@ class AgentCoreTest {
     private static int countHookRefs(byte[] bytes) {
         String s = new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1);
         int n = 0, i = 0;
-        String needle = BytecodePatcher.DISPATCH;
+        String needle = BytecodePatcher.RUNTIME_KEY;
         while ((i = s.indexOf(needle, i)) >= 0) {
             n++;
             i += needle.length();

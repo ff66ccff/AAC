@@ -45,7 +45,12 @@ public final class AacAgent {
 
     public static void agentmain(String args, Instrumentation inst) {
         install(inst, args, "hot-inject");
-        exposeToGameLoaders(inst);
+        // Lunar's Genesis loader bakes every class it can see from its class path; since the
+        // injected hooks are self-contained and the bridge loads through bootstrap, there is
+        // no reason to expose the agent jar to that loader.
+        if (!lunarHost) {
+            exposeToGameLoaders(inst);
+        }
     }
 
     /** Self location as a jar file, or null when running from an exploded directory. */
@@ -142,8 +147,10 @@ public final class AacAgent {
             transformer = t;
             inst.addTransformer(t, true);
             AgentLog.info("plan: " + describe(specs));
-            t.retransformLoaded(inst);
+            // Publish the runtime first: patched methods call System.getProperties().get("aac.runtime")
+            // and dispatch to it as a BiConsumer, so the property must never be missing.
             dev.aac.game.GameBootstrap.attachToAgent();
+            t.retransformLoaded(inst);
             AgentLog.info("AAC agent installed (" + mode + "), retransformable=" + inst.isRetransformClassesSupported());
         } catch (Throwable t) {
             AgentLog.error("agent install failed", t);
