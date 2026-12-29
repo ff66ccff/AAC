@@ -94,13 +94,47 @@ CB 的 `fillArmor()` 和 `fillPotions()` 每次先清空模型，再通过上述
 
 `OverlayRenderer` 由 bridge 的渲染回调驱动，使用游戏字体（CB 使用其自带字体）和 GL11 正交投影绘制。`render()`/`drawFrame()` 处理绘制入口与帧状态；`drawHudInternal()` 组织常规 HUD，`drawClickGui()` 绘制 ClickGUI，`drawHudEditor()` 复用 HUD 绘制并显示可拖动边框。HUD 编辑器支持拖动和右键重置布局，布局保存在 `${user.home}/.aac/hud.json`（若设置 `aac.home`，则使用该目录下的 `hud.json`）。
 
-HUD 使用 13 个注册控件。`drawHudInternal()` 通过 `visibleWidgets(state.modules(), editor)` 取得可见性谓词，该方法实际调用 `HudVisibilityModel.visible(widgetId, editor, enabled)`：正常模式按模块开关门控，编辑器模式放行控件以便预览和拖动。控件与门控模块为：`watermark→watermark`、`coords→coords_fps`、`arraylist→text_gui`、`potions→potion_status`、`armor→armor_status`、`target_info→target_indicator`、`radar→radar`、`keystrokes→keystrokes`、`clock→clock`、`compass→compass`、`reach_display→reach_display`、`duel_info→duel_info`、`friends→friends`。其中 `clock` 由 `ClockModule` 控制，`drawExtraHudWidgets()` 调用 `clockText()`，再由 `HudClockModel` 按模块设置和系统时区格式化时间。
+#### HUD 控件与门控
 
-HUD 与 ESP 的当前流程是：bridge 的 overlay 回调 → `OverlayRenderer.render()` → 建立 2D 绘制状态 → `updateHudModels()` 从 `HudSource` 更新护甲、药水和目标模型 → 按 `HudVisibilityModel` 的 13 项映射绘制注册控件。普通模式要求对应模块启用；编辑器模式放行映射内的已知控件，未知 ID 始终隐藏。独立 ESP 不属于这 13 个 HUD 控件，也不受其门控。
+玩家进入世界后，`render()` 先调用 `updateHudModels()` 从 `HudSource` 更新护甲、药水和目标信息，再判断是否调用 `drawFrame()`。`drawHudInternal()` 通过 `visibleWidgets()` 调用 `HudVisibilityModel.visible()`，按下表检查 13 个注册控件。正常模式要求对应模块已启用。编辑器允许预览和拖动已知控件，实际内容仍取决于游戏状态和数据源。两种模式都隐藏未知 ID。
 
-当前 `drawEsp()` 分别读取已启用的 `tracers`、`player_esp` 和 `nametags`：`tracers` 通过距离与玩家类型过滤后绘制方框和从屏幕底部中心发出的连线；`player_esp` 按自身距离、玩家类型筛选并在 `drawBox()` 为真时绘制方框；`nametags` 控制名称与可用生命值文字。三者均关闭时不取实体快照。`tracers.shouldDraw()` 的视线参数目前固定传 `true`，所以 `through_walls` 设置不影响此路径；`player_esp` 的轮廓模式、独立 tracer 与比例设置也未由该绘制路径采用。名称标签使用 `NametagScaleModel.alpha()` 在 32–64 格间淡出，但没有调用 `scale()`，因此当前没有按距离改变文字大小；`NametagsModule.lines()` 及其距离文本选项也未用于这里拼接的名称/血量标签。
+| 控件 ID | 门控模块 ID |
+| --- | --- |
+| `watermark` | `watermark` |
+| `coords` | `coords_fps` |
+| `arraylist` | `text_gui` |
+| `potions` | `potion_status` |
+| `armor` | `armor_status` |
+| `target_info` | `target_indicator` |
+| `radar` | `radar` |
+| `keystrokes` | `keystrokes` |
+| `clock` | `clock` |
+| `compass` | `compass` |
+| `reach_display` | `reach_display` |
+| `duel_info` | `duel_info` |
+| `friends` | `friends` |
 
-通过模块筛选后，所有候选还会由 `espVisible()` 和 `RenderCullingModel` 剔除超过 64 格、位于相机后方或近裁剪面以内的目标，再由 `CameraMath` 构造视图/投影矩阵，并由 `EspModel.projectBox()` 检查投影框。框、连线和标签都依赖有效投影框。Radar 独立从同一目标快照计算附近点。整体是屏幕空间覆盖层投影，不是世界渲染 hook，也不改写区块网格或实体模型渲染阶段。
+绘制时钟时，`drawExtraHudWidgets()` 调用 `clockText()` 获取时间文本。`clockText()` 使用 `HudClockModel`，按 `ClockModule` 的 `mode` 设置和系统默认时区格式化时间。
+
+#### ESP 渲染流程
+
+`drawHudInternal()` 在目标信息之后、雷达之前调用 `drawEsp()`。ESP 独立于 13 个 HUD 控件，编辑器也不会绕过 ESP 模块开关。`tracers`、`player_esp` 和 `nametags` 都关闭时，`drawEsp()` 直接返回。
+
+1. `drawEsp()` 从 `HudSource.espTargets()` 取得 `EspTarget` 快照列表。列表非空时，`CameraMath` 根据眼位、相机朝向、视场角和画面宽高比构造视图矩阵和透视投影矩阵。
+2. 对每个目标，`espVisible()` 调用 `RenderCullingModel.inRange()` 和 `inFront()`，剔除距眼位超过 64 格、位于相机后方或未达到近裁剪面（0.05 格）的目标。
+3. `espGeometry()` 决定是否画框和连线，`nametagColor()` 独立决定标签颜色和透明度。只要有内容要画，`EspModel.projectBox()` 就用上述矩阵将实体包围盒投影到屏幕。每个目标只投影一次，框、连线和标签共用结果，投影框无效时全部跳过。
+
+- `tracers` 按距离和 `players_only` 筛选目标，画框并从屏幕底部中央连线到框中心。`shouldDraw()` 的视线参数固定为 `true`，因此 `through_walls` 不影响这条路径。
+- `player_esp` 在 `tracers` 未选中该目标时按自身的距离和 `players_only` 设置筛选。默认只为玩家画框。`drawBox()` 在 `BOX` 和 `BOTH` 模式下返回 `true`，此时才画框。该路径未绘制轮廓，也未读取 `player_esp` 的 `tracers` 和 `scale` 设置。
+- `nametags` 可独立显示标签。目标名称非空且距离大于 0 时，标签在投影框上方居中显示名称，生命值大于 0 时追加血量。`drawEsp()` 直接拼接文字，未调用 `NametagsModule.lines()`。
+
+`NametagScaleModel.scale()` 默认在 4 至 32 格间将缩放比例从 1.5 线性降至 0.5。当前渲染器只调用该模型的 `alpha()`，标签字号不随距离变化。`nametagColor()` 将 32 至 64 格间的线性淡出系数与模块颜色的 alpha 相乘，结果低于 4 时跳过标签。
+
+#### Radar 控件
+
+`drawRadar()` 读取 `RadarModule` 的设置。`radarSize()` 将注册表中的默认宽度 64 像素乘以 `scale`，四舍五入得到控件边长。`mode` 决定背景和边框为圆形（`CIRCLE`）或方形（`SQUARE`）。
+
+雷达单独调用 `HudSource.espTargets()`，无需 ESP 的屏幕投影。模块启用时，`RadarModule.blip()` 按 `players` 和 `mobs` 筛选玩家与非玩家目标。`RadarModel.blip()` 按水平距离和 `range` 过滤目标，并根据相机偏航角计算相对方位。`RadarModel.blipPosition()` 将方位和归一化距离换算为雷达上的点位，正前方朝上。模块关闭时，编辑器仍按这些设置预览雷达，模块开关保持不变。
 
 ### 目标选择与按键冲突模型
 
