@@ -181,8 +181,8 @@ public final class AacAgent {
         add(specs, HookPlan.vanilla1889(Namespace.SRG));
         // Lunar: official names (runTick) and GuiScreen#handleInput
         add(specs, HookPlan.lunar1889());
-        // Known CheatBreaker class (tick method is resolved by CBResolver at class load).
-        add(specs, HookPlan.cheatbreaker1889("IllIlIIllIIIlllIlIlIlIlll", null, "()V"));
+        // CheatBreaker: fully obfuscated names resolved from the shipped patch jar.
+        add(specs, HookPlan.cheatbreaker1889());
         return specs;
     }
 

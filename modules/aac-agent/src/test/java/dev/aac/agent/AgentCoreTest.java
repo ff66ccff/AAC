@@ -21,6 +21,24 @@ class AgentCoreTest {
         assertEquals(dev.aac.api.Environment.VANILLA, HookPlan.detectEnvironment(vanilla));
         List<String> optifine = Arrays.asList("net.minecraft.client.Minecraft", "optifine.OptiFineClassTransformer", "Config");
         assertEquals(dev.aac.api.Environment.OPTIFINE, HookPlan.detectEnvironment(optifine));
+        List<String> cb = Arrays.asList("Start", "net.minecraft.client.main.Main", "IlIIIlIlIllIllIllIIllIlIl");
+        assertEquals(dev.aac.api.Environment.CHEATBREAKER, HookPlan.detectEnvironment(cb));
+        // Vanilla also has net.minecraft.client.main.Main, but no Start class.
+        List<String> vanillaMain = Arrays.asList("net.minecraft.client.main.Main", "ave");
+        assertEquals(dev.aac.api.Environment.VANILLA, HookPlan.detectEnvironment(vanillaMain));
+    }
+
+    @Test
+    void cheatbreakerPlanTargetsObfTickAndGameLoop() {
+        List<HookPlan.Target> t = HookPlan.cheatbreaker1889();
+        assertEquals(2, t.size());
+        assertEquals("IlIIIlIlIllIllIllIIllIlIl", t.get(0).owner);
+        assertEquals("IlIIlIllIlIIIlIlIlllllIlI", t.get(0).method);
+        assertEquals("()V", t.get(0).descriptor);
+        assertEquals(Hooks.CLIENT_TICK, t.get(0).hook);
+        assertEquals("IlIIlIIIllIIIlIllIIllIIlI", t.get(1).method);
+        assertEquals(Hooks.CLIENT_RENDER, t.get(1).hook);
+        assertTrue(AacAgent.buildSpecs().containsKey(HookPlan.CB_MC_CLASS));
     }
 
     @Test

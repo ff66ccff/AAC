@@ -19,14 +19,14 @@ AAC 是面向 Java 版 Minecraft 的跨版本热注入层，以 ghost client 风
 
 ## 当前状态
 
-**M0 工程骨架已完成。** 映射解析、i18n、模块状态与档案、humanization 数学层和 launcher 均有单测。1.8.9 注入的实测范围如下；CheatBreaker 正在收尾，具体功能模块与 GUI/HUD 仍在开发。
+**M0 工程骨架已完成。** 映射解析、i18n、模块状态与档案、humanization 数学层、首批功能模块（瞄准/连点/疾跑/W-Tap 等纯逻辑）与 launcher 均有单测。1.8.9 注入的实测范围如下；GUI/HUD 渲染层与真机模块接入仍在开发。
 
 | 客户端 | 1.8.9 | 其他版本 |
 | --- | --- | --- |
 | Lunar Client | ✅ `premain` | 规划，未实测 |
 | Forge + OptiFine | ✅ `premain`、热 attach | 规划，未实测 |
 | Vanilla（官方） | ✅ `premain`、热 attach | 规划，未实测 |
-| CheatBreaker | 🚧 注入适配收尾中 | 规划，未实测 |
+| CheatBreaker | ✅ `premain`、热 attach（2026.11.0 构建，见 docs/CB_FINDINGS.md） | 规划，未实测 |
 | Fabric | — 未验证 | 规划，未实测 |
 
 ✅ 表示相应注入方式已实测，不表示所有模块可用。其他版本按 [路线图](docs/ROADMAP.md) 分阶段接入，规划范围为 1.7.10–26.x。
@@ -184,7 +184,7 @@ The M0 foundation is complete. Mapping, localization, module state and profiles,
 | Lunar Client | ✅ Tested with `premain` | Planned, untested |
 | Forge + OptiFine | ✅ Tested with `premain` and hot attach | Planned, untested |
 | Vanilla | ✅ Tested with `premain` and hot attach | Planned, untested |
-| CheatBreaker | 🚧 Injection integration in progress | Planned, untested |
+| CheatBreaker | ✅ Tested with `premain` and hot attach (build 2026.11.0, see docs/CB_FINDINGS.md) | Planned, untested |
 | Fabric | — Not verified | Planned, untested |
 
 The [roadmap](docs/ROADMAP.md) targets 1.7.10–26.x. The [feature matrix](docs/FEATURE_MATRIX.md) tracks planned coverage separately from client compatibility.

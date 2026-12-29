@@ -28,13 +28,11 @@ import struct
 import zipfile
 
 # Manually identified on CB 2026.11.0 (hash 2490f1a84e2c147dcc83c962bcfc3fcc).
-# Class name -> role (see comment in docstring).
+# Class name -> role (see docs/CB_FINDINGS.md for the verified identities).
 KNOWN_CLASSES = {
-    'IllIlIIllIIIlllIlIlIlIlll': 'Minecraft',
-    'IlIIIlIlIllIllIllIIllIlIl': 'CheatBreakerClient(entry point)',
-    'IlllllIIIlIlIlIlIIlllIlIl': 'GuiScreen(?)',
-    'IlIIlllllIlIllIIIlIIIIIll': 'GuiIngame(?)',
-    'IllllIIIIlIIIlIlIlIlllIIl': 'EntityRenderer(?)',
+    'IlIIIlIlIllIllIllIIllIlIl': 'Minecraft (runTick=IlIIlIllIlIIIlIlIlllllIlI, runGameLoop=IlIIlIIIllIIIlIllIIllIIlI)',
+    'IllllIIIIlIIIlIlIlIlllIIl': 'EntityRenderer',
+    'IllIlIIllIIIlllIlIlIlIlll': 'static utility class (NOT Minecraft; earlier guess was wrong)',
     'Start': 'Start',
 }
 

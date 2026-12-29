@@ -31,7 +31,7 @@ AAC 把客户端差异留在注入、映射和游戏桥接层。核心模块只�
 - **同名类可能是不同类型。** 类的身份还取决于定义它的加载器。bootstrap append 让可委派到 bootstrap 的游戏类解析 `Hooks`；如果客户端加载器仍定义自己的副本，`"aac.runtime"` 让各副本可转发到同一个对象。跨加载器入口传 `Object`，`CoreBridge` 用 Minecraft 实例的加载器查找桥接，避免把不同加载器的类强制转换为同一类型。
 - **改 `java.class.path` 不会重建已有加载器。** 冷启动时 `premain` 默认把 agent JAR 追加到该属性，供随后从该属性建立搜索路径的宿主（如 Lunar Genesis）读取。可用 `-Daac.extendClassPath=false` 关闭。
 - **Lunar 的 GenesisClassLoader / IchorClassLoader 会建立自己的索引。** 热注入时 `exposeToGameLoaders` 扫描已定义游戏类的候选 `URLClassLoader`，去重后尝试调用公开的 `addURL`。这是兼容性尝试；Lunar 1.8.9 目前只确认了 `premain`。
-- **CheatBreaker 的启动链是 `Start → Main`。** `Start` 是引导入口；不能用它或启动命令里的 `Main` 代替实际持有 tick 的游戏类。要核对目标构建中游戏类的 owner、成员和定义它的加载器。CB 的探测、tick 计划和桥接尚未全部接通。
+- **CheatBreaker 的启动链是 `Start → Main`。** `Start` 是引导入口；不能用它或启动命令里的 `Main` 代替实际持有 tick 的游戏类。CB 2026.11.0 构建中真正的 `Minecraft` 类是 `IlIIIlIlIllIllIllIIllIlIl`（系统类加载器），`runTick` 为 `IlIIlIllIlIIIlIlIlllllIlI()V`，`runGameLoop` 为 `IlIIlIIIllIIIlIllIIllIIlI()V`；完整核对过程与字段表见 [CB_FINDINGS.md][cb-findings]。CB 的探测、tick/render 计划、`premain` 与热 attach 均已实测，游戏侧 `VanillaBridge` 对 CB 的字段桥接仍待接入。
 
 ## 命名空间与映射
 
@@ -120,7 +120,7 @@ public final class WorldNoticeModule extends AacModule {
 ## 已知限制
 
 - 1.8.9 之外没有真实集成实测；API 枚举里有某个客户端名称，并不表示已接入。
-- CheatBreaker 的混淆类名随构建变化。更新时先核对本地补丁，再更新生成器里的已知类并重新生成 TSV。当前 `CbResolver` 尚未接入 transformer 的实际分派，CB tick 计划还未完成。
+- CheatBreaker 的混淆类名随构建变化。更新时先核对本地补丁（见 [CB_FINDINGS.md][cb-findings]），再更新 `HookPlan` 中的 CB 常量与 `mapping/1.8.9/cb_names.tsv`。CB 当前只验证了 `clientTick` / `clientRender` hook，尚未为 CB 提供 `VanillaBridge` 的玩家/世界字段桥接。
 - Lunar 更新可能重新随机化类名（包括自定义 loader），也可能改变运行时成员。每次更新都应重测 `premain` 和桥接绑定。
 - `VanillaBridge` 仍有输入查询等占位实现。hook 已命中、模块拥有单测，都不代表 GUI/HUD 或完整游戏功能可用。
 
@@ -146,3 +146,4 @@ public final class WorldNoticeModule extends AacModule {
 [cb-map]: ../tools/cb_map.py
 [cb-table]: ../tools/cb_build_table.py
 [forge-tool]: ../tools/run_forge_1889.py
+[cb-findings]: CB_FINDINGS.md

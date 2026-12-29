@@ -50,6 +50,17 @@ python tools/cb_map.py --patch <1.8.9.patch> --out mapping/1.8.9/cb_names.tsv
 python tools/cb_build_table.py --patch <1.8.9.patch> --out mapping/1.8.9
 ```
 
+### `run_cb_1889.py`
+
+绕过 CheatBreaker 的 Electron 启动器（它需要登录与界面点击），直接用其自带的 Java 25 JRE 启动 1.8.9 游戏 JVM（入口 `Start`），便于自动化测试 `premain` 与热 attach。脚本会从 `%APPDATA%\CheatBreaker\downloads\versions\1.8.9\1.8.9.json` 重建 classpath，并补齐 CB 需要的 `--installationID` / `--websocketToken` / `--launcherVersion` 参数：
+
+```text
+python tools/run_cb_1889.py --seconds 30 --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar
+python tools/run_cb_1889.py --seconds 0
+```
+
+（注意：若当前 shell 继承了 `ELECTRON_RUN_AS_NODE=1`，CheatBreaker.exe 会以 node 模式启动并立刻退出；脚本内的 `clean_env()` 会移除该变量。）
+
 ### `run_vanilla_1889.py` / `run_forge_1889.py`
 
 这两个脚本用于本地启动 Minecraft 1.8.9。前者启动原版客户端，后者启动 Forge；两者都支持重复传入 `--jvm-arg`，也支持 `--optifine`。传入 `--seconds 0` 时脚本会打印游戏 PID 后立即返回，让游戏继续常驻：

@@ -46,11 +46,13 @@ public final class HookPlan {
         boolean lunar = false, cb = false, forge = false, optifine = false;
         for (String n : loadedClassNames) {
             if (n.startsWith("com.moonsworth.lunar.")) lunar = true;
-            else if (n.equals("Start") || n.startsWith("net.minecraft.client.main.")) cb = cb || n.startsWith("net.minecraft.client.main.");
+            else if (n.equals("Start") || n.startsWith("com.cheatbreaker.")
+                    || n.equals("IlIIIlIlIllIllIllIIllIlIl")) cb = true;
             else if (n.startsWith("net.minecraftforge.") || n.startsWith("cpw.mods.fml.")) forge = true;
             else if (n.startsWith("optifine.") || n.startsWith("Config")) optifine = true;
         }
         if (lunar) return Environment.LUNAR;
+        if (cb) return Environment.CHEATBREAKER;
         if (forge) return Environment.FORGE;
         if (optifine) return Environment.OPTIFINE;
         return Environment.VANILLA;
@@ -83,16 +85,23 @@ public final class HookPlan {
         return out;
     }
 
+    /** CheatBreaker 1.8.9 (build 2026.11.0) obfuscated Minecraft class. */
+    public static final String CB_MC_CLASS = "IlIIIlIlIllIllIllIIllIlIl";
+    /** CheatBreaker's {@code Minecraft#runTick()V}: called once per 20 Hz client tick by the game loop. */
+    public static final String CB_MC_RUN_TICK = "IlIIlIllIlIIIlIlIlllllIlI";
+    /** CheatBreaker's {@code Minecraft#runGameLoop()V}: called once per rendered frame. */
+    public static final String CB_MC_RUN_GAME_LOOP = "IlIIlIIIllIIIlIllIIllIIlI";
+
     /**
-     * 1.8.9 hooks for CheatBreaker. CB runs a fully obfuscated Minecraft fork; the tick
-     * method name is resolved at runtime by {@link CbResolver} (structural search), so the
-     * target here keeps the resolved method names.
+     * 1.8.9 hooks for CheatBreaker. CB runs a fully obfuscated Minecraft fork; class and method
+     * names were identified from the shipped patch jar (see {@code docs/CB_FINDINGS.md}) and can
+     * change between CB builds, so they are kept as constants here rather than hardcoded in the
+     * agent.
      */
-    public static List<Target> cheatbreaker1889(String minecraftClass, String tickMethod, String tickDesc) {
+    public static List<Target> cheatbreaker1889() {
         List<Target> out = new ArrayList<>();
-        if (minecraftClass != null && tickMethod != null) {
-            out.add(new Target(minecraftClass, tickMethod, tickDesc, HookSpec.Point.ENTRY, Hooks.CLIENT_TICK));
-        }
+        out.add(new Target(CB_MC_CLASS, CB_MC_RUN_TICK, "()V", HookSpec.Point.ENTRY, Hooks.CLIENT_TICK));
+        out.add(new Target(CB_MC_CLASS, CB_MC_RUN_GAME_LOOP, "()V", HookSpec.Point.ENTRY, Hooks.CLIENT_RENDER));
         return out;
     }
 

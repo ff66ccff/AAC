@@ -1,6 +1,5 @@
-# mcpClass	cbClass  (1.8.9, CheatBreaker master)
-C	net/minecraft/client/Minecraft	IllIlIIllIIIlllIlIlIlIlll
-C	Start	Start
-C	net/minecraft/client/gui/GuiScreen	IlllllIIIlIlIlIlIIlllIlIl
-C	net/minecraft/client/gui/GuiIngame	IlIIlllllIlIllIIIlIIIIIll
+# mcpClass	cbClass  (1.8.9, CheatBreaker build 2026.11.0, patch hash 2490f1a84e2c147dcc83c962bcfc3fcc)
+# Class-only table (Mappings.forCheatBreaker loads C rows). Member names are listed in
+# docs/CB_FINDINGS.md; they are not consumed by MappingTable yet.
+C	net/minecraft/client/Minecraft	IlIIIlIlIllIllIllIIllIlIl
 C	net/minecraft/client/renderer/EntityRenderer	IllllIIIIlIIIlIlIlIlllIIl
