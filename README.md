@@ -19,14 +19,14 @@ AAC 是面向 Java 版 Minecraft 的跨版本热注入层，以 ghost client 风
 
 ## 当前状态
 
-**M0 工程骨架已完成。** 内置模块共 14 个。1.8.9 的 Vanilla、Forge + OptiFine、Lunar Client 和 CheatBreaker 均已支持 `premain` 与热 attach，并具备 HUD/ClickGUI 渲染；CheatBreaker 使用其自带 FontRenderer 和自定义正交投影。游戏桥接已接入 `aim_assist`、`auto_clicker`、`hit_select`、`w_tap`、`velocity`、`no_hit_delay`、`reach`、`triggerbot`、`sprint`、`fullbright`、`tracers`；`right_clicker` 由模块自身 `onTick` 调用 `GameApi.rightClick()`，`anti_bot` 是纯过滤模型。各模块的真实客户端可用范围仍取决于对应桥接能力。
+**M0 工程骨架已完成。** 内置模块共 39 个。1.8.9 的 Vanilla、Forge + OptiFine、Lunar Client 和 CheatBreaker 均支持 `premain` 与热 attach，且已实测 HUD/ClickGUI 渲染；CheatBreaker 使用自带 FontRenderer 和自定义正交投影。HUD 绘制项包括 Keystrokes、坐标、药水、盔甲、目标信息、ESP/Tracers 和 Radar；其中药水、盔甲、目标与实体数据依赖客户端桥接，CheatBreaker 的 HUD 数据源尚未接通。游戏桥接已接入 `aim_assist`、`auto_clicker`、`hit_select`、`w_tap`、`velocity`、`no_hit_delay`、`reach`、`triggerbot`、`sprint`、`fullbright`、`tracers`；`right_clicker` 由模块自身 `onTick` 调用 `GameApi.rightClick()`，`anti_bot` 是纯过滤模型。各模块的真实客户端可用范围仍取决于对应桥接能力。
 
 | 客户端 | 1.8.9 | 其他版本 |
 | --- | --- | --- |
 | Lunar Client | ✅ `premain`、热 attach | 规划，未实测 |
 | Forge + OptiFine | ✅ `premain`、热 attach | 规划，未实测 |
 | Vanilla（官方） | ✅ `premain`、热 attach | 规划，未实测 |
-| CheatBreaker | ✅ `premain`、热 attach；CB 自带字体渲染 HUD/ClickGUI（2026.11.0 构建，见 docs/CB_FINDINGS.md） | 规划，未实测 |
+| CheatBreaker | ✅ 2026.11.0 构建实测 `premain`、热 attach、桥接安装，以及 CB FontRenderer + 自定义正交投影下 HUD/ClickGUI 首次绘制（见 [CB 实测记录](docs/CB_FINDINGS.md)）；CB HUD 数据源尚未接通 | 规划，未实测 |
 | Fabric | — 未验证 | 规划，未实测 |
 
 ✅ 表示相应注入方式已实测，不表示所有模块可用。其他版本按 [路线图](docs/ROADMAP.md) 分阶段接入，规划范围为 1.7.10–26.x。
@@ -165,6 +165,13 @@ AAC/
 +-- LICENSE
 ```
 
+## 文档
+
+- [架构](docs/ARCHITECTURE.md) · [桥接](docs/BRIDGE.md) · [模块](docs/MODULES.md) · [GUI](docs/GUI.md) · [配置](docs/CONFIGURATION.md)
+- [反检测](docs/ANTI_DETECTION.md) · [测试](docs/TESTING.md) · [CheatBreaker 实测](docs/CB_FINDINGS.md) · [变更记录](docs/CHANGELOG.md) · [兼容性](docs/COMPATIBILITY.md)
+- [常见问题](docs/FAQ.md) · [术语表](docs/GLOSSARY.md) · [API](docs/API.md) · [开发](docs/DEVELOPMENT.md) · [按键绑定](docs/KEYBINDS.md)
+- [性能](docs/PERFORMANCE.md) · [路线图](docs/ROADMAP.md) · [功能矩阵](docs/FEATURE_MATRIX.md)
+
 ## 贡献与许可
 
 提交改动前请阅读 [贡献指南](CONTRIBUTING.md) 和 [行为准则](CODE_OF_CONDUCT.md)。项目采用 [MIT 许可](LICENSE)。
@@ -177,14 +184,14 @@ AAC (Aether Assist Client) is a modular enhancement layer for Minecraft: Java Ed
 
 ### Status
 
-The M0 foundation is complete, with 14 built-in modules. Vanilla, Forge + OptiFine, Lunar Client, and CheatBreaker on 1.8.9 support both `premain` and hot attach, with HUD/ClickGUI rendering; CheatBreaker uses its own FontRenderer and a custom orthographic projection. The game bridge is wired to `aim_assist`, `auto_clicker`, `hit_select`, `w_tap`, `velocity`, `no_hit_delay`, `reach`, `triggerbot`, `sprint`, `fullbright`, and `tracers`. `right_clicker` calls `GameApi.rightClick()` from its own `onTick`, while `anti_bot` is a filter-only model. Real-client behavior still depends on each bridge's capabilities.
+The M0 foundation is complete, with 39 built-in modules. Vanilla, Forge + OptiFine, Lunar Client, and CheatBreaker on 1.8.9 support both `premain` and hot attach, and HUD/ClickGUI rendering has been tested. CheatBreaker uses its own FontRenderer and a custom orthographic projection. HUD elements include Keystrokes, coordinates, potion and armor status, target info, ESP/Tracers, and Radar; potion, armor, target, and entity data depend on client bridge support, and CheatBreaker's HUD data source is not yet wired. The game bridge is wired to `aim_assist`, `auto_clicker`, `hit_select`, `w_tap`, `velocity`, `no_hit_delay`, `reach`, `triggerbot`, `sprint`, `fullbright`, and `tracers`. `right_clicker` calls `GameApi.rightClick()` from its own `onTick`, while `anti_bot` is a filter-only model. Real-client behavior still depends on each bridge's capabilities.
 
 | Client | Minecraft 1.8.9 | Other versions |
 | --- | --- | --- |
 | Lunar Client | ✅ Tested with `premain` and hot attach | Planned, untested |
 | Forge + OptiFine | ✅ Tested with `premain` and hot attach | Planned, untested |
 | Vanilla | ✅ Tested with `premain` and hot attach | Planned, untested |
-| CheatBreaker | ✅ `premain` and hot attach; HUD/ClickGUI rendered with CB's own font (build 2026.11.0, see docs/CB_FINDINGS.md) | Planned, untested |
+| CheatBreaker | ✅ Build 2026.11.0 tested: `premain`, hot attach, bridge installation, and first HUD/ClickGUI draw with CB FontRenderer + custom orthographic projection (see [CB findings](docs/CB_FINDINGS.md)); CB HUD data source is not wired yet | Planned, untested |
 | Fabric | — Not verified | Planned, untested |
 
 The [roadmap](docs/ROADMAP.md) targets 1.7.10–26.x. The [feature matrix](docs/FEATURE_MATRIX.md) tracks planned coverage separately from client compatibility.
