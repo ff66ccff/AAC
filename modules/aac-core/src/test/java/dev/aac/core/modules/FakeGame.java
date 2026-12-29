@@ -4,6 +4,7 @@ import dev.aac.core.game.GameApi;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.LongSupplier;
 
 /** Tick-driven fake {@link GameApi} shared by the module tests. */
 final class FakeGame implements GameApi {
@@ -23,12 +24,19 @@ final class FakeGame implements GameApi {
     boolean autoTick = true;
     int sprintSetCalls;
     int leftClicks;
+    int rightClicks;
     final List<Long> clickTimes = new ArrayList<Long>();
     final List<String> chat = new ArrayList<String>();
 
     /** Virtual clock used by the auto clicker tests; advances on each click when autoTick is on. */
     long nanoTime = 1_000_000_000L;
     long nanoStepPerClick = 0L;
+    final LongSupplier virtualClock = new LongSupplier() {
+        @Override
+        public long getAsLong() {
+            return nanoTime;
+        }
+    };
 
     @Override public boolean inGame() { return inGame; }
     @Override public boolean inWorld() { return inWorld; }
@@ -57,7 +65,7 @@ final class FakeGame implements GameApi {
             nanoTime += nanoStepPerClick;
         }
     }
-    @Override public void rightClick() { }
+    @Override public void rightClick() { rightClicks++; }
     @Override public int fps() { return fps; }
     @Override public long tickCount() { return ticks; }
     @Override public void chat(String text) { chat.add(text); }
