@@ -553,7 +553,162 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         applyBridgeAssist();
         applyAntiAfk();
         applyNoJumpDelay();
+        applyConsumables();
         applyChatSpammer();
+    }
+
+    private boolean invBound;
+    private Field fMainInventory;
+    private Method mGetUnlocalizedName, mGetFoodStats, mGetItemFromStack;
+    private Field fFoodLevel, fStackItem;
+
+    private void ensureInventory() {
+        if (invBound) return;
+        invBound = true;
+        try {
+            if (fInventoryPlayer != null) {
+                fMainInventory = findField(runtimeClass("net/minecraft/entity/player/InventoryPlayer"),
+                        names.fieldName("net/minecraft/entity/player/InventoryPlayer", "mainInventory"));
+            }
+            Class<?> es = runtimeClass("net/minecraft/item/ItemStack");
+            if (es != null) {
+                fStackItem = findField(es, names.fieldName("net/minecraft/item/ItemStack", "item"));
+            }
+            Class<?> item = runtimeClass("net/minecraft/item/Item");
+            if (item != null) {
+                mGetUnlocalizedName = findMethod(item, names.methodName("net/minecraft/item/Item", "getUnlocalizedName", "()Ljava/lang/String;"), new Class<?>[0]);
+            }
+            Class<?> player = runtimeClass("net/minecraft/entity/player/EntityPlayer");
+            if (player != null) {
+                mGetFoodStats = findMethod(player, names.methodName("net/minecraft/entity/player/EntityPlayer", "getFoodStats", "()Lnet/minecraft/util/FoodStats;"), new Class<?>[0]);
+                fFoodLevel = findField(runtimeClass("net/minecraft/util/FoodStats"),
+                        names.fieldName("net/minecraft/util/FoodStats", "foodLevel"));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private Object[] mainInventory() {
+        Object p = player();
+        if (p == null) return null;
+        ensurePlayer(p);
+        ensureExtras();
+        ensureInventory();
+        try {
+            if (fInventoryPlayer == null || fMainInventory == null) return null;
+            Object inv = fInventoryPlayer.get(p);
+            Object arr = inv == null ? null : fMainInventory.get(inv);
+            return arr instanceof Object[] ? (Object[]) arr : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private String stackName(Object stack) {
+        if (stack == null || fStackItem == null || mGetUnlocalizedName == null) return null;
+        try {
+            Object item = fStackItem.get(stack);
+            if (item == null) return null;
+            Object v = mGetUnlocalizedName.invoke(item);
+            return v instanceof String ? (String) v : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Classifies hotbar stacks: 0 potion, 1 gapple, 2 pearl, 3 food, -1 other. */
+    private static int itemKind(String name) {
+        if (name == null) return -1;
+        if (name.contains("potion")) return 0;
+        if (name.contains("appleGold")) return 1;
+        if (name.contains("enderPearl")) return 2;
+        if (name.contains("apple") || name.contains("bread") || name.contains("beef") || name.contains("porkchop")
+                || name.contains("chicken") || name.contains("fish") || name.contains("carrot") || name.contains("potato")
+                || name.contains("melon") || name.contains("cookie") || name.contains("mushroomStew")
+                || name.contains("rottenFlesh") || name.contains("spiderEye") || name.contains("pumpkinPie")) {
+            return 3;
+        }
+        return -1;
+    }
+
+    private int countKind(int kind) {
+        Object[] inv = mainInventory();
+        if (inv == null) return 0;
+        int n = 0;
+        for (int i = 0; i < 9 && i < inv.length; i++) {
+            if (inv[i] != null && itemKind(stackName(inv[i])) == kind) n++;
+        }
+        return n;
+    }
+
+    private int findKind(int kind) {
+        Object[] inv = mainInventory();
+        if (inv == null) return -1;
+        for (int i = 0; i < 9 && i < inv.length; i++) {
+            if (inv[i] != null && itemKind(stackName(inv[i])) == kind) return i;
+        }
+        return -1;
+    }
+
+    private int foodLevel() {
+        Object p = player();
+        if (p == null) return 20;
+        ensurePlayer(p);
+        ensureExtras();
+        ensureInventory();
+        try {
+            if (mGetFoodStats == null || fFoodLevel == null) return 20;
+            Object fs = mGetFoodStats.invoke(p);
+            return fs == null ? 20 : fFoodLevel.getInt(fs);
+        } catch (Throwable t) {
+            return 20;
+        }
+    }
+
+    /** Auto Heal / Throw Pot / Auto Eat / Auto Pearl. */
+    private void applyConsumables() {
+        try {
+            ensureInventory();
+            dev.aac.core.state.AacModule ahm = RootState.get().modules().get("auto_heal");
+            if (ahm instanceof dev.aac.core.modules.AutoHealModule && ahm.isEnabled()) {
+                dev.aac.core.modules.AutoHealModule m = (dev.aac.core.modules.AutoHealModule) ahm;
+                int pots = countKind(0);
+                int gapples = countKind(1);
+                if (m.shouldHeal(playerHealth(), pots, gapples, this)) {
+                    boolean potionMode = "POTION".equals(m.setting("mode").asModeName());
+                    int slot = findKind(potionMode ? 0 : 1);
+                    if (slot >= 0) {
+                        setSelectedSlot(slot);
+                        rightClick();
+                    }
+                }
+            }
+            dev.aac.core.state.AacModule tpm = RootState.get().modules().get("throw_pot");
+            if (tpm instanceof dev.aac.core.modules.ThrowPotModule && tpm.isEnabled()) {
+                dev.aac.core.modules.ThrowPotModule m = (dev.aac.core.modules.ThrowPotModule) tpm;
+                int pots = countKind(0);
+                if (m.shouldThrow(playerHealth(), pots, this)) {
+                    int slot = findKind(0);
+                    if (slot >= 0) {
+                        setSelectedSlot(slot);
+                        rightClick();
+                    }
+                }
+            }
+            dev.aac.core.state.AacModule aem = RootState.get().modules().get("auto_eat");
+            if (aem instanceof dev.aac.core.modules.AutoEatModule && aem.isEnabled()) {
+                dev.aac.core.modules.AutoEatModule m = (dev.aac.core.modules.AutoEatModule) aem;
+                int foods = countKind(3);
+                if (m.shouldEat(foodLevel(), foods, false, this)) {
+                    int slot = findKind(3);
+                    if (slot >= 0) {
+                        setSelectedSlot(slot);
+                        rightClick();
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private void ensureTweaks() {

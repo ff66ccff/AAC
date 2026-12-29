@@ -839,8 +839,45 @@ final class OverlayRenderer {
         drawTargetInfo(w, editor);
         // ESP boxes + tracers for nearby players (bottom layer of the HUD, still under the panel).
         drawEsp(w, h);
+        // Radar widget (bottom right).
+        drawRadar(w, h, editor);
         // Keystrokes widget.
         drawKeystrokes(h, editor);
+    }
+
+    /** Compact radar built on RadarModel: nearby players inside a 32 block radius. */
+    private void drawRadar(int w, int h, boolean editor) {
+        int size = 64;
+        int[] rp = posOr(dev.aac.core.ui.HudEditorState.RADAR, w - size - 4, h - size - 4);
+        if (editor) widgetOutline(true, dev.aac.core.ui.HudEditorState.RADAR, rp[0], rp[1], size, size);
+        rect(rp[0], rp[1], size, size, C_BG_DIM);
+        rect(rp[0], rp[1], size, 1, C_ACCENT_DIM);
+        rect(rp[0], rp[1] + size - 1, size, 1, C_ACCENT_DIM);
+        rect(rp[0], rp[1], 1, size, C_ACCENT_DIM);
+        rect(rp[0] + size - 1, rp[1], 1, size, C_ACCENT_DIM);
+        int cx = rp[0] + size / 2;
+        int cy = rp[1] + size / 2;
+        rect(cx, cy - 1, 2, 2, C_ACCENT);
+        if (source == null) return;
+        try {
+            List<EspTarget> targets = source.espTargets();
+            if (targets == null) return;
+            double px = source.eyeX();
+            double py = source.eyeY();
+            double pz = source.eyeZ();
+            float yaw = source.cameraYaw();
+            float radius = size / 2f - 4f;
+            for (int i = 0; i < targets.size(); i++) {
+                EspTarget t = targets.get(i);
+                dev.aac.core.modules.hud.RadarModel.Blip blip = dev.aac.core.modules.hud.RadarModel.blip(
+                        t.name, px, py, pz, yaw, t.x, t.y, t.z, 32.0, t.player);
+                if (blip == null) continue;
+                float[] pos = dev.aac.core.modules.hud.RadarModel.blipPosition(blip, cx, cy, radius);
+                if (pos == null) continue;
+                rect(pos[0] - 1, pos[1] - 1, 3, 3, t.player ? C_ON : C_MUTED);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     /** Draws 2D ESP boxes and tracer lines for the Tracers module using CameraMath + EspModel. */
