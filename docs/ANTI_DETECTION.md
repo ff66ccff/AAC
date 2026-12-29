@@ -110,7 +110,7 @@ GUI 绘制、世界渲染和网络入口均有 OBF、SRG、NAMED 三套候选。
 
 `BytecodePatcher.emitKeyString` 不向目标类写入属性键的明文字符串。它为键的每个字符发出 `BIPUSH` 或 `SIPUSH`，调用 `StringBuilder.append(char)`，最后调用 `toString()`；因此注入点在运行时生成键。`isPatched` 仍使用同一键值检查已经注入的类，以及检查内部构造器签名标记。
 
-`Hooks.reconstruct` 从字符码数组恢复六个键。`GameRuntime.keyFromCodes` 恢复运行时共享键；`CoreBridge.keyFromCodes` 恢复取消键、聊天键和 `aac.` 前缀，并用前缀拼接网络监听键。当前 JAR 扫描已验证：此前 20 条 `property keys` 降为 7 条，剩余命中是公开配置键。
+`Hooks.reconstruct` 从字符码数组恢复六个键。`GameRuntime.keyFromCodes` 恢复运行时共享键；`CoreBridge.keyFromCodes` 恢复取消键、聊天键和 `aac.` 前缀，并用前缀拼接网络监听键。2026-12-29 重建后的 JAR 扫描命中 7 条 `property keys`，均为公开配置或诊断键；另有 3,449 条 `class paths`、1 条 `log strings` 和 4 条 `manifest attrs`。普通扫描退出码为 0；`--strict` 因这 7 条属性键命中返回 1。分类口径、完整逐项结果与已接受项见[反检测审计](ANTI_DETECTION_AUDIT.md)。
 
 | 共享键 | 值与发布方 | 属性缺失、类型错误或回调抛错时 |
 | --- | --- | --- |

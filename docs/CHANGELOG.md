@@ -4,7 +4,7 @@
 - **CbBridge**　接入 `auto_armor` 与 `armor_switch`：仅在玩家自身容器及相关字段、方法绑定成功时扫描护甲并最多执行一次 shift-click。`refill` 虽传入库存管理方法，但没有补货选择或触发逻辑，仍未接入自动执行。盔甲与药水 HUD 数据读取已实现，游戏内显示仍待验证。
 - **OverlayRenderer**　接入 NameProtect 的名称保护，以及 Friends 列表、雷达标记和 ESP 名牌高亮；这些接线不代表各客户端的画面效果均已实测。
 - **VanillaBridge 与 AntiBot**　补充模块状态读取和执行接线；ESP 目标路径按所选 AntiBot 模式过滤疑似机器人，`HYPIXEL_2` 还检查整批玩家中的同名异 UUID 情况。
-- **聊天边界**　agent 有入站聊天包 `packetReceive` 通知路径，且 `Hooks` 提供 `chatSend` 取消入口；当前没有 `chatReceive` 过滤 hook，`ChatFilter` 模块也未接入该接收路径，因此不记作聊天过滤已实现。
+- **ChatFilter**　agent 为 Vanilla/Forge 的入站 `handleChat` 接入 `chatReceive` 取消 hook；`VanillaBridge` 在 `chat_filter` 启用、`filter_own` 开启且消息匹配时，按 `HIDE` 结果跳过该消息处理。`CENSOR` 尚未接入组件修改，CB 不在此网络 hook 覆盖范围内。
 - **工具与文档**　`tools/check_all.py` 已纳入 `test_tools.py` 回归测试和 `scan_detection.py` 报告扫描；测试结果单独报告，扫描命中作为 `PASS-INFO`。同步更新工具说明、测试清单、检测审计和 CB 接线计划。
 
 ## 最新一期 · 渲染与网络回调、CB 与 Lunar 热 attach 实测
