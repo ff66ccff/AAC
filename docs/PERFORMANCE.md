@@ -2,24 +2,35 @@
 
 ## 2026-12-29 客户端实测
 
-下表对照了两款 Minecraft 1.8.9 客户端在同日两轮[冒烟测试](SMOKE_TEST.md)中的累计统计。数据来自游戏标准输出的 `[AAC] started=true` 行。本次基线按采样时间标识，只列出摘录中已有的字段，未列出的计数不能按零处理。
+下表对照了两款 Minecraft 1.8.9 客户端在 2026-12-29 两轮[冷启动冒烟测试](SMOKE_TEST.md)中的累计统计。19:28–19:31 的最新 JAR 冷启动记录作为基线列，17:58 记录作为较早采样列。数据来自游戏标准输出的 `[AAC] started=true` 行；采样窗口和累计 tick 数不同，未列出的字段不代表数值为零。
 
-| 客户端 | 基线采样时间 | 基线累计统计 | 17:58 累计统计 |
+| 客户端 | 最新冷启动基线时间 | 基线累计统计 | 较早的 17:58 累计统计 |
 | --- | --- | --- | --- |
 | CheatBreaker（CB，构建 2026.11.0） | 19:28 | `ticks=36 renders=156 avgTickMs=48.75` | `ticks=141 renders=674 overlays=0 guiInputs=0 avgTickMs=53.43` |
 | Lunar Client（JDK 17） | 19:30 | `ticks=393 avgTickMs=53.71` | `ticks=65 renders=0 overlays=666 guiInputs=0 avgTickMs=56.28` |
 
-[17:58 的实测记录](VERIFICATION_LOG.md)显示，两端均注册了 99 个模块。CB 通过 `premain` 冷启动，启用了 7 个模块，Lunar 的摘录未列出启用数量。当前版本的中英文语言文件各有 441 个顶层翻译键。
+[验证记录](VERIFICATION_LOG.md)显示，19:28–19:31 的 CB 与 Lunar 冷启动均完成核心、桥接和 overlay 初始化，两个客户端各注册 99 个模块；CB 明确记录启用 7 个模块，Lunar 该条摘录未列启用数量。当前版本的中英文语言文件各有 441 个顶层翻译键。表内数据是不同采样窗口的累计统计，不能据此对客户端性能作横向排名。
 
 **`avgTickMs` 反映客户端主循环的平均 tick 间隔。** `GameRuntime` 用相邻两次 `clientTick` 入口的时间差计算累计平均值，单位为毫秒。只计入大于 0 且小于 5 秒的间隔，无有效样本时返回 0。间隔包含游戏逻辑、渲染和等待时间，无法从中分离出 AAC 单次 tick 的耗时。
 
 `ticks`、`renders`、`overlays` 分别累计 `clientTick`、`clientRender`、`guiRender` 的回调次数。CB 在 19:28 记录了 156 次主循环渲染回调，Lunar 在 17:58 记录了 666 次 GUI 渲染回调。`GameRuntime` 在调用 `CoreBridge.overlay()` 前就已计数，因此无法据此推算 HUD 实际绘制了多少帧。
 
-与 17:58 相比，CB 和 Lunar 的平均 tick 间隔分别减少了 4.68 ms 和 2.57 ms。各次采样覆盖的 tick 数不同，无法据此比较客户端快慢或量化优化收益。这两组统计用于核对回调次数和 tick 间隔。agent 注入、游戏桥接和渲染初始化需结合启动日志确认。进入世界后的 3D 绘制和 CB 的准星目标信息仍待验证。
+较早 17:58 采样与 19:28–19:31 最新冷启动采样相比，CB 的 `avgTickMs` 从 53.43 ms 到 48.75 ms，Lunar 从 56.28 ms 到 53.71 ms。采样覆盖的 tick 数、窗口和客户端状态不同，不能据此比较客户端快慢或量化优化收益。这些数值用于核对回调计数与客户端主循环间隔，不是 AAC 自身耗时。agent 注入、游戏桥接和渲染初始化需结合启动日志确认；进入世界后的 3D 绘制和 CB 的准星目标信息仍待验证。
+
+### 热 attach 客户端统计
+
+2026-12-29 的热 attach 实测在未带 `-javaagent` 启动的客户端进程中完成。CB 使用 Java 25 目标进程和 JDK 17 attach helper，重转换 2 个类；Lunar 使用 JDK 17，重转换 8 个类。两端 attach 均成功，核心、对应客户端桥接和 overlay 均初始化，统计中的 ticks 持续增长。
+
+| 客户端 | 热 attach 后 `avgTickMs` 实测 | 其他统计 | 解释限制 |
+| --- | --- | --- | --- |
+| CheatBreaker（构建 2026.11.0） | 53.33、52.19、51.57 ms | `ticks` 92→190→289；`renders` 435→885→1335；`overlays=0` | 证明 tick 与 render 回调增长；本次未验证世界内 HUD 或 ClickGUI 实际绘制。 |
+| Lunar Client 1.8.9（JDK 17.0.19） | 49.82、49.91、49.94 ms | `ticks` 97→197→297；`renders=0`；`overlays` 1147→2377→3607 | 证明 tick 与 GUI overlay 回调增长；不能由回调计数证明 HUD/ClickGUI 首帧实际绘制，也不能证明 3D 绘制。 |
+
+热 attach 的 `avgTickMs` 同样是主循环相邻 tick 入口的累计平均间隔；各条读数是 AAC 运行时开始统计后累计得到的均值，累计样本长度各不相同。它不是 attach 操作耗时，也不是 AAC 单次 tick 的独占耗时；不能与冷启动表中的读数直接比较来断言 attach 开销。原始日志和 attach 环境见[验证记录](VERIFICATION_LOG.md)。
 
 ### 同日核心微基准
 
-2026-12-29 12:30:22 UTC 在 Windows 11（10.0.26100，AMD64）、AMD Ryzen 9 8945HX、Python 3.13.14 和 Zulu OpenJDK 21.0.11 LTS 上运行 `python tools/bench_core.py --output tools/bench/baseline.json`。[基准脚本](../tools/bench_core.py)在独立 JVM 中使用模拟游戏状态，启用全部 99 个模块。预热后用 `System.nanoTime()` 对每项循环计时，按操作次数求平均。下表对比同日 12:03:32 UTC 的旧基线与本次保存的[新基线](../tools/bench/baseline.json)。
+2026-12-29 12:30:22 UTC 在 Windows 11（10.0.26100，AMD64）、AMD Ryzen 9 8945HX、Python 3.13.14、Zulu OpenJDK 21.0.11 LTS（`javac` 21.0.11）上运行 `python tools/bench_core.py --output tools/bench/baseline.json`。[基准脚本](../tools/bench_core.py)在独立 JVM 中使用模拟游戏状态，启用全部 99 个模块。预热后用 `System.nanoTime()` 对每项循环计时，按操作次数求平均。下表对比同日 12:03:32 UTC 的旧基线与本次保存的[新基线](../tools/bench/baseline.json)。
 
 | 测试项 | `ops` | 旧基线 `nsPerOp` | 新基线 `nsPerOp` | 耗时变化 | 在 ±20% 内 |
 | --- | ---: | ---: | ---: | ---: | :---: |
@@ -30,6 +41,8 @@
 新旧基线相比，仅模块 tick 超出 ±20% 范围，耗时下降 41.30%。HUD 和 ESP 均在范围内，三项均未变慢超过 20%。
 
 [同日两轮复测](BENCHMARKS.md#同日复测)中，模块 tick 耗时相对新基线分别上升 28.33% 和 86.29%。第二轮启用了阈值检查，脚本发出回归警告并以状态码 `1` 退出。首次采样的降幅未能稳定复现。
+
+2026-12-29 13:14 UTC 再运行 `python tools/bench_core.py --baseline tools/bench/baseline.json`，退出码为 `0`。三项 `nsPerOp` / `msPerOp` 及相对基线变化如下：模块 tick `646.395` / `0.000646395`（-25.32%），HUD `3279.579` / `0.003279579`（-43.93%），ESP `522.966` / `0.000522966`（-64.17%）。均未超过 +20% 回归阈值。本轮 checksum 与基线相同；结果仍是单 JVM 单轮采样，和此前复测的波动一起说明单次结果不稳定，复测方法见[核心微基准记录](BENCHMARKS.md#同日复测)。
 
 这里的 `nsPerOp` 只覆盖单项核心操作，不能与客户端的 `avgTickMs` 直接比较。脚本未使用 JMH，每项只计时一轮，没有多进程采样或置信区间。JIT 编译、垃圾回收和系统负载都可能影响两轮差值。预热次数、输入和复测方法见[核心微基准](BENCHMARKS.md)。
 
