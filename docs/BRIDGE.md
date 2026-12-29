@@ -160,3 +160,56 @@
 - [ ] 逐项验证玩家、世界、界面、按键、点击和疾跑绑定。记录成员缺失时的默认值。确认模块的目标来源、点击门控、攻击事件、亮度恢复和受伤计时上升沿。
 - [ ] 选择 GUI 或客户端渲染入口，核对字体、投影、鼠标坐标与焦点恢复。按可用数据接入 `HudSource`，分别检查进出世界、打开菜单、切换 ClickGUI 和缺失数据时的显示。
 - [ ] 补充 `NameResolverTest` 和 `HookPipelineTest` 的覆盖。参照 [TESTING.md](TESTING.md) 分别核验冷启动与热 attach，检查 `ticks` 和对应渲染计数持续增长，再对照 `overlay ready`、`hud drawn first time`、`clickgui drawn first time` 日志与实际画面，记录构建和验证范围。
+
+## CB 最新字段研究（2026.11.0）
+
+第 3 节中“尚未定位真实成员”的说法已过时。[CB_FIELDS_MORE.md](CB_FIELDS_MORE.md) 已定位生命值、受击计时和帧计数的读取路径，`CbBridge` 仍返回占位值。混淆名区分大写 `I` 和小写 `l`。
+
+- `health` 通过 `IlIlIlIllIlIlllIllIIIlIlI()` 读取 `DataWatcher` 的 id `6`，返回 `float`。
+- `hurtTime` 的候选名为 `IllIIllIlIllllllllIlIlIlI.lllllIIIlIIIlIllIIIIIllIl`（`int`）。字节码记录的字段名以大写 `I` 开头，即 `IllllIIIlIIIlIllIIIIIllIl`。可按每 tick 递减至 0 的行为核对。
+- `maxHurtTime` 是同一类的 `IllIlIlIlllIIlIIlIIIlIIIl`（`int`）。受击时两个计时字段都置为 10，只有 `hurtTime` 逐 tick 递减。
+- `fpsCounter` 为 `IlIIIlIlIllIllIllIIllIlIl.IlIllIIlllllIlIlIlIllIlll`（`int`），每帧加 1，约每秒发布结果并清零。
+- `KeyBinding` 的键码 getter 为 `IlIIIlIllIlIlIlIlIIIIIIll()`，返回当前键码（`int`）。
+- `KeyBinding` 的按下状态 getter 候选名为 `IlIlIllllIIIllIlIIlIllI()`，字节码记录为 `IlIlIllllIIIllIlIlIIlIllI()`。接入前核对无参、返回 `boolean` 且读取 `fPressed` 所指字段的方法。
+
+### CbBridge 接入对照
+
+“已接”表示 [CbBridge.java](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 已有绑定逻辑，运行时结果仍需验证。四个按键目前都通过 `pressed()` 读取 `fPressed`。
+
+| 项 | 当前 CbBridge 状态（已接/待接） | 来源 |
+| --- | --- | --- |
+| `player` | 已接 | `player()` 通过 `fPlayer` 读取本地玩家 |
+| `world` | 已接 | `inWorld()` 检查 `fWorld` 和本地玩家 |
+| `screen` | 已接 | `bind()` 缓存 `fScreen`，渲染器尚未使用 |
+| `click` | 已接 | `leftClick()` 调用 `mClickMouse` |
+| `rightClick` | 已接 | `rightClick()` 调用 `mRightClickMouse` |
+| `pos` | 已接 | `playerX/Y/Z()` 读取 `fPosX`、`fPosY`、`fPosZ` |
+| `yaw` | 已接 | `yaw()` 和 `setYaw()` 读写 `fYaw` |
+| `pitch` | 已接 | `pitch()` 和 `setPitch()` 读写 `fPitch` |
+| `sprint` | 已接 | 读取 `fSprinting`，写入时优先调用 `mSetSprinting` |
+| `attackKey` | 已接 | `bindKeys()` 按字段名绑定 `fAttackKey` |
+| `useKey` | 已接 | `bindKeys()` 按字段名绑定 `fUseKey` |
+| `forwardKey` | 已接 | `bindMovementKeys()` 按键码 17（W）绑定 `fForwardKey` |
+| `jumpKey` | 已接 | `bindMovementKeys()` 按键码 57（空格）绑定 `fJumpKey` |
+| `health` | 待接 | 玩家 `DataWatcher` 的 id `6`，`playerHealth()` 现返回 `20f` |
+| `hurtTime` | 待接 | 玩家受击倒计时，`playerHurtTime()` 现返回 `0` |
+| `fps` | 待接 | `Minecraft.fpsCounter`，`fps()` 现返回 `0` |
+| `espTargets` | 待接 | 世界玩家列表尚未定位，`espTargets()` 现返回空列表 |
+| `armor` | 待接 | 玩家物品栏的盔甲槽，参照 `VanillaBridge.fillArmor()` |
+| `potions` | 待接 | 玩家当前药水效果集合，参照 `VanillaBridge.fillPotions()` |
+
+**按键复核。** 交换 W 和空格后，按键码识别前进和跳跃可能把动作认反。改用 getter 时，应先按 `GameSettings` 的动作字段定位绑定，再读取当前键码。`pressed()` 应先尝试状态 getter，即使 `fPressed` 缺失也要允许调用。正常返回 `false` 表示松开，仅在方法缺失或调用失败时回退到字段。
+
+### 待接项的接入方案
+
+按 [CB_WIRING_PLAN.md](CB_WIRING_PLAN.md) 在 `bind()` 中缓存反射成员，每次读取时获取当前玩家和世界。生命值和受击计时从玩家继承链上的 `IllIIllIlIllllllllIlIlIlI` 开始查找，从其父类 `CB_ENTITY` 起查会漏掉这些成员。
+
+- `health` 在 `playerHealth()` 中读取玩家的 `DataWatcher`，调用 `IlIlIlIIlIIllIIIlllIIlIII(6)`，用上列生命值 getter 交叉验证。读取失败时返回 `20f`。
+- `hurtTime` 在 `playerHurtTime()` 中读取核实后的倒计时字段，失败时返回 `0`。`maxHurtTime` 仅用于核对受击时长。
+- `fps` 在 `fps()` 中读取 `minecraft` 实例的 `fpsCounter`，失败时返回 `0`。显示值会随本轮累计帧数周期性回落。
+
+以下三项共用 `HudSource`。参照 [VanillaBridge.java](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java)，让 `CbBridge` 实现该接口，补齐准星目标方法，并在创建 `OverlayRenderer` 时将 `this` 作为数据源传入。
+
+- `espTargets` 先核对 `fWorld` 的实际类型，在该类及父类中按玩家进出时的列表变化定位 `playerEntities`。`espTargets()` 跳过空项和本地玩家，为其余玩家生成 `EspTarget`。未进入世界或绑定失败时返回空列表。
+- `armor` 定位物品栏、四个盔甲槽和耐久字段。`fillArmor()` 先清空模型，再按靴子、护腿、胸甲、头盔的顺序填入装备和剩余耐久。
+- `potions` 定位 `activePotionsMap` 对应的效果集合。`fillPotions()` 先清空模型，再逐项读取效果类型、等级、剩余时间和环境标记。退出世界时清空盔甲和药水模型。
