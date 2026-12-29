@@ -31,8 +31,18 @@ public final class Modules {
         list.add(new AntiBotModule());
         list.add(new SprintModule());
         list.add(new StrafeModule());
+        list.add(new NoJumpDelayModule());
+        list.add(new FakeLagModule());
+        list.add(new BridgeAssistModule());
+        list.add(new ScaffoldModule());
         list.add(new FullbrightModule());
         list.add(new EspTracersModule());
+        list.add(new AutoArmorModule());
+        list.add(new AutoToolModule());
+        list.add(new ThrowPotModule());
+        list.add(new AutoHealModule());
+        list.add(new AutoTotemModule());
+        list.add(new ChatSpammerModule());
         return Collections.unmodifiableList(list);
     }
 
@@ -52,6 +62,9 @@ public final class Modules {
     public static List<String> ids() {
         return Collections.unmodifiableList(Arrays.asList(
                 "aim_assist", "auto_clicker", "hit_select", "w_tap", "velocity", "no_hit_delay",
-                "reach", "right_clicker", "triggerbot", "anti_bot", "sprint", "strafe", "fullbright", "tracers"));
+                "reach", "right_clicker", "triggerbot", "anti_bot",
+                "sprint", "strafe", "no_jump_delay", "fake_lag", "bridge_assist", "scaffold",
+                "fullbright", "tracers",
+                "auto_armor", "auto_tool", "throw_pot", "auto_heal", "auto_totem", "chat_spammer"));
     }
 }

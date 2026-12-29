@@ -19,14 +19,14 @@ AAC 是面向 Java 版 Minecraft 的跨版本热注入层，以 ghost client 风
 
 ## 当前状态
 
-**M0 工程骨架已完成。** 映射解析、i18n、模块状态与档案、humanization 数学层、首批功能模块（瞄准/连点/疾跑/W-Tap 等纯逻辑）与 launcher 均有单测。1.8.9 注入的实测范围如下；GUI/HUD 渲染层与真机模块接入仍在开发。
+**M0 工程骨架已完成。** 内置模块共 14 个。1.8.9 的 Vanilla、Forge + OptiFine、Lunar Client 和 CheatBreaker 均已支持 `premain` 与热 attach，并具备 HUD/ClickGUI 渲染；CheatBreaker 使用其自带 FontRenderer 和自定义正交投影。游戏桥接已接入 `aim_assist`、`auto_clicker`、`hit_select`、`w_tap`、`velocity`、`no_hit_delay`、`reach`、`triggerbot`、`sprint`、`fullbright`、`tracers`；`right_clicker` 由模块自身 `onTick` 调用 `GameApi.rightClick()`，`anti_bot` 是纯过滤模型。各模块的真实客户端可用范围仍取决于对应桥接能力。
 
 | 客户端 | 1.8.9 | 其他版本 |
 | --- | --- | --- |
 | Lunar Client | ✅ `premain`、热 attach | 规划，未实测 |
 | Forge + OptiFine | ✅ `premain`、热 attach | 规划，未实测 |
 | Vanilla（官方） | ✅ `premain`、热 attach | 规划，未实测 |
-| CheatBreaker | ✅ `premain`、热 attach（2026.11.0 构建，见 docs/CB_FINDINGS.md） | 规划，未实测 |
+| CheatBreaker | ✅ `premain`、热 attach；CB 自带字体渲染 HUD/ClickGUI（2026.11.0 构建，见 docs/CB_FINDINGS.md） | 规划，未实测 |
 | Fabric | — 未验证 | 规划，未实测 |
 
 ✅ 表示相应注入方式已实测，不表示所有模块可用。其他版本按 [路线图](docs/ROADMAP.md) 分阶段接入，规划范围为 1.7.10–26.x。
@@ -177,14 +177,14 @@ AAC (Aether Assist Client) is a modular enhancement layer for Minecraft: Java Ed
 
 ### Status
 
-The M0 foundation is complete. Mapping, localization, module state and profiles, humanization, and the launcher have unit tests. Individual modules and the in-game GUI/HUD are still in development.
+The M0 foundation is complete, with 14 built-in modules. Vanilla, Forge + OptiFine, Lunar Client, and CheatBreaker on 1.8.9 support both `premain` and hot attach, with HUD/ClickGUI rendering; CheatBreaker uses its own FontRenderer and a custom orthographic projection. The game bridge is wired to `aim_assist`, `auto_clicker`, `hit_select`, `w_tap`, `velocity`, `no_hit_delay`, `reach`, `triggerbot`, `sprint`, `fullbright`, and `tracers`. `right_clicker` calls `GameApi.rightClick()` from its own `onTick`, while `anti_bot` is a filter-only model. Real-client behavior still depends on each bridge's capabilities.
 
 | Client | Minecraft 1.8.9 | Other versions |
 | --- | --- | --- |
 | Lunar Client | ✅ Tested with `premain` and hot attach | Planned, untested |
 | Forge + OptiFine | ✅ Tested with `premain` and hot attach | Planned, untested |
 | Vanilla | ✅ Tested with `premain` and hot attach | Planned, untested |
-| CheatBreaker | ✅ Tested with `premain` and hot attach (build 2026.11.0, see docs/CB_FINDINGS.md) | Planned, untested |
+| CheatBreaker | ✅ `premain` and hot attach; HUD/ClickGUI rendered with CB's own font (build 2026.11.0, see docs/CB_FINDINGS.md) | Planned, untested |
 | Fabric | — Not verified | Planned, untested |
 
 The [roadmap](docs/ROADMAP.md) targets 1.7.10–26.x. The [feature matrix](docs/FEATURE_MATRIX.md) tracks planned coverage separately from client compatibility.

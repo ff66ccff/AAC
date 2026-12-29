@@ -32,6 +32,13 @@ public final class NoJumpDelayModule extends AacModule {
         return true;
     }
 
+    /** Records a jump that the game bridge has confirmed. */
+    public void onJump(GameApi game) {
+        if (isEnabled() && game != null && game.inWorld()) {
+            lastJumpTick = game.tickCount();
+        }
+    }
+
     /** Returns the number of ticks since a recorded jump, or a large value if none. */
     public long ticksSinceJump(GameApi game) {
         if (lastJumpTick == Long.MIN_VALUE || game == null) {

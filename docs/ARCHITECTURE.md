@@ -8,8 +8,8 @@ AAC 把客户端差异留在注入、映射和游戏桥接层。核心模块只�
 | --- | --- |
 | `aac-launcher` | 在独立进程中列出 JVM、选择 PID、定位 agent JAR，通过 JDK Attach API 调用 `VirtualMachine.loadAgent`。 |
 | `aac-agent` | 处理 `premain` 和 `agentmain`。`HookPlan` 提供匹配规则，`GameTransformer` 与 `BytecodePatcher` 改写目标方法（方法入口内联 JDK-only 分发代码，不新增方法/字段），`Hooks` 仅供测试与同加载器调用。 |
-| `aac-game` | `GameRuntime` 接收 hook 事件；`CoreBridge` 查找适配器，`VanillaBridge` 通过反射实现 1.8.9 的 `GameApi`。目前主要跑通的是 tick 链路。 |
-| `aac-core` | `RootState` 持有游戏接口、模块状态、档案和 i18n；`ModuleManager` 分派模块事件；`human` 提供独立的行为数学模型。GUI/HUD 将读取核心状态，目前仍在开发。 |
+| `aac-game` | `GameRuntime` 接收 hook 事件；`CoreBridge` 查找适配器，`VanillaBridge` 与 `CbBridge` 通过反射实现 1.8.9 游戏桥接。tick 和 HUD/ClickGUI 渲染事件均转发到相应 bridge。 |
+| `aac-core` | `RootState` 持有游戏接口、模块状态、档案和 i18n；`ModuleManager` 分派模块事件；`human` 提供独立的行为数学模型。游戏侧 `OverlayRenderer` 读取核心状态并绘制 HUD/ClickGUI。 |
 | `aac-mapping` | 读取并缓存 TSV，将 MCP 键解析成运行时符号；成员查询可沿类继承关系进行。 |
 | `aac-api` | 定义 `Environment`、`McVersion`、`Namespace` 和 `Platform` 等共享契约。`GameApi` 接口在 core。 |
 
@@ -31,7 +31,7 @@ AAC 把客户端差异留在注入、映射和游戏桥接层。核心模块只�
 - **同名类可能是不同类型。** 类的身份还取决于定义它的加载器。补丁后的游戏类不再引用任何 AAC 类型，只通过 JDK 的 `BiConsumer` 接口与 `"aac.runtime"` 槽位通信，因此不受宿主加载器委派策略影响；跨加载器入口传 `Object`，`CoreBridge` 用自身所在的加载器（bootstrap/system，agent JAR 所在处）加载 `VanillaBridge`，避免宿主加载器隐藏或缓存旧版 AAC 类。
 - **改 `java.class.path` 不会重建已有加载器。** 冷启动时 `premain` 对非 Lunar 宿主默认把 agent JAR 追加到该属性，可用 `-Daac.extendClassPath=false` 关闭。Lunar 宿主（检测到 `lunar.dataDir` 系统属性或 Genesis 类资源）跳过该步骤。
 - **Lunar 的 GenesisClassLoader 会烘焙缓存它加载到的类。** 之前把 agent JAR 放进 `java.class.path`（或热注入时 `addURL` 到 Genesis 加载器）后，Genesis 会把 `dev.aac.*`（包括旧版 `Hooks` / `RootState`）连同游戏类一起写进 `cache/<hash>/bake.zip` 并跨次复用，导致 `NoSuchMethodError` 或运行旧代码。现在 Lunar 宿主（`lunar.dataDir` 系统属性或 Genesis 类资源）不再扩展 `java.class.path`、也不对 Genesis 加载器 `addURL`；被改写类不引用任何 AAC 类，`CoreBridge` 通过自身（bootstrap/system）加载器加载桥接。Lunar 1.8.9 的 `premain` 与热 attach 均已实测：`env=LUNAR`、桥接与 HUD 绘制就绪、`ticks` 与 `overlays` 增长，`retransformed 3 class(es)`。
-- **CheatBreaker 的启动链是 `Start → Main`。** `Start` 是引导入口；不能用它或启动命令里的 `Main` 代替实际持有 tick 的游戏类。CB 2026.11.0 构建中真正的 `Minecraft` 类是 `IlIIIlIlIllIllIllIIllIlIl`（系统类加载器），`runTick` 为 `IlIIlIllIlIIIlIlIlllllIlI()V`，`runGameLoop` 为 `IlIIlIIIllIIIlIllIIllIIlI()V`；完整核对过程与字段表见 [CB_FINDINGS.md][cb-findings]。CB 的探测、tick/render 计划、`premain` 与热 attach 均已实测，游戏侧 `VanillaBridge` 对 CB 的字段桥接仍待接入。
+- **CheatBreaker 的启动链是 `Start → Main`。** `Start` 是引导入口；不能用它或启动命令里的 `Main` 代替实际持有 tick 的游戏类。CB 2026.11.0 构建中真正的 `Minecraft` 类是 `IlIIIlIlIllIllIllIIllIlIl`（系统类加载器），`runTick` 为 `IlIIlIllIlIIIlIlIlllllIlI()V`，`runGameLoop` 为 `IlIIlIIIllIIIlIllIIllIIlI()V`；完整核对过程与字段表见 [CB_FINDINGS.md][cb-findings]。CB 的探测、tick/render hook、`premain` 与热 attach 均已实测。`CoreBridge` 将 `clientRender` 转发给 `CbBridge.renderOverlay`；`CbBridge` 实现 `CoreBridge.Adapter` 和 `GameApi`，并创建 CB 模式的 `OverlayRenderer`。该模式反射取得 CheatBreaker 自带的 `IlllllIllIIlIllIIlIIllIll` FontRenderer 的 `drawString(String,float,float,int)` 与 `getStringWidth(String)`，通过 `GL11.glOrtho` 临时建立 GUI 正交投影来绘制 HUD/ClickGUI。`CbBridge` 当前给 `OverlayRenderer` 传入空 `HudSource`，因此 CB 尚未提供护甲、药水和实体等 HUD 数据源。
 
 ## 命名空间与映射
 
@@ -120,9 +120,9 @@ public final class WorldNoticeModule extends AacModule {
 ## 已知限制
 
 - 1.8.9 之外没有真实集成实测；API 枚举里有某个客户端名称，并不表示已接入。
-- CheatBreaker 的混淆类名随构建变化。更新时先核对本地补丁（见 [CB_FINDINGS.md][cb-findings]），再更新 `HookPlan` 中的 CB 常量与 `mapping/1.8.9/cb_names.tsv`。CB 当前只验证了 `clientTick` / `clientRender` hook，尚未为 CB 提供 `VanillaBridge` 的玩家/世界字段桥接。
+- CheatBreaker 的混淆类名随构建变化。更新时先核对本地补丁（见 [CB_FINDINGS.md][cb-findings]），再更新 `HookPlan` 中的 CB 常量与 `mapping/1.8.9/cb_names.tsv`。CB 使用独立的 `CbBridge`，并非由 `VanillaBridge` 处理；目前 CB 的 `HudSource` 为空，部分依赖实体、护甲或药水数据的 HUD 内容无法从桥接器取得数据。
 - Lunar 更新可能重新随机化类名（包括自定义 loader），也可能改变运行时成员。每次更新都应重测 `premain` 和桥接绑定。
-- `VanillaBridge` 已通过 `NameResolver` 覆盖 1.8.9 的 OBF（Vanilla/OptiFine）、SRG（Forge）与 NAMED（Lunar）命名，能解析玩家、世界、GameSettings 按键与点击方法；但仍缺少 GUI/HUD 渲染层、攻击/受伤的字节码级 hook（目前靠每 tick 的状态边沿推断）以及 CB 的玩家/世界字段桥接。hook 已命中、模块拥有单测，都不代表 GUI/HUD 或完整游戏功能可用。
+- `VanillaBridge` 已通过 `NameResolver` 覆盖 1.8.9 的 OBF（Vanilla/OptiFine）、SRG（Forge）与 NAMED（Lunar）命名，能解析玩家、世界、GameSettings 按键与点击方法；Vanilla、Forge + OptiFine、Lunar 和 CB 均有 HUD/ClickGUI 渲染路径。攻击/受伤仍缺少字节码级 hook（目前靠每 tick 的状态边沿推断），CB 的 HUD 数据源也未接入。hook 已命中、模块拥有单测，都不代表所有模块在完整游戏场景中均可用。
 
 [readme]: ../README.md
 [agent]: ../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java

@@ -12,20 +12,20 @@ This matrix compares the planned AAC feature set with the features listed by Vap
 |---|---|:---:|:---:|:---:|:---:|
 | Combat | Aim Assist | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/aim_assist） |
 | Combat | Auto Clicker | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/auto_clicker） |
-| Combat | Reach | ✓ | ✓ | ✓ | 规划 |
-| Combat | Velocity | ✓ | ✓ | ✓ | 规划 |
+| Combat | Reach | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/reach） |
+| Combat | Velocity | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/velocity） |
 | Combat | Hit Select | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/hit_select） |
 | Combat | Sprint | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/sprint） |
 | Combat | W-Tap | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/w_tap） |
 | Combat | Sprint Reset | — | ✓ | ✓ | 规划 |
 | Combat | Silent Aura | ✓ | — | ✓ | 规划 |
-| Combat | Triggerbot | — | ✓ | ✓ | 规划 |
+| Combat | Triggerbot | — | ✓ | ✓ | ✅ 核心逻辑（modules/triggerbot） |
 | Combat | Backtrack | ✓ | ✓ | ✓ | 规划 |
 | Combat | Lag Range | — | ✓ | ✓ | 规划 |
 | Combat | Hitboxes | — | ✓ | ✓ | 规划 |
-| Combat | Anti-Bot | — | ✓ | ✓ | 规划 |
-| Combat | No Hit Delay | — | ✓ | ✓ | 规划 |
-| Combat | Right Clicker | — | ✓ | ✓ | 规划 |
+| Combat | Anti-Bot | — | ✓ | ✓ | ✅ 核心逻辑（modules/anti_bot） |
+| Combat | No Hit Delay | — | ✓ | ✓ | ✅ 核心逻辑（modules/no_hit_delay） |
+| Combat | Right Clicker | — | ✓ | ✓ | ✅ 核心逻辑（modules/right_clicker） |
 | Movement | Strafe | — | ✓ | ✓ | ✅ 核心逻辑（modules/strafe） |
 | Movement | Fake Lag / Blink | ✓ | ✓ | ✓ | 规划 |
 | Movement | Timer | — | ✓ | ✓ | 规划 |
@@ -40,13 +40,13 @@ This matrix compares the planned AAC feature set with the features listed by Vap
 | Render | Outline ESP | — | ✓ | ✓ | 规划 |
 | Render | Search | ✓ | — | ✓ | 规划 |
 | Render | Name Tags | ✓ | ✓ | ✓ | 规划 |
-| Render | Tracers | ✓ | ✓ | ✓ | 规划 |
+| Render | Tracers | ✓ | ✓ | ✓ | ✅ 核心逻辑（modules/tracers） |
 | Render | Storage ESP | ✓ | — | ✓ | 规划 |
 | Render | ESP Box | ✓ | — | ✓ | 规划 |
 | Render | Anti-Debuff | ✓ | — | ✓ | 规划 |
 | Render | Arrows | ✓ | — | ✓ | 规划 |
 | Render | Chams | ✓ | ✓ | ✓ | 规划 |
-| Render | Fullbright | ✓ | — | ✓ | 规划 |
+| Render | Fullbright | ✓ | — | ✓ | ✅ 核心逻辑（modules/fullbright） |
 | Render | Item ESP | ✓ | — | ✓ | 规划 |
 | Render | Projectiles | ✓ | — | ✓ | 规划 |
 | Render | Spawner Finder | ✓ | — | ✓ | 规划 |
