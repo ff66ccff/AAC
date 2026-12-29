@@ -50,6 +50,12 @@
 
 具体布局和编辑器行为见 [HUD 控件文档](HUD_WIDGETS.md)。`duel_info` 需要已有决斗数据，`reach_display` 需要已有攻击距离记录，`friends` 需要好友名单；启用模块本身不会生成这些数据。
 
+### CheatBreaker 1.8.9 接线边界
+
+在 CB 1.8.9 上，`auto_armor` 和 `armor_switch` 只会在当前打开的是玩家自身容器、相关字段和点击方法成功绑定时尝试操作；它们从玩家容器背包/快捷栏候选装备中选取护甲，并通过窗口槽 shift-click，每 tick 最多执行一次。打开箱子等其他容器时不会对该容器执行点击。虽然 `refill` 会被读取并传入背包管理路径，但当前 `manageInventory()` 没有调用 refill 的选择或触发逻辑，因此单独启用它不会自动补满快捷栏。以上是源码执行边界，实际绑定和游戏内效果仍待验证；细节见 [CB 接线计划](CB_WIRING_PLAN.md)。
+
+CB 的 `.toggle <module>`（别名 `.t`）、`.modules`（`.list`）、`.profile [name]`（`.p`）、`.lang [id]`（`.language`）和 `.help`（`.h`、`.?`）已由 1.8.9 聊天发送 hook 插桩并交给本地命令分发。插桩不等同于端到端可用：命令拦截、反馈显示及普通聊天发送路径仍待实机验证。
+
 ### 空岛战争（SkyWars）
 
 - 近战：`sprint`、`aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`no_click_delay`、`reach`、`triggerbot`。
