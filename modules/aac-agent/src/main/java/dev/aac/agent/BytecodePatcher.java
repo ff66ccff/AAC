@@ -29,6 +29,7 @@ public final class BytecodePatcher {
     public static final String CHAT_KEY = Hooks.CHAT_KEY;
     public static final String BLOCK_CANCEL_KEY = Hooks.BLOCK_CANCEL_KEY;
     public static final String PACKET_SEND_KEY = Hooks.PACKET_SEND_KEY;
+    public static final String PACKET_CANCEL_KEY = Hooks.PACKET_CANCEL_KEY;
     public static final String PACKET_RECEIVE_KEY = Hooks.PACKET_RECEIVE_KEY;
     private static final String BICONSUMER = "java/util/function/BiConsumer";
     private static final String FUNCTION = "java/util/function/Function";
@@ -39,7 +40,7 @@ public final class BytecodePatcher {
         if (bytes == null || bytes.length == 0) return false;
         return containsAscii(bytes, RUNTIME_KEY) || containsAscii(bytes, CHAT_KEY)
                 || containsAscii(bytes, BLOCK_CANCEL_KEY) || containsAscii(bytes, PACKET_SEND_KEY)
-                || containsAscii(bytes, PACKET_RECEIVE_KEY);
+                || containsAscii(bytes, PACKET_CANCEL_KEY) || containsAscii(bytes, PACKET_RECEIVE_KEY);
     }
 
     private static boolean containsAscii(byte[] bytes, String needle) {
@@ -179,7 +180,7 @@ public final class BytecodePatcher {
                                 "(Ljava/lang/Object;)Z", false);
                         super.visitLabel(end);
                         super.visitJumpInsn(Opcodes.IFEQ, proceed);
-                        if (h.chatSend) {
+                        if (h.descriptor.endsWith(")V")) {
                             super.visitInsn(Opcodes.RETURN);
                         } else {
                             super.visitInsn(Opcodes.ICONST_0);

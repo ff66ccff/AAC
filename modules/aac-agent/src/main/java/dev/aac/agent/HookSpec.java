@@ -50,6 +50,15 @@ public final class HookSpec {
                 "chatSend", "(Ljava/lang/String;)Z", new int[]{1}, true, Hooks.CHAT_KEY);
     }
 
+    public static HookSpec packetCancel(String owner, String methodName, String descriptor) {
+        if (!descriptor.startsWith("(L") || !descriptor.endsWith(";)V")
+                || descriptor.indexOf(';') != descriptor.length() - 3) {
+            throw new IllegalArgumentException("Expected one packet argument and void return: " + descriptor);
+        }
+        return new HookSpec(owner, methodName, descriptor, Point.ENTRY,
+                Hooks.PACKET_CANCEL, "(Ljava/lang/Object;)Z", new int[]{1}, true, Hooks.PACKET_CANCEL_KEY);
+    }
+
     public static HookSpec renderBlockCancel(String owner, String methodName, String descriptor) {
         if (!descriptor.startsWith("(L") || !descriptor.endsWith(")Z")) {
             throw new IllegalArgumentException("Expected a block state argument and boolean return: " + descriptor);

@@ -147,3 +147,30 @@ try {
 [overlaytest]: ../modules/aac-game/src/test/java/dev/aac/game/OverlayRendererTest.java
 [smoothtest]: ../modules/aac-core/src/test/java/dev/aac/core/modules/AimSmoothingModelTest.java
 [clicktest]: ../modules/aac-core/src/test/java/dev/aac/core/modules/AutoClickerModuleTest.java
+
+## 7. Agent JAR 扫描结果（2026-12-29）
+
+**JAR 验证通过，`--strict` 未通过。** 原 JAR 早于游戏模块的三份源码，已用 Gradle 8.10.2 重新执行 `:aac-agent:shadowJar`。本节只核对重建后的 `modules/aac-agent/build/libs/aac-agent.jar`，大小为 **1,300,311 字节**，共 **459 个条目**。未加 `--source`，未启动客户端。
+
+| 命令 | 退出码 | 标准输出行数（含空行） | 结果 |
+| --- | ---: | ---: | --- |
+| `python tools\verify_agent_jar.py` | 0 | 4 | 清单入口和重转换声明符合预期，必需类齐全，未发现源码或匹配测试类规则的条目。 |
+| `python tools\scan_detection.py` | 0 | 102 | 共 3,388 条，脚本标记为“已接受风险”的有 3,368 条，“需处理”的有 20 条。 |
+| `python tools\scan_detection.py --strict` | 1 | 102 | 输出与默认扫描相同。只要 `property keys` 有命中，严格模式就返回 1。 |
+
+### 分类与典型条目
+
+扫描按“类别、匹配值、位置”去重。同一键出现在不同类中会分别计数。默认输出每类最多展示 60 条，下表已用 `--json` 完整结果复核。
+
+| 类别 | 命中数 | 脚本标记 | 实际匹配内容 |
+| --- | ---: | --- | --- |
+| `property keys` | 20 | 需处理 | 8 个不同的明文键。分发键为 `aac.runtime`（5）、`aac.chat`（4）、`aac.blockCancel`（4）。配置与诊断键为 `aac.home`（2）、`aac.nolog`（2）、`aac.extendClassPath`（1）、`aac.cbprobe`（1）、`aac.debug`（1）。 |
+| `class paths` | 3,363 | 已接受风险 | 包括 `dev/aac/agent/AacAgent.class`、`dev/aac/game/GameRuntime.class` 等条目名，也包括类文件内的匹配字符串，因此命中数超过 JAR 条目数。 |
+| `log strings` | 1 | 已接受风险 | `dev/aac/game/StatsThread.class` 中的 `[AAC]`。该计数不表示运行时的日志行数。 |
+| `manifest attrs` | 4 | 已接受风险 | `Premain-Class: dev.aac.agent.AacAgent`、`Agent-Class: dev.aac.agent.AacAgent`、`Can-Retransform-Classes: true`、`Implementation-Title: AAC Agent`。 |
+
+**两个网络键的归类需要单独说明。** `aac.packetSend` 和 `aac.packetReceive` 各命中 2 条，分别位于 `BytecodePatcher.class` 和 `Hooks.class`。两者均未列入脚本的 `PROPERTY_KEYS`，这 4 条已计入 `class paths`，不重复计入上表的 20 条。脚本的“已接受风险”是分类标签，第 3 节关于共享对象归属和日志隐私的风险仍需独立评估。
+
+### t-672 合入后的复核建议
+
+待 t-672 的网络回调改动合入后，先按[运行协议](PROTOCOL.md)核对共享键清单，再重建并复扫。后续评估发布混淆时，建议将内部实现与公开配置分开评审，保留现有启动参数的兼容性。用第 5 节的测试核对回调分发、重复安装和异常处理，并单独验证清单入口与反射加载。混淆无法解决共享对象冲突，也不能用扫描结果推断客户端或服务端的检测行为。

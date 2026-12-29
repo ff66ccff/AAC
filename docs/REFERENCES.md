@@ -1,85 +1,70 @@
 # 参考项目
 
-本文记录 AAC 对本地参考仓库的阅读结果。URL、许可证和目录信息以本地克隆内容为准；“设计对照”不等于代码复制或已经完成的移植。
+本文汇总五个参考项目的本地审计记录，并列出 AAC 1.8.9 源码中可以核对的设计。设计相似本身不能证明代码来源。文中的实现状态来自静态核对，客户端运行结果需另行验证。
+
+## 本地审计与专题文档
+
+| 文档 | 内容摘要 |
+| --- | --- |
+| [RiptermsGhost、Mujina-Public 与 MujinaBaseV2 源码对照](refs/RIPTERMS_MUJINA.md) | 追踪三个项目从加载到事件分发的调用链，重点比较 MujinaBaseV2 的补丁清单、方法签名校验和不同退出路径。 |
+| [DarkClient 与 OpenCommunity 源码对照](refs/DARK_OPENCOMMUNITY.md) | 比较加载器与运行时的分工、Netty 双向处理器和渲染状态管理，并列出 AAC 的适配风险与测试建议。 |
+| [反检测技术清单与工程风险](refs/ANTI_DETECTION_TECHNIQUES.md) | 按项目列出源码可确认的行为、许可依据和工程风险，区分已启用的逻辑、注释中的意图与待验证的效果。 |
+| [AAC 反检测审计](ANTI_DETECTION_AUDIT.md) | 沿 AAC 调用链复查安装状态、共享属性、日志隐私和渲染状态恢复，按风险列出验收条件。 |
+| [网络 Hook](NETWORK_HOOKS.md) | 核对单参数发包和入站聊天的三套映射，说明通知的触发时机及同一聊天包可能被重复计数的原因。 |
+| [渲染 Hook](RENDER_HOOKS.md) | 对照 HUD、方块和实体的渲染入口，说明方块取消条件与实体正常返回时的通知顺序。 |
 
 ## 参考项目清单
 
-| 项目 | 原始 URL | 镜像/本次克隆远端 URL | 语言与用途 | 许可证 | 克隆本地路径 |
-| --- | --- | --- | --- | --- | --- |
-| RiptermsGhost | <https://github.com/Lefraudeur/RiptermsGhost> | <https://github.com/66hh/RiptermsGhost> | C++ 为主，配合 JNI/JVMTI、Java ASM 和 Minecraft 类封装；面向 Windows 的可注入 Minecraft 客户端示例。 | MIT（仓库根目录 `LICENSE`），版权行署名 Lefraudeur，2023。 | `E:\personal\Temp\opencode\refs\RiptermsGhost` |
-| Mujina-Public | <https://github.com/Lefraudeur/Mujina-Public> | <https://github.com/Lefraudeur/Mujina-Public>（未发现单独镜像） | C++/CMake 为主；将 Java 客户端打包进原生 DLL 或共享库，通过 JNI 加载，并提供类文件解析、转换和示例模块。 | MIT（`LICENSE.txt`；版权字段仍是模板占位符）。 | `E:\personal\Temp\opencode\refs\Mujina-Public` |
-| MujinaBaseV2 | <https://github.com/Lefraudeur/MujinaBaseV2> | <https://github.com/Lefraudeur/MujinaBaseV2>（未发现单独镜像） | C++/CMake、Maven/Java 8；Windows-only 的 Minecraft 1.7.10 可注入 Java 客户端基础，支持事件式方法改写和 vanilla/Forge/Lunar 映射。 | 仓库根目录未发现项目级 `LICENSE`、`LICENSE.txt` 或 `COPYING`；随附 Maven/JDK/CMake 文件的许可证不能当作本项目许可证。 | `E:\personal\Temp\opencode\refs\MujinaBaseV2` |
-| DarkClient | <https://github.com/TheDarkSword/DarkClient> | <https://github.com/TheDarkSword/DarkClient>（未发现单独镜像） | Rust workspace；包含 injector、agent-loader、JNI 客户端、协议、模块系统、按版本生成的 Minecraft bindings，支持 Windows/Linux。 | GNU GPL v3（仓库根目录 `LICENSE`）。`vendor/ilhook` 另有自己的上游许可证，使用时必须单独核对。 | `E:\personal\Temp\opencode\refs\DarkClient` |
-| OpenCommunity | <https://github.com/TesseractLiberty/OpenCommunity> | <https://github.com/TesseractLiberty/OpenCommunity>（未发现单独镜像） | C++20/Visual Studio；Windows x64 的 JNI/JVMTI 注入框架，拆分 launcher、runtime、shared，提供映射、模块管理和覆盖层。 | MIT（仓库根目录 `LICENSE`，版权行署名 OpenCommunity contributors，2026）。 | `E:\personal\Temp\opencode\refs\OpenCommunity` |
+2026-12-29 核对了 `E:\personal\Temp\opencode\refs\` 下的五个本地副本。下表的链接与各自的 `origin` 地址一致，目录名与仓库名相同。
 
-## AAC 与参考项目的关系
+| 本地副本对应的仓库 | 语言与对照重点 | 本地许可记录 |
+| --- | --- | --- |
+| [66hh/RiptermsGhost](https://github.com/66hh/RiptermsGhost)（镜像） | C++、Java ASM，方法入口和返回事件 | `LICENSE` 为 MIT，署名 Lefraudeur（2023）。 |
+| [Lefraudeur/Mujina-Public](https://github.com/Lefraudeur/Mujina-Public) | C++、Java，类转换与事件分发 | `LICENSE.txt` 为 MIT，版权行仍有 `[year] [fullname]` 占位符。 |
+| [Lefraudeur/MujinaBaseV2](https://github.com/Lefraudeur/MujinaBaseV2) | C++、Java 8，1.7.10 的注解处理器和补丁清单 | 未找到项目级许可证，随附工具链的许可仅适用于相应工具。 |
+| [TheDarkSword/DarkClient](https://github.com/TheDarkSword/DarkClient) | Rust、Java，Netty 处理器与渲染状态管理 | 根目录 `LICENSE` 为 GPL v3，`vendor/ilhook` 另有许可。 |
+| [TesseractLiberty/OpenCommunity](https://github.com/TesseractLiberty/OpenCommunity) | C++20，启动器与运行时分工、映射和渲染 | `LICENSE` 为 MIT，署名 OpenCommunity contributors（2026）。 |
 
-### RiptermsGhost
+RiptermsGhost 的 README 仍指向原仓库 `Lefraudeur/RiptermsGhost`。核对时该页面返回 HTTP 404，表中链接指向本次实际审阅的镜像，版权署名沿用原许可文件。
 
-本地 README 明确描述了 JNI/JVMTI 注入、Java ASM 字节码编辑、模块和自毁流程；关键目录包括 `Ripterms/`、`asm/`、`java/`、`net/` 和 `Include/`。
+## AAC 已采用的设计与参考依据
 
-- **已确认的代码借鉴：** 未在 AAC 源码、README 或现有文档中找到直接复制、改名移植或来源声明，因此不能声称 AAC 复制了其代码。
-- **设计对照：** JNI/JVMTI 注入、原生层与 Java 字节码层协作，以及按游戏类和方法改写的思路，可作为 AAC agent/transformer 的背景对照；AAC 自己采用 Java agent 和 ASM，具体实现应以 AAC 的 `modules/aac-agent/` 为准。
-- **状态：** 原生注入部分不适用于 AAC；字节码变换的通用思路为评估中，未建立代码依赖。
+各文档记录的开发阶段不同。网络和渲染文档中仍有早期接入方案，下面按当前源码区分已接入的回调和仍待验证的行为。
 
-### Mujina-Public
+### 方法补丁与事件分发
 
-本地 README 将其定位为跨平台可注入基础，`libMujina/` 下可见 JNI、JarLoader、ClassFileParser、Transformer 和 InjectableJar 等部分，构建产物由 C++ 承载 Java 代码。
+MujinaBaseV2 的 patcher 由 `EventHandlerProcessor` 在构建时校验处理器签名并生成按类分组的清单，运行时由 `PatcherHelper` 查找目标类。AAC 也按类组织补丁，具体分工如下。
 
-- **已确认的代码借鉴：** 未确认 AAC 直接复制其 C++、JNI 或类文件解析代码。
-- **设计对照：** Java 功能层与注入/加载层分离、通过转换器让游戏方法调用客户端逻辑、以及把映射和示例模块作为基础设施管理，适合用于 AAC 的模块、映射和 agent 边界设计。
-- **状态：** 这些内容仅作设计对照；AAC 的纯 Java agent 方案与其原生加载流程不同，具体移植列为评估中。
+1. [HookPlan](../modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java) 列出不同命名空间的目标，[HookSpec](../modules/aac-agent/src/main/java/dev/aac/agent/HookSpec.java) 记录类名、方法名、JVM 描述符、插入点和参数槽位。
+2. [AacAgent.buildSpecs](../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java) 在运行时按类汇总规则，[GameTransformer](../modules/aac-agent/src/main/java/dev/aac/agent/GameTransformer.java) 取出当前类的规则并交给 [BytecodePatcher](../modules/aac-agent/src/main/java/dev/aac/agent/BytecodePatcher.java) 用 ASM 改写匹配的方法。
+3. `ENTRY` 在方法入口触发，`BEFORE_RETURN` 覆盖每个正常返回点，包括提前返回。可对照 RiptermsGhost 的 `ClassPatcher.patchMethod` 和 Mujina-Public 的 `Patcher.java`，比较多条返回路径上的事件次数。
 
-### MujinaBaseV2
+AAC 的返回通知不覆盖异常退出。MujinaBaseV2 对显式 `ATHROW` 的处理和构建期签名校验仍属对照项。
 
-本地 README 描述了 `src/transformer/`、`src/jvmti/` 和 `InjectableJar/` 组成的 Windows 注入基础，并以 `@EventHandler`、目标类、方法名和 JVM 描述符定义入口、返回/抛出和常量加载事件。
+### DarkClient 网络处理器
 
-- **已确认的代码借鉴：** 未确认 AAC 复制其事件处理器、注解处理器、C++ JVMTI 封装或 Maven 工程代码。
-- **设计对照：** “按目标类、方法名和描述符选择插入点”的契约，与 AAC 现有 `HookSpec`、`HookPlan`、`GameTransformer` 和 `BytecodePatcher` 的职责划分相近；这只能说明设计可比，不能证明代码来源。
-- **状态：** 事件类型和校验规则仍应按 AAC 的 Java agent 约束重新设计；直接采用其实现列为计划借鉴，前提是先完成许可证和版本核查。
+DarkClient 的 `client/java/DarkChannelHandler.java` 分别在 `write` 和 `channelRead` 处理出站与入站消息，回调失败时保留原对象。AAC 借鉴了按方向分发和监听器异常时继续执行原方法的设计。
 
-### DarkClient
+- `HookPlan.network1889` 在单参数 `NetworkManager.sendPacket(Packet)` 入口发出 `packetSend`，在 `NetHandlerPlayClient.handleChat(S02PacketChat)` 入口发出 `packetReceive`。入站只覆盖聊天处理，统计值表示方法进入次数。
+- [CoreBridge.install](../modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java) 在非 CheatBreaker 环境用 `putIfAbsent` 注册两个可选监听器，保留已有监听器。`BytecodePatcher.emitOptionalNotification` 在监听器缺失、类型错误或抛出异常时继续原调用。
+- 两个通知均使用无返回值的 `BiConsumer`。源码另有独立的出站判定 `aac.packetCancel`，由 `HookSpec.packetCancel` 定义。仅凭这两个通知无法推断 AAC 具备 DarkClient 的通用包替换能力。
 
-本地 README 和目录将项目拆为 `protocol/`、`injector/`、`agent-loader/`、`client/`、`mc-runtime/`、`mc-bindings/`、`mc-data/` 等部分，重点是 Rust、JNI、动态库注入、模块系统和多版本生成绑定。
+### 实体渲染与状态恢复
 
-- **已确认的代码借鉴：** 未确认 AAC 复制 Rust crate、协议、绑定生成器或 `vendor/ilhook` 代码。
-- **设计对照：** injector/agent/runtime 分层、模块生命周期、持久化设置、版本适配数据与运行时桥接的边界，可用于检查 AAC 的 launcher、agent、core、game 和 mapping 模块是否保持清晰职责。
-- **状态：** 分层与版本适配的文档经验为评估中；Rust 实现、JNI 线程模型、动态库加载和 GPLv3 代码不能直接并入 AAC。
+OpenCommunity 的 `ItemChams.cpp` 成对保存和恢复 OpenGL 状态，DarkClient 的 `gl_state.rs` 强调在同一线程和上下文中恢复。AAC 在 `RenderManager.doRenderEntity` 入口和正常返回前分别发出 `renderEntity` 与 `renderEntityReturn`。
 
-### OpenCommunity
+[GameRuntime.onHook](../modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java) 经 `CoreBridge` 转发这对通知。[VanillaBridge.ChamsPass](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 按线程和嵌套层级保存颜色、纹理开关与多边形模式，正常返回时恢复。异常退出后，`finishChams` 会在同线程后续的 tick 或覆盖层回调中尝试清理，无法保证立即恢复。
 
-本地 README 将项目拆为 `runtime/`、`launcher/`、`shared/` 和 `deps/`，说明了 C++20、JNI/JVMTI、进程注入、映射、模块注册、配置选项与覆盖层的组织方式，主要面向 Windows 1.8.x 客户端组合。
+### 反检测技术清单在 AAC 中的核对结果
 
-- **已确认的代码借鉴：** 未确认 AAC 复制其 C++ 头文件、注入器、ModuleManager、映射器或 ImGui 代码。
-- **设计对照：** launcher/runtime/shared 的边界、集中式模块注册、模块选项与配置同步、以及按客户端维护映射的方式，可作为 AAC launcher/agent/core/mapping 设计的检查清单。
-- **状态：** 仅作结构和接口设计对照；C++/JVMTI/Windows 实现不直接适用于 AAC，具体复用列为评估中。
+清单把共享状态、输出渠道和资源生命周期分开审查。以下结论只说明可观察的工程行为，无法据此判断检测效果。
 
-## 未采用或不能直接使用的内容
+- **回调与共享状态**　[Hooks](../modules/aac-agent/src/main/java/dev/aac/agent/Hooks.java) 分开定义通知和布尔判定，跨类加载器调用使用 JDK 接口。审计仍需核对共享属性的写入者和清理责任。
+- **日志与统计**　[AgentLog](../modules/aac-agent/src/main/java/dev/aac/agent/AgentLog.java) 和 [AacLog](../modules/aac-core/src/main/java/dev/aac/core/AacLog.java) 都检查文件日志开关。[StatsThread](../modules/aac-game/src/main/java/dev/aac/game/StatsThread.java) 写入标准输出，`Hooks.setLogging` 单独控制内存事件记录。
+- **安装与恢复**　`AacAgent.install` 已有重复安装保护。审计将安装失败后的状态恢复列为待验收项，不能仅凭安装标志判断所有目标已生效。
 
-1. **语言和运行时边界不同。** RiptermsGhost、Mujina-Public、MujinaBaseV2 和 OpenCommunity 主要依赖 C++、JNI/JVMTI、DLL 注入或原生钩子；DarkClient 依赖 Rust、动态库和 JNI。AAC 的运行主体是纯 Java agent，使用 `premain/agentmain`、Java Attach API、`java.lang.instrument.ClassFileTransformer` 和 ASM。原生注入器、JVMTI 回调、C++/Rust ABI、线程和生命周期代码不能直接作为 AAC 实现。
+## 版本与许可边界
 
-2. **游戏版本不同。** 参考项目覆盖 1.7.10、1.8.x、1.20.4 和 26.x 等不同版本；AAC 当前文档和映射重点是 Minecraft 1.8.9 及其 Forge、Vanilla/OptiFine、Lunar、CheatBreaker 适配。类名、方法描述符、类加载器、渲染路径和映射格式的差异，要求重新验证，不能按目录或类名直接移植。
+AAC 使用 Java agent 和 ASM。对照其他版本时，需按 AAC 的 1.8.9 映射重新核实类名、方法描述符和加载器。参考项目的原生加载器、动态库和工具链不属于 AAC 的运行时依赖。
 
-3. **平台和构建链不同。** 多个参考项目依赖 Visual Studio、CMake、Maven、Cargo、Windows DLL 或 Linux so；AAC 使用 Gradle 多模块 Java 构建。参考项目的构建脚本、预编译库、JNI 头文件和平台工具不应加入 AAC 的 Java agent 产物。
-
-4. **许可证和来源要求不同。** MIT 项目允许在满足许可证条件的前提下使用，但仍须保留版权和许可证声明并记录来源；DarkClient 的 GPLv3 具有 copyleft 要求，不能把其代码直接混入 AAC 而不先完成兼容性和分发方式审查；MujinaBaseV2 没有发现项目级许可证，不能把未授权代码当作可复用代码。参考仓库中随附的第三方依赖还要按各自许可证单独处理。
-
-## 合规说明
-
-- 目前 AAC 只把这些仓库作为设计和实现对照，未将其源码、预编译库、JNI 头文件或资源复制进 AAC。
-- 若后续确需采用代码，先记录具体仓库、文件路径、版本或提交标识、原作者和许可证，再决定是重新实现、局部改写还是引入依赖。
-- 任何实际采用的 MIT 代码都要保留原版权和许可证文本；GPLv3 代码要先完成许可证兼容性审查并履行对应的源代码和许可证义务；没有明确许可证的代码默认不复制。
-- AAC 自己的许可证和现有第三方依赖声明仍以仓库根目录 `LICENSE`、构建文件和发布材料为准。参考项目的许可证不会自动替代 AAC 的许可证。
-- 参考仓库不构成 AAC 的运行时依赖。设计相似、目录相似或功能名称相同，均不能单独证明存在代码复制。
-
-## 给后续开发者的使用建议
-
-实现或扩展功能前，先阅读对应参考仓库的 README、许可证和关键目录，再回到 AAC 的现有边界：
-
-1. 做 **agent 注入、类转换或 hook** 时，先读 MujinaBaseV2 的事件/描述符说明、Mujina-Public 的 Transformer/JarLoader、RiptermsGhost 的 ASM/JNI 组织，再实现或修改 `modules/aac-agent/` 的 `HookPlan`、`HookSpec`、`GameTransformer` 和 `BytecodePatcher`。所有目标都要用 AAC 的 1.8.9 类名、描述符和类加载器重新验证。
-2. 做 **launcher 和 attach** 时，先读 OpenCommunity 的 launcher/runtime 边界、DarkClient 的 protocol/injector/agent-loader 分层，再修改 `modules/aac-launcher/` 或 agent 启动流程；不要引入原生 DLL、Rust crate 或 JVMTI 注入链。
-3. 做 **模块、设置、配置和 GUI** 时，先读 DarkClient 的 client/module/config 组织和 OpenCommunity 的 Module/ModuleOption/ModuleManager 说明，再使用 AAC 的 `modules/aac-core/`、`modules/aac-game/`、profiles、HUD 和 ClickGUI 模型。先确认状态、设置、生命周期和渲染数据属于哪个 AAC 模块。
-4. 做 **版本适配和映射** 时，先读 MujinaBaseV2 的重映射流程、DarkClient 的版本数据/绑定生成方式以及 OpenCommunity 的客户端映射表，再更新 `mapping/`、`modules/aac-mapping/` 和对应 bridge；不要把其他版本的类名、字段名或描述符直接带入 1.8.9。
-5. 做 **许可证相关改动** 时，先核对该文件的上游许可证和第三方依赖声明；没有明确许可证或来源记录的代码只允许作为行为和架构参考，重新实现后再提交。
-
-报告行数：85。
+AAC 的许可见根目录 [LICENSE](../LICENSE)。如需引入上游代码或资源，应记录仓库、版本、文件路径、作者和许可证，逐项核对第三方依赖。保留适用的 MIT 版权与许可声明，单独审查 GPL v3 的兼容性和分发义务。MujinaBaseV2 在取得明确授权前仅作设计对照。

@@ -247,6 +247,8 @@ public final class AacAgent {
             if (duplicate) continue;
             if (Hooks.RENDER_BLOCK_CANCEL.equals(target.hook)) {
                 list.add(HookSpec.renderBlockCancel(target.owner, target.method, target.descriptor));
+            } else if (Hooks.PACKET_CANCEL.equals(target.hook)) {
+                list.add(HookSpec.packetCancel(target.owner, target.method, target.descriptor));
             } else {
                 list.add(new HookSpec(target.owner, target.method, target.descriptor, target.point,
                         target.hook, "(Ljava/lang/Object;)V", new int[]{target.argumentSlot}, false));

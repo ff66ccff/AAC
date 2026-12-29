@@ -1,12 +1,12 @@
 # AAC 1.8.9 网络 Hook
 
-当前 agent 提供两个同步 `ENTRY` 通知。出站覆盖 `NetworkManager.sendPacket(Packet)`，入站只覆盖 `NetHandlerPlayClient.handleChat(S02PacketChat)`。两者都传入局部变量槽 1 的原包对象。**本版仅通知**，没有注册 `aac.packetCancel`，也不缓存、替换或重发包。
+在 `NetworkManager.sendPacket(Packet)` 入口，agent 先发出 `packetSend` 通知，再同步调用 `packetCancel`。只有判定返回 `Boolean.TRUE` 才直接执行 `RETURN`，跳过原方法体。入站只通知 `NetHandlerPlayClient.handleChat(S02PacketChat)`。三个 hook 都传入局部变量槽 1 的原包对象。
 
 ## 1.8.9 映射与选点
 
 [HookPlan.network1889][plan] 按下表生成目标，[AacAgent.buildSpecs][agent] 同时装配三套候选。匹配时检查完整的 owner、方法名和 JVM 描述符。NAMED 是 Lunar 使用 MCP 名称时的候选，实际命中取决于加载器交给 transformer 的类。
 
-| 命名空间 | `packetSend` | `packetReceive` |
+| 命名空间 | `packetSend` 和 `packetCancel` 共用的目标 | `packetReceive` |
 | --- | --- | --- |
 | Vanilla · OBF | `ek#a(Lff;)V` | `bcy#a(Lfy;)V` |
 | Forge · SRG | `net/minecraft/network/NetworkManager#func_179290_a(Lnet/minecraft/network/Packet;)V` | `net/minecraft/client/network/NetHandlerPlayClient#func_147251_a(Lnet/minecraft/network/play/server/S02PacketChat;)V` |
@@ -36,9 +36,12 @@ Select-String -LiteralPath $tables -CaseSensitive -Pattern $patterns |
 | `System.getProperties()` 键 | 类型 | 同步调用 |
 | --- | --- | --- |
 | `aac.packetSend` | `BiConsumer<String, Object>` | `accept("packetSend", packet)` |
+| `aac.packetCancel` | `Function<Object, Boolean>` | `apply(packet)` |
 | `aac.packetReceive` | `BiConsumer<String, Object>` | `accept("packetReceive", chatPacket)` |
 
-[BytecodePatcher][patcher] 内联读取属性、检查类型并调用 JDK 接口。新增指令无需解析 AAC 类。属性缺失、类型错误、读取或回调抛出 `Throwable` 时继续原方法，原方法自己的异常仍正常传播。两个属性各自独立，不回退到 `aac.runtime`，也不经过 [聊天命令协议](PROTOCOL.md) 的 `aac.chat`。可用 [Hooks.packetSend / packetReceive][hooks] 直接测试监听器。两条属性键同时用作类级重复插桩标记。
+[BytecodePatcher][patcher] 内联分发只引用 JDK 类型。三个属性相互独立，属性键也用作类级重复插桩标记。通知失败仍会执行后续判定。判定属性缺失、类型错误、读取或回调抛出 `Throwable`，以及返回 `false`、`null` 或非布尔值时均放行。原方法自身的异常正常传播。可用 [Hooks][hooks] 的同名方法直接测试。
+
+[CoreBridge.install][coreBridge] 在非 CheatBreaker 客户端用 `putIfAbsent` 安装这三个回调，保留已有监听器。取消函数直接调用当前 `Adapter.cancelPacketSend`，不经过 `GameRuntime`、`aac.runtime` 或 [聊天命令协议](PROTOCOL.md) 的 `aac.chat`。适配器缺失、未实现、抛出异常或包为空时默认放行。外部函数若返回 `true`，须自行处理被取消的发送。
 
 运行时应发布对象，不能用字符串启动参数代替。以下示例只统计方法进入次数。每个属性只容纳一个监听器，由安装方保存引用并在卸载时移除自己的实例。
 
@@ -56,19 +59,19 @@ properties.remove("aac.packetSend", onSend);
 properties.remove("aac.packetReceive", onReceive);
 ```
 
-## 参考实现与后续接入
+## VanillaBridge 延迟与重发
 
-DarkClient 的 `client/src/net/mod.rs` 在当前连接的 Netty `packet_handler` 前安装 `dark_handler`，重连时重新绑定。其 `client/java/DarkChannelHandler.java` 将 `write` 和 `channelRead` 分别交给 native 回调。Rust 层通过 `client/src/net/packet/mod.rs` 识别关心的包，由已启用模块处理，返回原对象、重建对象或 `null`（丢弃）。异常时保留原包。AAC 借鉴双向分发和异常放行，当前协议没有返回值。
+只有 [VanillaBridge][bridge] 为 Blink 和 FakeLag 暂存真实出站包。通知仅统计方法进入次数，包括取消的请求和反射重发。判定只在客户端 tick 所在线程访问游戏对象和模块。其他线程的发送直接放行。
 
-OpenCommunity 的 `runtime/src/game/classes/Player.cpp` 中，`Player::SendPacket` 通过 `Mapper` 解析 `sendQueue`、`Packet` 描述符与 `addToSendQueue`。可借鉴它按命名空间查找成员的做法，把游戏对象解析留给桥接层。
+1. 桥接层按当前命名空间解析 `Minecraft.getNetHandler().getNetworkManager()`、`isChannelOpen()` 和单参数 `sendPacket(Packet)`，用游戏类加载器解析 `Packet`。无玩家或世界、连接关闭、反射绑定不可用或包类型不符时放行。
+2. [Blink][blink] 启用时，每个接管的包调用一次 `onPacket(now)`。每个客户端 tick 调用 `due(now)`，按模型剩余的 `pending()` 数量释放队首对应的 Blink 等待项。模型优先释放超过 `max_packets` 的部分，随后释放等待时间**严格大于**当前窗口的部分。相同时间戳也按入队顺序处理。
+3. [FakeLag][lag] 启用时调用 `shouldLag(inCombat, game)`，沿用受伤或瞄准目标并攻击的战斗判定。命中时仅采样一次 `lagMillis()`，转换成纳秒与入队时间比较。若 Blink 未启用且 FakeLag 未命中，立即放行。
+4. 队列最多保存 **512** 个包引用及各自的入队时间。成功入队后才取消原发送。满时放行新包，已接管的包保留。两模块同时命中时只排队一次，等两项条件都满足后按 FIFO 重发。关闭某模块后，下一次 tick 解除该模块的等待条件。若队首的包迟迟未到期，后面的包也要等待。直接放行的包可能先发出。
+5. 重发前核对世界和连接，反射调用同一 `NetworkManager.sendPacket(packet)`。重发期间 `flushing` 使取消回调放行，`finally` 恢复标志。世界或连接变化、断线、无法确认连接时清空旧队列。重发抛错时移除该包，不重试，以免重复写出。反射或重发故障每个桥接实例只警告一次。
 
-### 下一步接入 VanillaBridge
+### 验证范围和限制
 
-1. 在 [VanillaBridge.install][bridge] 绑定游戏对象后发布两个监听器。属性为 JVM 全局共享，回调在调用方线程执行，参数不含连接或 `NetworkManager`。仅处理能确认属于当前客户端会话的目标包。网络线程只采集必要信息，通过有界队列交给客户端 tick，避免阻塞或跨线程读取游戏状态。
-2. 现有 `updatePacketDecisions()` 只做诊断。可先按真实出站通知记录 `System.nanoTime()`，在客户端线程把时间戳交给启用的 [BlinkModule.onPacket][blink]。由 [FakeLagModule.shouldLag][lag] 和 `lagMillis()` 评估延迟，注意毫秒和纳秒的换算。仅通知阶段不要重发已放行的包。
-3. 真正延迟或过滤发送需要另行实现同步取消判定，并在确认能接管本次发送后才取消。届时由桥接层维护按连接隔离的有界包队列，将 `BlinkModule.due(now)` 的时间戳与队列对应，按序释放，防止重发再次入队。关闭模块、切换世界或断线时清理状态，禁止跨连接重放。
-
-### 尚未验证的客户端
+运行 `.\gradlew.bat :aac-agent:test :aac-game:test`。测试用字节码 fixture、可控纳秒时钟和模拟连接验证取消、到期、重入、容量与断线处理。仍需实机验证映射、实际线程、联机时序和重连。回调仅携带包对象，无法判别同一客户端线程上其他 `NetworkManager` 发出的请求。队列保留原引用，入队后对象内容仍可能变化。
 
 - **CheatBreaker** 的[聊天调用链](CB_CHAT_HOOK.md)只提供特定构建的线索。通用网络入口仍待单独映射，`network1889(CB)` 返回空计划。
 - **Lunar** 的类加载器、Mixin 和反射可见的成员名可能有差异。需检查实际类名、方法描述符、调用路径和回调次数，并用游戏类加载器解析包类型。当前已核对 Vanilla 字节码及三套映射计划，尚未做客户端联机验证。
@@ -77,6 +80,7 @@ OpenCommunity 的 `runtime/src/game/classes/Player.cpp` 中，`Player::SendPacke
 [agent]: ../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java
 [patcher]: ../modules/aac-agent/src/main/java/dev/aac/agent/BytecodePatcher.java
 [hooks]: ../modules/aac-agent/src/main/java/dev/aac/agent/Hooks.java
+[coreBridge]: ../modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java
 [srg]: ../mapping/1.8.9/mcp_to_srg.tsv
 [obf]: ../mapping/1.8.9/mcp_to_obf.tsv
 [bridge]: ../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java

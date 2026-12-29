@@ -21,6 +21,7 @@ public final class CoreBridge {
         default void onRenderEntity(Object entity) {}
         default void onRenderEntityReturn(Object entity) {}
         default void onPacketSend(Object packet) {}
+        default boolean cancelPacketSend(Object packet) { return false; }
         default void onPacketReceive(Object packet) {}
     }
 
@@ -66,6 +67,11 @@ public final class CoreBridge {
         if (!cbClient) {
             installPacketListener("packetSend", CoreBridge::packetSend);
             installPacketListener("packetReceive", CoreBridge::packetReceive);
+            try {
+                System.getProperties().putIfAbsent("aac.packetCancel",
+                        (java.util.function.Function<Object, Boolean>) CoreBridge::cancelPacketSend);
+            } catch (Throwable ignored) {
+            }
         }
         try {
             if (!cbClient && System.getProperties().get(BLOCK_CANCEL_KEY) == null) {
@@ -257,6 +263,16 @@ public final class CoreBridge {
 
     public static void packetSend(Object packet) {
         notifyAdapter(packet, Adapter::onPacketSend);
+    }
+
+    public static boolean cancelPacketSend(Object packet) {
+        Object a = adapter;
+        if (packet == null || !(a instanceof Adapter)) return false;
+        try {
+            return ((Adapter) a).cancelPacketSend(packet);
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     public static void packetReceive(Object packet) {

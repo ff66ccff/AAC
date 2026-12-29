@@ -30,9 +30,11 @@ public final class Hooks {
     public static final String RENDER_ENTITY = "renderEntity";
     public static final String RENDER_ENTITY_RETURN = "renderEntityReturn";
     public static final String PACKET_SEND = "packetSend";
+    public static final String PACKET_CANCEL = "packetCancel";
     public static final String PACKET_RECEIVE = "packetReceive";
     public static final String RUNTIME_KEY = "aac.runtime";
     public static final String PACKET_SEND_KEY = "aac.packetSend";
+    public static final String PACKET_CANCEL_KEY = "aac.packetCancel";
     public static final String PACKET_RECEIVE_KEY = "aac.packetReceive";
     public static final String CHAT_KEY = "aac.chat";
     public static final String BLOCK_CANCEL_KEY = "aac.blockCancel";
@@ -91,6 +93,11 @@ public final class Hooks {
 
     public static void packetSend(Object packet) {
         dispatch(PACKET_SEND, packet);
+    }
+
+    /** True skips the body of the single-argument sendPacket method. */
+    public static boolean packetCancel(Object packet) {
+        return shouldCancel(PACKET_CANCEL_KEY, PACKET_CANCEL, packet);
     }
 
     /** Receives the S02PacketChat object on each handleChat entry. */

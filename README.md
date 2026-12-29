@@ -23,7 +23,7 @@ M0 工程骨架已完成。源码注册 **99 个内置模块**（含 `duel_info`
 
 简体中文和英文语言文件各有 **441 个 i18n 键**，两份文件的键完全一致，涵盖全部 99 个模块的名称和说明，以及设置等界面文本。键名约定和校验方法见[本地化指南](docs/LOCALIZATION.md)。
 
-Minecraft 1.8.9 的四个客户端均已实测冷启动（`premain`）、热 attach 和 HUD / ClickGUI 绘制。各模块能否正常工作，还取决于客户端桥接提供的数据和操作。
+Minecraft 1.8.9 的四个客户端均已完成冷启动（`premain`）和热 attach 注入链路实测；HUD / ClickGUI 的验收范围按客户端记录分别核对。CheatBreaker（构建 2026.11.0）的热 attach 另有独立复测并已通过：在未带 `-javaagent` 的进程上重新转换了 2 个已加载类，核心、CB 桥接和 overlay 初始化成功，`ticks` 与 `renders` 持续增长。该记录确认注入和初始化链路，不等同于进世界后的 HUD、ClickGUI 或 3D 实际绘制，详见[CB 热 attach 实测](docs/VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189)。各模块能否正常工作，还取决于客户端桥接提供的数据和操作。
 
 | 客户端 | 1.8.9 实测范围 | 其他版本 |
 | --- | --- | --- |
@@ -35,7 +35,11 @@ Minecraft 1.8.9 的四个客户端均已实测冷启动（`premain`）、热 att
 
 CB 的攻击、使用、前进和跳跃键位已通过实测，`world`、`screen` 和 `GameSettings` 字段已绑定。盔甲和药水数据已接入 HUD。实体列表字段已绑定，列表内容仍待实测。准星目标还需进入世界后在运行时探测 `hitResult` 字段。
 
-Minecraft 1.8.9 的 Vanilla/OptiFine 和 Forge 已通过 OBF/SRG 聊天 hook 支持本地命令 `.help`、`.toggle`、`.modules`、`.profile` 和 `.lang`。CB 聊天发送 hook 已接入，CB 1.8.9 日志确认目标方法已改写；本地命令拦截和普通聊天放行仍待 CB 游戏内验证。Vanilla/Forge 已接入 `BlockPos` 与 `renderEntity` 世界渲染 hook，Vanilla bridge 可收集方块位置和实体回调；CB 尚未覆盖这些回调。3D 替换绘制和 CB 准星目标等实机验证仍待完成。Panic 全关、视角平滑与抖动模型、`aac.nolog` 文件日志开关已实现；`aac.nolog` 不关闭周期统计 stdout。核心微基准覆盖模块 tick 分发、HUD 文本格式化和 ESP 方框投影，测量边界与结果见[性能基准](docs/BENCHMARKS.md)。各端范围与后续计划见[兼容性矩阵](docs/COMPATIBILITY.md)、[已知问题](docs/KNOWN_ISSUES.md)和[路线图](docs/ROADMAP.md)。
+Minecraft 1.8.9 的 Vanilla/OptiFine 和 Forge 已通过 OBF/SRG 聊天 hook 支持本地命令 `.help`、`.toggle`、`.modules`、`.profile` 和 `.lang`。CB 聊天发送 hook 已接入，CB 1.8.9 日志确认目标方法已改写；本地命令拦截和普通聊天放行仍待 CB 游戏内验证。Vanilla/Forge 已接入 `BlockPos` 与 `renderEntity` 世界渲染 hook，VanillaBridge 可收集方块位置和实体回调；CB 尚未覆盖这些回调。
+
+网络包 hook 目前只提供同步 `ENTRY` 通知：出站覆盖单参数 `sendPacket(Packet)`，入站只覆盖聊天包处理方法 `handleChat(S02PacketChat)`；没有取消、缓存、替换、重发或实际延迟，`blink` / `fake_lag` 仍只计算决策值，详见[网络包 Hook](docs/NETWORK_HOOKS.md)。Chams 的 agent 侧已有 `renderEntity` 和 `renderEntityReturn`，但游戏侧的着色与渲染状态恢复仍未接入。Xray 的 agent 侧已有 `renderBlockCancel`，CoreBridge 也提供方块白名单判定入口，但区块重建、关闭后的地形恢复和进世界效果仍待完成或验证。3D 世界渲染尚未完整替代现有 2D 标记，进入世界后的实际效果仍待实测，详见[已知问题](docs/KNOWN_ISSUES.md)和[渲染回调](docs/RENDER_HOOKS.md)。
+
+Panic 全关、视角平滑与抖动模型、`aac.nolog` 文件日志开关已实现；`aac.nolog` 不关闭周期统计 stdout。核心微基准覆盖模块 tick 分发、HUD 文本格式化和 ESP 方框投影，测量边界与结果见[性能基准](docs/BENCHMARKS.md)。参考仓库的审计结果、设计对照、许可证和可借鉴边界见[参考项目审计](docs/REFERENCES.md)及[参考资料](docs/refs/ANTI_DETECTION_TECHNIQUES.md)。各端范围与后续计划见[兼容性矩阵](docs/COMPATIBILITY.md)、[已知问题](docs/KNOWN_ISSUES.md)和[路线图](docs/ROADMAP.md)。
 
 ### HUD 与 ClickGUI
 
@@ -265,6 +269,11 @@ AAC/
 | [本地化](docs/LOCALIZATION.md) | 介绍翻译键命名、语言切换和缺失翻译的回退规则。 |
 | [反检测设计](docs/ANTI_DETECTION.md) | 说明行为拟真模型的设计和验证范围。 |
 | [反检测审计](docs/ANTI_DETECTION_AUDIT.md) | 按源码梳理可观察面、已实现的缓解措施和仍存限制；不构成规避保证。 |
+| [网络包 Hook](docs/NETWORK_HOOKS.md) | 记录 1.8.9 出入站包通知入口、运行时契约和尚未接入的取消/延迟路径。 |
+| [参考项目审计](docs/REFERENCES.md) | 记录参考仓库、许可证、设计对照和代码借鉴边界。 |
+| [反检测技术核对](docs/refs/ANTI_DETECTION_TECHNIQUES.md) | 记录参考项目源码核对、可验证行为和工程风险。 |
+| [DarkClient 与 OpenCommunity 源码对照](docs/refs/DARK_OPENCOMMUNITY.md) | 对照网络入口、回调契约、就绪状态和许可证边界。 |
+| [RiptermsGhost、Mujina 源码对照](docs/refs/RIPTERMS_MUJINA.md) | 对照注入、转换器、签名校验和复用许可边界。 |
 | [性能与测量](docs/PERFORMANCE.md) | 解释 tick 间隔和渲染回调计数的含义，并列出基准测试计划。 |
 | [核心微基准](docs/BENCHMARKS.md) | 说明三项独立 JVM 微基准的测量方法、局限和当前结果。 |
 | [测试与集成验证](docs/TESTING.md) | 列出测试覆盖范围和集成验证步骤。 |
@@ -304,7 +313,7 @@ The M0 foundation is complete. The source registers **99 built-in modules**, inc
 
 Each locale has **441 i18n keys**, including names and descriptions for all 99 modules and the remaining interface settings and text.
 
-Four Minecraft 1.8.9 clients have been tested with `premain`, hot attach, and HUD / ClickGUI rendering. Individual modules depend on the data and actions available through each client bridge.
+All four Minecraft 1.8.9 clients have completed the cold-start (`premain`) and hot-attach injection paths; HUD and ClickGUI acceptance is tracked per client. CheatBreaker (build 2026.11.0) also passed a separate hot-attach retest: two loaded classes were retransformed, the core, CB bridge, and overlay initialized, and `ticks` and `renders` continued to increase. This confirms injection and initialization, not in-world HUD, ClickGUI, or 3D rendering; see [the CB hot-attach record](docs/VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189). Individual modules depend on the data and actions available through each client bridge.
 
 | Client | Tested on 1.8.9 | Other versions |
 | --- | --- | --- |
@@ -316,7 +325,9 @@ Four Minecraft 1.8.9 clients have been tested with `premain`, hot attach, and HU
 
 CB’s attack, use, forward, and jump bindings have passed runtime tests. The `world`, `screen`, and `GameSettings` fields are bound, and the HUD now reads armor and potion effects. The entity list field is bound, but its contents still need verification. Identifying the crosshair’s `hitResult` field requires a runtime probe after joining a world.
 
-The Minecraft 1.8.9 OBF/SRG chat hook supports local commands (`.help`, `.toggle`, `.modules`, `.profile`, and `.lang`) on Vanilla/OptiFine and Forge. The CB chat-send hook is integrated and its target method was confirmed patched in the CB log; in-game command interception and ordinary-chat pass-through still need validation. Vanilla/Forge have `BlockPos` and `renderEntity` hooks, with block-position and entity callback collection in VanillaBridge; CB does not yet cover these callbacks. 3D replacement rendering and CB target behavior still need in-game validation. Panic disable-all, rotation smoothing and jitter models, and the `aac.nolog` file-log switch are implemented; periodic statistics on stdout remain. Core microbenchmarks cover module tick dispatch, HUD formatting, and ESP box projection; see [BENCHMARKS](docs/BENCHMARKS.md) for measurements and limits.
+The Minecraft 1.8.9 OBF/SRG chat hook supports local commands (`.help`, `.toggle`, `.modules`, `.profile`, and `.lang`) on Vanilla/OptiFine and Forge. The CB chat-send hook is integrated and its target method was confirmed patched in the CB log; in-game command interception and ordinary-chat pass-through still need validation. Vanilla/Forge have `BlockPos` and `renderEntity` hooks, with block-position and entity callback collection in VanillaBridge; CB does not yet cover these callbacks.
+
+Network hooks currently provide synchronous `ENTRY` notifications only: outbound covers the single-argument `sendPacket(Packet)`, inbound covers only `handleChat(S02PacketChat)`, and there is no cancellation, caching, replacement, replay, or actual delay. `blink` and `fake_lag` still compute decision values only; see [Network Hooks](docs/NETWORK_HOOKS.md). The agent has `renderEntity` / `renderEntityReturn` hooks for Chams and `renderBlockCancel` for Xray, but game-side color/state restoration, chunk rebuilding, and in-world validation remain incomplete. 3D world rendering does not yet fully replace the existing 2D markers; see [Known Issues](docs/KNOWN_ISSUES.md) and [Render Hooks](docs/RENDER_HOOKS.md). Panic disable-all, rotation smoothing and jitter models, and the `aac.nolog` file-log switch are implemented; periodic statistics on stdout remain. Core microbenchmarks cover module tick dispatch, HUD formatting, and ESP box projection; see [BENCHMARKS](docs/BENCHMARKS.md) for measurements and limits. Reference-repository audits, design comparisons, license notes, and borrowing boundaries are recorded in [References](docs/REFERENCES.md) and [the reference notes](docs/refs/ANTI_DETECTION_TECHNIQUES.md).
 
 ### HUD and ClickGUI
 

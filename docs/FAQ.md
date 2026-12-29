@@ -19,7 +19,7 @@ A：Fabric 以及 1.20+ 版本仍属于规划范围，当前未实测，不能�
 A：将自包含的 aac-agent.jar 以绝对路径加入客户端 JVM 参数：-javaagent:/absolute/path/aac-agent.jar，并放在主类或 -jar 参数之前；然后重启游戏。
 
 **Q：运行中的游戏如何热注入？**  
-A：先启动游戏，再用完整 JDK 运行 AacLauncher attach <pid> --jar <agent.jar>；launcher 使用 Attach API 调用 agent 的 agentmain，通常无需重启游戏。
+A：先不带 `-javaagent` 启动游戏，并让启动脚本用 `--seconds 0` 打印 PID 后返回；再用完整 JDK 执行 `python tools/attach_agent.py --pid <PID>`（也可使用 launcher 的 attach 命令）。检查 `agent.log` 的 `agent start (hot-inject)`、`retransformed`/`patched`，以及 `aac.log` 的 `root started` 和持续增长的 ticks。逐客户端命令见[冒烟测试](SMOKE_TEST.md#热-attach-命令)，已完成的 CB 热 attach 记录见[验证记录](VERIFICATION_LOG.md#热-attach-实测cheatbreaker-189)。
 
 **Q：AacLauncher auto 怎么用？**  
 A：运行 AacLauncher auto --jar <agent.jar>，它只会在恰好找到一个疑似 Minecraft JVM 时自动注入；多个或零个候选进程都会失败。
@@ -55,7 +55,7 @@ A：GUI 只在主菜单，或已经进入世界且当前没有其他 GUI 界面�
 A：在符合上述条件时按右 Shift（RSHIFT）切换；GUI 打开后也可按 ESC 关闭。
 
 **Q：为什么默认 HUD 没显示？**
-A：游戏中每个 HUD 控件都受对应模块开关控制；模块未启用时控件不会绘制。按需要在 ClickGUI 中启用 `watermark`、`coords_fps`、`text_gui`、`keystrokes`、`potion_status`、`armor_status`、`target_indicator`、`radar` 等模块，实体 ESP/连线则由 `tracers` 控制。HUD 编辑器会绕过模块开关显示全部 13 个控件的边框，但预览内容仍依赖游戏状态和数据：例如主菜单没有玩家坐标，CB 目标桥接也尚未接通。
+A：游戏中每个 HUD 控件都受对应模块开关控制；模块未启用时控件不会绘制。按需要在 ClickGUI 中启用 `watermark`、`coords_fps`、`text_gui`、`keystrokes`、`potion_status`、`armor_status`、`target_indicator`、`radar` 等模块，实体 ESP/连线则由 `tracers` 控制。HUD 编辑器会绕过模块开关显示全部 13 个控件的边框，但预览内容仍依赖游戏状态和数据：例如主菜单没有玩家坐标；CB 目标字段虽已接线，游戏内显示仍待验证。
 
 **Q：HUD 有哪些控件？分别由什么模块控制？**
 A：当前有 13 个可拖动控件：`watermark`（`watermark` 模块）、`coords`（`coords_fps`）、`arraylist`（`text_gui`）、`potions`（`potion_status`）、`armor`（`armor_status`）、`target_info`（`target_indicator`）、`radar`（`radar`）、`keystrokes`（`keystrokes`），以及 `clock`（`clock`）、`compass`（`compass`）、`reach_display`（`reach_display`）、`duel_info`（`duel_info`）、`friends`（`friends`）。通常模块关闭时对应控件不显示；HUD 编辑器会显示控件边框，便于调整位置。实体 ESP/Tracers 不是可拖动控件，由 `tracers` 模块单独控制。
@@ -78,20 +78,20 @@ A：打开 ClickGUI，点击顶部显示当前语言的按钮（例如 `EN`）�
 **Q：档案文件放在哪里？**  
 A：默认在用户目录下的 ~/.aac/profiles；可用 -Daac.home=... 改变 AAC 根目录，档案会放在该目录的 profiles 子目录。
 
-**Q：CB 的按键和实体列表修复了吗？**
-A：按键桥接已接入攻击、使用、前进和跳跃键位；实体列表字段 `IlIIIIIlIIlIllIIIIllIIIll` 也已接入，但列表内容仍需在目标 CB 构建的游戏世界中确认。盔甲与药水 HUD 已另行接入；准星目标信息仍未接通，详见下方问答。
+**Q：CB 的按键、实体列表和准星目标信息现在是什么状态？**
+A：攻击、使用、前进和跳跃键位，以及实体列表字段 `IlIIIIIlIIlIllIIIIllIIIll` 已接入；列表内容还需在目标构建的游戏世界中核对。准星目标字段也已由 `CbBridge` 绑定并读取，但目标名称、生命值和距离尚未进世界实测；需分别对准空气、方块和不同实体确认更新与清空行为，见[CB 目标字段记录](CB_TARGET_FIELDS.md)。
 
 **Q：CB 的盔甲与药水 HUD 现在可用吗？**
-A：已接入 CheatBreaker 1.8.9 的盔甲和药水数据读取。每次更新都会先清空旧数据，因此在主菜单、玩家或装备数据为空、药水 Map 为空时都能安全处理，不会残留上一帧内容；进入世界后有装备或有效药水效果时才会显示相应条目。字段依据见 `docs/CB_ARMOR_POTIONS.md`，不同 CB 构建仍需重新核对。
+A：已接入 CheatBreaker 1.8.9 的盔甲和药水数据读取。每次更新都会先清空旧数据，因此在主菜单、玩家或装备数据为空、药水 Map 为空时都能安全处理，不会残留上一帧内容；进入世界后有装备或有效药水效果时才会显示相应条目。字段依据见[CB 盔甲与药水记录](CB_ARMOR_POTIONS.md)，不同 CB 构建仍需重新核对。
 
-**Q：为什么 CB 的目标信息仍然是空的？**
-A：`CbBridge` 目前还没有从 CB 的 hit-result（准星命中结果）读取目标；`hasTarget()` 当前返回 `false`，所以目标 HUD 没有内容。需要进入世界运行时分别确认无命中、方块命中和实体命中时的 hit-result 对象及字段，才能接入目标信息。
+**Q：CB 的准星目标信息验证到哪一步？**
+A：`CbBridge` 已接入当前准星结果和实体目标字段的绑定/读取逻辑，但尚未在游戏世界验证命中分类和目标数据是否正确。进入世界后分别对准空气、方块和不同实体，核对目标名称、生命值、距离是否更新或清空；插桩或字段绑定成功不等于实机功能已通过。
 
 **Q：如何重新探测 CB 字段？**
-A：给 CB 的 JVM 参数加入 `-Daac.cbprobe=true`，启动后查看 AAC 日志中的 `cbprobe` 条目。桥接会在安装阶段和首次 tick 打印 Minecraft/玩家字段及可用对象信息，可据此重新核对当前构建的字段名与类型；探测记录可参考 `docs/CB_ARMOR_POTIONS.md`。
+A：给 CB 的 JVM 参数加入 `-Daac.cbprobe=true`，启动后查看 AAC 日志中的 `cbprobe` 条目。桥接会在安装阶段和首次 tick 打印 Minecraft/玩家字段及可用对象信息，可据此重新核对当前构建的字段名与类型；探测记录可参考[CB 盔甲与药水记录](CB_ARMOR_POTIONS.md)。
 
-**Q：为什么世界 ESP 目前只有 2D Tracers？**
-A：当前游戏侧只接通了 HUD 层绘制。`tracers` 把实体目标投影到屏幕，绘制 2D 框、屏幕线条和标签；Xray、Chams、Block ESP 等世界空间效果还没有完成，详情见[已知问题](KNOWN_ISSUES.md)。
+**Q：Xray、Chams 和 Block ESP 现在做到哪一步？**
+A：Xray 已接入 `renderBlockCancel`，VanillaBridge 会按 Xray 开关和白名单取消方块绘制；设置变化后的区块重建、遮挡矿石显示和关闭后的地形恢复仍待进世界实测。VanillaBridge 也已接入 Chams 单次可见绘制及正常返回时的颜色、纹理和多边形状态恢复；异常退出后只会在后续 tick/覆盖层回调尝试清理，且仍待真实渲染环境验收。Block ESP 已有方块筛选和 2D 屏幕投影，标记位置与跟随效果待实测；3D 世界轮廓/填充尚未完成。`tracers` 仍是屏幕空间绘制。详情见[已知问题](KNOWN_ISSUES.md)和[渲染 Hook 记录](RENDER_HOOKS.md)。
 
 **Q：杀毒软件为什么可能误报？**  
 A：Java agent、JVM attach 和字节码改写容易被启发式规则标记；AAC 关注最小改动，但不提供规避检测保证。请核对来源、构建产物和源码后再决定是否信任。
@@ -99,9 +99,21 @@ A：Java agent、JVM attach 和字节码改写容易被启发式规则标记；A
 **Q：如何贡献代码？**  
 A：先阅读[贡献指南](../CONTRIBUTING.md)和[行为准则](../CODE_OF_CONDUCT.md)；新增版本或客户端通常需要映射、HookPlan、游戏桥接、自动测试以及真实客户端验收记录。
 
+**Q：参考仓库和项目对照说明在哪里？**
+A：见[参考项目记录](REFERENCES.md)，其中列出参考仓库、许可证、用途和 AAC 的设计对照；参考不代表 AAC 复制或依赖了这些项目的代码。
+
+**Q：数据包 hook 能让 Blink 或 FakeLag 延迟发包吗？**
+A：当前 VanillaBridge 已接入出站取消判定和有界 FIFO 队列：Blink 可暂存发包，FakeLag 可按判定延迟发送；正常释放时由桥接重新调用单参数 `sendPacket(Packet)`。判定只在客户端线程执行，队列最多 512 个包；非客户端线程、连接不可用、队列已满或桥接异常时会放行原发送。世界/连接切换会清空队列，CB 尚无通用网络包 hook。入站 hook 仍只通知聊天包处理，不会延迟入站包。该路径有自动化测试，但仍需进世界实测；见[网络 Hook 记录](NETWORK_HOOKS.md)。
+
+**Q：Panic、静默日志、平滑和抖动现在是什么状态？**
+A：源码中 Panic 按键路径会调用 `disableAllModules()`；`AacLog` 和 `AgentLog` 都检查 `aac.nolog`，该开关针对文件日志，不代表标准输出或内存事件也关闭。AimAssist 使用 `smooth_speed` 和 `max_step` 平滑转向，AutoClicker 使用 `jitter` 和 `jitter_mode` 调整点击间隔。这些属于源码核对结果，详见[已知问题](KNOWN_ISSUES.md)；不应据此推断特定客户端的游戏内行为已验收。
+
+**Q：CB 聊天命令现在可用吗？**
+A：CB 1.8.9 的聊天发送目标已加入 hook 计划，实测日志确认目标类被插桩；但这只证明 hook 命中，不代表命令端到端可用。`CbBridge.chat()` 仍为空，游戏聊天栏的 `.help` 等命令拦截、反馈和普通消息发送均未实机验证。目标方法和证据见[CB 聊天 Hook 记录](CB_CHAT_HOOK.md)，验证状态见[客户端验证记录](VERIFICATION_LOG.md)。
+
 **Q：当前有多少模块和语言键？**
 
-A：`Modules.ids()` 当前包含 99 个唯一模块 ID；`en_us.json` 有 441 个顶层键，`zh_cn.json` 也有 441 个。注册数量不代表每个模块都已在各客户端接通。
+A：`Modules.ids()` 当前包含 99 个唯一模块 ID；Python 解析 `en_us.json` 和 `zh_cn.json` 均得到 441 个顶层键。模块注册数量不代表每个模块都已在各客户端接通。
 
 **Q：如何运行档案、语言和汇总检查？**
 

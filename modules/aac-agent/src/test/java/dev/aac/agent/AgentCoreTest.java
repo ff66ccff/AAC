@@ -166,7 +166,7 @@ class AgentCoreTest {
 
     private static void assertPacketTarget(List<HookPlan.Target> plan, String owner, String method,
                                            String descriptor, String hook) {
-        assertEquals(2, plan.size());
+        assertEquals(3, plan.size());
         assertTrue(plan.stream().anyMatch(t -> owner.equals(t.owner) && method.equals(t.method)
                 && descriptor.equals(t.descriptor) && hook.equals(t.hook)
                 && t.point == HookSpec.Point.ENTRY && t.argumentSlot == 1), hook);
@@ -176,6 +176,26 @@ class AgentCoreTest {
                 && hook.equals(s.hookName) && s.point == HookSpec.Point.ENTRY && !s.returnsBoolean
                 && s.cancelFunctionKey == null && ("aac." + hook).equals(s.notificationKey)
                 && Arrays.equals(new int[]{1}, s.objectArgs)).count(), hook);
+        if (Hooks.PACKET_SEND.equals(hook)) {
+            assertEquals("packetSend", plan.get(0).hook);
+            assertEquals("packetCancel", plan.get(1).hook);
+            assertEquals(plan.get(0).key(), plan.get(1).key());
+            assertEquals(1, plan.get(1).argumentSlot);
+            List<String> order = new ArrayList<>();
+            for (HookSpec s : specs) {
+                if (!method.equals(s.methodName) || !descriptor.equals(s.descriptor)) continue;
+                order.add(s.hookName);
+                if (!Hooks.PACKET_CANCEL.equals(s.hookName)) continue;
+                assertEquals(HookSpec.Point.ENTRY, s.point);
+                assertArrayEquals(new int[]{1}, s.objectArgs);
+                assertTrue(s.returnsBoolean);
+                assertFalse(s.chatSend);
+                assertEquals("(Ljava/lang/Object;)Z", s.hookDescriptor);
+                assertEquals("aac.packetCancel", s.cancelFunctionKey);
+                assertNull(s.notificationKey);
+            }
+            assertEquals(Arrays.asList("packetSend", "packetCancel"), order);
+        }
     }
 
     @ParameterizedTest
@@ -229,6 +249,61 @@ class AgentCoreTest {
             if (previous == null) System.getProperties().remove(key);
             else System.getProperties().put(key, previous);
         }
+    }
+
+    @Test
+    void packetDecisionRunsAfterNotificationAndOnlyTrueSkipsVoidBody() throws Exception {
+        String desc = "(Ljava/lang/Object;)V";
+        HookSpec cancel = HookSpec.packetCancel("test/Fake", "render", desc);
+        byte[] isolated = BytecodePatcher.patch(minimalRunTickClass(), Collections.singletonList(cancel));
+        assertTrue(BytecodePatcher.isPatched(isolated));
+        assertThrows(IllegalArgumentException.class, () -> HookSpec.packetCancel("test/Fake", "render", BLOCK_DESC));
+        HookSpec notify = HookSpec.env("test/Fake", "render", desc, Hooks.PACKET_SEND, 1);
+        byte[] patched = BytecodePatcher.patch(minimalRunTickClass(), Arrays.asList(notify, cancel));
+        String constants = new String(patched, java.nio.charset.StandardCharsets.ISO_8859_1);
+        assertTrue(constants.contains("aac.packetCancel"));
+        assertFalse(constants.contains("dev/aac"));
+        assertFalse(constants.contains("aac.runtime"));
+        Class<?> fixture = defineFake(patched);
+        Object instance = fixture.getDeclaredConstructor().newInstance();
+        Method send = fixture.getMethod("render", Object.class);
+        List<Object> events = new ArrayList<>();
+        Runnable packet = () -> events.add("body");
+        Object oldSend = System.getProperties().get(Hooks.PACKET_SEND_KEY);
+        Object oldCancel = System.getProperties().get(Hooks.PACKET_CANCEL_KEY);
+        try {
+            setHookProperty(Hooks.PACKET_SEND_KEY, (BiConsumer<String, Object>) (name, arg) -> events.add(name));
+            setHookProperty(Hooks.PACKET_CANCEL_KEY, (Function<Object, Boolean>) arg -> {
+                events.add(arg);
+                return arg == packet;
+            });
+            send.invoke(instance, packet);
+            assertEquals(Arrays.asList("packetSend", packet), events);
+            assertTrue(Hooks.packetCancel(packet));
+
+            Object[] fallbacks = {null, "wrong type", (Function<Object, Boolean>) arg -> false,
+                    (Function<Object, Boolean>) arg -> null, (Function<Object, String>) arg -> "true",
+                    (Function<Object, Boolean>) arg -> { throw new AssertionError("decision failed"); }};
+            for (Object value : fallbacks) {
+                events.clear();
+                setHookProperty(Hooks.PACKET_CANCEL_KEY, value);
+                assertFalse(Hooks.packetCancel(packet));
+                send.invoke(instance, packet);
+                assertEquals(Arrays.asList("packetSend", "body"), events);
+            }
+            RuntimeException failure = new IllegalStateException("send failed");
+            Runnable broken = () -> { throw failure; };
+            assertSame(failure, assertThrows(InvocationTargetException.class,
+                    () -> send.invoke(instance, broken)).getCause());
+        } finally {
+            setHookProperty(Hooks.PACKET_SEND_KEY, oldSend);
+            setHookProperty(Hooks.PACKET_CANCEL_KEY, oldCancel);
+        }
+    }
+
+    private static void setHookProperty(String key, Object value) {
+        if (value == null) System.getProperties().remove(key);
+        else System.getProperties().put(key, value);
     }
 
     @Test

@@ -19,26 +19,38 @@ class XrayBlockCancelTest {
     private GameApi previousGame;
     private XrayModule xray;
     private TestGame game;
-    private Object previousProperty;
+    private Object previousBlockCancel;
+    private Object previousPacketSend;
+    private Object previousPacketReceive;
+    private Object previousChat;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         previousModule = root.modules().unregister("xray");
         previousGame = root.game();
         xray = new XrayModule();
         root.register(xray);
         game = new TestGame();
         root.setGameApi(game);
-        previousProperty = System.getProperties().get("aac.blockCancel");
+        previousBlockCancel = System.getProperties().get("aac.blockCancel");
+        previousPacketSend = System.getProperties().get("aac.packetSend");
+        previousPacketReceive = System.getProperties().get("aac.packetReceive");
+        previousChat = System.getProperties().get("aac.chat");
+        CoreBridge.setAdapter(null);
+        setInstalled(false);
     }
 
     @AfterEach
-    void tearDown() {
+    void tearDown() throws Exception {
         root.modules().unregister("xray");
         if (previousModule != null) root.register(previousModule);
         root.setGameApi(previousGame);
-        if (previousProperty == null) System.getProperties().remove("aac.blockCancel");
-        else System.getProperties().put("aac.blockCancel", previousProperty);
+        restoreProperty("aac.blockCancel", previousBlockCancel);
+        restoreProperty("aac.packetSend", previousPacketSend);
+        restoreProperty("aac.packetReceive", previousPacketReceive);
+        restoreProperty("aac.chat", previousChat);
+        CoreBridge.setAdapter(null);
+        setInstalled(false);
     }
 
     @Test
@@ -61,6 +73,15 @@ class XrayBlockCancelTest {
     }
 
     @Test
+    void missingPropertiesAndLookupExceptionsFailOpen() {
+        xray.setEnabled(true);
+
+        assertFalse(CoreBridge.shouldCancelBlockRender(new Object()));
+        assertFalse(CoreBridge.shouldCancelBlockRender(new State(new ThrowingRegistryBlock())));
+        assertFalse(CoreBridge.shouldCancelBlockRender(new State(new ThrowingLegacyBlock())));
+    }
+
+    @Test
     void whitelistBlockRemainsVisibleAndOtherResolvedBlockIsCancelled() {
         xray.setEnabled(true);
         assertFalse(CoreBridge.shouldCancelBlockRender(new State(new Block("minecraft:diamond_ore"))));
@@ -78,22 +99,20 @@ class XrayBlockCancelTest {
     }
 
     @Test
-    void installPublishesFunctionOnlyWhenPropertyIsAbsent() throws Exception {
+    @SuppressWarnings("unchecked")
+    void installWithNullPublishesFunctionOnlyWhenPropertyIsAbsent() throws Exception {
         System.getProperties().remove("aac.blockCancel");
         CoreBridge.setAdapter(new TestAdapter());
-        Field installed = CoreBridge.class.getDeclaredField("installed");
-        installed.setAccessible(true);
-        installed.setBoolean(null, false);
-        CoreBridge.install(new Object());
+        setInstalled(false);
+        CoreBridge.install(null);
         Object value = System.getProperties().get("aac.blockCancel");
         assertTrue(value instanceof Function);
         assertFalse(((Function<Object, Boolean>) value).apply(null));
         Function<Object, Boolean> sentinel = state -> Boolean.TRUE;
         System.getProperties().put("aac.blockCancel", sentinel);
-        installed.setBoolean(null, false);
-        CoreBridge.install(new Object());
+        setInstalled(false);
+        CoreBridge.install(null);
         assertSame(sentinel, System.getProperties().get("aac.blockCancel"));
-        CoreBridge.setAdapter(null);
     }
 
     public static final class State {
@@ -117,6 +136,13 @@ class XrayBlockCancelTest {
     public static final class NullBlockState {
         public Object getBlock() { return null; }
     }
+    public static final class ThrowingRegistryBlock {
+        public String getRegistryName() { throw new IllegalStateException("broken registry name"); }
+        public String getUnlocalizedName() { throw new IllegalStateException("broken unlocalized name"); }
+    }
+    public static final class ThrowingLegacyBlock {
+        public String getUnlocalizedName() { throw new IllegalStateException("broken unlocalized name"); }
+    }
     private static final class TestGame implements GameApi {
         boolean inWorld = true;
         public boolean inGame() { return inWorld; }
@@ -133,5 +159,16 @@ class XrayBlockCancelTest {
     }
     private static final class TestAdapter implements CoreBridge.Adapter {
         public void install(Object minecraft) {} public void tick(Object minecraft) {}
+    }
+
+    private static void setInstalled(boolean value) throws Exception {
+        Field installed = CoreBridge.class.getDeclaredField("installed");
+        installed.setAccessible(true);
+        installed.setBoolean(null, value);
+    }
+
+    private static void restoreProperty(String key, Object value) {
+        if (value == null) System.getProperties().remove(key);
+        else System.getProperties().put(key, value);
     }
 }

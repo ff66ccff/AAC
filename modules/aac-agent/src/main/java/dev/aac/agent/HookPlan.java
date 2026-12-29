@@ -189,7 +189,11 @@ public final class HookPlan {
                 "(Lnet/minecraft/network/Packet;)V", "(Lff;)V", Hooks.PACKET_SEND);
         Target receive = entryTarget(namespace, "net/minecraft/client/network/NetHandlerPlayClient", "handleChat",
                 "(Lnet/minecraft/network/play/server/S02PacketChat;)V", "(Lfy;)V", Hooks.PACKET_RECEIVE);
-        if (send != null) out.add(send);
+        if (send != null) {
+            // Count every request, including those the subsequent decision defers.
+            out.add(send);
+            out.add(send.withHook(Hooks.PACKET_CANCEL, send.argumentSlot));
+        }
         if (receive != null) out.add(receive);
         return out;
     }

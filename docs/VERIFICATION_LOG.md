@@ -179,3 +179,62 @@ taskkill /PID 73844 /F
 [AAC] started=true ticks=190 renders=885 overlays=0 guiInputs=0 avgTickMs=52.19 mc=IlIIIlIlIllIllIllIIllIlIl
 [AAC] started=true ticks=289 renders=1335 overlays=0 guiInputs=0 avgTickMs=51.57 mc=IlIIIlIlIllIllIllIIllIlIl
 ```
+
+## 热 attach 实测（Lunar Client 1.8.9）
+
+**通过。** 2026-12-29 20:31–20:32（UTC+8），在未带 `-javaagent` 启动的 Lunar Client 1.8.9 进程（PID 20080，JDK 17.0.19）上，用 JDK 17 执行热 attach。Lunar 在等待 40 秒后已出现 `LUNARCLIENT_STATUS_STARTED` 和 `Finished Lunar initialization`。attach 返回 0，agent 重新转换了 8 个已加载的类。核心、Lunar 桥接和 overlay 均完成初始化，三次采样中 `ticks` 从 97 增至 297，确认 tick 持续运行。采样结束后已用 `taskkill /PID 20080 /F` 结束进程，进程已退出。本次未验证进入世界后的 HUD 或 ClickGUI 实际绘制。
+
+### 实测命令
+
+在 `E:\AAC` 下执行，核对标准见[冒烟测试](SMOKE_TEST.md)，agent 入口见 [AacAgent.agentmain](../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java)。下列命令中的 `20080` 是本次启动脚本打印的 PID，复测时应换成新 PID。
+
+```powershell
+$logs = "$env:USERPROFILE\.aac\logs"
+[System.IO.File]::WriteAllText("$logs\aac.log", '')
+[System.IO.File]::WriteAllText("$logs\agent.log", '')
+& 'E:\personal\Temp\opencode\gradle-8.10.2\gradle-8.10.2\bin\gradle.bat' -q :aac-agent:shadowJar
+$env:JAVA_HOME = 'D:\jdk17'
+python tools\run_lunar_1889.py --java D:\jdk17\bin\java.exe --seconds 0 --log E:\personal\Temp\opencode\lunar_attach.out
+Start-Sleep -Seconds 40
+python tools\attach_agent.py --pid 20080 --jar E:\AAC\modules\aac-agent\build\libs\aac-agent.jar
+Start-Sleep -Seconds 18
+Get-Content -LiteralPath "$logs\agent.log","$logs\aac.log" -Encoding UTF8
+Select-String -LiteralPath 'E:\personal\Temp\opencode\lunar_attach.out' -Pattern '\[AAC\]'
+taskkill /PID 20080 /F
+```
+
+构建、attach 和 `taskkill` 的退出码均为 0。构建产物为 `E:\AAC\modules\aac-agent\build\libs\aac-agent.jar`，文件大小 1,300,311 bytes。启动脚本打印 `pid=20080` 后立即返回，游戏继续在后台运行。`lunar_attach.out` 中还出现了连接认证服务失败提示，但不影响本次离线游戏初始化、attach 和 AAC 运行统计。
+
+### 日志摘录
+
+`agent.log` 证明热注入入口、Lunar 环境识别、目标类改写和重转换均成功：
+
+```text
+[2026-12-29 20:32:35.323] [INFO] ---- agent start (hot-inject) on Java 17.0.19 ----
+[2026-12-29 20:32:35.370] [INFO] detected environment: LUNAR (lunar host) (java 17.0.19)
+[2026-12-29 20:32:35.599] [INFO] patched net/minecraft/client/renderer/BlockRendererDispatcher (6 hook spec(s), loader=com.moonsworth.lunar.genesis.xoekejxxxqavvq)
+[2026-12-29 20:32:35.622] [INFO] patched net/minecraft/client/gui/GuiIngame (2 hook spec(s), loader=com.moonsworth.lunar.genesis.xoekejxxxqavvq)
+[2026-12-29 20:32:35.661] [INFO] patched net/minecraft/client/Minecraft (2 hook spec(s), loader=com.moonsworth.lunar.genesis.xoekejxxxqavvq)
+[2026-12-29 20:32:35.749] [INFO] retransformed 8 class(es)
+[2026-12-29 20:32:35.752] [INFO] AAC agent installed (hot-inject), retransformable=true
+```
+
+`aac.log` 中的 Client thread 记录证明 Lunar 的核心桥接字段和 overlay 已安装：
+
+```text
+[20:32:35.849] [Client thread] [INFO] root started: env=LUNAR version=1.8.9 profile=default modules=99 enabled=7
+[20:32:35.851] [Client thread] [INFO] bridge installed for net.minecraft.client.Minecraft mode=NAMED env=LUNAR player=true world=true settings=true click=true target=true
+[20:32:35.873] [Client thread] [INFO] overlay ready (mode=NAMED, receiverMc=true, drawStringWithShadow=true, scaledResolution=true)
+```
+
+`lunar_attach.out` 中的统计持续增长，`renders=0` 表示本次采样没有收到 render 回调，`overlays` 表示收到了 `guiRender` 回调：
+
+```text
+[AAC] started=true ticks=97 renders=0 overlays=1147 guiInputs=0 avgTickMs=49.82 mc=net.minecraft.client.Minecraft
+[AAC] started=true ticks=197 renders=0 overlays=2377 guiInputs=0 avgTickMs=49.91 mc=net.minecraft.client.Minecraft
+[AAC] started=true ticks=297 renders=0 overlays=3607 guiInputs=0 avgTickMs=49.94 mc=net.minecraft.client.Minecraft
+```
+
+### 与 CB 热 attach 结果对比
+
+两次热 attach 都使用 JDK 17 的 attach helper，均返回 0，并在 `agent.log` 中出现 `agent start (hot-inject)`、目标类改写、`retransformed ... class(es)` 和 `AAC agent installed (hot-inject)`。CB 实测重转换了 2 个类，Lunar 本次重转换了 8 个类。两端都完成了核心初始化和客户端特有桥接。CB 输出中的 `renders` 从 435 增至 1335，Lunar 本次 `renders` 保持 0，但 Lunar 的 `overlays` 从 1147 增至 3607，因此 Lunar 的本次日志只证明 tick 和 GUI overlay 回调持续运行，不能据此证明 3D 或 HUD 首帧实际绘制。

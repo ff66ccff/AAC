@@ -5,6 +5,7 @@ import dev.aac.api.Namespace;
 import dev.aac.core.AacLog;
 import dev.aac.core.RootState;
 import dev.aac.core.game.GameApi;
+import dev.aac.core.modules.AntiBotModule;
 import dev.aac.core.modules.AntiDebuffModule;
 import dev.aac.core.modules.AntiFireballModule;
 import dev.aac.core.modules.ArmorSwitchModule;
@@ -48,8 +49,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.LongSupplier;
+import java.util.regex.Pattern;
 
 /**
  * 1.8.9 bridge between the raw {@code Minecraft} object received from the hook and the
@@ -606,6 +610,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
 
     @Override
     public void tick(Object minecraft) {
+        clientThread = Thread.currentThread();
         finishChams();
         blocks.nextTick();
         synchronized (renderedEntities) {
@@ -616,7 +621,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         applyScreenActions();
         applyTriggerBot();
         applyCrosshairCombat();
-        updatePacketDecisions();
+        flushPackets();
         applyVelocity();
         applyWorldTweaks();
         applySafeWalk();
@@ -771,16 +776,29 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         }
     }
 
-    // ENTRY notifications cannot cancel or delay traffic. Never retain or replay a packet.
-    // Network threads only record type counts and a bounded batch of outbound timestamps.
-    // Hooks supply no connection identity, so counts describe all observed method entries.
+    // Notifications can arrive on any thread, including during a replay. Only the
+    // synchronous decision on the client thread touches game state and Blink's deque.
     private final PacketObservations packets = new PacketObservations();
-    private final long[] sendTimes = new long[PacketObservations.LIMIT];
-    private Object packetWorld;
+    private static final int MAX_DELAYED_PACKETS = 512;
+    private final ArrayDeque<DelayedPacket> delayed = new ArrayDeque<>(MAX_DELAYED_PACKETS);
+    private final LongSupplier packetClock;
+    private volatile Thread clientThread;
+    private PacketAccess network;
+    private Object packetWorld, packetManager;
+    private BlinkModule packetBlink;
+    private boolean flushing, packetWarning;
     private int blinkPending;
     private long blinkDue;
     private long lagDecisions;
-    private long suggestedLagMillis;
+    private long lastLagMillis;
+
+    public VanillaBridge() {
+        this(System::nanoTime);
+    }
+
+    VanillaBridge(LongSupplier packetClock) {
+        this.packetClock = packetClock;
+    }
 
     @Override
     public void onPacketSend(Object packet) {
@@ -794,63 +812,178 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     }
 
     private static final class PacketObservations {
-        static final int LIMIT = 512;
         private final Map<String, Long> counts = new LinkedHashMap<>();
-        private final long[] times = new long[LIMIT];
-        private int size;
-        private long droppedTimes;
 
         synchronized void record(String type, boolean outbound) {
             String direction = outbound ? "send:" : "receive:";
             String key = direction + type;
             if (counts.size() >= 256 && !counts.containsKey(key)) key = direction + "other";
             counts.put(key, counts.getOrDefault(key, 0L) + 1);
-            if (outbound) {
-                if (size < LIMIT) times[size++] = System.nanoTime();
-                else droppedTimes++;
-            }
-        }
-
-        synchronized int drain(long[] batch) {
-            int count = size;
-            System.arraycopy(times, 0, batch, 0, count);
-            size = 0;
-            return count;
         }
 
         synchronized String describe() {
-            return " packetEntries=" + counts + " droppedSendTimes=" + droppedTimes;
+            return " packetEntries=" + counts;
         }
     }
 
-    private void updatePacketDecisions() {
-        int sends = packets.drain(sendTimes);
-        blinkPending = 0;
-        suggestedLagMillis = 0;
-        Object current = player() == null ? null : world();
+    static final class PacketAccess {
+        private static final String HANDLER = "net/minecraft/client/network/NetHandlerPlayClient";
+        private static final String MANAGER = "net/minecraft/network/NetworkManager";
+        final Class<?> packetType;
+        final Method handler, manager, open, send;
+
+        PacketAccess(NameResolver names, Class<?> client, Class<?> packetType) {
+            this.packetType = packetType;
+            handler = findMethod(client, names.methodName(MC, "getNetHandler", "()L" + HANDLER + ";"), new Class<?>[0]);
+            manager = findMethod(handler == null ? null : handler.getReturnType(),
+                    names.methodName(HANDLER, "getNetworkManager", "()L" + MANAGER + ";"), new Class<?>[0]);
+            Class<?> type = manager == null ? null : manager.getReturnType();
+            open = findMethod(type, names.methodName(MANAGER, "isChannelOpen", "()Z"), new Class<?>[0]);
+            send = packetType == null ? null : findMethod(type,
+                    names.methodName(MANAGER, "sendPacket", "(Lnet/minecraft/network/Packet;)V"),
+                    new Class<?>[]{packetType});
+        }
+
+        boolean available() {
+            return send != null && send.getReturnType() == void.class && open != null && open.getReturnType() == boolean.class;
+        }
+
+        Object current(Object client) throws ReflectiveOperationException {
+            Object connection = handler.invoke(client);
+            Object target = connection == null ? null : manager.invoke(connection);
+            return target != null && Boolean.TRUE.equals(open.invoke(target)) ? target : null;
+        }
+    }
+
+    private static final class DelayedPacket {
+        final Object packet;
+        final long queuedAt;
+        long lagNanos;
+        boolean waitingForBlink;
+
+        DelayedPacket(Object packet, long queuedAt, long lagMillis, boolean waitingForBlink) {
+            this.packet = packet;
+            this.queuedAt = queuedAt;
+            this.lagNanos = lagMillis * 1_000_000L;
+            this.waitingForBlink = waitingForBlink;
+        }
+    }
+
+    @Override
+    public boolean cancelPacketSend(Object packet) {
+        if (packet == null || Thread.currentThread() != clientThread || flushing) return false;
         BlinkModule blink = enabled(RootState.get().modules().get("blink"), BlinkModule.class);
-        if (packetWorld != current) {
-            // A direct world swap can bypass the core's inWorld -> out-of-world event.
-            if (packetWorld != null && blink != null) blink.onWorldLeave(this);
-            packetWorld = current;
-            sends = 0;
-        }
-        if (current == null) return;
-        if (blink != null) {
-            for (int i = 0; i < sends; i++) blink.onPacket(sendTimes[i]);
-            if (blink.active()) blinkDue += blink.due(System.nanoTime()).size();
-            blinkPending = blink.pending();
-        }
-        if (sends == 0) return;
         FakeLagModule lag = enabled(RootState.get().modules().get("fake_lag"), FakeLagModule.class);
-        if (lag == null) return;
-        boolean combat = playerHurtTime() > 0 || (hasTarget()
-                && (attackKeyDown() || lastLeftClickTick == tickCount()));
-        for (int i = 0; i < sends; i++) {
-            if (lag.shouldLag(combat, this)) {
-                lagDecisions++;
-                suggestedLagMillis = lag.lagMillis();
+        if (blink == null && lag == null) return false;
+        try {
+            if (!checkPacketConnection() || !network.packetType.isInstance(packet)
+                    || delayed.size() >= MAX_DELAYED_PACKETS) return false;
+            long millis = 0;
+            if (lag != null) {
+                boolean combat = playerHurtTime() > 0 || (hasTarget()
+                        && (attackKeyDown() || lastLeftClickTick == tickCount()));
+                if (lag.shouldLag(combat, this)) millis = lag.lagMillis();
             }
+            if (blink == null && millis == 0) return false;
+            long now = packetClock.getAsLong();
+            DelayedPacket entry = new DelayedPacket(packet, now, millis, blink != null);
+            if (blink != null) {
+                blink.onPacket(now);
+                packetBlink = blink;
+                blinkPending++;
+            }
+            delayed.addLast(entry);
+            if (millis > 0) {
+                lagDecisions++;
+                lastLagMillis = millis;
+            }
+            return true;
+        } catch (Throwable failure) {
+            warnPacketOnce(failure);
+            return false;
+        }
+    }
+
+    private boolean checkPacketConnection() throws ReflectiveOperationException {
+        Object current = player() == null ? null : world();
+        if (network == null && current != null) {
+            network = new PacketAccess(names, mcClass, runtimeClass("net/minecraft/network/Packet"));
+            if (!network.available()) warnPacketOnce(new NoSuchMethodException("1.8.9 NetworkManager bindings"));
+        }
+        Object manager = current == null || !network.available() ? null : network.current(minecraft);
+        if (packetWorld != current || packetManager != manager) {
+            clearPackets();
+            packetWorld = current;
+            packetManager = manager;
+        }
+        return manager != null;
+    }
+
+    private void clearPackets() {
+        delayed.clear();
+        if (packetBlink != null && blinkPending > 0) packetBlink.onWorldLeave(this);
+        packetBlink = null;
+        blinkPending = 0;
+        packetWorld = packetManager = null;
+    }
+
+    private void flushPackets() {
+        if (flushing) return;
+        if (delayed.isEmpty()) {
+            packetWorld = packetManager = null;
+            return;
+        }
+        try {
+            if (!checkPacketConnection() || delayed.isEmpty()) return;
+            long now = packetClock.getAsLong();
+            releasePacketHolds(now);
+            while (!delayed.isEmpty()) {
+                DelayedPacket head = delayed.peekFirst();
+                if (head.waitingForBlink || now - head.queuedAt < head.lagNanos) break;
+                delayed.removeFirst();
+                flushing = true;
+                try {
+                    network.send.invoke(packetManager, head.packet);
+                } catch (Throwable failure) {
+                    // The original body may already have written the packet. Never retry it.
+                    warnPacketOnce(failure);
+                } finally {
+                    flushing = false;
+                }
+                // A listener or the send itself can close or replace the connection.
+                if (!delayed.isEmpty() && !checkPacketConnection()) break;
+            }
+        } catch (Throwable failure) {
+            clearPackets();
+            warnPacketOnce(failure);
+        }
+    }
+
+    private void releasePacketHolds(long now) {
+        BlinkModule blink = enabled(RootState.get().modules().get("blink"), BlinkModule.class);
+        int pending = 0;
+        if (blinkPending > 0 && blink != null && blink == packetBlink) {
+            blinkDue += blink.due(now).size();
+            pending = blink.pending();
+        }
+        boolean lagging = enabled(RootState.get().modules().get("fake_lag"), FakeLagModule.class) != null;
+        // Blink removes a FIFO prefix. The remaining count also handles equal
+        // timestamps and a disable/enable cycle that cleared the model between ticks.
+        for (DelayedPacket entry : delayed) {
+            if (!lagging) entry.lagNanos = 0;
+            if (blinkPending > pending && entry.waitingForBlink) {
+                entry.waitingForBlink = false;
+                blinkPending--;
+            }
+            if (lagging && blinkPending == pending) break;
+        }
+        if (blinkPending == 0) packetBlink = null;
+    }
+
+    private void warnPacketOnce(Throwable failure) {
+        if (!packetWarning) {
+            packetWarning = true;
+            AacLog.warn("Packet delay/replay failed: " + (failure.getCause() == null ? failure : failure.getCause()));
         }
     }
 
@@ -3041,9 +3174,106 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         return crosshairEntity() != null;
     }
 
+    // Keep the extra observations local to this HUD snapshot. Missing members are
+    // unknown, so they must not look like zero ticks, missing armor or missing ping.
+    static final class EspPlayer {
+        final EspTarget target;
+        UUID uuid;
+        int ticks = Integer.MAX_VALUE;
+        boolean armor = true;
+        boolean ping = true;
+        boolean onGround = true;
+
+        EspPlayer(EspTarget target) {
+            this.target = target;
+        }
+    }
+
+    private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
+
+    private static final class BotMembers {
+        final Field ticks, ground;
+        final Method uuid, armor, info, responseTime;
+
+        BotMembers(Class<?> type, NameResolver names) {
+            ticks = findField(type, names.fieldName(ENTITY, "ticksExisted"));
+            ground = findField(type, names.fieldName(ENTITY, "onGround"));
+            uuid = findMethod(type, names.methodName(ENTITY, "getUniqueID", "()Ljava/util/UUID;"), new Class<?>[0]);
+            armor = findMethod(type, names.methodName(LIVING, "getTotalArmorValue", "()I"), new Class<?>[0]);
+            info = findMethod(type, names.methodName("net/minecraft/client/entity/AbstractClientPlayer",
+                    "getPlayerInfo", "()Lnet/minecraft/client/network/NetworkPlayerInfo;"), new Class<?>[0]);
+            responseTime = info == null ? null : findMethod(info.getReturnType(),
+                    names.methodName("net/minecraft/client/network/NetworkPlayerInfo", "getResponseTime", "()I"),
+                    new Class<?>[0]);
+        }
+
+        void observe(Object entity, EspPlayer player, String mode) {
+            try {
+                if (ticks != null) player.ticks = ticks.getInt(entity);
+            } catch (Throwable ignored) { }
+            if ("CUSTOM".equals(mode)) {
+                try {
+                    if (ground != null) player.onGround = ground.getBoolean(entity);
+                } catch (Throwable ignored) { }
+                return;
+            }
+            try {
+                if (info != null) {
+                    Object entry = info.invoke(entity);
+                    player.ping = entry != null && (responseTime == null
+                            || ((Number) responseTime.invoke(entry)).intValue() >= 0);
+                }
+            } catch (Throwable ignored) { }
+            if (!"HYPIXEL_2".equals(mode)) return;
+            try {
+                if (uuid != null) player.uuid = (UUID) uuid.invoke(entity);
+            } catch (Throwable ignored) { }
+            try {
+                if (armor != null) player.armor = ((Number) armor.invoke(entity)).intValue() > 0;
+            } catch (Throwable ignored) { }
+        }
+    }
+
+    private final ClassValue<BotMembers> botMembers = new ClassValue<BotMembers>() {
+        @Override protected BotMembers computeValue(Class<?> type) {
+            return new BotMembers(type, names);
+        }
+    };
+
+    static List<EspTarget> filterBotTargets(AntiBotModule module, GameApi game, List<EspPlayer> players) {
+        List<EspTarget> out = new ArrayList<>();
+        if (players == null || players.isEmpty()) return out;
+        // Compare the complete snapshot before filtering so both sides of a duplicate see it.
+        Map<String, UUID> ids = new LinkedHashMap<>();
+        Set<String> duplicates = new HashSet<>();
+        for (EspPlayer p : players) {
+            if (p == null || p.uuid == null || p.target == null || !p.target.player || p.target.name == null) continue;
+            UUID first = ids.putIfAbsent(p.target.name, p.uuid);
+            if (first != null && !first.equals(p.uuid)) duplicates.add(p.target.name);
+        }
+        for (EspPlayer p : players) {
+            if (p == null || p.target == null) continue;
+            EspTarget target = p.target;
+            if (module != null && target.player) {
+                boolean duplicate = p.uuid != null && duplicates.contains(target.name);
+                boolean valid = target.name == null || PLAYER_NAME.matcher(target.name).matches();
+                // CUSTOM only_ground rejects a false movement fact.
+                AntiBotModule.Candidate candidate = new AntiBotModule.Candidate(target.name, valid,
+                        p.ticks, p.armor, p.ping, duplicate, p.onGround);
+                try {
+                    if (module.isBot(candidate, game)) continue;
+                } catch (Throwable ignored) { }
+            }
+            out.add(target);
+        }
+        return out;
+    }
+
     @Override
-    public java.util.List<EspTarget> espTargets() {
-        java.util.List<EspTarget> out = new java.util.ArrayList<EspTarget>();
+    public List<EspTarget> espTargets() {
+        List<EspTarget> out = new ArrayList<>();
+        AntiBotModule antiBot = null;
+        List<EspPlayer> players = null;
         Object self = player();
         if (self == null) return out;
         try {
@@ -3057,6 +3287,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (fPlayerEntities == null) return out;
             Object raw = fPlayerEntities.get(w);
             if (!(raw instanceof Iterable)) return out;
+            antiBot = enabled(RootState.get().modules().get("anti_bot"), AntiBotModule.class);
+            String mode = antiBot == null ? null : antiBot.setting("mode").asModeName();
+            if (antiBot != null) players = new ArrayList<>();
             double px = playerX(), py = playerY(), pz = playerZ();
             for (Object e : (Iterable<?>) raw) {
                 if (e == null || e == self) continue;
@@ -3087,12 +3320,21 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                     }
                 } catch (Throwable ignored) {
                 }
-                out.add(new EspTarget(x, y, z, wd, ht, name, health, true, dist));
+                EspTarget target = new EspTarget(x, y, z, wd, ht, name, health, true, dist);
+                if (players == null) {
+                    out.add(target);
+                } else {
+                    EspPlayer player = new EspPlayer(target);
+                    players.add(player);
+                    try {
+                        botMembers.get(ec).observe(e, player, mode);
+                    } catch (Throwable ignored) { }
+                }
             }
-        } catch (Throwable t) {
-            return out;
+        } catch (Throwable ignored) {
+            // A changing world can interrupt iteration. Still filter the snapshots already collected.
         }
-        return out;
+        return players == null ? out : filterBotTargets(antiBot, this, players);
     }
 
     @Override
@@ -3148,6 +3390,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 + " keys=" + (kbAttack != null) + " sprint=" + (mSetSprinting != null)
                 + " hurt=" + (fHurtTime != null) + " chat=" + (ctChatText != null)
                 + packets.describe() + " blinkPending=" + blinkPending + " blinkDue=" + blinkDue
-                + " lagDecisions=" + lagDecisions + " suggestedLagMillis=" + suggestedLagMillis;
+                + " lagDecisions=" + lagDecisions + " lastLagMillis=" + lastLagMillis
+                + " delayedPackets=" + delayed.size();
     }
 }
