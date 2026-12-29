@@ -5,7 +5,7 @@
 ## M0 — 工程基础
 
 - 建立多模块 Gradle 项目结构和共享约定。
-- 提供可复现的本地构建和基础 CI 流程。
+- 提供可复现的本地构建和基础 CI 流程。本次核对时，各子项目的 `src/test/java` 目录下共有 218 个测试类，按 `*Test.java` 文件统计。
 - 明确平台接入、功能模块、GUI/HUD、配置和本地化的模块边界。
 
 **验收：** 干净检出后可按文档命令完成构建；CI 执行同一构建；模块职责和 Java/工具链要求已有文档说明。
@@ -24,7 +24,7 @@
 - ✅ ClickGUI 提供分类浏览、搜索、模块启停、设置调整与重置、快捷键绑定、语言和配置档案切换。
 - ✅ HUD 现有 13 个可拖动控件，新增 Clock（本地时钟）、Compass（指南针）、ReachDisplay（最近命中距离）、DuelInfo（决斗信息）和 Friends（好友列表）。编辑器支持拖动和重置布局，布局保存在 `hud.json`。
 - ✅ 配置档案支持保存、加载和校验模块开关、设置与按键绑定；切换档案时先保存当前档案。
-- ✅ 用 Python 核对了 `Modules.ids()` 中的 99 个唯一模块 ID。`en_us.json` 和 `zh_cn.json` 各有 436 个顶层键，均覆盖全部模块的名称和说明。
+- ✅ 经 Python 核对，`Modules.ids()` 中的 99 个模块 ID 互不重复。`en_us.json` 和 `zh_cn.json` 各有 438 个顶层键，键名完全一致，涵盖所有模块的名称和说明，以及 AimAssist 新增的 `setting.switch_margin` 和 `setting.sticky_ticks`。
 - ✅ 已整理[接线状态](WIRING_STATUS.md)、[缺口分析](GAP_ANALYSIS.md)、[渲染 Hook](RENDER_HOOKS.md)、[聊天命令 Hook](COMMAND_HOOKS.md) 和 [CB 按键桥接](CB_KEYBINDING.md)文档。
 
 **验收：** 以上基础实现与文档已具备；模块逐项接线及跨客户端回归属于后续工作。

@@ -19,7 +19,9 @@ AAC 是面向 Java 版 Minecraft 的跨版本热注入层，以 ghost client 风
 
 ## 当前状态
 
-M0 工程骨架已完成。源码注册 **99 个内置模块**（含 `duel_info` 和新增的 `no_click_delay`），分为六类：战斗 18 个、移动 16 个、渲染 25 个、物品栏 14 个、世界 8 个、HUD 18 个；中英文语言文件各有 **436 个 i18n 键**，99 个模块的名称和说明键均齐全。模块注册数不代表所有模块都已接入游戏行为。开发版启动时注册的模块以 [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 为准。
+M0 工程骨架已完成。源码注册 **99 个内置模块**（含 `duel_info` 和新增的 `no_click_delay`），分为六类：战斗 18 个、移动 16 个、渲染 25 个、物品栏 14 个、世界 8 个、HUD 18 个。模块注册数不代表所有模块都已接入游戏行为。开发版启动时注册的模块以 [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 为准。
+
+中英文语言文件各有 **438 个 i18n 键**，涵盖全部 99 个模块的名称和说明，也包括 AimAssist 新增的两个设置键 `setting.switch_margin` 和 `setting.sticky_ticks`。
 
 Minecraft 1.8.9 的四个客户端均已实测冷启动（`premain`）、热 attach 和 HUD / ClickGUI 绘制。各模块能否正常工作，还取决于客户端桥接提供的数据和操作。
 
@@ -141,7 +143,13 @@ Lunar 1.8.9 已验证 Genesis 冷启动。复用本机 Genesis 命令的 Java、
 
 - **新增模块：** 继承 `AacModule`，用 `Setting` 定义可保存的配置，把工厂条目和 ID 加入 `Modules`，让 `Modules.register(ModuleManager)` 注册该模块；补齐中英文资源和单测。`RootState.start()` 会在模块管理器为空时注册内置模块。
 - **新增版本或客户端：** 用 [`tools/build_mappings.py`](tools/build_mappings.py) 生成 `mapping/<ver>/` 中的映射，更新 `HookPlan` 和 agent 的计划，再实现或扩展 `GameApi` 的桥接层。客户端专用的映射、加载器和验收步骤见 [架构文档](docs/ARCHITECTURE.md)。
-- **运行测试：** `./gradlew test`（Windows：`.\gradlew.bat test`）。
+- **运行测试：** `./gradlew test`（Windows：`.\gradlew.bat test`）。本次核对时，各子项目的 `src/test/java` 目录下共有 **218 个测试类**，按 `*Test.java` 文件统计。
+
+在仓库根目录运行以下命令可重新统计测试类数量。
+
+```sh
+python -c "from pathlib import Path; print(len(list(Path('modules').glob('*/src/test/java/**/*Test.java'))))"
+```
 
 ## 功能范围
 
@@ -212,7 +220,9 @@ AAC (Aether Assist Client) is a modular enhancement layer for Minecraft: Java Ed
 
 ### Status
 
-The M0 foundation is complete. The source registers **99 built-in modules**, including `duel_info` and the new `no_click_delay`, across six categories (18 Combat, 16 Movement, 25 Render, 14 Inventory, 8 World, and 18 HUD). Each locale has **436 i18n keys**, and all 99 modules have complete name and description keys. Registration does not mean every module is wired to in-game behavior. See [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) for the development build registry.
+The M0 foundation is complete. The source registers **99 built-in modules**, including `duel_info` and the new `no_click_delay`, across six categories (18 Combat, 16 Movement, 25 Render, 14 Inventory, 8 World, and 18 HUD). Registration does not mean every module is wired to in-game behavior. See [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) for the development build registry.
+
+Each locale has **438 i18n keys**, including names and descriptions for all 99 modules and two new AimAssist settings, `setting.switch_margin` and `setting.sticky_ticks`.
 
 Four Minecraft 1.8.9 clients have been tested with `premain`, hot attach, and HUD / ClickGUI rendering. Individual modules depend on the data and actions available through each client bridge.
 
@@ -256,7 +266,9 @@ In a world, press **Right Shift** to toggle ClickGUI or **Esc** to close it. Hov
 
 Build with JDK 21 and `./gradlew build` (Gradle 8.10.2; use `.\gradlew.bat build` on Windows). The build produces the launcher under `modules/aac-launcher/build/libs/` and the ZIP under `build/distributions/`. For injection, use the standalone `modules/aac-agent/build/libs/aac-agent.jar` from `./gradlew :aac-agent:shadowJar`. The current ZIP packages the thin agent.
 
-Run the launcher with a full JDK: `java -cp modules/aac-launcher/build/libs/aac-launcher-0.1.0-SNAPSHOT.jar dev.aac.launcher.AacLauncher list`. Replace `list` with `attach <pid> --jar <path>` or `auto --jar <path>`; see the [launcher guide](docs/LAUNCHER.md). For a cold start, add `"-javaagent:/absolute/path/aac-agent.jar"` to the game's JVM arguments. Run unit tests with `./gradlew test`.
+Run the launcher with a full JDK: `java -cp modules/aac-launcher/build/libs/aac-launcher-0.1.0-SNAPSHOT.jar dev.aac.launcher.AacLauncher list`. Replace `list` with `attach <pid> --jar <path>` or `auto --jar <path>`; see the [launcher guide](docs/LAUNCHER.md). For a cold start, add `"-javaagent:/absolute/path/aac-agent.jar"` to the game's JVM arguments.
+
+Run the tests with `./gradlew test`. At the last check, the `src/test/java` directories contained **218 test classes**, counted by matching `*Test.java` files.
 
 ### Architecture
 
