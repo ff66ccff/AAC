@@ -5,14 +5,26 @@ import dev.aac.api.Namespace;
 import dev.aac.core.AacLog;
 import dev.aac.core.RootState;
 import dev.aac.core.game.GameApi;
+import dev.aac.core.modules.AntiDebuffModule;
+import dev.aac.core.modules.AntiFireballModule;
 import dev.aac.core.modules.ArmorSwitchModule;
 import dev.aac.core.modules.AutoArmorModule;
 import dev.aac.core.modules.AutoItemModule;
 import dev.aac.core.modules.AutoPearlModule;
+import dev.aac.core.modules.AutoReconnectModule;
+import dev.aac.core.modules.AutoRespawnModule;
 import dev.aac.core.modules.AutoToolModule;
+import dev.aac.core.modules.BlinkModule;
+import dev.aac.core.modules.BlockInModule;
 import dev.aac.core.modules.ChestStealerModule;
+import dev.aac.core.modules.FakeLagModule;
+import dev.aac.core.modules.FastBreakModule;
+import dev.aac.core.modules.FastPlaceModule;
 import dev.aac.core.modules.InventoryCleanerModule;
 import dev.aac.core.modules.RefillModule;
+import dev.aac.core.modules.SafeWalkModule;
+import dev.aac.core.modules.ScaffoldModule;
+import dev.aac.core.modules.SilentAuraModule;
 import dev.aac.core.modules.ThrowDebuffModule;
 import dev.aac.core.modules.inventory.InventoryCleanerModel;
 import dev.aac.core.state.AacModule;
@@ -56,6 +68,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private static final String CONTAINER = "net/minecraft/inventory/Container";
     private static final String SLOT = "net/minecraft/inventory/Slot";
     private static final String GUI = "net/minecraft/client/gui/inventory/";
+    private static final String SCREEN = "net/minecraft/client/gui/GuiScreen";
+    private static final String BUTTON = "net/minecraft/client/gui/GuiButton";
+    private static final String DISCONNECTED = "net/minecraft/client/gui/GuiDisconnected";
+    private static final String WORLD = "net/minecraft/world/World";
+    private static final String POS = "net/minecraft/util/BlockPos";
 
     private static volatile Namespace namespace = Namespace.OBF;
 
@@ -587,9 +604,13 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         }
         applyFullbright();
         RootState.get().tick();
+        applyScreenActions();
         applyTriggerBot();
+        applyCrosshairCombat();
+        updatePacketDecisions();
         applyVelocity();
         applyWorldTweaks();
+        applySafeWalk();
         applyBridgeAssist();
         applyAntiAfk();
         applyNoJumpDelay();
@@ -604,7 +625,227 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         applyAutoBlock();
         applyConsumables();
         applyInventoryActions();
+        applyBlockActions();
         applyChatSpammer();
+    }
+
+    private Object trackedScreen;
+    private long screenOpened;
+    private boolean screenClicked, reconnectPending;
+
+    private void applyScreenActions() {
+        AutoRespawnModule respawn = enabled(RootState.get().modules().get("auto_respawn"), AutoRespawnModule.class);
+        AutoReconnectModule reconnect = enabled(RootState.get().modules().get("auto_reconnect"), AutoReconnectModule.class);
+        boolean playing = inWorld();
+        if (playing && reconnectPending && reconnect != null) {
+            reconnect.onReconnected();
+            reconnectPending = false;
+        }
+        boolean watching = playing ? respawn != null : reconnect != null;
+        Object screen = watching && available(fCurrentScreen != null, "Minecraft.currentScreen") ? currentScreen() : null;
+        if (trackedScreen != screen) {
+            trackedScreen = screen;
+            screenOpened = tickCount();
+            screenClicked = false;
+        }
+        if (screen == null || screenClicked) return;
+        try {
+            if (playing) {
+                if (!screenMatches(screen, "net/minecraft/client/gui/GuiGameOver", "DeathScreen")) return;
+            } else {
+                // Disconnect GUIs outlive the world. A missing world binding is not a disconnect.
+                if (!inGame() || fWorld == null || fWorld.get(minecraft) != null
+                        || !screenMatches(screen, DISCONNECTED, "DisconnectedScreen")) return;
+                reconnectPending = true;
+            }
+            Object button = actionButton(screen, playing);
+            if (button == null) return;
+            Method click = mappedMethod(SCREEN, "actionPerformed", "(Lnet/minecraft/client/gui/GuiButton;)V");
+            if (!available(click != null, "GuiScreen.actionPerformed")) return;
+            boolean approved = playing ? respawn.shouldRespawn(true, screenOpened, this)
+                    : reconnect.shouldReconnect(true, kicked(screen), System.nanoTime());
+            if (approved && currentScreen() == screen && inWorld() == playing) {
+                screenClicked = true;
+                click.invoke(screen, button);
+            }
+        } catch (Throwable failure) {
+            warnInventoryOnce("screen action", failure);
+        }
+    }
+
+    private boolean screenMatches(Object screen, String owner, String alternate) {
+        String name = screen.getClass().getSimpleName();
+        return alternate.equals(name) || owner.endsWith("/" + name) || screen.getClass() == runtimeClass(owner);
+    }
+
+    private boolean kicked(Object screen) throws ReflectiveOperationException {
+        Object reason = getFieldValue(screen, names.fieldName(DISCONNECTED, "reason"));
+        Object message = getFieldValue(screen, names.fieldName(DISCONNECTED, "message"));
+        Method plain = mappedMethod("net/minecraft/util/IChatComponent", "getUnformattedText", "()Ljava/lang/String;");
+        if (message != null && plain != null && plain.getDeclaringClass().isInstance(message)) {
+            message = plain.invoke(message);
+        }
+        String text = (reason + " " + (message instanceof String ? message : "")).toLowerCase(Locale.ROOT);
+        return text.contains("kicked") || text.contains("被踢") || text.contains("踢出");
+    }
+
+    // Match a visible, enabled action by label. Neither a fixed index nor ID alone is safe
+    // (hardcore death screens, return-to-menu and third-party disconnect buttons).
+    private Object actionButton(Object screen, boolean death) throws ReflectiveOperationException {
+        Field buttons = mappedField(SCREEN, "buttonList");
+        Field visible = mappedField(BUTTON, "visible"), enabled = mappedField(BUTTON, "enabled");
+        Field label = mappedField(BUTTON, "displayString");
+        if (!available(buttons != null && visible != null && enabled != null && label != null,
+                "screen buttons/visibility/label")) return null;
+        Object list = buttons.get(screen);
+        if (!(list instanceof Iterable)) return null;
+        Object match = null;
+        for (Object button : (Iterable<?>) list) {
+            if (button == null || !visible.getBoolean(button) || !enabled.getBoolean(button)) continue;
+            String text = String.valueOf(label.get(button)).trim();
+            boolean matches = death ? "Respawn".equalsIgnoreCase(text) || "重生".equals(text)
+                    : "Reconnect".equalsIgnoreCase(text) || "重新连接".equals(text) || "重连".equals(text);
+            if (!matches) continue;
+            if (match != null) return null;
+            match = button;
+        }
+        return match;
+    }
+
+    private boolean gameplayActive() {
+        if (!inWorld() || !available(fCurrentScreen != null, "Minecraft.currentScreen")) return false;
+        try {
+            return fCurrentScreen.get(minecraft) == null;
+        } catch (IllegalAccessException failure) {
+            warnInventoryOnce("current screen", failure);
+            return false;
+        }
+    }
+
+    private void applyCrosshairCombat() {
+        AntiFireballModule fireball = enabled(RootState.get().modules().get("anti_fireball"), AntiFireballModule.class);
+        SilentAuraModule aura = enabled(RootState.get().modules().get("silent_aura"), SilentAuraModule.class);
+        if ((fireball == null && aura == null) || lastLeftClickTick == tickCount() || !gameplayActive()) return;
+        try {
+            if (!available(fEntityHit != null && fObjectMouseOver != null && mClickMouse != null,
+                    "combat crosshair/click")) return;
+            Object target = crosshairEntity(), self = player();
+            if (target == null || target == self) return;
+            ensurePlayer(self);
+            InventoryActions inv = inventoryActions();
+            if (!available(fPosX != null && fPosY != null && fPosZ != null && inv.height != null
+                    && inv.alive != null, "combat positions/height/alive") || !(Boolean) inv.alive.invoke(target)) return;
+            double x = fPosX.getDouble(target), y = fPosY.getDouble(target) + inv.height.getFloat(target) * 0.5;
+            double z = fPosZ.getDouble(target);
+            double ex = eyeX(), ey = eyeY(), ez = eyeZ();
+            boolean attack;
+            if (fireball != null && available(inv.fireballType != null, "EntityFireball")
+                    && inv.fireballType.isInstance(target)) {
+                if (!available(fMotionX != null && fMotionY != null && fMotionZ != null, "fireball motion")) return;
+                double vx = fMotionX.getDouble(target), vy = fMotionY.getDouble(target), vz = fMotionZ.getDouble(target);
+                double dx = ex - x, dy = ey - y, dz = ez - z;
+                if (!(dx * vx + dy * vy + dz * vz > 0)) return;
+                double speed = Math.sqrt(vx * vx + vy * vy + vz * vz);
+                attack = fireball.shouldAttack(Math.sqrt(dx * dx + dy * dy + dz * dz), speed, this);
+            } else {
+                if (aura == null || !available(inv.playerType != null && fYaw != null && fPitch != null,
+                        "silent_aura player type/rotation")) return;
+                boolean isPlayer = inv.playerType.isInstance(target);
+                double health = targetHealth();
+                if (!(health > 0) || (isPlayer && !(inv.enemyDistance(target) > 0))) return;
+                attack = aura.shouldAttack(targetName(), x, y, z, health, isPlayer, ex, ey, ez, yaw(), pitch(), this);
+            }
+            // clickMouse acts on the live crosshair. Never substitute a nearby entity or rotate the view.
+            if (attack && crosshairEntity() == target) leftClick();
+        } catch (Throwable failure) {
+            warnInventoryOnce("crosshair combat", failure);
+        }
+    }
+
+    // Decision diagnostics only. Blink and FakeLag need a packet hook to hold/release actual
+    // packets. Do not invent onPacket timestamps, drain Blink.due(), or sleep on the game thread.
+    private int blinkPending;
+    private long suggestedLagMillis;
+
+    private void updatePacketDecisions() {
+        blinkPending = 0;
+        suggestedLagMillis = 0;
+        if (!inWorld()) return;
+        BlinkModule blink = enabled(RootState.get().modules().get("blink"), BlinkModule.class);
+        FakeLagModule lag = enabled(RootState.get().modules().get("fake_lag"), FakeLagModule.class);
+        if (blink != null && blink.active()) blinkPending = blink.pending();
+        if (lag != null && lag.shouldLag(playerHurtTime() > 0 || (hasTarget()
+                && (attackKeyDown() || lastLeftClickTick == tickCount())), this)) {
+            suggestedLagMillis = lag.lagMillis();
+        }
+    }
+
+    private Object safeWalkPlayer;
+
+    private void applySafeWalk() {
+        SafeWalkModule walk = enabled(RootState.get().modules().get("safe_walk"), SafeWalkModule.class);
+        if (walk == null && safeWalkPlayer == null) return;
+        if (!inWorld()) {
+            safeWalkPlayer = null;
+            return;
+        }
+        Object self = player();
+        if (safeWalkPlayer != self) safeWalkPlayer = null;
+        try {
+            ensurePlayer(self);
+            ensureExtras();
+            ensureKeys();
+            if (!available(mSetSneaking != null && mIsSneaking != null && kbSneak != null && fKeyPressed != null,
+                    "safe_walk sneak state/key")) return;
+            boolean sneak = walk != null && gameplayActive()
+                    && available(fOnGround != null && fPosX != null && fPosY != null && fPosZ != null
+                    && fYaw != null, "safe_walk position/ground")
+                    && walk.shouldSneak(fOnGround.getBoolean(self), playerX(), playerY(), playerZ(), yaw(),
+                    inventoryActions()::solidAt, this);
+            // Only release our own request. Manual sneak and the following BridgeAssist take priority.
+            if (keyDown(kbSneak)) {
+                safeWalkPlayer = null;
+            } else if (sneak) {
+                if (!isSneaking()) safeWalkPlayer = self;
+                setSneaking(true);
+            } else if (safeWalkPlayer != null) {
+                setSneaking(false);
+                safeWalkPlayer = null;
+            }
+        } catch (Throwable failure) {
+            warnInventoryOnce("safe_walk", failure);
+        }
+    }
+
+    private void applyBlockActions() {
+        ScaffoldModule scaffold = enabled(RootState.get().modules().get("scaffold"), ScaffoldModule.class);
+        BlockInModule surround = enabled(RootState.get().modules().get("block_in"), BlockInModule.class);
+        FastPlaceModule place = enabled(RootState.get().modules().get("fast_place"), FastPlaceModule.class);
+        FastBreakModule mine = enabled(RootState.get().modules().get("fastbreak"), FastBreakModule.class);
+        if ((scaffold == null && surround == null && place == null && mine == null) || !gameplayActive()) return;
+        try {
+            InventoryActions inv = inventoryActions();
+            ensureKeys();
+            if (place != null || mine != null) inv.updateBlockDelays(place, mine);
+            if ((scaffold != null || surround != null) && lastRightClickTick != tickCount() && !hasTarget()
+                    && !attackKeyDown() && !useKeyDown() && (place == null || place.canPlace(this))) {
+                inv.placeBlock(scaffold, surround);
+            }
+        } catch (Throwable failure) {
+            warnInventoryOnce("block actions", failure);
+        }
+    }
+
+    // Only rate-limit actual block hits. Missing optional bindings must not suppress other clicks.
+    private boolean blockClick(boolean placing) {
+        try {
+            if (!gameplayActive()) return false;
+            InventoryActions inv = inventoryActions();
+            return inv.blockHit() != null && (!placing || inv.holdingBlock());
+        } catch (Throwable failure) {
+            warnInventoryOnce("block click", failure);
+            return false;
+        }
     }
 
     /** PitchLock: clamp/lock the local player's pitch each tick. */
@@ -943,6 +1184,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     }
 
     private InventoryActions inventoryActions;
+    private long lastLeftClickTick = Long.MIN_VALUE;
     private long lastRightClickTick = Long.MIN_VALUE;
     private final Set<String> inventoryWarnings = new HashSet<>();
 
@@ -1046,6 +1288,166 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             return selected >= 0 && selected < 9 ? stacks : null;
         }
 
+        final Class<?> blockItem = runtimeClass("net/minecraft/item/ItemBlock");
+        final Field sideHit = mappedField(HIT, "sideHit");
+        final Method offset = mappedMethod(POS, "offset", "(Lnet/minecraft/util/EnumFacing;)Lnet/minecraft/util/BlockPos;");
+        final Method air = mappedMethod(WORLD, "isAirBlock", "(Lnet/minecraft/util/BlockPos;)Z");
+        final Method loaded = mappedMethod(WORLD, "isBlockLoaded", "(Lnet/minecraft/util/BlockPos;)Z");
+        final Method solid = mappedMethod("net/minecraft/block/material/Material", "isSolid", "()Z");
+        final Method replaceable = mappedMethod("net/minecraft/block/Block", "isReplaceable",
+                "(Lnet/minecraft/world/World;Lnet/minecraft/util/BlockPos;)Z");
+        final Method placeable = mappedMethod("net/minecraft/item/ItemBlock", "canPlaceBlockOnSide",
+                "(Lnet/minecraft/world/World;Lnet/minecraft/util/BlockPos;Lnet/minecraft/util/EnumFacing;"
+                        + "Lnet/minecraft/entity/player/EntityPlayer;Lnet/minecraft/item/ItemStack;)Z");
+        final Field blockHitDelay = mappedField("net/minecraft/client/multiplayer/PlayerControllerMP", "blockHitDelay");
+        final Constructor<?> position = blockPositionConstructor();
+        int previousUseDelay, previousMineDelay;
+
+        private Constructor<?> blockPositionConstructor() {
+            Class<?> type = runtimeClass(POS);
+            try {
+                return type == null ? null : type.getConstructor(int.class, int.class, int.class);
+            } catch (NoSuchMethodException ignored) {
+                return null;
+            }
+        }
+
+        private boolean solidAt(int x, int y, int z) {
+            // An unknown sample must not be mistaken for a ledge.
+            if (!available(position != null && loaded != null && stateAt != null && blockOf != null
+                    && material != null && solid != null, "safe_walk block material")) return true;
+            try {
+                Object pos = position.newInstance(x, y, z);
+                if (!(Boolean) loaded.invoke(world(), pos)) return true;
+                Object block = blockOf.invoke(stateAt.invoke(world(), pos));
+                return (Boolean) solid.invoke(material.invoke(block));
+            } catch (Throwable failure) {
+                warnInventoryOnce("safe_walk block query", failure);
+                return true;
+            }
+        }
+
+        private Object blockHit() throws IllegalAccessException {
+            if (!available(fObjectMouseOver != null && hitType != null, "block hit type")) return null;
+            Object hit = fObjectMouseOver.get(minecraft);
+            Object type = hit == null ? null : hitType.get(hit);
+            return type instanceof Enum && "BLOCK".equals(((Enum<?>) type).name()) ? hit : null;
+        }
+
+        private boolean isBlockStack(Object stack) throws IllegalAccessException {
+            return stack != null && available(blockItem != null && fStackItem != null && count != null,
+                    "block item/stack size") && count.getInt(stack) > 0 && blockItem.isInstance(fStackItem.get(stack));
+        }
+
+        private boolean holdingBlock() throws IllegalAccessException {
+            Object[] stacks = hotbar();
+            return stacks != null && isBlockStack(stacks[selectedSlot()]);
+        }
+
+        private int blockSlot(Object[] stacks) throws IllegalAccessException {
+            int current = selectedSlot();
+            if (isBlockStack(stacks[current])) return current;
+            for (int i = 0; i < 9; i++) {
+                if (isBlockStack(stacks[i])) return i;
+            }
+            return -1;
+        }
+
+        // Held mouse buttons also go through vanilla directly. A rising timer signals a new
+        // action, not another use on every tick of the same cooldown.
+        private void updateBlockDelays(FastPlaceModule place, FastBreakModule mine) throws IllegalAccessException {
+            if (blockHit() == null) {
+                previousUseDelay = previousMineDelay = 0;
+                return;
+            }
+            if (place != null && useKeyDown() && available(fRightClickDelayTimer != null, "rightClickDelayTimer")
+                    && holdingBlock()) {
+                int delay = fRightClickDelayTimer.getInt(minecraft);
+                if (delay > previousUseDelay && lastRightClickTick != tickCount()) place.onUse(VanillaBridge.this);
+                if (delay > 0 && place.canPlace(VanillaBridge.this)) {
+                    fRightClickDelayTimer.setInt(minecraft, 0);
+                    delay = 0;
+                }
+                previousUseDelay = delay;
+            } else {
+                previousUseDelay = 0;
+            }
+            if (mine != null && attackKeyDown() && available(controller != null && blockHitDelay != null,
+                    "playerController.blockHitDelay")) {
+                Object control = controller.get(minecraft);
+                if (control == null) return;
+                int delay = blockHitDelay.getInt(control);
+                if (delay > previousMineDelay && lastLeftClickTick != tickCount()) mine.onMine(VanillaBridge.this);
+                if (delay > 0 && mine.canMine(VanillaBridge.this)) {
+                    blockHitDelay.setInt(control, 0);
+                    delay = 0;
+                }
+                previousMineDelay = delay;
+            } else {
+                previousMineDelay = 0;
+            }
+        }
+
+        private void placeBlock(ScaffoldModule scaffold, BlockInModule surround) throws ReflectiveOperationException {
+            Object[] stacks = hotbar();
+            if (stacks == null || !available(fPosX != null && fPosY != null && fPosZ != null
+                    && usingItem != null, "placement position/isUsingItem") || (Boolean) usingItem.invoke(player())) return;
+            int slot = blockSlot(stacks);
+            if (slot < 0) return;
+            double x = playerX(), y = playerY(), z = playerZ();
+            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return;
+            int[] below = ScaffoldModule.blockBelow(x, y, z);
+            boolean canTarget = available(fObjectMouseOver != null && hitType != null && hitPos != null
+                    && sideHit != null && offset != null, "placement hit face");
+            Object hit = canTarget ? blockHit() : null;
+            Object base = hit == null ? null : hitPos.invoke(hit);
+            Object face = hit == null ? null : sideHit.get(hit);
+            Object pos = base == null || face == null ? null : offset.invoke(base, face);
+            if (canTarget && pos == null) return; // Normal miss, not a missing binding.
+            BlockRecord dest = pos == null ? null : POSITION_READERS.get(pos.getClass()).read(pos, "");
+            if (canTarget && !available(dest != null, "placement coordinates")) return;
+            // A use acts on the cached crosshair, not a newly written pitch. Only click if the
+            // actual neighbor is one of the module's targets and vanilla allows placement there.
+            int dx = dest == null ? 0 : dest.x - below[0];
+            int dz = dest == null ? 0 : dest.z - below[2];
+            boolean under = scaffold != null && (dest == null || dest.y == below[1]);
+            if (under && (dx != 0 || dz != 0)) {
+                under = matchesOffset(dx, dz, ScaffoldModule.expandOffsets(scaffold.setting("expand").asInt()));
+            }
+            int[] around = surround == null ? null : BlockInModule.offsetOffsets(surround.setting("blocks").asInt());
+            boolean beside = around != null && (dest == null || (dest.y == below[1] + 1 && matchesOffset(dx, dz, around)));
+            if (!under && !beside) return;
+            boolean click = dest != null && available(loaded != null && air != null && stateAt != null
+                    && blockOf != null && replaceable != null && placeable != null && mRightClickMouse != null,
+                    "placement block checks/right click");
+            if (click) {
+                Object w = world();
+                if (!(Boolean) loaded.invoke(w, base) || !(Boolean) loaded.invoke(w, pos) || !(Boolean) air.invoke(w, pos)
+                        || (Boolean) replaceable.invoke(blockOf.invoke(stateAt.invoke(w, base)), w, base)
+                        || !(Boolean) placeable.invoke(fStackItem.get(stacks[slot]), w, base, face, player(), stacks[slot])) return;
+            }
+            boolean useScaffold = under && scaffold.shouldPlace(VanillaBridge.this);
+            if (!useScaffold && !(beside && surround.shouldPlace(VanillaBridge.this))) return;
+            if (!useScaffold || "STATIC".equals(scaffold.setting("rotation").asModeName())) {
+                int bx = dest != null ? dest.x : below[0] + (useScaffold ? 0 : around[0]);
+                int by = dest != null ? dest.y : below[1] + (useScaffold ? 0 : 1);
+                int bz = dest != null ? dest.z : below[2] + (useScaffold ? 0 : around[1]);
+                if (available(fPitch != null, "placement pitch")) {
+                    setPitch((float) ScaffoldModule.facingYawPitch(x, y, z, bx, by, bz)[1]);
+                    applyPitchLock();
+                }
+            }
+            if (click && fObjectMouseOver.get(minecraft) == hit) useSlot(slot);
+            else if (!click) setSelectedSlot(slot); // Missing hit bindings: prepare only, never blind-click.
+        }
+
+        private boolean matchesOffset(int dx, int dz, int[] offsets) {
+            for (int i = 0; i < offsets.length; i += 2) {
+                if (dx == offsets[i] && dz == offsets[i + 1]) return true;
+            }
+            return false;
+        }
+
         private void selectTool(AutoToolModule tool) throws ReflectiveOperationException {
             if (!available(fObjectMouseOver != null && hitType != null && hitPos != null && stateAt != null
                     && blockOf != null && material != null && optionalTool != null, "auto_tool block hit/material")) return;
@@ -1087,6 +1489,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         final Method visible = mappedMethod(LIVING, "canEntityBeSeen", "(Lnet/minecraft/entity/Entity;)Z");
         final Method distance = mappedMethod(ENTITY, "getDistanceToEntity", "(Lnet/minecraft/entity/Entity;)F");
         final Class<?> playerType = runtimeClass(PLAYER);
+        final Class<?> fireballType = runtimeClass("net/minecraft/entity/projectile/EntityFireball");
+        final Field height = mappedField(ENTITY, "height");
         final Field players = mappedField("net/minecraft/world/World", "playerEntities");
         final Field effects = mappedField(LIVING, "activePotionsMap");
         final Field effectId = mappedField("net/minecraft/potion/PotionEffect", "potionID");
@@ -2157,11 +2561,16 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                         && !((dev.aac.core.modules.LagRangeModule) lagRange).canHit(dist, this)) return;
             }
             if (mClickMouse != null) {
+                FastBreakModule mine = enabled(RootState.get().modules().get("fastbreak"), FastBreakModule.class);
+                boolean mining = target == null && mine != null && blockClick(false);
+                if (mining && !mine.canMine(this)) return;
                 if (target == null) applyAutoTool(true);
                 // clickMouse only fires when the vanilla hit cooldown (leftClickCounter) is 0; the
                 // auto clicker's own humanized rate limiter decides when a click happens.
                 if (fLeftClickCounter != null) fLeftClickCounter.setInt(minecraft, 0);
                 mClickMouse.invoke(minecraft);
+                lastLeftClickTick = tickCount();
+                if (mining) mine.onMine(this);
                 RootState.get().modules().dispatchAttack(this);
                 applySprintReset();
             }
@@ -2173,9 +2582,13 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     public void rightClick() {
         try {
             if (mRightClickMouse != null) {
+                FastPlaceModule place = enabled(RootState.get().modules().get("fast_place"), FastPlaceModule.class);
+                boolean placing = place != null && blockClick(true);
+                if (placing && !place.canPlace(this)) return;
                 if (fRightClickDelayTimer != null) fRightClickDelayTimer.setInt(minecraft, 0);
                 mRightClickMouse.invoke(minecraft);
                 lastRightClickTick = tickCount();
+                if (placing) place.onUse(this);
             }
         } catch (Throwable failure) {
             warnInventoryOnce("rightClickMouse", failure);
@@ -2305,6 +2718,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             Field fMap = findField(p.getClass(), names.fieldName("net/minecraft/entity/EntityLivingBase", "activePotionsMap"));
             Object map = fMap == null ? null : fMap.get(p);
             if (!(map instanceof java.util.Map)) return;
+            AntiDebuffModule anti = inWorld()
+                    ? enabled(RootState.get().modules().get("anti_debuff"), AntiDebuffModule.class) : null;
             for (Object o : ((java.util.Map<?, ?>) map).values()) {
                 if (o == null) continue;
                 int id = (int) getDouble(findField(o.getClass(), names.fieldName("net/minecraft/potion/PotionEffect", "potionID")), o);
@@ -2312,11 +2727,19 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 int dur = (int) getDouble(findField(o.getClass(), names.fieldName("net/minecraft/potion/PotionEffect", "duration")), o);
                 boolean ambient = getBool(findField(o.getClass(), names.fieldName("net/minecraft/potion/PotionEffect", "isAmbient")), o);
                 String name = potionName(id);
+                // Only filter our text HUD. TINT needs per-effect color support in the renderer.
+                if (anti != null && "HIDE".equals(anti.setting("mode").asModeName())
+                        && anti.shouldHide(name, !negativeEffect(id))) continue;
                 model.set(new dev.aac.core.modules.hud.PotionStatusModel.Effect(name, amp, dur, ambient));
             }
         } catch (Throwable t) {
             AacLog.warn("potion hud read failed: " + t);
         }
+    }
+
+    // Negative 1.8.9 effects. Preserve unfamiliar/modded effects and never change the player's map.
+    private static boolean negativeEffect(int id) {
+        return debuffName(id) != null || id == 4 || id == 9 || id == 15 || id == 17;
     }
 
     private String potionName(int id) {
@@ -2493,6 +2916,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 + " player=" + (fPlayer != null) + " world=" + (fWorld != null)
                 + " settings=" + (fGameSettings != null) + " click=" + (mClickMouse != null)
                 + " keys=" + (kbAttack != null) + " sprint=" + (mSetSprinting != null)
-                + " hurt=" + (fHurtTime != null) + " chat=" + (ctChatText != null);
+                + " hurt=" + (fHurtTime != null) + " chat=" + (ctChatText != null)
+                + " blinkPending=" + blinkPending + " suggestedLagMillis=" + suggestedLagMillis;
     }
 }
