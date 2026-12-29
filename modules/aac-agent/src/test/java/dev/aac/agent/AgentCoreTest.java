@@ -65,6 +65,8 @@ class AgentCoreTest {
         assertEquals(dev.aac.api.Environment.OPTIFINE, HookPlan.detectEnvironment(optifine));
         List<String> cb = Arrays.asList("Start", "net.minecraft.client.main.Main", "IlIIIlIlIllIllIllIIllIlIl");
         assertEquals(dev.aac.api.Environment.CHEATBREAKER, HookPlan.detectEnvironment(cb));
+        List<String> cbNew = Arrays.asList("net.minecraft.client.main.Main", "IllllIIIIIlIllllIIIlIlIll");
+        assertEquals(dev.aac.api.Environment.CHEATBREAKER, HookPlan.detectEnvironment(cbNew));
         // Vanilla also has net.minecraft.client.main.Main, but no Start class.
         List<String> vanillaMain = Arrays.asList("net.minecraft.client.main.Main", "ave");
         assertEquals(dev.aac.api.Environment.VANILLA, HookPlan.detectEnvironment(vanillaMain));
@@ -105,14 +107,22 @@ class AgentCoreTest {
     @Test
     void cheatbreakerPlanTargetsObfTickAndGameLoop() {
         List<HookPlan.Target> t = HookPlan.cheatbreaker1889();
-        assertEquals(2, t.size());
+        assertEquals(4, t.size());
+        // 2026.11.0
         assertEquals("IlIIIlIlIllIllIllIIllIlIl", t.get(0).owner);
         assertEquals("IlIIlIllIlIIIlIlIlllllIlI", t.get(0).method);
         assertEquals("()V", t.get(0).descriptor);
         assertEquals(Hooks.CLIENT_TICK, t.get(0).hook);
         assertEquals("IlIIlIIIllIIIlIllIIllIIlI", t.get(1).method);
         assertEquals(Hooks.CLIENT_RENDER, t.get(1).hook);
+        // 2026.12.3 (all names re-randomized)
+        assertEquals("IllllIIIIIlIllllIIIlIlIll", t.get(2).owner);
+        assertEquals("IlIlIlIlIIllIllIlIlllIIll", t.get(2).method);
+        assertEquals(Hooks.CLIENT_TICK, t.get(2).hook);
+        assertEquals("IlllIIllIIIlIllllIlllIlIl", t.get(3).method);
+        assertEquals(Hooks.CLIENT_RENDER, t.get(3).hook);
         assertTrue(AacAgent.buildSpecs().containsKey(HookPlan.CB_MC_CLASS));
+        assertTrue(AacAgent.buildSpecs().containsKey(HookPlan.CB_MC_CLASS_2026_12_3));
     }
 
     @Test
@@ -149,13 +159,19 @@ class AgentCoreTest {
     void cheatbreakerChatPlanTargetsObfuscatedChatSendEntry() {
         List<HookPlan.Target> targets = HookPlan.cheatbreakerChat1889();
 
-        assertEquals(1, targets.size());
+        assertEquals(2, targets.size());
         HookPlan.Target target = targets.get(0);
         assertEquals("IlllIIIIlllIIIllllIIlIllI", target.owner);
         assertEquals("IllIIIIllIIlIIIllIIllIlll", target.method);
         assertEquals("(Ljava/lang/String;)V", target.descriptor);
         assertEquals(HookSpec.Point.ENTRY, target.point);
         assertEquals("chatSend", target.hook);
+        HookPlan.Target current = targets.get(1);
+        assertEquals("IllllIllllIlIllIIIIlIlIIl", current.owner);
+        assertEquals("IllllIllIIIlIlIIllllIIllI", current.method);
+        assertEquals("(Ljava/lang/String;)V", current.descriptor);
+        assertEquals(HookSpec.Point.ENTRY, current.point);
+        assertEquals("chatSend", current.hook);
     }
 
     @Test

@@ -18,6 +18,7 @@ class CbBridgeWorldBindingTest {
         CbBridge bridge = new CbBridge();
         FakeMinecraft minecraft = new FakeMinecraft();
         set(bridge, "minecraft", minecraft);
+        set(bridge, "n", CbNames.V_2026_11_0);
         set(bridge, "fWorld", FakeMinecraft.class.getDeclaredField("IllIIIIIIllllIlIIIIIllIIl"));
 
         bindWorld(bridge);
@@ -40,6 +41,7 @@ class CbBridgeWorldBindingTest {
         world.aDecoy = Collections.singletonList(new FakeEntity());
         minecraft.IllIIIIIIllllIlIIIIIllIIl = world;
         set(bridge, "minecraft", minecraft);
+        set(bridge, "n", CbNames.V_2026_11_0);
         set(bridge, "fWorld", FakeMinecraft.class.getDeclaredField("IllIIIIIIllllIlIIIIIllIIl"));
 
         bindWorld(bridge);

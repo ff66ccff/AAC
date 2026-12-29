@@ -61,7 +61,7 @@ public final class HookPlan {
         for (String n : loadedClassNames) {
             if (n.startsWith("com.moonsworth.lunar.")) lunar = true;
             else if (n.equals("Start") || n.startsWith("com.cheatbreaker.")
-                    || n.equals("IlIIIlIlIllIllIllIIllIlIl")) cb = true;
+                    || n.equals("IlIIIlIlIllIllIllIIllIlIl") || n.equals("IllllIIIIIlIllllIIIlIlIll")) cb = true;
             else if (n.startsWith("net.minecraftforge.") || n.startsWith("cpw.mods.fml.")) forge = true;
             else if (n.startsWith("optifine.") || n.startsWith("Config")) optifine = true;
         }
@@ -119,6 +119,16 @@ public final class HookPlan {
     public static final String CB_MC_RUN_TICK = "IlIIlIllIlIIIlIlIlllllIlI";
     /** CheatBreaker's {@code Minecraft#runGameLoop()V}: called once per rendered frame. */
     public static final String CB_MC_RUN_GAME_LOOP = "IlIIlIIIllIIIlIllIIllIIlI";
+
+    /** CheatBreaker 1.8.9 (build 2026.12.3) obfuscated Minecraft class. */
+    public static final String CB_MC_CLASS_2026_12_3 = "IllllIIIIIlIllllIIIlIlIll";
+    /** CheatBreaker 2026.12.3 {@code Minecraft#runTick()V}. */
+    public static final String CB_MC_RUN_TICK_2026_12_3 = "IlIlIlIlIIllIllIlIlllIIll";
+    /** CheatBreaker 2026.12.3 {@code Minecraft#runGameLoop()V}. */
+    public static final String CB_MC_RUN_GAME_LOOP_2026_12_3 = "IlllIIllIIIlIllllIlllIlIl";
+    /** CheatBreaker 2026.12.3 chat send entry (EntityPlayerSP base). */
+    public static final String CB_CHAT_CLASS_2026_12_3 = "IllllIllllIlIllIIIIlIlIIl";
+    public static final String CB_CHAT_SEND_2026_12_3 = "IllllIllIIIlIlIIllllIIllI";
 
     /**
      * 1.8.9 HUD overlay hook: {@code GuiIngame#renderGameOverlay(float)}. The hook receives the
@@ -227,8 +237,14 @@ public final class HookPlan {
      */
     public static List<Target> cheatbreaker1889() {
         List<Target> out = new ArrayList<>();
+        // 2026.11.0
         out.add(new Target(CB_MC_CLASS, CB_MC_RUN_TICK, "()V", HookSpec.Point.ENTRY, Hooks.CLIENT_TICK));
         out.add(new Target(CB_MC_CLASS, CB_MC_RUN_GAME_LOOP, "()V", HookSpec.Point.ENTRY, Hooks.CLIENT_RENDER));
+        // 2026.12.3 (all names re-randomized)
+        out.add(new Target(CB_MC_CLASS_2026_12_3, CB_MC_RUN_TICK_2026_12_3, "()V",
+                HookSpec.Point.ENTRY, Hooks.CLIENT_TICK));
+        out.add(new Target(CB_MC_CLASS_2026_12_3, CB_MC_RUN_GAME_LOOP_2026_12_3, "()V",
+                HookSpec.Point.ENTRY, Hooks.CLIENT_RENDER));
         return out;
     }
 
@@ -239,7 +255,11 @@ public final class HookPlan {
      */
     public static List<Target> cheatbreakerChat1889() {
         List<Target> out = new ArrayList<>();
+        // 2026.11.0
         out.add(new Target("IlllIIIIlllIIIllllIIlIllI", "IllIIIIllIIlIIIllIIllIlll",
+                "(Ljava/lang/String;)V", HookSpec.Point.ENTRY, "chatSend"));
+        // 2026.12.3
+        out.add(new Target(CB_CHAT_CLASS_2026_12_3, CB_CHAT_SEND_2026_12_3,
                 "(Ljava/lang/String;)V", HookSpec.Point.ENTRY, "chatSend"));
         return out;
     }

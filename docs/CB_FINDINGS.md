@@ -1,8 +1,23 @@
 # CheatBreaker 1.8.9：桥接字段与探针结论
 
+> **2026.12.3 构建（当前）**：CB 在 2026-12-29 更新后把全部类名/成员名重新随机化，本页表格里的混淆名仍对应 **2026.11.0**（作为兼容表保留在 `CbNames.V_2026_11_0`）。当前构建使用 `CbNames.V_2026_12_3`，完整的新旧对照见 [cb_2026_12_3.tsv](../mapping/1.8.9/cb_2026_12_3.tsv)，核对过程与验证结果见 [CB_REMAP_2026_12_3.md](CB_REMAP_2026_12_3.md)。`CbBridge` 按运行时 Minecraft 类名（`IlIIIlIlIllIllIllIIllIlIl` / `IllllIIIIIlIllllIIIlIlIll`）自动选择名表。
+
 本文记录仓库当前源码和配套文档对 CheatBreaker 1.8.9 build 2026.11.0 的确认结果。混淆名称绑定到该构建；CB 更换构建后必须重新核对。
 
 ## `-Daac.cbprobe=true` 的探测时机
+## 2026.12.3 关键类对照（摘要）
+
+| 用途 | 2026.11.0 | 2026.12.3 |
+| --- | --- | --- |
+| Minecraft | `IlIIIlIlIllIllIllIIllIlIl` | `IllllIIIIIlIllllIIIlIlIll` |
+| runTick | `IlIIlIllIlIIIlIlIlllllIlI()V` | `IlIlIlIlIIllIllIllIlIlllIIll()V` |
+| runGameLoop | `IlIIlIIIllIIIlIllIIllIIlI()V` | `IlllIIllIIIlIllllIlllIlIl()V` |
+| 聊天发送类 | `IlllIIIIlllIIIllllIIlIllI` | `IllllIllllIlIllIIIIlIlIIl` |
+| sendChatMessage | `IllIIIIllIIlIIIllIIllIlll(String)V` | `IllllIllIIIlIlIIllllIIllI(String)V` |
+| Entity / World / GameSettings | `IllIllIIllllIllIIlIllllIl` / `IlIlIIIIIlIllIIlllIIIIlll` / `IllIlIlIlIllIlllIIIlIlIll` | `IlIIIlIllIlllllIlIllIIlIl` / `IlIlllllllIIIIIIlIIllIlll` / `IlIlIIllIlIlIlIlIlIIIIIIl` |
+
+全部 28 个类与 82 个成员见映射表；`python tools\verify_cb_mapping.py` 逐行核对旧/新补丁类文件与 `CbNames`。
+
 
 `CbBridge.install()` 在完成 `bind()` 后调用一次 `probeFields("install")`，在 `RootState.start()` 后再调用一次 `probeFields("post")`。这两次先枚举 Minecraft 类字段；如果玩家对象为空，会记录 `cbprobe no player yet` 并返回。
 

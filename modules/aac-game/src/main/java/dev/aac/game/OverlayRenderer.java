@@ -320,15 +320,18 @@ final class OverlayRenderer {
         cbMode = true;
         activeMc = mc;
         try {
+            String fontClass = CbNames.forMinecraftClass(mcClass.getName()).fontClass;
+            String drawName = CbNames.forMinecraftClass(mcClass.getName()).methodFontDraw;
+            String widthName = CbNames.forMinecraftClass(mcClass.getName()).methodFontWidth;
             for (Field f : allFields(mcClass)) {
                 String tn = f.getType().getName();
-                if (!"IlllllIllIIlIllIIlIIllIll".equals(tn)) continue;
+                if (!fontClass.equals(tn)) continue;
                 f.setAccessible(true);
                 Object obj = f.get(mc);
                 if (obj == null) continue;
-                Method draw = findMethodByDesc(f.getType(), "IlIIIlIllIlIlIlIlIIIIIIll",
+                Method draw = findMethodByDesc(f.getType(), drawName,
                         new Class<?>[]{String.class, float.class, float.class, int.class});
-                Method width = findMethodByDesc(f.getType(), "IlIIIlIllIlIlIlIlIIIIIIll", new Class<?>[]{String.class});
+                Method width = findMethodByDesc(f.getType(), widthName, new Class<?>[]{String.class});
                 if (draw != null && width != null) {
                     cbFont = obj;
                     cbDrawString = draw;

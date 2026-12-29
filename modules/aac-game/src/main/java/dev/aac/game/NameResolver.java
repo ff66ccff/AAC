@@ -54,6 +54,8 @@ public final class NameResolver {
         if (name.equals(obf.className(MC))) return Mode.OBF;
         MappingTable cb = Mappings.forCheatBreaker("1.8.9");
         if (name.equals(cb.className(MC))) return Mode.CB;
+        // CheatBreaker 2026.11.0 build kept as a legacy alias (see CbNames).
+        if ("IlIIIlIlIllIllIllIIllIlIl".equals(name)) return Mode.CB;
         return Mode.OBF;
     }
 

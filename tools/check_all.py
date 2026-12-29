@@ -294,6 +294,7 @@ def main() -> int:
     results.append(("Python 语法检查", check_python_syntax()))
     results.append(("test_tools.py", run_tool_tests()))
     results.append(("verify_profiles.py", run_script("verify_profiles.py", "verify_profiles.py")))
+    results.append(("verify_cb_mapping.py", run_script("verify_cb_mapping.py", "verify_cb_mapping.py")))
     results.append(("check_i18n.py", run_script("check_i18n.py", "check_i18n.py")))
     results.append(("check_links.py", run_script("检查 Markdown 相对链接", "check_links.py")))
     results.append(("check_docs.py", run_script("check_docs.py", "check_docs.py")))

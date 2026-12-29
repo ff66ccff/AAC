@@ -50,8 +50,8 @@ class MappingsTest {
     @Test
     void resolvesCbClassNames() {
         MappingTable cb = Mappings.forCheatBreaker("1.8.9");
-        assertEquals("IlIIIlIlIllIllIllIIllIlIl", cb.className("net/minecraft/client/Minecraft"));
-        assertEquals("IllllIIIIlIIIlIlIlIlllIIl", cb.className("net/minecraft/client/renderer/EntityRenderer"));
+        assertEquals("IllllIIIIIlIllllIIIlIlIll", cb.className("net/minecraft/client/Minecraft"));
+        assertEquals("IlllIlllllIlIIlllIIllIIll", cb.className("net/minecraft/client/renderer/EntityRenderer"));
     }
 
     @Test

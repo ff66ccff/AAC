@@ -4,6 +4,16 @@
 
 CheatBreaker 更新后，即使 Minecraft 仍是 1.8.9，类名、方法名和字段名也可能重新随机化。先确认当前补丁和构建号，再按本指南重新核对映射。本文命令从 E:\AAC 的 Windows CMD 执行；PowerShell 中把 %APPDATA%、%TEMP% 换成对应的 $env: 表达式。混淆名以 CB 1.8.9 build 2026.11.0 为当前对照，字段静态记录见 [CB_FINDINGS.md](CB_FINDINGS.md)。
 
+## 2026.12.3 更新（当前构建）
+
+2026-12-29 CB 启动器下载的新构建把全部混淆名重新随机化。现在的映射与工具：
+
+- 名表：`mapping/1.8.9/cb_2026_12_3.tsv`（110 行：28 类 + 82 成员；列为 `role kind old_owner old_name old_desc new_owner new_name new_desc confidence note`）。
+- 代码：`dev.aac.game.CbNames` 同时保存 `V_2026_11_0` 与 `V_2026_12_3`，`CbBridge`/`OverlayRenderer` 按 Minecraft 类名（`IlIIIlIlIllIllIllIIllIlIl` / `IllllIIIIIlIllllIIIlIlIll`）自动选择；`HookPlan.cheatbreaker1889()`/`cheatbreakerChat1889()` 同时包含两套 hook 目标；`cb_names.tsv` 更新为 2026.12.3 的 Minecraft/EntityRenderer。
+- 核对命令：`python tools\verify_cb_mapping.py`（逐行核对旧/新补丁类文件、`CbNames` 数组、`HookPlan` 常量、`cb_names.tsv`；旧类目录缺省为 `E:\personal\Temp\opencode\cb_patch`，可用 `CB_OLD_DIR`/`CB_NEW_DIR` 覆盖；已接入 `check_all.py`）。
+- 过程记录与验证：见 [CB_REMAP_2026_12_3.md](CB_REMAP_2026_12_3.md)。
+- 下一节及之后的 2026.11.0 类名表格仅作历史对照；新构建请以 `CbNames.V_2026_12_3` 和映射表为准。
+
 ## 1. 生成结构表并解包
 
 ~~~bat

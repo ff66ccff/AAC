@@ -1,5 +1,7 @@
 # CheatBreaker 1.8.9 接线计划
 
+> 注：本页混淆名与行号对应 CB 2026.11.0；2026.12.3（当前构建）的新名见 [cb_2026_12_3.tsv](../mapping/1.8.9/cb_2026_12_3.tsv) 与 `CbNames`，旧名作为兼容表保留。
+
 适用于 CB 2026.11.0。本文按当前源码和已登记实测记录说明接线状态；静态字段依据见 [CB_KEYBINDING.md](CB_KEYBINDING.md)、[CB_WORLD_ENTITIES.md](CB_WORLD_ENTITIES.md)、[CB_FIELDS_WORLD.md](CB_FIELDS_WORLD.md)，盔甲与药水对象链见 [CB_ARMOR_POTIONS.md](CB_ARMOR_POTIONS.md)。
 
 ## 总体状态

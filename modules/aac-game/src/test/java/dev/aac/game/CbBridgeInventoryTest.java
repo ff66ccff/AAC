@@ -93,9 +93,43 @@ class CbBridgeInventoryTest {
     }
 
     private static Object armorStats(CbBridge bridge, Object stack, int id, int slot) throws Exception {
+        Field names = CbBridge.class.getDeclaredField("n");
+        names.setAccessible(true);
+        if (names.get(bridge) == null) names.set(bridge, CbNames.V_2026_11_0);
         Method method = CbBridge.class.getDeclaredMethod("armorStats", Object.class, int.class, int.class);
         method.setAccessible(true);
         return method.invoke(bridge, stack, id, slot);
+    }
+
+    @Test
+    void armorStatsReadsFakeStackWith2026_12_3Names() throws Exception {
+        CbBridge bridge = new CbBridge();
+        Field names = CbBridge.class.getDeclaredField("n");
+        names.setAccessible(true);
+        names.set(bridge, CbNames.V_2026_12_3);
+        FakeStackNew helmet = new FakeStackNew(100, 25, "Leather Cap");
+
+        Object stats = armorStats(bridge, helmet, 298, 3);
+
+        assertNotNull(stats);
+        assertEquals("Leather Cap", stat(stats, "name"));
+        assertEquals(75, stat(stats, "durability"));
+        assertEquals(100, stat(stats, "maxDurability"));
+    }
+
+    private static final class FakeStackNew {
+        private final int max, damage;
+        private final String name;
+
+        FakeStackNew(int max, int damage, String name) {
+            this.max = max;
+            this.damage = damage;
+            this.name = name;
+        }
+
+        public int IlIllIIlIIIlIIIIIIIIllllI() { return max; }
+        public int IllllIlIlIIIlIIIIlIlllIII() { return damage; }
+        public String IlllIlllIlllIIlIIIlIIIIIl() { return name; }
     }
 
     private static Object stat(Object stats, String name) throws Exception {
@@ -116,6 +150,6 @@ class CbBridgeInventoryTest {
 
         public int IlIIllIIIIlIlIllIlIIlIlll() { return max; }
         public int IlIlIlIIlIIllIIIlllIIlIII() { return damage; }
-        public String IlIlIllllIIIllIlIIlIllI() { return name; }
+        public String IlIlIllllIIIllIlIlIIlIllI() { return name; }
     }
 }

@@ -53,7 +53,7 @@ class NameResolverTest {
     @Test
     void cheatBreakerModeResolvesOnlyKnownClasses() {
         NameResolver r = new NameResolver(NameResolver.Mode.CB, null);
-        assertEquals("IlIIIlIlIllIllIllIIllIlIl", r.className("net/minecraft/client/Minecraft"));
+        assertEquals("IllllIIIIIlIllllIIIlIlIll", r.className("net/minecraft/client/Minecraft"));
         assertNull(r.className("net/minecraft/entity/Entity"));
         assertNull(r.fieldName("net/minecraft/client/Minecraft", "thePlayer"));
         assertNull(r.methodName("net/minecraft/client/Minecraft", "runTick", "()V"));

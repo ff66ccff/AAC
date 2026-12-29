@@ -1,5 +1,7 @@
 # CheatBreaker 1.8.9（2026.11.0）键位访问与轮询
 
+> 注：本页混淆名与行号对应 CB 2026.11.0；2026.12.3（当前构建）的新名见 [cb_2026_12_3.tsv](../mapping/1.8.9/cb_2026_12_3.tsv) 与 `CbNames`，旧名作为兼容表保留。
+
 从 Minecraft 实例读取 **`IlIIIllIIIlllIllIlIIIIlIl`** 即可取得 GameSettings。该字段为公开实例字段，声明类型为 `IllIlIlIlIllIlllIIIlIlIll`。四个动作都有独立的公开字段，建议 CbBridge 按字段取绑定，再读按住状态。无需静态单例或按默认键码搜索。
 
 本次用 `javap -p -c` 检查解包类，并将下文涉及的 12 个类文件与 `C:\Users\66ccff\AppData\Roaming\CheatBreaker\downloads\versions\1.8.9\1.8.9.patch` 内同名根级条目逐字节比对，均一致。下文数字为各方法内的字节码偏移，数组下标从 0 开始。未启动客户端。

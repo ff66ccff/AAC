@@ -1,5 +1,7 @@
 # CheatBreaker 1.8.9 字段补充分析
 
+> 注：本页混淆名与行号对应 CB 2026.11.0；2026.12.3（当前构建）的新名见 [cb_2026_12_3.tsv](../mapping/1.8.9/cb_2026_12_3.tsv) 与 `CbNames`，旧名作为兼容表保留。
+
 目标补丁：`C:\Users\66ccff\AppData\Roaming\CheatBreaker\downloads\versions\1.8.9\1.8.9.patch`；分析目录：`E:\personal\Temp\opencode\cb_patch`。本次只使用 `javap` 读取已解包类，没有运行游戏、构建项目或执行 Git 命令。
 
 ## 搜索过程摘要

@@ -46,13 +46,12 @@ import java.util.regex.Pattern;
  * by scanning the int fields of every KeyBinding instance.</p>
  */
 public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
-    private static final String CB_MC = "IlIIIlIlIllIllIllIIllIlIl";
-    private static final String CB_ENTITY = "IllIllIIllllIllIIlIllllIl";
-    private static final String CB_HIT_RESULT = "IlIIllIIlllIlllIllllllIlI";
-    private static final String CB_ENTITY_HIT = "IllIIlIlIlllIllIlIlllIlll";
-    private static final String CB_PLAYER = "IllIIllIlIllllllllIlIlIlI";
-    private static final String CB_SETTINGS = "IllIlIlIlIllIlllIIIlIlIll";
-    private static final String CB_KEYBIND = "IlIlIIlllIlIIllIlIllIIlII";
+    /** Names of the running CB build (2026.11.0 or 2026.12.3), chosen at install. */
+    private CbNames n;
+    private static CbNames namesOf(Object minecraft) {
+        return minecraft == null ? CbNames.V_2026_12_3
+                : CbNames.forMinecraftClass(minecraft.getClass().getName());
+    }
 
     private Object minecraft;
     private Class<?> mcClass;
@@ -96,6 +95,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         try {
             this.minecraft = minecraft;
             this.mcClass = minecraft.getClass();
+            this.n = namesOf(minecraft);
             this.loader = mcClass.getClassLoader() != null ? mcClass.getClassLoader() : CbBridge.class.getClassLoader();
             bind();
             if (Boolean.getBoolean("aac.cbprobe")) probeFields("install");
@@ -116,76 +116,70 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     }
 
     private void bind() {
-        fPlayer = field(mcClass, "IlllllIIlIIIlllIIIllIIIII");
-        // WorldClient (IlIIIIllIIllIlIllllIlllll) and the current GuiScreen (IlIIIllIlIIIlIIIlIIIlllIl).
-        fWorld = field(mcClass, "IllIIIIIIllllIlIIIIIllIIl");
-        fScreen = field(mcClass, "IllIIlIIllIIlIlIIllIlIIll");
-        fFpsCounter = field(mcClass, "IlIllIIlllllIlIlIlIllIlll");
-        // GameSettings (IllIlIlIlIllIlllIIIlIlIll): public MC field verified in docs/CB_KEYBINDING.md.
-        fSettings = field(mcClass, "IlIIIllIIIlllIllIlIIIIlIl");
-        mClickMouse = method(mcClass, "IlllllIIlIIIlllIIIllIIIII");
-        mRightClickMouse = method(mcClass, "IlllIlIIIlIIllIIllIllIllI");
+        fPlayer = field(mcClass, n.fieldPlayer);
+        fWorld = field(mcClass, n.fieldWorld);
+        fScreen = field(mcClass, n.fieldScreen);
+        fFpsCounter = field(mcClass, n.fieldFps);
+        fSettings = field(mcClass, n.fieldSettings);
+        mClickMouse = method(mcClass, n.methodClickMouse);
+        mRightClickMouse = method(mcClass, n.methodRightClickMouse);
         targetBinding = null;
         nextTargetScan = 0;
-        Class<?> entity = classFor(CB_ENTITY);
+        Class<?> entity = classFor(n.entityClass);
         entityType = entity;
         if (entity != null) {
-            fPosX = field(entity, "IlIIIlIlIIlllIllIlIIIIllI");
-            fPosY = field(entity, "IlllllIIllIIllIIIIIllIIIl");
-            fPosZ = field(entity, "IllllIlIlIIlIIlIlllIIIIIl");
-            // Entity.setAngles updates these fields and clamps the second to +/-90.
-            fYaw = field(entity, "IlIIlIlllIllIIIIIllIlllll");
-            fPitch = field(entity, "IllIIllIlIllIIIlIlIllIIll");
-            fOnGround = field(entity, "IlIIIIIllIlIIlIIIlIlllIlI");
-            // Flag 3, including the local player's sprint timer override.
-            mIsSprinting = method(entity, "IlllIlIIIlIIllIIllIllIllI");
-            mSetSprinting = methodWith(entity, "IlIIllllIIIIIlIIIIllIIIll", boolean.class);
-            // docs/CB_WORLD_ENTITIES.md: Entity.f_() returns the display name; the older
-            // IllIllllIIIIIlIIlIllllllI() is only a helper call.
-            mGetEntityName = methodWith(entity, "f_", null);
+            fPosX = field(entity, n.fieldPosX);
+            fPosY = field(entity, n.fieldPosY);
+            fPosZ = field(entity, n.fieldPosZ);
+            fYaw = field(entity, n.fieldYaw);
+            fPitch = field(entity, n.fieldPitch);
+            fOnGround = field(entity, n.fieldOnGround);
+            mIsSprinting = method(entity, n.methodIsSprinting);
+            mSetSprinting = methodWith(entity, n.methodSetSprinting, boolean.class);
+            mGetEntityName = methodWith(entity, n.methodEntityName, null);
         }
-        Class<?> kb = classFor(CB_KEYBIND);
+        Class<?> kb = classFor(n.keyBindingClass);
         if (kb != null) {
-            fPressed = field(kb, "IllllIIlIIIlllllIIIlIlIlI");
-            mKeyCode = methodWith(kb, "IlIIIlIllIlIlIlIlIIIIIIll", null);
-            mPhysicalKey = methodWith(classFor(CB_SETTINGS), "IlIIIlIllIlIlIlIlIIIIIIll", kb);
+            fPressed = field(kb, n.fieldPressed);
+            mKeyCode = methodWith(kb, n.methodKeyCode, null);
+            mPhysicalKey = methodWith(classFor(n.settingsClass), n.methodPhysicalKey, kb);
         }
-        Class<?> player = classFor(CB_PLAYER);
+        Class<?> player = classFor(n.livingBaseClass);
         if (player != null) {
-            fHurtTime = field(player, "IllllIIIlIIIlIllIIIIIllIl");
-            fHealthData = field(player, "IllIlllIIIIIlIIlIIIIlIlIl");
-            mHealthGetter = methodWith(player, "IlIlIlIllIlIlllIllIIIlIlI", null);
-            mJump = method(player, "IlIIlIIIlIIlIllIlIlllIIII");
-            mSwing = method(player, "IlllIlllIlIlIIIllIllIlIlI");
+            fHurtTime = field(player, n.fieldHurtTime);
+            fHealthData = field(player, n.fieldDataWatcher);
+            mHealthGetter = methodWith(player, n.methodHealth, null);
+            mJump = method(player, n.methodJump);
+            mSwing = method(player, n.methodSwing);
         }
         bindActions();
         bindKeys();
     }
 
     private void bindActions() {
-        Class<?> player = classFor("IlIIlllIIIIlIllllIIlIIllI");
-        mUsingItem = method(player, "IllIIIllllIIlIllIllIIllll");
-        mFoodStats = method(player, "IlIlllIIlIIlIIllIIlIlIlll");
-        if (mFoodStats != null) mFoodLevel = method(mFoodStats.getReturnType(), "IllIIlIlIlllIllIlIlllIlll");
-        Class<?> stack = classFor("IllllIIlIlIIIIIIIIIIIIIlI");
+        Class<?> player = classFor(n.entityPlayerClass);
+        mUsingItem = method(player, n.methodUsingItem);
+        mFoodStats = method(player, n.methodFoodStats);
+        if (mFoodStats != null) mFoodLevel = method(mFoodStats.getReturnType(), n.methodFoodLevel);
+        Class<?> stack = classFor(n.itemStackClass);
         bindInventory(player, stack);
         bindMining(stack);
-        Class<?> living = classFor(CB_PLAYER);
-        fActiveEffects = field(living, "IlIIIllIIIIIIIIllIIllIllI");
-        if (fWorld != null) fPlayers = field(fWorld.getType(), "IlIIIllllIllIIIIlIlllIlll");
-        mSpectator = method(player, "IlIlIlIIlIIllIIIlllIIlIII");
-        if (living != null) mTeammate = methodWith(living, "IllIIIIllIIlIIIllIIllIlll", living);
-        if (entityType != null) mVisible = methodWith(living, "IlIIlIlIlIIlIIIIlIlIIIlll", entityType);
-        foodType = classFor("IllllllIIlIlllIllIIllIIIl");
-        if (stack != null) mEffects = methodWith(classFor("IllIllIIIlIlIllIIIIllIIII"), "IllllIIlIIIlllllIIIlIlIlI", stack);
-        mEffectId = method(classFor("IlllIllIIlIlIllIIIlIIllIl"), "IlIIllIIIIlIlIllIlIIlIlll");
+        Class<?> living = classFor(n.livingBaseClass);
+        fActiveEffects = field(living, n.fieldActivePotions);
+        if (fWorld != null) fPlayers = field(fWorld.getType(), n.fieldPlayers);
+        mSpectator = method(player, n.methodSpectator);
+        if (living != null) mTeammate = methodWith(living, n.methodTeammate, living);
+        if (entityType != null) mVisible = methodWith(living, n.methodVisible, entityType);
+        foodType = classFor(n.itemFoodClass);
+        if (stack != null) mEffects = methodWith(classFor(n.itemPotionClass), n.methodGetEffects, stack);
+        mEffectId = method(classFor(n.potionEffectClass), n.methodEffectId);
 
-        Class<?> box = classFor("IlllIIllIIIlIlllllllllIIl");
+        Class<?> box = classFor(n.aabbClass);
         if (box != null && fWorld != null) {
             try {
                 boundingBox = box.getConstructor(double.class, double.class, double.class,
                         double.class, double.class, double.class);
-                mBlockCollisions = methodWith(fWorld.getType(), "IllIIlIlIlllIllIlIlllIlll", box);
+                mBlockCollisions = methodWith(fWorld.getType(), n.methodCollidingBoxes, box);
             } catch (Throwable t) {
                 warnOnce("safe_walk collision binding", t);
             }
@@ -193,37 +187,33 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     }
 
     private void bindInventory(Class<?> player, Class<?> stack) {
-        // runTick writes hotbar indices 0..8 to currentItem at bytecode offset 1802.
-        fInventory = field(player, "IlIIllIlllIlIlIIIIIIllIIl");
+        fInventory = field(player, n.fieldInventory);
         if (fInventory != null) {
             Class<?> inv = fInventory.getType();
-            fCurrentItem = field(inv, "IllIIlIlIlllIllIlIlllIlll");
-            fMainInventory = field(inv, "IlIIllIIIIlIlIllIlIIlIlll");
-            fArmor = field(inv, "IlIIIIlIIlIlIlIllllIlIllI");
-            fCursor = field(inv, "IlIlIlIIlIIllIIIlllIIlIII");
+            fCurrentItem = field(inv, n.fieldCurrentItem);
+            fMainInventory = field(inv, n.fieldMainInventory);
+            fArmor = field(inv, n.fieldArmorInventory);
+            fCursor = field(inv, n.fieldCursor);
         }
-        fStackSize = field(stack, "IlIlllIIIlllllllIIIIlIllI");
-        fDamage = field(stack, "IlIlllIlIlIIIIIIllIIIllll");
-        fItem = field(stack, "IllIIlIlIlllIllIlIlllIlll");
-        fTag = field(stack, "IlIlIlIIlIIllIIIlllIIlIII");
-        if (fItem != null) mItemId = methodWith(fItem.getType(), "IlIIIlIllIlIlIlIlIIIIIIll", fItem.getType());
-        mDisplayName = method(stack, "IlIlIllllIIIllIlIIlIllI");
-        if (mDisplayName == null) mDisplayName = method(stack, "IlIlIllllIIIllIlIlIIlIllI");
-        // The patched stack's tooltip subtracts damage from IllIIII... (offset 1796).
-        // In that build the getter documented as max damage returns the stack limit.
-        mMaxDamage = method(stack, "IllIIIIllIIlIIIllIIllIlll");
-        if (mMaxDamage == null) mMaxDamage = method(stack, "IlIIllIIIIlIlIllIlIIlIlll");
-        mDamage = method(stack, "IlIlIlIIlIIllIIIlllIIlIII");
-        mDamageable = method(stack, "IlIIIllIlIlIlllIlIlIIllII");
+        fStackSize = field(stack, n.fieldStackSize);
+        fDamage = field(stack, n.fieldDamage);
+        fItem = field(stack, n.fieldItem);
+        fTag = field(stack, n.fieldTag);
+        if (fItem != null) mItemId = methodWith(fItem.getType(), n.methodGetIdFromItem, fItem.getType());
+        mDisplayName = method(stack, n.methodDisplayName);
+        if (mDisplayName == null) mDisplayName = method(stack, n.methodDisplayNameLegacy);
+        mMaxDamage = method(stack, n.methodMaxDamage);
+        if (mMaxDamage == null) mMaxDamage = method(stack, n.methodMaxDamageAlt);
+        mDamage = method(stack, n.methodItemDamage);
+        mDamageable = method(stack, n.methodDamageable);
 
-        fController = field(mcClass, "IllIIIlIlIIIlIlIllIIllllI");
-        fOpenContainer = field(player, "IlIllllIlIllIIIIIlIlIIllI");
-        fPlayerContainer = field(player, "IlIllIllllIIIIllllIIlllIl");
-        if (fOpenContainer != null) fWindowId = field(fOpenContainer.getType(), "IlIIIllIlIlIlllIlIlIIllII");
+        fController = field(mcClass, n.fieldController);
+        fOpenContainer = field(player, n.fieldOpenContainer);
+        fPlayerContainer = field(player, n.fieldPlayerContainer);
+        if (fOpenContainer != null) fWindowId = field(fOpenContainer.getType(), n.fieldWindowId);
         if (fController != null && player != null && stack != null) {
             try {
-                // PlayerController invokes slotClick and sends the resulting transaction.
-                Method click = fController.getType().getDeclaredMethod("IlIIIlIllIlIlIlIlIIIIIIll",
+                Method click = fController.getType().getDeclaredMethod(n.methodWindowClick,
                         int.class, int.class, int.class, int.class, player);
                 if (click.getReturnType() == stack) {
                     click.setAccessible(true);
@@ -236,19 +226,19 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     }
 
     private void bindMining(Class<?> stack) {
-        fHitResult = field(mcClass, CB_HIT_RESULT);
+        fHitResult = field(mcClass, n.fieldHitResult);
         if (fHitResult == null || fWorld == null) return;
-        fHitKind = field(fHitResult.getType(), "IllIIIIllIIlIIIllIIllIlll");
-        if (fHitKind != null) fBlockHit = field(fHitKind.getType(), "IlIlIllllIIIllIlIlIIlIllI");
-        mHitPos = method(fHitResult.getType(), "IlIIIlIllIlIlIlIlIIIIIIll");
-        if (mHitPos != null) mStateAt = methodWith(fWorld.getType(), "IllIIIIllIIlIIIllIIllIlll", mHitPos.getReturnType());
-        if (mStateAt != null) mBlock = method(mStateAt.getReturnType(), "IlIIllllIIIIIlIIIIllIIIll");
+        fHitKind = field(fHitResult.getType(), n.fieldTypeOfHit);
+        if (fHitKind != null) fBlockHit = field(fHitKind.getType(), n.fieldHitTypeBlock);
+        mHitPos = method(fHitResult.getType(), n.methodGetBlockPos);
+        if (mHitPos != null) mStateAt = methodWith(fWorld.getType(), n.methodGetBlockState, mHitPos.getReturnType());
+        if (mStateAt != null) mBlock = method(mStateAt.getReturnType(), n.methodStateGetBlock);
         if (mBlock == null) return;
         Class<?> block = mBlock.getReturnType();
-        mMaterial = method(block, "IllIllIIlIIIlIlIlIlIIIIll");
-        if (mMaterial != null) mToolOptional = method(mMaterial.getReturnType(), "IlIIIIlIIlIlIlIllllIlIllI");
-        mSpeed = methodWith(stack, "IlIIllllIIIIIlIIIIllIIIll", block);
-        mHarvest = methodWith(stack, "IllIIIIllIIlIIIllIIllIlll", block);
+        mMaterial = method(block, n.methodGetMaterial);
+        if (mMaterial != null) mToolOptional = method(mMaterial.getReturnType(), n.methodToolNotRequired);
+        mSpeed = methodWith(stack, n.methodGetStrVsBlock, block);
+        mHarvest = methodWith(stack, n.methodCanHarvestBlock, block);
     }
 
     private void bindKeys() {
@@ -257,11 +247,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             Object gs = fSettings.get(minecraft);
             if (gs == null) return;
             Class<?> gsClass = gs.getClass();
-            fAttackKey = field(gsClass, "IlIIIlIlIIlllIllIlIIIIllI");
-            fUseKey = field(gsClass, "IlIIIllIIIllIlllIlIIIIIlI");
-            fForwardKey = field(gsClass, "IlIllIIIllIIlIIllIllIIIIl");
-            fJumpKey = field(gsClass, "IlIIlllIIIllIlIIIllIIIlII");
-            fSneakKey = field(gsClass, "IlllIllIIIIllIlllllIIlIII");
+            fAttackKey = field(gsClass, n.fieldAttackKey);
+            fUseKey = field(gsClass, n.fieldUseKey);
+            fForwardKey = field(gsClass, n.fieldForwardKey);
+            fJumpKey = field(gsClass, n.fieldJumpKey);
+            fSneakKey = field(gsClass, n.fieldSneakKey);
             if (fJumpKey == null) bindMovementKeys(gs);
         } catch (Throwable t) {
             AacLog.warn("cb key bindings unavailable: " + t);
@@ -270,7 +260,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
 
     /** Finds forward (W=17) and jump (SPACE=57) bindings by key code among GameSettings fields. */
     private void bindMovementKeys(Object gs) {
-        Class<?> kb = classFor(CB_KEYBIND);
+        Class<?> kb = classFor(n.keyBindingClass);
         if (kb == null) return;
         for (Field f : allFields(gs.getClass())) {
             if (!kb.isAssignableFrom(f.getType())) continue;
@@ -677,11 +667,12 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 {3, 8, 6, 3}, {2, 5, 3, 1}};
         // These are the runtime-confirmed ItemStack durability getters. mMaxDamage is
         // also used by the hotbar/tool path and has a build-specific fallback there.
-        int max = invokeInt(stack, "IlIIllIIIIlIlIllIlIIlIlll");
-        int damage = invokeInt(stack, "IlIlIlIIlIIllIIIlllIIlIII");
+        int max = invokeInt(stack, n.methodMaxDamageAlt);
+        int damage = invokeInt(stack, n.methodItemDamage);
         int maxDurability = Math.max(1, max);
         int durability = max > 0 ? Math.max(0, max - damage) : 1;
-        String name = invokeString(stack, "IlIlIllllIIIllIlIIlIllI");
+        String name = invokeString(stack, n.methodDisplayName);
+        if (name == null) name = invokeString(stack, n.methodDisplayNameLegacy);
         int tier = material;
         return new ArmorStats(name == null ? "" : name, tier, defense[material][within],
                 durability, maxDurability, max <= 0 ? 100 : durability * 100 / maxDurability);
@@ -950,7 +941,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                     if (fv == null) continue;
                     AacLog.info("cbprobe mcv " + f.getName() + " " + ft.getName() + " -> " + fv.getClass().getName());
                     for (Field cf : allFields(fv.getClass())) {
-                        if (cf.getType().getName().equals(CB_ENTITY)) {
+                        if (cf.getType().getName().equals(n.entityClass)) {
                             AacLog.info("cbprobe mcv-entityfield " + f.getName() + " -> " + fv.getClass().getName()
                                     + "." + cf.getName());
                         }
@@ -983,7 +974,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             Object p2 = player();
             if (p2 != null) {
                 try {
-                    Field hm = field(p2.getClass(), "IlIIIllIIIIIIIIllIIllIllI");
+                    Field hm = field(p2.getClass(), n.fieldActivePotions);
                     if (hm != null) {
                         Object mv = hm.get(p2);
                         AacLog.info("cbprobe map field holder=" + hm.getDeclaringClass().getName()
@@ -1156,11 +1147,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             // holds InventoryPlayer (IllIIIlIIlIlllllIlIllIIlI) in field IlIIllIlllIlIlIIIIIIllIIl;
             // armorInventory (len 4) is IlIIIIlIIlIlIlIllllIlIllI, mainInventory (len 36) is
             // IlIIllIIIIlIlIllIlIIlIlll.
-            Field invF = field(p.getClass(), "IlIIllIlllIlIlIIIIIIllIIl");
+            Field invF = field(p.getClass(), n.fieldInventory);
             if (invF == null) return;
             Object inv = invF.get(p);
             if (inv == null) return;
-            Field armorF = field(inv.getClass(), "IlIIIIlIIlIlIlIllllIlIllI");
+            Field armorF = field(inv.getClass(), n.fieldArmorInventory);
             if (armorF == null) return;
             Object raw = armorF.get(inv);
             if (!(raw instanceof Object[])) return;
@@ -1174,9 +1165,10 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 Object stack = stacks[i];
                 if (stack == null) continue;
                 Class<?> sc = stack.getClass();
-                String name = invokeString(stack, "IlIlIllllIIIllIlIIlIllI");
-                int max = invokeInt(stack, "IlIIllIIIIlIlIllIlIIlIlll");
-                int dmg = invokeInt(stack, "IlIlIlIIlIIllIIIlllIIlIII");
+                String name = invokeString(stack, n.methodDisplayName);
+                if (name == null) name = invokeString(stack, n.methodDisplayNameLegacy);
+                int max = invokeInt(stack, n.methodMaxDamageAlt);
+                int dmg = invokeInt(stack, n.methodItemDamage);
                 int maxDur = max > 0 ? max : 1;
                 int dur = max > 0 ? Math.max(0, max - dmg) : 1;
                 model.set(new dev.aac.core.modules.hud.ArmorStatusModel.Piece(
@@ -1194,15 +1186,15 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         try {
             // activePotionsMap: Map<Integer, PotionEffect(IlllIllIIlIlIllIIIlIIllIl)> on
             // IllIIllIlIllllllllIlIlIlI; effect ints: potion id (#24), duration (#21), amp (#20).
-            Field mapF = field(p.getClass(), "IlIIIllIIIIIIIIllIIllIllI");
+            Field mapF = field(p.getClass(), n.fieldActivePotions);
             if (mapF == null) return;
             Object rawMap = mapF.get(p);
             if (!(rawMap instanceof java.util.Map)) return;
             for (Object v : ((java.util.Map<?, ?>) rawMap).values()) {
                 if (v == null) continue;
-                int id = invokeInt(v, "IlIIllIIIIlIlIllIlIIlIlll");
-                int duration = invokeInt(v, "IlIIllllIIIIIlIIIIllIIIll");
-                int amp = invokeInt(v, "IlIlIllllIIIllIlIlIIlIllI");
+                int id = invokeInt(v, n.methodEffectId);
+                int duration = invokeInt(v, n.methodDuration);
+                int amp = invokeInt(v, n.methodAmplifier);
                 if (duration <= 0) continue;
                 model.set(new dev.aac.core.modules.hud.PotionStatusModel.Effect(
                         potionName(id), Math.max(0, amp), duration, false));
@@ -1288,9 +1280,10 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         if (mc == null || entityType == null) return null;
         // CB 2026.11.0: both mouse button handlers read this pair, even if other
         // objects (e.g. the renderer) also hold references to entities.
-        Field exact = field(mc.getClass(), CB_HIT_RESULT);
+        CbNames cn = namesOf(mc);
+        Field exact = field(mc.getClass(), cn.fieldHitResult);
         if (exact != null && !Modifier.isStatic(exact.getModifiers())) {
-            Field hit = field(exact.getType(), CB_ENTITY_HIT);
+            Field hit = field(exact.getType(), cn.fieldEntityHit);
             if (hit != null && !Modifier.isStatic(hit.getModifiers())
                     && entityType.isAssignableFrom(hit.getType())) {
                 return new TargetBinding(exact, hit);
@@ -1414,10 +1407,10 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 double dist = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py) + (z - pz) * (z - pz));
                 String name = entityName(e);
                 boolean isPlayer = false;
-                Class<?> playerType = classFor(CB_PLAYER);
+                Class<?> playerType = classFor(n.livingBaseClass);
                 if (playerType != null) {
                     for (Class<?> c = ec; c != null; c = c.getSuperclass()) {
-                        if (CB_PLAYER.equals(c.getName())) { isPlayer = true; break; }
+                        if (n.livingBaseClass.equals(c.getName())) { isPlayer = true; break; }
                     }
                 }
                 out.add(new EspTarget(x, y, z, 0.6, 1.8, name, 20.0, isPlayer, dist));
@@ -1442,7 +1435,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             if (w == null) return;
             // Exact field from docs/CB_WORLD_ENTITIES.md: World (superclass of WorldClient)
             // IlIIIIIlIIlIllIIIIllIIIll = List<Entity>, the authoritative tracked entity list.
-            Field exact = field(w.getClass(), "IlIIIIIlIIlIllIIIIllIIIll");
+            Field exact = field(w.getClass(), n.fieldEntityList);
             if (exact != null && java.util.List.class.isAssignableFrom(exact.getType())) {
                 fWorldEntities = exact;
                 return;
@@ -1455,7 +1448,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                     Object list = f.get(w);
                     if (list instanceof List && ((List<?>) list).size() > 0) {
                         Object first = ((List<?>) list).get(0);
-                        if (first != null && field(first.getClass(), "IlIIIlIlIIlllIllIlIIIIllI") != null) {
+                        if (first != null && field(first.getClass(), n.fieldPosX) != null) {
                             fWorldEntities = f;
                             break;
                         }

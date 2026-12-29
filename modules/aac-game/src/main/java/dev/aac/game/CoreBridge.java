@@ -74,7 +74,7 @@ public final class CoreBridge {
         if (installed) return;
         installed = true;
         boolean cbClient = minecraft != null
-                && "IlIIIlIlIllIllIllIIllIlIl".equals(minecraft.getClass().getName());
+                && CbNames.isCheatBreakerClass(minecraft.getClass().getName());
         if (!cbClient) {
             installPacketListener("packetSend", CoreBridge::packetSend);
             installPacketListener("packetReceive", CoreBridge::packetReceive);
@@ -114,7 +114,7 @@ public final class CoreBridge {
         }
         if (adapter == null && minecraft != null) {
             try {
-                String bridgeName = "IlIIIlIlIllIllIllIIllIlIl".equals(minecraft.getClass().getName())
+                String bridgeName = CbNames.isCheatBreakerClass(minecraft.getClass().getName())
                         ? "dev.aac.game.CbBridge" : "dev.aac.game.VanillaBridge";
                 Class<?> bridge = Class.forName(bridgeName, true, CoreBridge.class.getClassLoader());
                 Object instance = bridge.getDeclaredConstructor().newInstance();

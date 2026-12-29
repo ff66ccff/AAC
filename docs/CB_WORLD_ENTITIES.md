@@ -1,5 +1,7 @@
 # CheatBreaker 1.8.9（2026.11.0）：World 实体集合静态核查
 
+> 注：本页混淆名与行号对应 CB 2026.11.0；2026.12.3（当前构建）的新名见 [cb_2026_12_3.tsv](../mapping/1.8.9/cb_2026_12_3.tsv) 与 `CbNames`，旧名作为兼容表保留。
+
 ## 结论
 
 `WorldClient`（`IlIIIIllIIllIlIllllIlllll`）直接继承 `World`（`IlIlIIIIIlIllIIlllIIIIlll`）；`World` 直接继承 `java.lang.Object`。`WorldClient` 本身没有声明 `List<Entity>`，它声明了三个 Set，其中两个是 `Set<Entity>`，另一个的元素类型是 `IlIIlIlIlIllIlIlIllIlllIl`。父类有三个 `List<Entity>` 字段和一个玩家列表。

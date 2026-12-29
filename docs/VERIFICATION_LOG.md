@@ -313,3 +313,19 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 ### 总结
 
 构建及 CB、Lunar 两次冷启动命令均返回 0。CB 和 Lunar 的 AAC 初始化判据通过，未在 `agent.log` 发现 `ERROR`/`Exception`。Lunar stdout 存在上述客户端初始化错误，但未阻止 AAC 启动。两次均为启动采样，未进入世界核验 HUD/ClickGUI 首帧绘制；Lunar 本次也没有 render 回调。
+
+## 2026-12-30 01:46（UTC+8）CB 2026.12.3 重映射离线冒烟
+
+| 项目 | 结果 |
+| --- | --- |
+| 构建 | CheatBreaker 1.8.9 2026.12.3（`%APPDATA%\CheatBreaker\downloads\versions\1.8.9\1.8.9.patch`，2026-12-29 22:05 更新，解包目录 `E:\personal\Temp\opencode\cb_patch_new` 共 3661 个 class） |
+| 启动方式 | `python tools/run_cb_1889.py --seconds 35 --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar`（离线脚本，CB Java 25；**官方启动器**验收见后续实机回归） |
+| 静态校验 | `python tools/verify_cb_mapping.py` → `PASS: 110 mapping rows (28 classes, 82 members) verified against old and new CB classes` |
+| 单元测试 | `gradle :aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test` 全绿（新增 2026.12.3 路由、名表与桥接绑定用例） |
+| 注入日志 | `agent.log`：`detected environment: VANILLA (java 25)`（premain 阶段 CB 类尚未加载）；随后 `patched IllllIIIIIlIllllIIIlIlIll (2 hook spec(s))`、`patched IllllIllllIlIllIIIIlIlIIl (1 hook spec(s))` |
+| 桥接日志 | `aac.log`：`root started: env=CHEATBREAKER version=1.8.9 profile=default modules=99 enabled=7`；`cb bridge installed: player=true world=true screen=true click=true pos=true yaw=true keys=true/true health=true hurt=true fps=true`；`cb overlay ready (font=CB FontRenderer, custom ortho)` |
+| 回调计数 | stdout：`[AAC] started=true ticks=45 renders=202 ... avgTickMs=50.34 mc=IllllIIIIIlIllllIIIlIlIll`；`ticks=136 renders=652`；`ticks=233 renders=1102`（持续增长） |
+| 结论 | **通过（离线脚本注入/桥接/Overlay 初始化/回调）**；进世界功能项（hotbar、护甲/Refill、HUD 控件、聊天、目标）与官方启动器路径待 Phase 5 手测；本轮未见 HUD 首帧画面证据 |
+
+注意：premain 阶段环境检测因 CB 类尚未加载会先打印 `VANILLA`，进入客户端后由 `CbBridge.install` 切换为 `CHEATBREAKER`；不以该行单独判环境。离线冒烟的单人世界在过去 35 秒内已使 `player=true world=true`。
+

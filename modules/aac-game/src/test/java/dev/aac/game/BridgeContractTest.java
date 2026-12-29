@@ -22,7 +22,7 @@ class BridgeContractTest {
 
         assertEquals(Namespace.CB, resolver.namespace());
         assertFalse(resolver.hasMembers());
-        assertEquals("IlIIIlIlIllIllIllIIllIlIl",
+        assertEquals("IllllIIIIIlIllllIIIlIlIll",
                 resolver.className("net/minecraft/client/Minecraft"));
     }
 

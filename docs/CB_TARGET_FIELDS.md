@@ -1,5 +1,7 @@
 # CheatBreaker 1.8.9 准星目标字段分析
 
+> 注：本页混淆名与行号对应 CB 2026.11.0；2026.12.3（当前构建）的新名见 [cb_2026_12_3.tsv](../mapping/1.8.9/cb_2026_12_3.tsv) 与 `CbNames`，旧名作为兼容表保留。
+
 分析对象为 CheatBreaker 1.8.9 build 2026.11.0，解包类目录为 E:\personal\Temp\opencode\cb_patch。静态字段证据和当前 CbBridge 接线状态如下。
 
 ## 结论
