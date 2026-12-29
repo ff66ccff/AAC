@@ -64,7 +64,8 @@ try {
     if (-not ($agentLines -match 'agent start \(premain\)')) { $missing.Add('agent.log: agent start (premain)') }
     if (-not ($agentLines -match 'AAC agent installed \(premain\)')) { $missing.Add('agent.log: AAC agent installed (premain)') }
     if (-not ($agentLines -match 'patched net/minecraft/client/Minecraft ')) { $missing.Add('agent.log REQUIRED hook: patched net/minecraft/client/Minecraft (Forge)') }
-    if (-not ($aacLines -match 'root started:')) { $missing.Add('aac.log: root started:') }
+    if (-not ($aacLines -match 'root started:.*\bmodules=\d+\b')) { $missing.Add('aac.log: root started: ... modules=<count>') }
+    if (-not ($agentLines -match 'plan:.*(sendChatMessage|\(Ljava/lang/String;\)V)')) { Write-Warning 'agent.log: chat hook plan/target not found (diagnostic only; target names vary by namespace)' }
     if (-not ($aacLines -match 'bridge installed for ')) { $missing.Add('aac.log: bridge installed for ...') }
     if (-not ($aacLines -match 'overlay ready ')) { $missing.Add('aac.log: overlay ready ...') }
     if (-not ($gameLines -match '\[AAC\] started=true ticks=')) { $missing.Add("game stdout log: [AAC] started=true ticks= ($gameLog)") }

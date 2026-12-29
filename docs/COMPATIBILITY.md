@@ -1,17 +1,17 @@
 # AAC 兼容性矩阵
 
-下表记录 Minecraft 1.8.9 的真实客户端测试结果。`premain` 指通过 `-javaagent` 冷启动，热 attach 指游戏启动后通过 `agentmain` 加载。✅ 表示已验证注入、目标方法改写和持续的 tick / 渲染回调。四端均已实测 HUD 与 ClickGUI 绘制，各模块的实际可用范围取决于各端桥接。
+下表记录 Minecraft 1.8.9 的真实客户端测试结果。`premain` 指通过 `-javaagent` 冷启动，热 attach 指游戏启动后通过 `agentmain` 加载。✅ 表示已验证注入、目标方法改写和持续的 tick / 渲染回调；功能列按已接入源码和文档记录标注，不代表所有模块均已实测。
 
 当前注册 99 个模块（以 `Modules.ids()` 为准）；此数字表示注册规模，不代表每个客户端都已接线或实测。
 
 ## 1.8.9 兼容矩阵
 
-| 客户端与实测构建 | `premain` | 热 attach | 命名空间与桥接 | HUD / ClickGUI |
-| --- | --- | --- | --- | --- |
-| Vanilla（官方 1.8.9） | ✅ 已实测 | ✅ 已实测 | OBF · `VanillaBridge` | 游戏 `FontRenderer` + `ScaledResolution` |
-| Forge + OptiFine（1.8.9 组合实例） | ✅ 已实测 | ✅ 已实测 | SRG · `VanillaBridge` | 游戏 `FontRenderer` + `ScaledResolution` |
-| Lunar Client（Genesis，2026-12 缓存） | ✅ 已实测 | ✅ 已实测 | NAMED · `VanillaBridge` | 游戏 `FontRenderer` + `ScaledResolution` |
-| CheatBreaker（CB 2026.11.0，Java 25） | ✅ 已实测 | ✅ 已实测 | CB · `CbBridge` | CB 自带 `FontRenderer` + `GL11.glOrtho` 自定义正交投影 |
+| 客户端与实测构建 | `premain` | 热 attach | 命名空间与桥接 | HUD / ClickGUI | 本地聊天命令 | 盔甲 / 药水 HUD | 目标信息 HUD | 世界空间渲染 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Vanilla（官方 1.8.9） | ✅ 已实测 | ✅ 已实测 | OBF · `VanillaBridge` | 游戏 `FontRenderer` + `ScaledResolution` | ✅ OBF | — | — | ❌ 未接入 |
+| Forge + OptiFine（1.8.9 组合实例） | ✅ 已实测 | ✅ 已实测 | SRG · `VanillaBridge` | 游戏 `FontRenderer` + `ScaledResolution` | ✅ SRG | — | — | ❌ 未接入 |
+| Lunar Client（Genesis，2026-12 缓存） | ✅ 已实测 | ✅ 已实测 | NAMED · `VanillaBridge` | 游戏 `FontRenderer` + `ScaledResolution` | ✅ OBF/SRG hook；当前 NAMED 构建未覆盖 | — | — | ❌ 未接入 |
+| CheatBreaker（CB 2026.11.0，Java 25） | ✅ 已实测 | ✅ 已实测 | CB · `CbBridge` | CB 自带 `FontRenderer` + `GL11.glOrtho` 自定义正交投影 | ❌ 未接 | ✅ 已接入（`InventoryPlayer` / `Map` 字段） | ❌ 待运行时定位 | ❌ 未接入 |
 
 Forge + OptiFine 的结果只覆盖组合实例。独立 OptiFine 预期沿用 Vanilla 的 OBF 路径，尚未单独验证。复测命令和逐端检查点见 [发布前检查清单](RELEASE_CHECKLIST.md)。
 
@@ -24,9 +24,11 @@ Forge + OptiFine 的结果只覆盖组合实例。独立 OptiFine 预期沿用 V
 | Lunar Client | `Minecraft#runTick()V` | `GuiIngame#renderGameOverlay(F)V`、`GuiScreen#drawScreen(IIF)V` | `ticks`、`overlays` |
 | CheatBreaker | `Minecraft#runTick()V` | `Minecraft#runGameLoop()V` | `ticks`、`renders` |
 
-前三端通过 `GuiIngame` 和 `GuiScreen` 绘制。`VanillaBridge` 从物品栏、药水效果、准星命中对象和世界玩家列表中读取 HUD 数据。
+前三端通过 `GuiIngame` 和 `GuiScreen` 绘制。`VanillaBridge` 从物品栏、药水效果、准星命中对象和世界玩家列表中读取 HUD 数据。OBF/SRG 本地命令 hook 在聊天发送方法入口执行；普通聊天放行，已处理的点号命令拦截。Lunar 当前实测构建是 NAMED，聊天 hook 注册范围仍为 OBF/SRG，不能据此认定 NAMED 聊天入口已接入。
 
-CB 通过每帧的 `runGameLoop` 绘制。`OverlayRenderer` 用 CB 字体测量并绘制文字，按窗口宽高的一半建立正交投影，鼠标坐标也按同一比例换算。CB 的 `overlays` 可以为 0，验收时要检查实际画面。混淆名和注入记录见 [CB 实测记录](CB_FINDINGS.md)。
+CB 通过每帧的 `runGameLoop` 绘制。`OverlayRenderer` 用 CB 字体测量并绘制文字，按窗口宽高的一半建立正交投影，鼠标坐标也按同一比例换算。`CbBridge` 通过玩家的 `InventoryPlayer` 装备数组读取盔甲，并从玩家的药水 `Map` 读取效果；目标 hit-result 尚未定位。CB 的 `overlays` 可以为 0，验收时要检查实际画面。混淆名和注入记录见 [CB 实测记录](CB_FINDINGS.md)。
+
+HUD 常规绘制受对应模块的启用状态控制；模块关闭时，其组件内容不显示。打开 HUD 编辑器时，组件仍会显示轮廓并可拖动，即使对应模块关闭；部分没有数据的组件会显示编辑占位内容。编辑器说明和可见性逻辑见 `OverlayRenderer.hudVisible()` 与 `drawHudEditor()`。
 
 ## CheatBreaker 桥接能力
 
@@ -40,10 +42,12 @@ CB 通过每帧的 `runGameLoop` 绘制。`OverlayRenderer` 用 CB 字体测量�
 | 已接入，有回退值 | 本人生命值、受伤计时、FPS | 分别尝试读取生命值方法、`hurtTime` 和帧率计数器。无玩家时生命值为 `0`，有玩家但读取失败时为 `20`。受伤计时和 FPS 读取失败时均为 `0`。 |
 | 已接入 | 基础 HUD 与相机 | 可绘制水印、坐标与朝向、已启用模块列表和按键 / CPS。相机使用玩家视角，眼高固定为 `1.62` 格，视场角固定为 `70°`。 |
 | 部分接入 | 雷达、ESP 与连线 | `espTargets()` 尝试从世界列表读取其他实体的位置、距离和名称。首次查找未匹配时列表可能一直为空。实体宽高固定为 `0.6 × 1.8`，生命值固定为 `20`，不能据此判断目标实际血量。 |
-| 待接入 | 盔甲、药水、准星目标 | `fillArmor()` 和 `fillPotions()` 只清空模型。`hasTarget()` 返回 `false`，`targetName()` 返回 `null`，`targetHealth()` 返回 `-1`。 |
+| 已接入 | 盔甲与药水 HUD | `fillArmor()` 沿玩家的 `InventoryPlayer` 装备数组读取盔甲；`fillPotions()` 遍历玩家的药水 `Map` 读取效果。数据映射和 CB 运行时探测记录见 [盔甲与药水 HUD 分析](CB_ARMOR_POTIONS.md)。 |
+| 待运行时定位 | 准星目标 | `hasTarget()` 返回 `false`，`targetName()` 返回 `null`，`targetHealth()` 返回 `-1`；CB hit-result 字段及结果类型尚未定位。 |
+| 未接入 | 世界空间渲染 | CB 尚无对应的世界空间绘制接线；HUD Tracers 等屏幕空间绘制不代表 3D 世界效果已接入。 |
 | 待接入 | 消息和其他操作 | 聊天、通知和发送消息尚无实际输出。潜行、切换快捷栏、挥手、主动跳跃、后退键、世界时间和经验等级仍沿用 `GameApi` 默认实现。 |
 
-1.8.9 Vanilla/Forge 的本地聊天命令 hook 已按 OBF/SRG 映射接入；CheatBreaker 当前尚未接入聊天 hook，不能把 Vanilla/Forge 的命令链路状态视为 CB 已支持。
+1.8.9 本地聊天命令 hook 已按 OBF/SRG 映射接入，覆盖 Vanilla/Forge 路径；Lunar 当前 NAMED 构建不在该 hook 的映射范围内。CheatBreaker 尚未接入聊天 hook。具体入口和边界见 [聊天命令 Hook](COMMAND_HOOKS.md)。
 
 排查时先看 `cb bridge installed` 中的 `player`、`world`、`screen`、`click`、`pos`、`yaw`、`keys`、`health`、`hurt` 和 `fps`。这些标志只反映成员是否找到，实际读数还要结合游戏状态核对。
 

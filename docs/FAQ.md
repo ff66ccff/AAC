@@ -57,6 +57,9 @@ A：在符合上述条件时按右 Shift（RSHIFT）切换；GUI 打开后也可
 **Q：为什么默认 HUD 没显示？**
 A：HUD 控件按对应模块的开关显示，模块关闭时不会绘制。例如需要分别启用 `watermark`、`coords_fps`、`text_gui`、`keystrokes`，以及你要使用的 `potion_status`、`armor_status`、`target_indicator`、`radar` 或 `tracers`。也可以在 ClickGUI 中切换到包含这些模块开关状态的预设档案。HUD 编辑器模式会显示全部控件，方便拖动布局。
 
+**Q：HUD 有哪些控件？分别由什么模块控制？**
+A：当前有 13 个可拖动控件：`watermark`（`watermark` 模块）、`coords`（`coords_fps`）、`arraylist`（`text_gui`）、`potions`（`potion_status`）、`armor`（`armor_status`）、`target_info`（`target_indicator`）、`radar`（`radar`）、`keystrokes`（`keystrokes`），以及 `clock`（`clock`）、`compass`（`compass`）、`reach_display`（`reach_display`）、`duel_info`（`duel_info`）、`friends`（`friends`）。通常模块关闭时对应控件不显示；HUD 编辑器会显示控件边框，便于调整位置。实体 ESP/Tracers 不是可拖动控件，由 `tracers` 模块单独控制。
+
 **Q：如何进入 HUD 编辑器并保存布局？**
 A：打开 ClickGUI 后点击顶部的 `HUD` 按钮。左键按住控件并拖动，松开鼠标左键时会自动保存；在编辑器中点击鼠标右键会重置全部自定义位置并保存。按 RSHIFT 或 ESC 退出编辑器，布局默认保存到 `~/.aac/hud.json`；若设置了 `-Daac.home=...`，则保存在对应 AAC 根目录下。
 
@@ -76,7 +79,16 @@ A：打开 ClickGUI，点击顶部显示当前语言的按钮（例如 `EN`）�
 A：默认在用户目录下的 ~/.aac/profiles；可用 -Daac.home=... 改变 AAC 根目录，档案会放在该目录的 profiles 子目录。
 
 **Q：CB 的按键和实体列表修复了吗？**
-A：按键桥接已接入攻击键和前进键字段，日志中的 `keys=x/y` 分别表示这两个字段是否找到；CB 构建变化时仍可能因字段名或类型变化而无响应。实体列表字段也已接入 `IlIIIIIlIIlIllIIIIllIIIll`，但列表是否非空、内容是否正确以及坐标和名称数据仍待目标 CB 构建实机确认，因此 CB 上的 HUD Tracers 可能没有实体，盔甲、药水和准星目标数据也暂不可依赖。
+A：按键桥接已接入攻击、使用、前进和跳跃键位；实体列表字段 `IlIIIIIlIIlIllIIIIllIIIll` 也已接入，但列表内容仍需在目标 CB 构建的游戏世界中确认。盔甲与药水 HUD 已另行接入；准星目标信息仍未接通，详见下方问答。
+
+**Q：CB 的盔甲与药水 HUD 现在可用吗？**
+A：已接入 CheatBreaker 1.8.9 的盔甲和药水数据读取。每次更新都会先清空旧数据，因此在主菜单、玩家或装备数据为空、药水 Map 为空时都能安全处理，不会残留上一帧内容；进入世界后有装备或有效药水效果时才会显示相应条目。字段依据见 `docs/CB_ARMOR_POTIONS.md`，不同 CB 构建仍需重新核对。
+
+**Q：为什么 CB 的目标信息仍然是空的？**
+A：`CbBridge` 目前还没有从 CB 的 hit-result（准星命中结果）读取目标；`hasTarget()` 当前返回 `false`，所以目标 HUD 没有内容。需要进入世界运行时分别确认无命中、方块命中和实体命中时的 hit-result 对象及字段，才能接入目标信息。
+
+**Q：如何重新探测 CB 字段？**
+A：给 CB 的 JVM 参数加入 `-Daac.cbprobe=true`，启动后查看 AAC 日志中的 `cbprobe` 条目。桥接会在安装阶段和首次 tick 打印 Minecraft/玩家字段及可用对象信息，可据此重新核对当前构建的字段名与类型；探测记录可参考 `docs/CB_ARMOR_POTIONS.md`。
 
 **Q：为什么世界 ESP 目前只有 2D Tracers？**
 A：当前游戏侧只接通了 HUD 层绘制。`tracers` 把实体目标投影到屏幕，绘制 2D 框、屏幕线条和标签；Xray、Chams、Block ESP 等世界空间效果还没有稳定的 3D 世界渲染 hook，所以不能把它们当作已接通的世界 ESP。

@@ -12,13 +12,21 @@
 
 ## 运行测试
 
-从仓库根目录运行 core、game、agent 三个模块的测试：
+在仓库根目录运行以下命令，一次执行三个模块的单元测试。
+
+Windows（PowerShell）
+
+```powershell
+.\gradlew.bat :aac-core:test :aac-game:test :aac-agent:test
+```
+
+Linux / macOS
 
 ```sh
 ./gradlew :aac-core:test :aac-game:test :aac-agent:test
 ```
 
-Windows 可运行 `.\gradlew.bat :aac-core:test :aac-game:test :aac-agent:test`，或使用本地 Gradle **8.10.2** 执行同样的任务。其余模块可按需运行，例如：
+也可以用本地安装的 Gradle **8.10.2** 执行相同的任务。需要测试映射和启动器模块，或打包 Agent 时，可分别运行以下命令。
 
 ```sh
 ./gradlew :aac-mapping:test :aac-launcher:test
@@ -27,11 +35,13 @@ Windows 可运行 `.\gradlew.bat :aac-core:test :aac-game:test :aac-agent:test`�
 
 ## 测试类清单
 
-以下数量按本次指定的 `modules/aac-core/src/test` 与 `modules/aac-game/src/test` 下实际存在的 `*Test.java` 文件统计，每个文件计为一个测试类；不计 `FakeGame.java` 和不以 `Test.java` 结尾的辅助源码。core 有 191 个，game 有 6 个，合计 **197 个测试类**。其中包括 `NoClickDelayModuleTest`、`HudDragModelTest`、`NametagScaleModelTest`、`CbBridgeWorldBindingTest` 等。
+三个模块共有 **208 个测试类**，其中 `aac-core` 198 个，`aac-game` 9 个，`aac-agent` 1 个。
+
+统计范围为各模块的 `src/test/java` 目录。每个 `*Test.java` 文件计为一个测试类，按源码中的 `package` 声明分组。父包的数量不含子包，`FakeGame.java` 等辅助源码不计入总数。
 
 | 模块 | 包 | 测试类数量 |
 | --- | --- | ---: |
-| aac-core | `dev.aac.core.command` | 3 |
+| aac-core | `dev.aac.core.command` | 4 |
 | aac-core | `dev.aac.core.game` | 1 |
 | aac-core | `dev.aac.core.hud` | 3 |
 | aac-core | `dev.aac.core.human` | 9 |
@@ -39,29 +49,32 @@ Windows 可运行 `.\gradlew.bat :aac-core:test :aac-game:test :aac-agent:test`�
 | aac-core | `dev.aac.core.inventory` | 1 |
 | aac-core | `dev.aac.core.modules` | 105 |
 | aac-core | `dev.aac.core.modules.combat` | 2 |
-| aac-core | `dev.aac.core.modules.hud` | 23 |
+| aac-core | `dev.aac.core.modules.hud` | 26 |
 | aac-core | `dev.aac.core.modules.inventory` | 4 |
 | aac-core | `dev.aac.core.modules.movement` | 1 |
-| aac-core | `dev.aac.core.modules.render` | 14 |
+| aac-core | `dev.aac.core.modules.render` | 16 |
 | aac-core | `dev.aac.core.modules.world` | 1 |
 | aac-core | `dev.aac.core.render` | 1 |
-| aac-core | `dev.aac.core.state` | 9 |
-| aac-core | `dev.aac.core.ui` | 7 |
+| aac-core | `dev.aac.core.state` | 10 |
+| aac-core | `dev.aac.core.ui` | 8 |
 | aac-core | `dev.aac.core.util` | 2 |
-| **aac-core 小计** | | **191** |
-| aac-game | `dev.aac.game` | 6 |
-| **aac-game 小计** | | **6** |
-| **合计** | | **197** |
-
-测试命令仍覆盖 core、game、agent 三个 Gradle 模块；上表按本次指定的 core 与 game 测试目录统计，不含 agent 测试类数量。
+| **aac-core 小计** | | **198** |
+| aac-game | `dev.aac.game` | 9 |
+| **aac-game 小计** | | **9** |
+| aac-agent | `dev.aac.agent` | 1 |
+| **aac-agent 小计** | | **1** |
+| **合计** | | **208** |
 
 <details>
-<summary>展开全部 197 个测试文件的相对路径</summary>
+<summary>展开全部 208 个测试文件的路径</summary>
+
+每行以模块名开头，后面是相对于该模块 `src/test/java/` 的路径。
 
 ```text
 aac-core/dev/aac/core/command/BuiltinCommandsTest.java
 aac-core/dev/aac/core/command/CommandParserTest.java
 aac-core/dev/aac/core/command/CommandRegistryTest.java
+aac-core/dev/aac/core/command/CommandSuggestionModelTest.java
 aac-core/dev/aac/core/game/EventDetectorTest.java
 aac-core/dev/aac/core/hud/KeystrokesLayoutTest.java
 aac-core/dev/aac/core/hud/ScoreboardParserTest.java
@@ -139,7 +152,9 @@ aac-core/dev/aac/core/modules/hud/CapeModelTest.java
 aac-core/dev/aac/core/modules/hud/ChatFilterModelTest.java
 aac-core/dev/aac/core/modules/hud/CompassModelTest.java
 aac-core/dev/aac/core/modules/hud/CoordsFpsModelTest.java
+aac-core/dev/aac/core/modules/hud/CrosshairSpreadModelTest.java
 aac-core/dev/aac/core/modules/hud/DuelInfoModelTest.java
+aac-core/dev/aac/core/modules/hud/HudClockModelTest.java
 aac-core/dev/aac/core/modules/hud/HudFormatsTest.java
 aac-core/dev/aac/core/modules/hud/HudLayoutTest.java
 aac-core/dev/aac/core/modules/hud/HudSnapshotTest.java
@@ -154,6 +169,7 @@ aac-core/dev/aac/core/modules/hud/PotionTimingModelTest.java
 aac-core/dev/aac/core/modules/hud/RadarModelTest.java
 aac-core/dev/aac/core/modules/hud/ReachDisplayModelTest.java
 aac-core/dev/aac/core/modules/hud/ScoreboardModelTest.java
+aac-core/dev/aac/core/modules/hud/ScoreboardParserModelTest.java
 aac-core/dev/aac/core/modules/hud/TargetIndicatorModelTest.java
 aac-core/dev/aac/core/modules/hud/TargetInfoModelTest.java
 aac-core/dev/aac/core/modules/hud/TextGuiModelTest.java
@@ -191,6 +207,7 @@ aac-core/dev/aac/core/modules/ReachModuleTest.java
 aac-core/dev/aac/core/modules/RearviewModuleTest.java
 aac-core/dev/aac/core/modules/RefillModuleTest.java
 aac-core/dev/aac/core/modules/render/BedPlatesModelTest.java
+aac-core/dev/aac/core/modules/render/BlockEspCollectModelTest.java
 aac-core/dev/aac/core/modules/render/BlockEspModelTest.java
 aac-core/dev/aac/core/modules/render/BoxOutlineModelTest.java
 aac-core/dev/aac/core/modules/render/CameraMathTest.java
@@ -198,6 +215,7 @@ aac-core/dev/aac/core/modules/render/ChamsModelTest.java
 aac-core/dev/aac/core/modules/render/EspModelTest.java
 aac-core/dev/aac/core/modules/render/EspRenderTest.java
 aac-core/dev/aac/core/modules/render/ItemEspModelTest.java
+aac-core/dev/aac/core/modules/render/RenderCullingModelTest.java
 aac-core/dev/aac/core/modules/render/RenderMathTest.java
 aac-core/dev/aac/core/modules/render/SilentAuraModelTest.java
 aac-core/dev/aac/core/modules/render/SkeletonModelTest.java
@@ -235,8 +253,8 @@ aac-core/dev/aac/core/state/BindManagerTest.java
 aac-core/dev/aac/core/state/CategoryTest.java
 aac-core/dev/aac/core/state/FriendsModelTest.java
 aac-core/dev/aac/core/state/JsonTest.java
-aac-core/dev/aac/core/state/KeyNamesTest.java
 aac-core/dev/aac/core/state/KeybindConflictModelTest.java
+aac-core/dev/aac/core/state/KeyNamesTest.java
 aac-core/dev/aac/core/state/ModuleManagerTest.java
 aac-core/dev/aac/core/state/ProfileStoreTest.java
 aac-core/dev/aac/core/state/ProfileValidatorTest.java
@@ -246,6 +264,7 @@ aac-core/dev/aac/core/ui/HudDragModelTest.java
 aac-core/dev/aac/core/ui/HudEditorStateTest.java
 aac-core/dev/aac/core/ui/HudRenderLayoutTest.java
 aac-core/dev/aac/core/ui/HudSnapModelTest.java
+aac-core/dev/aac/core/ui/HudVisibilityModelTest.java
 aac-core/dev/aac/core/ui/HudWidgetLayoutTest.java
 aac-core/dev/aac/core/ui/HudWidgetRegistryTest.java
 aac-core/dev/aac/core/util/ChatFormatTest.java
@@ -256,12 +275,37 @@ aac-game/dev/aac/game/CbRoutingTest.java
 aac-game/dev/aac/game/ChatCommandHookTest.java
 aac-game/dev/aac/game/HookPipelineTest.java
 aac-game/dev/aac/game/NameResolverTest.java
+aac-game/dev/aac/game/OverlayRendererTest.java
+aac-game/dev/aac/game/RenderHookWiringTest.java
+aac-game/dev/aac/game/WorldRenderCollectionTest.java
+aac-agent/dev/aac/agent/AgentCoreTest.java
 ```
 
 </details>
+
 ## 最近新增覆盖
 
-以下覆盖按当前源码目录中实际存在的测试类列出：
+与上一版清单相比，`aac-core` 新增 7 个测试文件，`aac-game` 新增 3 个。下表列出这 10 个文件及其覆盖的行为。
+
+| 模块 | 测试文件 | 覆盖内容 |
+| --- | --- | --- |
+| aac-core | `CommandSuggestionModelTest.java` | 检查命令前缀匹配、大小写处理和 8 条建议的上限，验证仅在匹配结果唯一时自动补全。 |
+| aac-core | `CrosshairSpreadModelTest.java` | 检查移动、潜行和攻击冷却对准星扩散的影响，以及扩散上限和线段端点的排列顺序。 |
+| aac-core | `HudClockModelTest.java` | 检查 12 小时制和 24 小时制、秒数显示、时区偏移上限和下限，以及跨日时的时间换算。 |
+| aac-core | `ScoreboardParserModelTest.java` | 去除格式码和空行，最多保留 15 行，解析最后一个冒号后的整数，并按指定宽度截断文本。 |
+| aac-core | `RenderCullingModelTest.java` | 检查视图空间坐标转换、距离边界和近裁剪面，验证只有在范围内且位于相机前方的目标才可见。 |
+| aac-core | `BlockEspCollectModelTest.java` | 按白名单和距离筛选方块，限制返回数量，并验证距离相同时按坐标和方块 ID 排序。 |
+| aac-core | `HudVisibilityModelTest.java` | 检查 HUD 组件与模块的对应关系，验证编辑器显示所有已注册组件，正常游戏时则按模块开关决定是否显示。 |
+| aac-game | `OverlayRendererTest.java` | 验证时钟按本地时区以 24 小时制显示小时和分钟。 |
+| aac-game | `RenderHookWiringTest.java` | 验证渲染 hook 将原始实体和方块状态传给适配器，并检查空参数、缺少适配器、未知 hook 和回调异常的处理。 |
+| aac-game | `WorldRenderCollectionTest.java` | 验证同一实体只记录一次且保留渲染顺序，确认 tick 清空缓存后旧快照不变，并检查多线程下的方块计数与重置。 |
+
+### 世界绑定与 Agent 测试
+
+- `CbBridgeWorldBindingTest.java` 已在上一版清单中。测试确认，首次绑定时若世界对象尚未就绪，桥接层会在对象就绪后重试。即使其他列表已有数据，桥接层也会优先选择父类中字段名精确匹配的实体列表。
+- 本次统计补入 `aac-agent` 的 `AgentCoreTest.java`，覆盖客户端环境识别、不同命名空间下的 hook 映射、聊天拦截与放行，以及字节码改写后的事件分发。
+
+### 其他已有覆盖
 
 - 模块行为：ArmorSwitchModuleTest、ChatFilterModuleTest、FreeCamModuleTest、MLGModuleTest、NameProtectModuleTest、PanicModuleTest、ProjectilesModuleTest、RearviewModuleTest、SpawnerFinderModuleTest、ThrowDebuffModuleTest。
 - HUD 与模型：ChatFilterModelTest、DuelInfoModelTest、MacroModelTest、NotificationsModelTest、DeathScreenModelTest、NametagScaleModelTest、HudDragModelTest。
@@ -315,7 +359,7 @@ python tools/run_lunar_1889.py --java D:\jdk17\bin\java.exe --seconds 40 --jvm-a
 python tools/run_cb_1889.py --seconds 40 --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar
 ```
 
-通过标准：`agent.log` 出现 CB 目标类 `patched ...`，游戏 stdout / 脚本日志有 `[AAC] started=true ticks=...` 且 tick 增长。热 attach 时应看到 `retransformed ... class(es)`。当前 CB 已验证 tick/render hook，但 CB 玩家与世界字段的 bridge 尚未接入，因此不以 `bridge installed` 或 `overlay ready` 作为 CB 通过条件。
+通过标准：`agent.log` 出现 CB 目标类 `patched ...`，游戏 stdout / 脚本日志有 `[AAC] started=true ticks=...` 且 tick 增长。热 attach 时应看到 `retransformed ... class(es)`。验证 CB 玩家和世界字段的绑定时，另查 `aac.log` 中 `cb bridge installed` 的 `player` 和 `world` 是否均为 `true`。这两项与 `overlay ready` 均不作为 tick/render hook 的通过条件。
 
 对 Vanilla、Forge、Lunar、CB 的冷启动，`retransformed` 不是必需项；它是热 attach 对已加载且可修改目标类成功重转换的证据。不同命名空间的 `patched` 行类名可能不同，应核对该客户端实际 hook 目标。
 
