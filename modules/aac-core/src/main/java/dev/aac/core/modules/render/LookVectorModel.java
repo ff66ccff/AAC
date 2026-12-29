@@ -22,9 +22,6 @@ public final class LookVectorModel {
 
     /** Adds two vectors, treating either null vector as zero. */
     public static double[] add(double[] a, double[] b) {
-        if (a == null || b == null) {
-            return new double[] {0.0, 0.0, 0.0};
-        }
         return new double[] {component(a, 0) + component(b, 0),
                 component(a, 1) + component(b, 1), component(a, 2) + component(b, 2)};
     }
@@ -52,6 +49,6 @@ public final class LookVectorModel {
     }
 
     private static double component(double[] vector, int index) {
-        return vector.length > index ? vector[index] : 0.0;
+        return vector != null && vector.length > index ? vector[index] : 0.0;
     }
 }

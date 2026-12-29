@@ -26,8 +26,9 @@ class LookVectorModelTest {
                 LookVectorModel.add(new double[] {1.0, 2.0, 3.0}, new double[] {4.0, 5.0, 6.0}));
         assertVector(new double[] {-2.0, 0.0, 4.0},
                 LookVectorModel.scale(new double[] {1.0, 0.0, -2.0}, -2.0));
-        assertVector(new double[] {0.0, 0.0, 0.0}, LookVectorModel.add(null, new double[] {1, 2, 3}));
-        assertVector(new double[] {0.0, 0.0, 0.0}, LookVectorModel.add(new double[] {1, 2, 3}, null));
+        assertVector(new double[] {1.0, 2.0, 3.0}, LookVectorModel.add(null, new double[] {1, 2, 3}));
+        assertVector(new double[] {1.0, 2.0, 3.0}, LookVectorModel.add(new double[] {1, 2, 3}, null));
+        assertVector(new double[] {0.0, 0.0, 0.0}, LookVectorModel.add(null, null));
         assertVector(new double[] {0.0, 0.0, 0.0}, LookVectorModel.scale(null, 3.0));
     }
 
