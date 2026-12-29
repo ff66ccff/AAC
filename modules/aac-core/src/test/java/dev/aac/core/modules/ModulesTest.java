@@ -44,7 +44,8 @@ class ModulesTest {
             {"auto_heal", "INVENTORY"}, {"auto_totem", "INVENTORY"}, {"auto_eat", "INVENTORY"},
             {"chest_stealer", "INVENTORY"}, {"refill", "INVENTORY"}, {"auto_gap", "INVENTORY"},
             {"inventory_cleaner", "INVENTORY"}, {"armor_switch", "INVENTORY"},
-            {"throw_debuff", "INVENTORY"},
+            {"throw_debuff", "INVENTORY"}, {"auto_item", "INVENTORY"},
+            {"inventory_manager", "INVENTORY"},
             {"chat_spammer", "WORLD"}, {"fast_place", "WORLD"}, {"fastbreak", "WORLD"},
             {"time_changer", "WORLD"}, {"weather_changer", "WORLD"}, {"auto_respawn", "WORLD"},
             {"auto_reconnect", "WORLD"}, {"panic", "WORLD"},
@@ -52,7 +53,8 @@ class ModulesTest {
             {"text_gui", "HUD"}, {"radar", "HUD"}, {"compass", "HUD"}, {"keystrokes", "HUD"},
             {"clock", "HUD"}, {"coords_fps", "HUD"}, {"reach_display", "HUD"},
             {"watermark", "HUD"}, {"scoreboard", "HUD"},
-            {"chat_filter", "HUD"}, {"name_protect", "HUD"}
+            {"chat_filter", "HUD"}, {"name_protect", "HUD"},
+            {"friends", "HUD"}, {"macros", "HUD"}
     };
 
     private static Map<String, AacModule> byId(List<AacModule> all) {
@@ -141,6 +143,10 @@ class ModulesTest {
         assertTrue(m.get("throw_debuff") instanceof ThrowDebuffModule);
         assertTrue(m.get("chat_filter") instanceof ChatFilterModule);
         assertTrue(m.get("name_protect") instanceof NameProtectModule);
+        assertTrue(m.get("friends") instanceof FriendsModule);
+        assertTrue(m.get("macros") instanceof MacrosModule);
+        assertTrue(m.get("auto_item") instanceof AutoItemModule);
+        assertTrue(m.get("inventory_manager") instanceof InventoryManagerModule);
         for (AacModule mod : m.values()) {
             assertEquals("module." + mod.id() + ".name", mod.nameKey());
             assertEquals("module." + mod.id() + ".desc", mod.descKey());

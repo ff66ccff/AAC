@@ -1,6 +1,6 @@
 # 已知问题
 
-本文记录当前源码与跟踪文档中仍存在的限制；列出的事项均未标记为已修复。渲染与 HUD 状态按 `OverlayRenderer.java`、`CbBridge.java` 及相关 hook 文档核对。英文语言文件当前有 423 个顶层 key。
+本文记录当前源码与跟踪文档中仍存在的限制；列出的事项均未标记为已修复。渲染与 HUD 状态按 `OverlayRenderer.java`、`CbBridge.java` 及相关 hook 文档核对。英文语言文件当前有 431 个顶层 key。
 
 ## 世界空间渲染尚未接入
 

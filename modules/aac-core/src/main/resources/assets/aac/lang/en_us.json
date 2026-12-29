@@ -421,5 +421,13 @@
   "module.no_slow.name": "No Slow",
   "module.no_slow.desc": "Keeps full movement speed while using items.",
   "module.pitch_lock.name": "Pitch Lock",
-  "module.pitch_lock.desc": "Locks your camera pitch to a fixed angle."
+  "module.pitch_lock.desc": "Locks your camera pitch to a fixed angle.",
+  "setting.alert": "Alert",
+  "setting.drop_junk": "Drop Junk",
+  "setting.expand_chat": "Expand Chat",
+  "setting.highlight": "Highlight",
+  "setting.item": "Item",
+  "setting.keep_blocks": "Keep Blocks",
+  "setting.prefix": "Prefix",
+  "setting.sort": "Sort"
 }

@@ -4,6 +4,17 @@ AAC 把客户端差异留在注入、映射和游戏桥接层。核心模块只�
 
 ## 分层与数据流
 
+```text
+agent（HookPlan / BytecodePatcher）
+  → Hooks / GameRuntime（事件分发）
+  → CoreBridge（选择并缓存 adapter）
+  → VanillaBridge / CbBridge（反射适配）
+  → GameApi（core 游戏操作）/ HudSource（HUD 与实体快照）
+  → OverlayRenderer（HUD、ClickGUI、2D ESP 绘制）
+```
+
+agent 的 hook 事件由 `GameRuntime` 接收，再经 `CoreBridge` 转给所选 bridge；bridge 向 `RootState` 提供 `GameApi` 并驱动 tick。overlay 回调也经 `CoreBridge` 到 bridge，再交给 `OverlayRenderer`。`HudSource` 是 renderer 可选的数据接口，不是 `GameApi` 的父接口；`VanillaBridge` 和 `CbBridge` 均实现两者。
+
 | 层 | 职责 |
 | --- | --- |
 | `aac-launcher` | 在独立进程中列出 JVM、选择 PID、定位 agent JAR，通过 JDK Attach API 调用 `VirtualMachine.loadAgent`。 |
@@ -41,13 +52,28 @@ AAC 把客户端差异留在注入、映射和游戏桥接层。核心模块只�
 
 ### CbBridge 字段来源与待补充项
 
-`CbBridge` 针对 CheatBreaker 1.8.9 构建 `2026.11.0` 使用硬编码混淆名，来源是该构建的本地 patch 与反编译字节码核对；构建变化时需重新验证。当前绑定 Minecraft 的 player/world/screen/settings、左右键方法，实体基类的位置和朝向、疾跑字段/方法，以及 KeyBinding 的 pressed 字段。攻击/使用键按已核对字段名绑定；前进和跳跃键通过 GameSettings 中的 KeyBinding 实例及键码扫描（W=17、SPACE=57）定位。
+`CbBridge` 针对 CheatBreaker 1.8.9 构建 `2026.11.0` 使用硬编码混淆名；构建变化时要重新核对。下表把字节码/patch 文档确认的字段与源码当前绑定方式并列记录。来源分别为 [CB_KEYBINDING.md](CB_KEYBINDING.md)、[CB_FIELDS_WORLD.md](CB_FIELDS_WORLD.md) 和 [CB_FIELDS_MORE.md](CB_FIELDS_MORE.md)。
 
-健康、受击计时和 FPS 已有字节码研究，详见 [CB_FIELDS_MORE.md](CB_FIELDS_MORE.md)：health 可经实体中间类 `IllIIllIlIllllllllIlIlIlI` 的 `DataWatcher` 字段 `IllIlllIIIIIlIIlIIIIlIlIl`、槽位 6 读取，getter 为 `IlIlIlIllIlIlllIllIIIlIlI()`；`hurtTime` 字段为 `IllllIIIlIIIlIllIIIIIllIl`；Minecraft 的逐帧计数器为 `IlIllIIlllllIlIlIlIllIlll`。这些名称尚未接入 `CbBridge`，当前 `playerHealth()`、`playerHurtTime()`、`fps()` 仍分别返回 `20f`、`0`、`0`。待补充项还包括把这些字段安全接入；接通护甲、药水、准星目标和实体列表的 `HudSource`；验证并接入眼高/FOV 数据；以及实现 CB chat/notify。当前渲染器收到的 `HudSource` 为 `null`，所以基础 HUD 可绘制，依赖上述来源的护甲、药水、目标、ESP 和 Radar 数据不可用。
+| 语义 | CB 实际字段/方法名 | 当前源码行为与核对状态 |
+| --- | --- | --- |
+| player | Minecraft.`IlllllIIlIIIlllIIIllIIIII` | `bind()` 反射绑定；源码已用来判断 `inWorld()` 和读取玩家状态。 |
+| world | Minecraft.`IllIIIIIIllllIlIIIIIllIIl` | `bind()` 反射绑定；[CB_FIELDS_WORLD.md](CB_FIELDS_WORLD.md) 通过赋值及后续调用确认其为世界字段。 |
+| screen | Minecraft.`IllIIlIIllIIlIlIIllIlIIll` | `bind()` 反射绑定为当前界面字段；该字段在 [CB_FIELDS_WORLD.md](CB_FIELDS_WORLD.md) 的赋值证据中对应 `GuiScreen`。 |
+| GameSettings | Minecraft.`IlIIIllIIIlllIllIlIIIIlIl` | `bind()` 反射绑定；[CB_KEYBINDING.md](CB_KEYBINDING.md) 确认此字段及其声明类型。 |
+| keys | GS.attack `IlIIIlIlIIlllIllIlIIIIllI`；use `IlIIIllIIIllIlllIlIIIIIlI`；forward `IlIllIIIllIIlIIllIllIIIIl`；jump `IlIIlllIIIllIlIIIllIIIlII`；KB.pressed `IllllIIlIIIlllllIIIlIlIlI` | `bindKeys()` 按字段名绑定四个按键对象，`pressed()` 读布尔状态。与 [CB_KEYBINDING.md](CB_KEYBINDING.md) 字段表一致；当前仍保留按键码扫描作为移动键回退路径。 |
+| health | 玩家基类 `IllIIllIlIllllllllIlIlIlI`：getter `IlIlIlIllIlIlllIllIIIlIlI()`；DataWatcher 字段 `IllIlllIIIIIlIIlIIIIlIlIl`，槽位 6 | `bind()` 绑定 getter 与 watcher 字段；`playerHealth()` 调 getter，失败时返回 `20f`。对应字节码证据见 [CB_FIELDS_MORE.md](CB_FIELDS_MORE.md)。 |
+| hurt | 同一玩家基类字段 `IllllIIIlIIIlIllIIIIIllIl` | `bind()` 绑定，`playerHurtTime()` 读取，失败时返回 `0`；[CB_FIELDS_MORE.md](CB_FIELDS_MORE.md) 以递减路径确认其为 hurtTime。 |
+| fps | Minecraft.`IlIllIIlllllIlIlIlIllIlll` | `bind()` 绑定，`fps()` 读取；[CB_FIELDS_MORE.md](CB_FIELDS_MORE.md) 以逐帧累加、约每秒发布并清零的字节码确认。 |
+
+CB 的 `HudSource` 目前只部分可用：护甲和药水方法清空模型，准星目标方法返回空/无目标；`espTargets()` 会尝试取世界实体列表，但 `ensureWorld()` 目前通过扫描含实体位置字段的非空 List 来选择列表。文档已确认 `World` 基类的精确字段：`IlIIIllllIllIIIIlIlllIlll` 为 `playerEntities`，`IlIIIIIlIIlIllIIIIllIIIll` 为 `loadedEntityList`，详见 [CB_FIELDS_WORLD.md](CB_FIELDS_WORLD.md)。源码尚未按这两个字段名绑定，因此不能把 CB ESP/Radar 数据描述为稳定可用。CB 眼位和 FOV 当前使用固定眼高 `1.62`、视场角 `70°`；CB `chat()` 为空。Vanilla 路径则将 bridge 自身作为 `HudSource` 传给 renderer。
 
 ### OverlayRenderer
 
-`OverlayRenderer` 由 bridge 的渲染回调驱动，使用游戏字体（CB 使用其自带字体）和 GL11 正交投影绘制。常规 HUD 控件包括水印、坐标/朝向、模块列表、药水状态、盔甲状态、目标信息、按键与鼠标 CPS；HUD 编辑器可拖动控件并右键重置布局，布局保存在 `${user.home}/.aac/hud.json`（若设置 `aac.home`，则使用该目录下的 `hud.json`）。ClickGUI 头部提供语言切换、档案切换、HUD 编辑器入口和搜索；面板也提供分类、模块开关、设置与按键绑定交互。启用 Tracers 模块且 `HudSource` 可提供目标时，渲染器投影绘制 ESP 方框/连线；Radar 通过 HUD 数据源的实体快照绘制附近目标点。HUD 编辑器复用控件渲染并显示可拖动边框。
+`OverlayRenderer` 由 bridge 的渲染回调驱动，使用游戏字体（CB 使用其自带字体）和 GL11 正交投影绘制。`render()`/`drawFrame()` 处理绘制入口与帧状态；`drawHudInternal()` 组织常规 HUD，`drawClickGui()` 绘制 ClickGUI，`drawHudEditor()` 复用 HUD 绘制并显示可拖动边框。HUD 编辑器支持拖动和右键重置布局，布局保存在 `${user.home}/.aac/hud.json`（若设置 `aac.home`，则使用该目录下的 `hud.json`）。
+
+HUD 与 ESP 的当前流程是：bridge 的 overlay 回调 → `OverlayRenderer.render()` → 在可绘制界面/世界条件下建立 2D 绘制状态 → `updateHudModels()` 从 `HudSource` 更新护甲、药水和目标模型 → 绘制各 HUD 控件。Tracers 开启时，`drawEsp()` 获取 `espTargets()`，用 bridge 提供的眼位、yaw/pitch、FOV 与屏幕宽高比构造 `CameraMath.viewMatrix()` 和 `perspective()`；每个通过模块过滤的目标交给 `EspModel.projectBox()`，有效矩形再绘出方框、从屏幕底部中心发出的连线及可用名称/生命值标签。Radar 从同一数据源的目标快照计算并绘制附近点。该过程是屏幕空间覆盖层投影，不是世界渲染 hook，也不会改写区块网格或实体模型渲染阶段。
+
+世界几何相关 hook 仍是计划，候选点、模块共用策略与接入风险见 [RENDER_HOOKS.md](RENDER_HOOKS.md)。聊天命令入口及拦截方案也尚未接入，现状和分步方案见 [COMMAND_HOOKS.md](COMMAND_HOOKS.md)。
 
 ## 热注入时序
 
@@ -65,7 +91,7 @@ AAC 把客户端差异留在注入、映射和游戏桥接层。核心模块只�
 - **同名类可能是不同类型。** 类的身份还取决于定义它的加载器。补丁后的游戏类不再引用任何 AAC 类型，只通过 JDK 的 `BiConsumer` 接口与 `"aac.runtime"` 槽位通信，因此不受宿主加载器委派策略影响；跨加载器入口传 `Object`，`CoreBridge` 用自身所在的加载器（bootstrap/system，agent JAR 所在处）加载 `VanillaBridge`，避免宿主加载器隐藏或缓存旧版 AAC 类。
 - **改 `java.class.path` 不会重建已有加载器。** 冷启动时 `premain` 对非 Lunar 宿主默认把 agent JAR 追加到该属性，可用 `-Daac.extendClassPath=false` 关闭。Lunar 宿主（检测到 `lunar.dataDir` 系统属性或 Genesis 类资源）跳过该步骤。
 - **Lunar 的 GenesisClassLoader 会烘焙缓存它加载到的类。** 之前把 agent JAR 放进 `java.class.path`（或热注入时 `addURL` 到 Genesis 加载器）后，Genesis 会把 `dev.aac.*`（包括旧版 `Hooks` / `RootState`）连同游戏类一起写进 `cache/<hash>/bake.zip` 并跨次复用，导致 `NoSuchMethodError` 或运行旧代码。现在 Lunar 宿主（`lunar.dataDir` 系统属性或 Genesis 类资源）不再扩展 `java.class.path`、也不对 Genesis 加载器 `addURL`；被改写类不引用任何 AAC 类，`CoreBridge` 通过自身（bootstrap/system）加载器加载桥接。Lunar 1.8.9 的 `premain` 与热 attach 均已实测：`env=LUNAR`、桥接与 HUD 绘制就绪、`ticks` 与 `overlays` 增长，`retransformed 3 class(es)`。
-- **CheatBreaker 的启动链是 `Start → Main`。** `Start` 是引导入口；不能用它或启动命令里的 `Main` 代替实际持有 tick 的游戏类。CB 2026.11.0 构建中真正的 `Minecraft` 类是 `IlIIIlIlIllIllIllIIllIlIl`（系统类加载器），`runTick` 为 `IlIIlIllIlIIIlIlIlllllIlI()V`，`runGameLoop` 为 `IlIIlIIIllIIIlIllIIllIIlI()V`；完整核对过程与字段表见 [CB_FINDINGS.md][cb-findings]。CB 的探测、tick/render hook、`premain` 与热 attach 均已实测。`CoreBridge` 将 `clientRender` 转发给 `CbBridge.renderOverlay`；`CbBridge` 实现 `CoreBridge.Adapter` 和 `GameApi`，并创建 CB 模式的 `OverlayRenderer`。该模式反射取得 CheatBreaker 自带的 `IlllllIllIIlIllIIlIIllIll` FontRenderer 的 `drawString(String,float,float,int)` 与 `getStringWidth(String)`，通过 `GL11.glOrtho` 临时建立 GUI 正交投影来绘制 HUD/ClickGUI。`CbBridge` 当前给 `OverlayRenderer` 传入空 `HudSource`，因此 CB 尚未提供护甲、药水和实体等 HUD 数据源。
+- **CheatBreaker 的启动链是 `Start → Main`。** `Start` 是引导入口；不能用它或启动命令里的 `Main` 代替实际持有 tick 的游戏类。CB 2026.11.0 构建中真正的 `Minecraft` 类是 `IlIIIlIlIllIllIllIIllIlIl`（系统类加载器），`runTick` 为 `IlIIlIllIlIIIlIlIlllllIlI()V`，`runGameLoop` 为 `IlIIlIIIllIIIlIllIIllIIlI()V`；完整核对过程与字段表见 [CB_FINDINGS.md][cb-findings]。CB 的探测、tick/render hook、`premain` 与热 attach 均已实测。`CoreBridge` 将 `clientRender` 转发给 `CbBridge.renderOverlay`；`CbBridge` 实现 `CoreBridge.Adapter`、`GameApi` 和 `HudSource`，并创建 CB 模式的 `OverlayRenderer`，将自身作为数据源传入。该模式反射取得 CheatBreaker 自带的 `IlllllIllIIlIllIIlIIllIll` FontRenderer 的 `drawString(String,float,float,int)` 与 `getStringWidth(String)`，通过 `GL11.glOrtho` 临时建立 GUI 正交投影绘制 HUD/ClickGUI。CB 的盔甲、药水和准星目标数据目前未接通；实体快照的列表选择仍是启发式扫描，详见上文。
 
 ## 命名空间与映射
 

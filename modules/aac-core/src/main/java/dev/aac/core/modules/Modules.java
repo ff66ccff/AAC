@@ -94,6 +94,8 @@ public final class Modules {
         list.add(new InventoryCleanerModule());
         list.add(new ArmorSwitchModule());
         list.add(new ThrowDebuffModule());
+        list.add(new AutoItemModule());
+        list.add(new InventoryManagerModule());
         // World
         list.add(new ChatSpammerModule());
         list.add(new FastPlaceModule());
@@ -118,6 +120,8 @@ public final class Modules {
         list.add(new ScoreboardModule());
         list.add(new ChatFilterModule());
         list.add(new NameProtectModule());
+        list.add(new FriendsModule());
+        list.add(new MacrosModule());
         return Collections.unmodifiableList(list);
     }
 
@@ -150,11 +154,11 @@ public final class Modules {
                 "spawner_finder", "rearview",
                 "auto_armor", "auto_tool", "throw_pot", "auto_heal", "auto_totem", "auto_eat",
                 "chest_stealer", "refill", "auto_gap", "inventory_cleaner", "armor_switch",
-                "throw_debuff",
+                "throw_debuff", "auto_item", "inventory_manager",
                 "chat_spammer", "fast_place", "fastbreak", "time_changer", "weather_changer",
                 "auto_respawn", "auto_reconnect", "panic",
                 "target_indicator", "potion_status", "armor_status", "text_gui", "radar",
                 "compass", "keystrokes", "clock", "coords_fps", "reach_display", "watermark",
-                "scoreboard", "chat_filter", "name_protect"));
+                "scoreboard", "chat_filter", "name_protect", "friends", "macros"));
     }
 }

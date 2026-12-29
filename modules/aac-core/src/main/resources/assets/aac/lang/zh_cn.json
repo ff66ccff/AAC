@@ -421,5 +421,13 @@
   "module.no_slow.name": "无减速",
   "module.no_slow.desc": "使用物品时保持正常移动速度。",
   "module.pitch_lock.name": "视角锁定",
-  "module.pitch_lock.desc": "把相机俯仰角锁定在固定角度。"
+  "module.pitch_lock.desc": "把相机俯仰角锁定在固定角度。",
+  "setting.alert": "Alert",
+  "setting.drop_junk": "Drop Junk",
+  "setting.expand_chat": "Expand Chat",
+  "setting.highlight": "Highlight",
+  "setting.item": "Item",
+  "setting.keep_blocks": "Keep Blocks",
+  "setting.prefix": "Prefix",
+  "setting.sort": "Sort"
 }

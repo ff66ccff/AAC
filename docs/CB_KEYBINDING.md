@@ -65,7 +65,7 @@ Minecraft（下称 MC）为 `IlIIIlIlIllIllIllIIllIlIl`，`runTick` 为 `IlIIlIl
 1. 保留 `CB_SETTINGS` 和 `CB_KEYBIND`。将 `fSettings` 的查找名从 `IlIIIllIlIlllIllIlIIIIlIl` 改为 `IlIIIllIIIlllIllIlIIIIlIl`。从 1 开始数，第 9 个字符应为大写 `I`。旧名无法命中 MC 的声明，`fSettings == null` 会让 `bindKeys()` 直接退出。
 2. 用 `gs = fSettings.get(minecraft)` 取实例。保留 `fAttackKey`，将 `fUseKey` 改为 `IlIIIllIIIllIlllIlIIIIIlI`。旧字段 `IlllIIllIlIllIlIllIIllIIl` 对应总数组下标 10，构造器 516–532 写入默认码 18（E），`runTick` 在 1849–1907 走打开界面的分支。
 3. 按表绑定 `fForwardKey` 和 `fJumpKey`，取消依赖当前键码 17、57 的扫描。可缓存四个 `Field`，每次按 `bindingField.get(gs)` 取得 KB，沿用 `pressed()`。若初始化时 GS 为空，待 GS 可用后重试绑定。
-4. **待运行时验证**。确认客户端实际加载的 GS 类型、四个字段与总数组对应元素的对象身份。逐键按下和释放，检查状态从假变真再变假。交换前进与跳跃的键码后，确认动作仍跟随各自字段。静态分析未验证加载时修改或用户配置的影响。
+4. **待运行时验证**的项目包括客户端实际加载的 GS 类型，以及四个字段与总数组的对应元素是否指向同一对象。逐键按下和释放，检查状态从假变真再变假。交换前进与跳跃的键码后，确认动作仍跟随各自字段。静态分析未验证加载时修改或用户配置的影响。
 
 ## 复查命令（PowerShell）
 
@@ -79,7 +79,11 @@ $kb = 'IlIlIIlllIlIIllIlIllIIlII'
 $move = 'IlllIIllIllllIIllIIllIIlI'
 $extra = 'IlIllIlIIIlIIllIlIIllllll'
 $mcDump = javap -p -c -classpath $root $mc
-$mcDump | Select-String -CaseSensitive -SimpleMatch 'IlIIlIllIlIIIlIlIlllllIlI();', "putfield", "$kb.IlIlIllllIIIllIlIlIIlIllI:()Z" -Context 3,2
+$mcDump | Select-String -CaseSensitive -Pattern "putfield.*:L$gs;" -Context 6,0
+$tick = ($mcDump -join "`n") -csplit '(?m)^  public void IlIIlIllIlIIIlIlIlllllIlI\(\);' | Select-Object -Last 1
+$tickLines = (($tick -csplit '(?m)^  \S')[0] -split "`n")
+($tickLines | Select-String -CaseSensitive -Pattern "getfield.*:L$gs;").Count
+$tickLines | Select-String -CaseSensitive -SimpleMatch "$kb.IlIlIllllIIIllIlIlIIlIllI:()Z", "$kb.IlIIIllIlIlIlllIlIlIIllII:()Z" -Context 3,3
 javap -p -c -classpath $root $gs | Select-String -CaseSensitive -SimpleMatch "L$kb;", 'ArrayUtils.add' -Context 7,1
 javap -p -c -classpath $root $kb
 javap -p -c -classpath $root $move IlIIIllllllIllllllIIIlIlI | Select-String -CaseSensitive -SimpleMatch "$kb.IlIlIllllIIIllIlIlIIlIllI:()Z" -Context 3,6

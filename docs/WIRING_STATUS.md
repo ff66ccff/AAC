@@ -6,13 +6,13 @@
 
 | 项目 | 数量 | 口径 |
 | --- | ---: | --- |
-| 已注册模块 | 83 | `Modules.ids()` 中的 ID 数 |
+| 已注册模块 | 93 | `Modules.ids()` 中的 ID 数 |
 | VanillaBridge 显式接线 | 28 | 28 个不同 ID 查找点；其中 `auto_gap` 等复用同一方法也各按 ID 计一次 |
 | OverlayRenderer 显式接线 | 1 | `tracers`，位于 `drawEsp` |
 | 自驱动模块 | 5 | 自身覆盖 `onTick`，且方法体调用列出的改变游戏状态/动作的 `GameApi` 方法 |
-| 纯配置/模型/待接线 | 50 | 排除上述 29 个显式接线 ID 与 4 个未显式接线的自驱动 ID；不含 OverlayRenderer 已接的 `tracers` |
+| 纯配置/模型/待接线 | 60 | 排除 28 个 VanillaBridge ID、1 个 OverlayRenderer ID 与 4 个未显式接线的自驱动 ID |
 
-交叉计数：`aim_assist` 同时属于 VanillaBridge 显式接线与自驱动；`auto_clicker`、`w_tap`、`right_clicker`、`sprint` 自驱动但没有 VanillaBridge ID 查找。29 个显式接线 ID（28 个 VanillaBridge + 1 个 OverlayRenderer）与 4 个额外自驱动 ID、50 个待接线 ID 合计 83。
+交叉计数：`aim_assist` 同时属于 VanillaBridge 显式接线与自驱动；`auto_clicker`、`w_tap`、`right_clicker`、`sprint` 自驱动但没有 VanillaBridge ID 查找。93 个注册 ID 由 28 个 VanillaBridge ID、1 个 OverlayRenderer ID、4 个额外自驱动 ID及 60 个待接线 ID覆盖；自驱动总数为 5（含重叠的 `aim_assist`）。
 
 ## A. VanillaBridge 显式接线
 
@@ -65,7 +65,7 @@ OverlayRenderer 另有 `tracers` → `drawEsp`（见 C 表，标为已有 Overla
 
 ## C. 纯配置/模型/待接线
 
-下列 50 个 ID 没有上述两处渲染桥的显式查找，也未命中本次自驱动判据。`tracers` 单列在表内说明 OverlayRenderer 已接，因此不计入 49。分类按模块暴露的源码职责归纳，缺口描述为缺少的消费端或游戏侧入口。
+下列 61 行中，`tracers` 单列说明 OverlayRenderer 已接；其余 60 个 ID 没有上述桥接查找，也未命中本次自驱动判据。分类按模块暴露的源码职责归纳，缺口描述为缺少的消费端或游戏侧入口。
 
 | id | 分类 | 缺什么 |
 | --- | --- | --- |
@@ -120,12 +120,22 @@ OverlayRenderer 另有 `tracers` → `drawEsp`（见 C 表，标为已有 Overla
 | `reach_display` | HUD 模型 | 缺攻击距离事件输入与 HUD 绘制调用。 |
 | `watermark` | HUD 模型 | 缺 HUD 绘制调用。 |
 | `scoreboard` | HUD 模型 | 缺计分板文本输入与 HUD 绘制调用。 |
+| `mlg` | 动作决策模型 | 缺下落/落地状态、快捷栏水桶与放置/使用动作接线。 |
+| `freecam` | 相机模型 | 缺按键、独立相机位置更新及相机渲染接线。 |
+| `projectiles` | 世界渲染模型 | 缺投射物枚举与模型/线条绘制调用。 |
+| `spawner_finder` | 世界渲染模型 | 缺刷怪笼方块扫描与方框/指示线绘制调用。 |
+| `rearview` | 相机模型 | 缺按键事件与后视相机偏移/FOV 应用接线。 |
+| `armor_switch` | 物品栏决策模型 | 缺装备耐久读取、候选装备枚举与交换调用。 |
+| `throw_debuff` | 物品动作决策模型 | 缺目标/药水效果数据、物品选择与投掷调用。 |
+| `panic` | 按键/生命周期模型 | 缺按键事件及禁用模块集合的消费调用。 |
+| `chat_filter` | 聊天模型 | 缺入站/本地聊天消息过滤调用。 |
+| `name_protect` | 文本模型 | 缺真实玩家名输入及聊天/玩家列表文本替换接线。 |
 
 ## CheatBreaker（CbBridge.java）状态
 
-已接能力（源码中有对应绑定/实现）：反射绑定 Minecraft、玩家、世界、屏幕和设置对象；读取玩家坐标、yaw/pitch、生命值、受击时间、冲刺状态和实体名；读写 yaw/pitch 与冲刺；读取攻击、使用、前进、跳跃键状态；左键/右键反射调用；FPS 与 AAC tick 计数；尽力枚举世界实体并为 ESP 构造 `EspTarget`；调用 OverlayRenderer 绘制 overlay。绑定字段/方法缺失时多处回退默认值或静默忽略。
+已接能力（按 `CbBridge` 的 `GameApi` 实现核对）：`inGame()` 在 Minecraft 实例已绑定时为真；`inWorld()` 检查已绑定的 world 与 player；`playerX/Y/Z()`、`yaw()`、`pitch()` 从玩家字段读取，`setYaw()`、`setPitch()` 写回这些字段；`isSprinting()` 读取冲刺字段，`setSprinting()` 调反射方法或回退写字段；`attackKeyDown()`、`useKeyDown()`、`forwardKeyDown()`、`jumpKeyDown()` 读取 GameSettings 中对应按键的 pressed 状态；`leftClick()`、`rightClick()` 调用绑定的游戏方法，左键成功调用后还分发攻击事件；`tickCount()` 返回 AAC tick 计数。`playerHealth()` 优先调用玩家生命值 getter，失败或不可用时回退为 `20f`；`playerHurtTime()` 读取受击时间，失败回退为 `0`；`fps()` 读取 FPS 字段，失败回退为 `0`。world、screen、GameSettings 均已有反射绑定，按键绑定也已修复。`espTargets()` 会尽力遍历世界实体列表并读取坐标和名称，但它不是可靠的精确实体列表：实体列表字段是 best-effort 探测，目标高度/宽度和生命值被固定填入近似值，实体类型判断也依赖类名。`eyeX/Z()` 使用玩家坐标，`eyeY()` 是玩家 Y 加固定 1.62，`cameraYaw/Pitch()` 返回玩家角度，`fovDegrees()` 固定返回 70。反射成员缺失时会回退默认值或忽略写入。
 
-缺失或仅占位的能力（以 `CbBridge.java` 实现为准）：`chat` 是空方法，`notify` 只转调 `chat`；`fillArmor` 清空模型、`fillPotions` 清空模型；`targetName()` 返回 `null`、`targetHealth()` 返回 `-1.0`、`hasTarget()` 返回 `false`；FOV 固定返回 `70f`，眼睛位置用玩家位置加固定高度近似。该桥没有本次源码中可见的世界 3D 渲染 hook，也没有通用方块、物品栏/容器读写接线；实体列表绑定是 best-effort。
+仍缺失或占位（按源码返回/执行）：`chat()` 为空，`notify()` 只转调空的 `chat()`；`fillArmor()` 清空护甲模型，`fillPotions()` 清空药水模型；`targetName()` 返回 `null`、`targetHealth()` 返回 `-1.0`、`hasTarget()` 返回 `false`。因此精确的 `espTargets` 实体枚举/属性、armor、potions、target 数据仍不可靠或未实现；此桥接类也未提供通用方块、物品栏/容器读写接线。
 
 ## 下一步建议
 
