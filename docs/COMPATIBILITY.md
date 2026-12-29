@@ -36,19 +36,17 @@ CB 的 `renders` 统计 `clientRender`，Lunar 的 `overlays` 统计 `guiRender`
 
 | 功能 | Vanilla | Forge | Lunar | CheatBreaker | 当前边界 |
 | --- | --- | --- | --- | --- | --- |
-| NameProtect | Overlay | Overlay | Overlay | Overlay | 只在 AAC 名称标签、目标信息、决斗信息和好友列表中替换与已配置真名匹配的文本；不会自动从游戏读取真名，原版聊天和 Tab 列表未接入。各客户端复用同一 OverlayRenderer，实际画面仍需验证。 |
-| Friends | Overlay | Overlay | Overlay | Overlay | 好友列表最多显示 8 名；启用 `highlight` 后，好友名称标签和雷达点使用好友色。名单需由用户配置，游戏侧不会自动填充；空名单不显示好友列表。实际画面仍需验证。 |
+| NameProtect | Overlay | Overlay | Overlay | Overlay | 只替换 AAC 名称标签、目标信息、决斗信息和好友列表中匹配的真名。游戏侧尚未自动填入真名，原版聊天和 Tab 列表未接入。 |
+| Friends | Overlay | Overlay | Overlay | Overlay | 好友列表最多显示 8 名。启用 `highlight` 后，好友的名称标签和雷达点使用好友色。游戏侧尚未自动填充名单。 |
 | AntiBot 的 ESP 过滤 | 已接入 | 已接入 | 已接入 | 未接入 | 启用后，`VanillaBridge.espTargets()` 从 ESP 目标列表中排除判定为机器人的玩家。过滤准确性待实测。 |
-| 快捷栏（hotbar）动作 | 已接入 | 已接入 | 已接入 | 源码已接，未实测 | CB 的 `applyHotbar()` 有选槽和使用路径：自动工具/武器切换，以及若干物品模块选槽后尝试使用；需在世界内核验动作和按键释放。 |
-| 背包护甲动作 | 已接入 | 已接入 | 已接入 | 源码已接，未实测 | CB `manageInventory()` 仅在玩家自己的容器及绑定完整时，对候选护甲尝试一次 Shift-click；装备/替换效果未实测。当前无先卸下旧护甲步骤。 |
-| Refill | 已接入 | 已接入 | 已接入 | 未实现自动动作 | CB 会读取 `refill` 并进入管理路径，但 `manageInventory()` 没有调用补货选择或执行逻辑，需手动补货。 |
-| `packetSend` / `packetReceive` | 已接入 | 已接入 | NAMED 候选 | 未接入 | 出站仅覆盖单参数 `sendPacket`；`packetReceive` 仅在入站聊天处理方法 `handleChat` 入口通知，不是通用收包 hook。CB 的 `network1889(CB)` 返回空计划。 |
-| 入站聊天过滤（`chatReceive`） | 未接入 | 未接入 | 未接入 | 未接入 | 当前没有 `chatReceive` hook。Vanilla/Forge/Lunar 的 `handleChat` 只触发 `packetReceive` 通知，未调用 ChatFilter；CB 没有通用网络 hook。过滤模块和规则设置存在不代表游戏聊天已过滤。 |
+| 快捷栏（hotbar）动作 | 已接入 | 已接入 | 已接入 | 已接入 | CB 可按条件切换工具和武器，或选槽并使用物品。具体范围见下文的 CB 桥接表。 |
+| 盔甲更换与 Refill | 已接入 | 已接入 | 已接入 | 部分接入 | CB 只在玩家自己的容器内尝试装备盔甲，无法保证替换已穿戴的盔甲。补货仍需手动操作。 |
+| `packetSend` / `packetReceive` | 已接入 | 已接入 | NAMED 候选 | 未接入 | 出站只覆盖单参数 `sendPacket`，入站只通知聊天处理方法 `handleChat`。 |
 | Blink / FakeLag 与 `packetCancel` | 已接入 | 已接入 | NAMED 候选 | 未接入 | 两模块共用真实出站包队列。`VanillaBridge` 成功入队后才取消原发送，联机时序待实测。 |
 | Xray | 已接入 | 已接入 | 已接入 | 未接入 | agent 调用 `renderBlockCancel`，由 [CoreBridge](../modules/aac-game/src/main/java/dev/aac/game/CoreBridge.java) 按方块白名单判定。设置变化后不会自动重建区块。 |
 | Chams | 已接入 | 已接入 | 已接入 | 未接入 | agent 发出 `renderEntity` 和 `renderEntityReturn` 通知，[VanillaBridge](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 负责单次可见着色和正常返回时的 GL 状态恢复。 |
 | CB 聊天发送 hook | — | — | — | 已插桩，未实机输入 | `patched` 日志确认目标类已改写；`.help` 等命令及普通聊天行为仍待进世界实测，见[CB 聊天 Hook 调查](CB_CHAT_HOOK.md)。 |
-| 内部回调属性键 | 共用 | 共用 | 共用 | 共用 | agent 和游戏侧的内部回调键在运行时构造；扫描仍报告 7 条 `property keys` 命中，来自 5 个不同配置/诊断键（同一键可在多个类重复计数）。扫描器将其列为需处理项；项目发布审阅可逐项记录接受处置，不能表述为扫描器已判定无风险。 |
+| 内部回调属性键去明文 | 共用 | 共用 | 共用 | 共用 | agent 和游戏侧在运行时构造分发键。受检 JAR 仍有 7 条配置与诊断属性命中。 |
 
 四端共用 [OverlayRenderer](../modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java)。验证 NameProtect 和 Friends 时需预先提供真名和好友名单。只设置别名而未提供真名时，名称仍按原文显示。名单为空时，游戏内不显示好友列表。
 
@@ -72,11 +70,11 @@ Vanilla、Forge 和 Lunar 分别使用 OBF、SRG 和 NAMED 映射。`VanillaBrid
 | [按键](CB_KEYBINDING.md) | 已绑定玩家、世界、界面和 GameSettings，支持读取攻击、使用、前进和跳跃键。 | `keys=true/true` 只确认攻击键和前进键字段，四个动作仍需逐键核对。 |
 | [盔甲与药水](CB_ARMOR_POTIONS.md) | 已按运行时确认的字段读取盔甲槽、耐久和药水效果并接入 HUD。 | 对照游戏画面逐项核验。 |
 | 快捷栏选槽与使用 | `applyHotbar()` 为 `auto_gap`、`auto_heal`、`throw_pot`、`auto_eat`、`auto_item`、`throw_debuff`、`auto_pearl` 选择快捷栏物品并尝试使用。`auto_tool` 和 `auto_weapon` 可切换槽位。 | 只在世界中且没有打开界面时执行。九个槽位的选择、物品使用和按键释放仍待实测。 |
-| 背包护甲与补货 | `manageInventory()` 在玩家自身容器且必要字段/方法均绑定时，根据 `auto_armor` 或 `armor_switch` 选择候选，每次最多尝试一次 Shift-click。 | 这是源码执行路径，不是实机验证结论；装备/替换效果待测，且没有先卸下旧护甲的独立步骤。`refill` 只参与入口判断，当前没有自动补货动作。 |
+| 盔甲更换与补货 | `manageInventory()` 根据 `auto_armor` 或 `armor_switch` 的判定，每个 tick 最多对一件候选盔甲尝试一次 Shift 点击。 | 当前没有先卸下旧盔甲的步骤。穿戴和替换效果均未实测。`refill` 只参与入口判断，尚未执行补货动作。 |
 | [实体列表](CB_WORLD_ENTITIES.md) | 已绑定列表字段。 | 核对附近实体和坐标。 |
 | [准星目标](CB_TARGET_FIELDS.md) | `CbBridge` 已实现指定字段绑定，失败时扫描候选，并尝试读取目标名称、生命与距离。 | 进世界确认实际命中字段、目标切换和无目标时的清空行为。 |
 
-Vanilla 和 Forge + OptiFine 的[聊天命令](COMMAND_HOOKS.md)包括 `.help`、`.toggle`、`.modules`、`.profile`、`.lang`；入口已接线，游戏内行为仍按冒烟步骤验证。CB 的[聊天发送 hook](CB_CHAT_HOOK.md)已有 `patched` 日志，但 `CbBridge.chat()` 为空，命令拦截、反馈和普通聊天放行均未端到端实测。`packetReceive` 只在 `handleChat` 入口发出回调通知，不负责过滤或处理聊天内容；CB 没有通用网络 hook 计划。
+Vanilla 和 Forge + OptiFine 的[聊天命令](COMMAND_HOOKS.md)包括 `.help`、`.toggle`、`.modules`、`.profile`、`.lang`。CB 的[聊天发送 hook](CB_CHAT_HOOK.md)已有 `patched` 日志，`CbBridge.chat()` 仍为空。命令拦截、反馈和普通聊天放行待实测。CB 的独立聊天入口和主循环回调不覆盖通用网络包或世界渲染。
 
 ### 出站队列的适用条件
 
