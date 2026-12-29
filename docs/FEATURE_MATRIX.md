@@ -4,14 +4,17 @@ Vape V4 和 Drip Lite 两列中的 ✓ 表示参考资料列出了该功能，�
 
 ## 实现状态说明
 
-[Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 列出的 39 个内置模块均已实现核心逻辑，可用 FakeGame 测试。表中 `modules/<id>` 对应模块 ID。HUD 组件和配置档案的进度另见[路线图中的 M2](ROADMAP.md)。
+表中标为「核心逻辑」的 39 个模块已实现纯逻辑，可用 `FakeGame` 测试。状态栏中 `modules/<id>` 的 `<id>` 对应模块注册时使用的 ID。HUD 组件和配置档案的进度见[路线图中的 M2](ROADMAP.md#m2--核心模块界面配置档案与本地化进行中)。
+
+[README「当前状态」](../README.md#当前状态)记录了 39 个内置模块。[Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()` 和 `ids()` 目前各列出 42 项，比表中标注核心逻辑的 39 项多出 Backtrack（`backtrack`）、Lag Range（`lag_range`）和 Jump Reset（`jump_reset`）。
 
 ## 游戏桥接说明
 
-[README「当前状态」](../README.md#当前状态)明确列出 11 个**已接入游戏桥接**的模块，包括 `aim_assist`、`auto_clicker`、`hit_select`、`w_tap`、`velocity`、`no_hit_delay`、`reach`、`triggerbot`、`sprint`、`fullbright` 和 `tracers`。各模块在真机上的可用范围取决于对应客户端的桥接能力。
+以下说明仅依据 [README「当前状态」](../README.md#当前状态)。模块在真机上能否使用，仍取决于相应客户端的桥接能力。
 
-- `right_clicker` 在模块自身的 `onTick` 中调用 `GameApi.rightClick()`。`anti_bot` 只负责过滤。
-- README 尚未明确说明 `bridge_assist`、`anti_afk`、`no_jump_delay`、`time_changer`、`weather_changer`、`timer`、`chat_spammer` 和 `auto_heal` 的桥接状态，本表仅标记其核心逻辑进度。
+- **已接入游戏桥接（11 个）**　`aim_assist`、`auto_clicker`、`hit_select`、`w_tap`、`velocity`、`no_hit_delay`、`reach`、`triggerbot`、`sprint`、`fullbright`、`tracers`。
+- **单独说明的两项**　`right_clicker` 在自身的 `onTick` 中调用 `GameApi.rightClick()`。`anti_bot` 仅负责过滤。两者均未计入上述 11 个模块。
+- **README 未明确说明**　`bridge_assist`、`anti_afk`、`no_jump_delay`、`time_changer`、`weather_changer`、`timer`、`chat_spammer` 和 `auto_heal` 等模块仅标注核心逻辑进度，桥接状态待确认。
 
 ## 功能列表
 
@@ -27,8 +30,8 @@ Vape V4 和 Drip Lite 两列中的 ✓ 表示参考资料列出了该功能，�
 | Combat | Sprint Reset | — | ✓ | ✓ | 规划 |
 | Combat | Silent Aura | ✓ | — | ✓ | 规划 |
 | Combat | Triggerbot | — | ✓ | ✓ | ✅ 核心逻辑（modules/triggerbot） |
-| Combat | Backtrack | ✓ | ✓ | ✓ | 规划 |
-| Combat | Lag Range | — | ✓ | ✓ | 规划 |
+| Combat | Backtrack | ✓ | ✓ | ✓ | [已注册](#实现状态说明) |
+| Combat | Lag Range | — | ✓ | ✓ | [已注册](#实现状态说明) |
 | Combat | Hitboxes | — | ✓ | ✓ | ✅ 核心逻辑（modules/hitboxes） |
 | Combat | Anti-Bot | — | ✓ | ✓ | ✅ 核心逻辑（modules/anti_bot） |
 | Combat | No Hit Delay | — | ✓ | ✓ | ✅ 核心逻辑（modules/no_hit_delay） |

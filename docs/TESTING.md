@@ -34,25 +34,31 @@ Windows 的模块任务同样可使用 Gradle Wrapper 8.10.2 运行。
 ./gradlew :aac-agent:shadowJar
 ```
 
-以下是当前测试源码概况，数量为测试类文件数，不是通过数；本页没有运行测试，也不据此声称测试通过。
+以下是当前测试源码概况，统计范围为 `modules/aac-core/src/test/java/dev/aac/core/` 下实际存在的 `*Test.java` 文件；数量是测试类文件数，不是通过数。本页没有运行测试，也不据此声称测试通过。按当前 `Modules.java` 的实际内容，`createAll()` 与 `ids()` 各列出 **42** 个内置模块。
 
-| 包 / 模块 | 测试点 | 测试类文件数 |
+| 包 | 主题 | 测试类文件数 |
 | --- | --- | ---: |
-| `dev.aac.core.human` | 随机数、点击时序、抖动、旋转路径及 profile 数学逻辑 | 6 |
-| `dev.aac.core.i18n` | JSON、语言资源与 i18n | 3 |
-| `dev.aac.core.state` | 分类、设置、模块调度、档案校验与存储、JSON、按键绑定管理、按键名称与边界 | 8 |
-| `dev.aac.core.modules` | 模块注册及瞄准、连点、Hit Select、疾跑、Strafe、W-Tap 行为 | 7 |
-| `dev.aac.core.modules.render` | 渲染数学 | 1 |
-| `dev.aac.core.modules.inventory` | 护甲评估 | 1 |
-| `dev.aac.core.command` | 命令注册与解析 | 3 |
-| `dev.aac.core.modules.hud` | HUD 格式、布局、Keystrokes、Potion、Armor、TargetInfo、TextGUI 模型 | 7 |
-| `dev.aac.core.ui` | ClickGUI 状态 | 1 |
-| `dev.aac.core.game` | 世界、攻击和受伤事件边沿检测 | 1 |
-| `dev.aac.agent` | 环境探测、HookPlan、字节码 patch 和 runtime 分发 | 1 |
-| `dev.aac.game` | NameResolver 与 hook/runtime/bridge pipeline | 2 |
-| `dev.aac.mapping` | 映射查询 | 1 |
-| `dev.aac.launcher` | 参数、agent 定位、进程识别 | 3 |
-| **总计** |  | **45** |
+| `dev.aac.core.human` | 随机数、点击时序、抖动、旋转路径、human profile 与鼠标灵敏度 | 7 |
+| `dev.aac.core.state` | 分类、设置、模块管理、profile 校验与存储、JSON、按键绑定和按键名称 | 8 |
+| `dev.aac.core.i18n` | 语言资源、JSON、语言切换与已注册模块及设置的翻译覆盖 | 4 |
+| `dev.aac.core.modules` | 内置模块行为、模块注册顺序与分类，以及战斗、移动、世界和模型逻辑 | 50 |
+| `dev.aac.core.modules.hud` | HUD 格式与布局、Armor、Keystrokes、NameTags、Potion、Radar、Scoreboard、TargetInfo、TargetIndicator 和 TextGUI 模型 | 11 |
+| `dev.aac.core.modules.render` | Block/Entity/Item/Storage ESP、方框轮廓、相机与渲染数学、Chams、SilentAura、轨迹和 Xray 模型 | 12 |
+| `dev.aac.core.modules.inventory` | 护甲评估与库存清理决策 | 2 |
+| `dev.aac.core.ui` | ClickGUI 状态、HUD 编辑状态、HUD widget 注册表与 widget 布局 | 4 |
+| `dev.aac.core.game` | 世界、攻击和受伤事件的边沿检测 | 1 |
+| `dev.aac.core.util` | 颜色打包、解析、插值、格式化与透明度处理 | 1 |
+| `dev.aac.core.command` | 内置命令、命令解析与命令注册 | 3 |
+| **总计** |  | **103** |
+
+## 近期新增测试覆盖
+
+按当前测试文件名，近期新增或扩展的覆盖主要包括：
+
+- **模块行为**：**BacktrackModuleTest** 覆盖历史位置、STATIC/LEGIT 延迟范围及清理；**LagRangeModuleTest** 覆盖模式、距离边界、随机范围和命中概率；**JumpResetModuleTest** 覆盖落地移动条件、延迟、概率和状态重置；**SafeWalkModelTest** 覆盖边缘检测、朝向邻格、负坐标和空中行为；**FreeLookModelTest** 覆盖视角保存、增量应用、角度归一化、俯仰限制和恢复；**ModulesTest** 覆盖 42 个模块的稳定顺序、唯一 ID、分类、类型、注册和设置 ID。当前清单还包含 **AutoBlockModuleTest**、**NoSlowModuleTest**、**PitchLockModuleTest** 和 **SprintResetModuleTest**。
+- **渲染模型**：**XrayModelTest** 覆盖矿石 ID 默认集合、规范化、大小写和可见性；**BoxOutlineModelTest** 覆盖方框角点、12 条边、线段和正交投影；**ChamsModelTest** 覆盖可见/隐藏颜色、纹理、叠加层和颜色渐变；**ItemEspModelTest**、**SilentAuraModelTest** 和 **StorageEspModelTest** 覆盖物品、静默光环和储物方块模型；**BedPlatesModelTest** 以及现有的 **RenderMathTest**、**CameraMathTest**、**TrajectoryModelTest**、**BlockEspModelTest** 和 **EspModelTest** 覆盖对应渲染计算与模型决策。
+- **HUD 与界面**：**HudWidgetRegistryTest** 覆盖 widget 稳定顺序、翻译键、默认位置尺寸和不可变列表；**HudWidgetLayoutTest** 与 **HudLayoutTest** 覆盖锚点布局、堆叠、边界、像素网格和几何值对象；**ScoreboardModelTest** 覆盖行复制、15 行上限、快照、测量宽度和清空；**HudEditorStateTest** 覆盖放置、屏幕内限制、拖拽、重置和序列化；**TargetIndicatorModelTest** 覆盖目标指示模型。
+- **辅助逻辑与资源**：**MouseSensitivityTest** 覆盖灵敏度曲线、GUI 缩放及像素与角度换算；**ColorUtilTest** 覆盖 ARGB 通道、十六进制解析、插值、格式化和透明度；**InventoryCleanerModelTest** 覆盖按名称保留堆叠和清理顺序；**I18nCoverageTest** 检查所有已注册模块与设置在 **en_us**、**zh_cn** 两种语言中的翻译键覆盖。
 
 ## 测试基础设施
 
