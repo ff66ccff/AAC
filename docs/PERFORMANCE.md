@@ -1,19 +1,19 @@
 # AAC 性能与测量
 
-## 2026-12-29 冷启动实测
+## 2026-12-29 17:58 客户端实测
 
-以下两条统计来自 Minecraft 1.8.9 客户端的标准输出，原始摘录见[实测记录](VERIFICATION_LOG.md)和[冒烟测试](SMOKE_TEST.md)。两次冷启动（`premain`）均注册了 99 个模块，启用 7 个。
+下表摘自两款 Minecraft 1.8.9 客户端的标准输出。两者均注册了 99 个模块。CheatBreaker（CB）通过 `premain` 冷启动，启用了 7 个模块。Lunar 本次日志未列出启用数量。完整摘录和当天早些时候的数据见[实测记录](VERIFICATION_LOG.md)。
 
 | 客户端 | 采样时的累计统计 |
 | --- | --- |
-| Lunar Client 1.8.9（JDK 17） | `ticks=126 renders=0 overlays=1614 guiInputs=0 avgTickMs=60.46` |
-| CheatBreaker（CB）1.8.9（构建 2026.11.0） | `ticks=54 renders=252 avgTickMs=52.66` |
+| CheatBreaker 1.8.9（构建 2026.11.0） | `ticks=141 renders=674 overlays=0 guiInputs=0 avgTickMs=53.43` |
+| Lunar Client 1.8.9（JDK 17） | `ticks=65 renders=0 overlays=666 guiInputs=0 avgTickMs=56.28` |
 
 **`avgTickMs` 只能近似反映客户端主循环的 tick 节奏。** `GameRuntime` 用相邻两次 `clientTick` 入口的时间差计算累计平均值，单位为毫秒。只计入大于 0 且小于 5 秒的间隔，无有效样本时返回 0。间隔包含游戏逻辑、渲染和等待时间，无法从中分离出 AAC 单次 tick 的耗时。
 
-`ticks`、`renders`、`overlays` 分别累计 `clientTick`、`clientRender`、`guiRender` 的回调次数。Lunar 的 1614 次 GUI 回调和 CB 的 252 次渲染回调来自不同入口，都不能当作 HUD 实际绘制帧数。CB 摘录未列出 `overlays`，不能按 0 处理。
+`ticks`、`renders`、`overlays` 分别累计 `clientTick`、`clientRender`、`guiRender` 的回调次数。CB 的 674 次回调来自主循环入口，Lunar 的 666 次回调来自 GUI 渲染入口。`GameRuntime` 在调用 `CoreBridge.overlay()` 前就已计数，因此无法据此推算 HUD 实际绘制了多少帧。
 
-**目前尚未做正式性能基准测试。** 每个客户端只摘录了一条冷启动统计，采样时的 tick 数也不同。这两条记录可用于核对回调是否触发，不能据此比较客户端快慢或量化优化收益。
+**本次仅验证了 agent 注入、游戏桥接、渲染初始化和 tick 循环。** 两条记录覆盖的 tick 数不同，无法据此比较客户端快慢或量化优化收益。进入世界后的 3D 绘制和 CB 的准星目标信息仍待验证。
 
 ## 1. 注入路径的开销
 
@@ -45,14 +45,14 @@ gui.isOpen() || (inWorld && currentScreen() == null)
 - **模型刷新** 进入世界后，`render()` 在判断是否绘制前就会调用 `updateHudModels()`。即使关闭控件或打开原版界面，仍可能读取护甲、药水和目标数据。
 - **Keystrokes 和 CPS** 每次轮询读取移动键、空格和鼠标状态。鼠标左右键分别用 `ArrayDeque<Long>` 保存按下瞬间的纳秒时间戳。新增点击或查询 CPS 时，从队首移除超过一秒的记录，队列长度即为该键的 CPS。持续按住只记录一次，时间戳入队涉及装箱。
 
-### ESP 距离与背面剔除
+### ESP 目标筛选与投影复用
 
-`drawEsp()` 仅在 Tracers 启用时向桥接层请求目标列表。列表为空就返回，否则所有目标共用本次调用计算的视图矩阵和透视投影矩阵。每个目标按以下顺序处理。
+`drawEsp()` 在 Tracers、Player ESP 和 Nametags 都关闭时直接返回。只要启用其中一个模块，且数据源和画面尺寸有效，就会向桥接层请求目标列表。列表为空时跳过矩阵计算，否则本次调用中的所有目标共用一组视图矩阵和透视投影矩阵。
 
-1. `tracers.shouldDraw()` 按模块设置检查距离和目标类型。调用时视线参数固定为 `true`，这里没有检测墙体遮挡。
-2. `espVisible()` 先用 `RenderCullingModel.inRange()` 比较目标到相机眼位的距离平方与 `64²`。即使模块距离设得更远，超过 64 格的目标也会被剔除。
-3. 再用视图矩阵旋转部分的 Z 行计算目标深度。`inFront()` 只保留 `viewZ <= -ESP_NEAR`（`ESP_NEAR = 0.05f`）的目标，剔除相机背后的目标以及位于相机与近裁剪面之间的目标。
-4. 只有通过筛选的目标才调用 `EspModel.projectBox()`。投影矩形有效时才绘制方框、连线和标签。这是 HUD 上的二维投影，世界 3D 绘制进展见[已知问题](KNOWN_ISSUES.md)。
+1. `espVisible()` 先用 `RenderCullingModel.inRange()` 比较目标到相机眼位的距离平方与 `64²`，剔除超过 64 格的目标。再用视图矩阵旋转部分的 Z 行计算深度，只保留 `viewZ <= -0.05f` 的目标。
+2. `espGeometry()` 优先检查 Tracers 的距离和目标类型条件。符合条件时绘制方框和连线，否则由 Player ESP 决定是否只画方框。传给 `tracers.shouldDraw()` 的视线参数固定为 `true`，这里没有检测墙体遮挡。
+3. `nametagColor()` 独立判断是否显示名称标签，并按距离调整透明度。目标既不需要方框也不需要标签时，跳过投影。
+4. 对每个剩余目标，`EspModel.projectBox()` 只调用一次。方框、连线和标签共用投影矩形，矩形无效时全部跳过。这里绘制的是 HUD 上的二维投影，世界 3D 绘制进展见[已知问题](KNOWN_ISSUES.md)。
 
 ## 4. 已有的常量与缓存
 
@@ -70,7 +70,7 @@ gui.isOpen() || (inWorld && currentScreen() == null)
 
 - **Lunar 同一帧可能多次计数。** `GuiIngame.renderGameOverlay` 和 `GuiScreen.drawScreen` 都触发 `guiRender`。`GameRuntime` 在判断能否绘制之前就递增 `overlays`。`overlay ready` 表示绑定成功，确认首次进入 HUD 绘制路径可查 `aac.log` 中的 `hud drawn first time`。
 - **ClickGUI 打开时每帧重建命中区域。** `drawClickGui()` 清空并复用 `hits` 列表，为可见控件重新创建 `Hit` 对象。HUD 编辑器也会重建命中区域。普通 HUD 和编辑器预览可能在同一帧先后调用 `drawHudInternal()`，因此矩阵的复用范围是单次 `drawEsp()`。
-- **ESP 的采集成本取决于玩家数。** `VanillaBridge.espTargets()` 只遍历 `World.playerEntities`，跳过空项和本地玩家。它逐人查找位置、尺寸、生命值和名称等成员并创建目标对象。距离筛选发生在列表构建之后，缩短绘制距离仍需遍历玩家列表。
+- **ESP 和 Radar 分别采集目标。** `drawEsp()` 和 `drawRadar()` 各自调用 `espTargets()`，同时绘制时可能在一帧内重复构建目标列表。`VanillaBridge` 遍历 `World.playerEntities`，逐人查找位置、尺寸、生命值和名称等成员。`CbBridge` 尝试遍历绑定的世界实体列表，列表内容仍待实测。两条路径都在构建列表后才筛选绘制距离，缩短距离无法减少采集时的遍历次数。
 
 ## 6. 如何复核统计
 
