@@ -10,14 +10,26 @@
 
 | 客户端与构建 | 最近验证（日期、方式与范围） | `premain` | `attach` | HUD（13 控件） | ClickGUI | 本地聊天命令 | CB 键位 | CB 实体列表 | CB 盔甲 / 药水 | CB 目标信息 | 世界 3D 渲染 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Vanilla（官方 1.8.9） | 日期未记录；历史记录覆盖冷启动、热注入及 HUD / ClickGUI 实际绘制 | ✅ 历史实测 | ✅ 历史实测 | ✅ 有 HUD 实际绘制记录；13 个控件未逐项验收 | ✅ 有实际绘制记录 | OBF hook 已接入：`.help`、`.toggle`、`.modules`、`.profile`、`.lang` | — | — | — | — | 世界渲染 hook 已接入并收集回调；3D 绘制未完成 |
-| Forge + OptiFine（1.8.9 组合实例） | 日期未记录；历史记录覆盖冷启动、热注入及 HUD / ClickGUI 实际绘制 | ✅ 历史实测 | ✅ 历史实测 | ✅ 有 HUD 实际绘制记录；13 个控件未逐项验收 | ✅ 有实际绘制记录 | SRG hook 已接入，支持与 Vanilla 相同的命令 | — | — | — | — | 世界渲染 hook 已接入并收集回调；3D 绘制未完成 |
-| Lunar Client（Genesis，1.8.9） | 2026-12-29 17:58 `premain`；验证注入、桥接、渲染初始化和 tick 循环 | ✅ 本轮实测 | ✅ 历史实测 | 渲染回调 / overlay 初始化已验证；实际绘制及 13 个控件未验证 | 初始化已验证；实际绘制未验证 | NAMED 聊天入口未覆盖，命令未验证 | — | — | — | — | `VanillaBridge` 可收集回调；3D 绘制未完成 |
-| CheatBreaker（CB 2026.11.0） | 2026-12-29 17:58 `premain`；验证注入、桥接、渲染初始化和 tick 循环；聊天 hook 另有 patched 日志记录 | ✅ 本轮实测 | ✅ 历史实测 | overlay 初始化已验证；实际绘制及 13 个控件未验证 | 使用 CB 字体和自定义正交投影的初始化已验证；实际绘制未验证 | `HookPlan.cheatbreakerChat1889` 已接入；`agent.log` 有 patched 记录，`.help` 等命令待进世界和聊天界面手测 | 攻击、使用、前进、跳跃键位字段已接入读取；文档记录为静态分析确认 | 列表字段已绑定；附近实体列表内容和坐标待验证 | 已接入 HUD；盔甲槽、耐久及药水 Map 字段已运行时确认 | 未接入；`hitResult` 字段和结果类型尚未定位 | CB 世界绘制尚未接入 |
+| Vanilla（官方 1.8.9） | 日期未记录；README 与历史记录记载冷启动、热 attach 及 HUD / ClickGUI 实际绘制 | ✅ 历史实测 | ✅ 历史实测 | ✅ 有 HUD 实际绘制记录；13 个控件未逐项验收 | ✅ 有实际绘制记录 | OBF hook 已接入：`.help`、`.toggle`、`.modules`、`.profile`、`.lang` | — | — | — | — | 世界渲染 hook 已接入并收集回调；3D 绘制未完成 |
+| Forge + OptiFine（1.8.9 组合实例） | 日期未记录；README 与历史记录记载冷启动、热 attach 及 HUD / ClickGUI 实际绘制 | ✅ 历史实测 | ✅ 历史实测 | ✅ 有 HUD 实际绘制记录；13 个控件未逐项验收 | ✅ 有实际绘制记录 | SRG hook 已接入，支持与 Vanilla 相同的命令 | — | — | — | — | 世界渲染 hook 已接入并收集回调；3D 绘制未完成 |
+| Lunar Client（Genesis，1.8.9） | 2026-12-29 冷启动已记录；热 attach 为 README / 历史记录所载，日期未记录 | ✅ 本轮实测 | ✅ 历史记录 | 渲染回调 / overlay 初始化已验证；实际绘制及 13 个控件未验证 | 初始化已验证；实际绘制未验证 | NAMED 聊天入口未覆盖，命令未验证 | — | — | — | — | `VanillaBridge` 可收集回调；3D 绘制未完成 |
+| CheatBreaker（CB 2026.11.0） | 2026-12-29 20:15–20:16 `attach` 通过；冷启动及桥接 / 渲染初始化另有记录 | ✅ 已实测 | ✅ 本轮实测通过 | overlay 初始化已验证；实际绘制及 13 个控件未验证 | 使用 CB 字体和自定义正交投影的初始化已验证；实际绘制未验证 | `HookPlan.cheatbreakerChat1889` 已接入；`agent.log` 有 patched 记录，`.help` 等命令待进世界和聊天界面手测 | 攻击、使用、前进、跳跃键位字段已接入读取；文档记录为静态分析确认 | 列表字段已绑定；附近实体列表内容和坐标待验证 | 已接入 HUD；盔甲槽、耐久及药水 Map 字段已运行时确认 | 未接入；`hitResult` 字段和结果类型尚未定位 | CB 世界绘制尚未接入 |
 
-**目前没有证据证明 Lunar 或 CB 在 2026-12-29 17:58 这轮实际画出了 HUD 或 ClickGUI。** 该轮的初始化日志和回调计数不能代替画面核验。CB 聊天 hook 的 patched 日志只证明目标类被改写，不能证明 `.help` 已在游戏内拦截成功；仍需进入世界和聊天界面手测。Vanilla 与 Forge + OptiFine 的历史绘制记录不代表 13 个 HUD 控件都已逐个验收。
+**目前没有证据证明 Lunar 或 CB 在 2026-12-29 17:58 这轮实际画出了 HUD 或 ClickGUI；CB 后续 20:15–20:16 热 attach 也只验证了注入、桥接和初始化。** 该轮的初始化日志和回调计数不能代替画面核验。CB 聊天 hook 的 patched 日志只证明目标类被改写，不能证明 `.help` 已在游戏内拦截成功；仍需进入世界和聊天界面手测。Vanilla 与 Forge + OptiFine 的历史绘制记录不代表 13 个 HUD 控件都已逐个验收。
 
 Forge + OptiFine 的实测仅适用于该组合实例；单独安装 OptiFine 的环境尚未验证。
+
+### 功能 Hook 接线矩阵
+
+下表描述源码中的接线范围，不代表对应客户端上的游戏内效果已通过实测。
+
+| 功能 | Vanilla | Forge | Lunar | CheatBreaker | 当前边界 |
+| --- | --- | --- | --- | --- | --- |
+| Xray `renderBlockCancel` | 已接线 | 已接线 | 已接线 | 未接入 | OBF / SRG / NAMED；白名单过滤及区块刷新待进世界验证，见[渲染 Hook](RENDER_HOOKS.md)。 |
+| Chams `renderEntity` / `renderEntityReturn` | agent + `VanillaBridge` 已接线 | agent + `VanillaBridge` 已接线 | agent + `VanillaBridge` 已接线 | 未接入 | 实体着色和返回清理已有游戏侧接线，仍待进世界验证 GL 状态与实际效果；异常退出不触发返回 hook。 |
+| `packetSend` / `packetReceive` | 已接入通知 | 已接入通知 | NAMED 候选已接入通知 | 未接入 | 出站为单参数 `sendPacket`，入站仅为聊天包 `handleChat`；发送通知先于取消判定，详见下行。 |
+| `packetCancel` | 已接线 | 已接线 | NAMED 候选已接线 | 未接入 | 同步取消单参数 `sendPacket`；`VanillaBridge` 可为 Blink / FakeLag 暂存出站包。仅客户端线程、当前连接有效且队列未满时才取消；游戏内联机效果待验证。见[HookPlan](../modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java)与[VanillaBridge](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java)。 |
+| CB 聊天发送 hook | — | — | — | 已插桩，未实机输入 | `patched` 日志确认目标类已改写；`.help` 等命令及普通聊天行为仍待进世界实测，见[CB 聊天 Hook 调查](CB_CHAT_HOOK.md)。 |
 
 ### 已核对的入口
 
@@ -40,7 +52,7 @@ HUD 注册表和渲染器定义了上述 13 个控件。`VanillaBridge` 可读�
 
 ## 世界渲染状态
 
-agent 已接入世界渲染 hook，方块渲染入口包含 `BlockPos` 参数 hook；`VanillaBridge` 目前只统计方块渲染回调次数并缓存实体。Xray、Chams、Block ESP、Storage ESP、Item ESP、Bed Plates、Trajectories、Hitboxes 等 3D 效果尚未完成。HUD Tracers 只在屏幕上绘制投影后的方框和追踪线，不代表世界 3D 渲染已完成。CB 尚未接入世界绘制。详见[已知问题](KNOWN_ISSUES.md)和[渲染 Hook](RENDER_HOOKS.md)。
+agent 已接入世界渲染 hook，方块渲染入口包含 `BlockPos` 参数 hook。Xray 的 `renderBlockCancel` 已由 `CoreBridge` 接线，适用于 Vanilla、Forge 和 Lunar；Chams 的实体入口与正常返回通知也已接入 `VanillaBridge`。两者都还没有完成进世界实测。Block ESP、Storage ESP、Item ESP、Bed Plates、Trajectories、Hitboxes 等 3D 绘制尚未完成。HUD Tracers 只在屏幕上绘制投影后的方框和追踪线，不代表世界 3D 渲染已完成。CB 尚未接入世界绘制。详见[已知问题](KNOWN_ISSUES.md)和[渲染 Hook](RENDER_HOOKS.md)。
 
 ## M4 / M5 规划与未验证组合
 
@@ -58,7 +70,7 @@ agent 已接入世界渲染 hook，方块渲染入口包含 `BlockPos` 参数 ho
 
 - Lunar 可能重新生成类名、成员名或使用新的类加载器；客户端更新后需要重新验证注入、桥接成员和聊天入口。
 - CheatBreaker 的类名和成员名会随构建变化；本文的 CB 结论只对应 2026.11.0。
-- CB 实体列表字段虽已绑定，但内容和坐标仍待实测；准星目标和世界绘制尚未接入。聊天 hook 已接入且有 patched 日志记录，`.help` 等命令的实际行为仍待手测。
+- CB 实体列表字段虽已绑定，但内容和坐标仍待实测；准星目标和世界绘制尚未接入。聊天 hook 已插桩且有 patched 日志记录，游戏内输入 `.help` 等命令仍待手测。CB 热 attach 已于 2026-12-29 实测通过，但尚未验证 HUD 或 ClickGUI 实际绘制。
 - Fabric、Badlion、Feather、单独安装的 OptiFine，以及 1.8.9 以外未列出的客户端和版本尚未进行真实集成测试。
 
 Panic 模块和按键触发路径已实现，但不能据此认定所有 hook 都会卸载或每条回调都停止。平滑与抖动能力包含在核心模型和模块设置中，不代表各客户端的游戏内效果均已验证。`aac.nolog=true` 可关闭 agent/core 文件日志；标准输出统计不受此设置控制。
