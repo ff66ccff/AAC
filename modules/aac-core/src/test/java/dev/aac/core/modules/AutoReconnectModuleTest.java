@@ -70,9 +70,10 @@ class AutoReconnectModuleTest {
         module.setEnabled(true);
         module.setRngForTests(new Rng(42L));
         module.setting("chance").setNumber(0.0);
-        assertFalse(module.shouldReconnect(true, true, 1_000_000_000L));
+        assertTrue(module.shouldReconnect(true, true, 1_000_000_000L));
+        assertFalse(module.shouldReconnect(true, true, 2_999_999_999L));
+        assertFalse(module.shouldReconnect(true, true, 3_000_000_000L));
         module.setting("chance").setNumber(100.0);
-        assertTrue(module.shouldReconnect(true, true, 3_000_000_000L));
         assertFalse(module.shouldReconnect(true, true, 4_999_999_999L));
         assertTrue(module.shouldReconnect(true, true, 5_000_000_000L));
     }
@@ -85,7 +86,8 @@ class AutoReconnectModuleTest {
         Rng expected = new Rng(2718L);
         for (int attempt = 0; attempt < 8; attempt++) {
             long now = 1_000_000_000L + attempt * 2_000_000_000L;
-            assertEquals(expected.chance(0.5), module.shouldReconnect(true, true, now));
+            boolean shouldReconnect = attempt == 0 || expected.chance(0.5);
+            assertEquals(shouldReconnect, module.shouldReconnect(true, true, now));
         }
     }
 }

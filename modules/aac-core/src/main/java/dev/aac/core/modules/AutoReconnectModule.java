@@ -50,9 +50,10 @@ public final class AutoReconnectModule extends AacModule {
         if (hasAttempted && nanoTime - lastAttemptNanos < delayNanos) {
             return false;
         }
+        boolean firstAttempt = !hasAttempted;
         hasAttempted = true;
         lastAttemptNanos = nanoTime;
-        return rng.chance(chance.asNumber() / 100.0);
+        return firstAttempt || rng.chance(chance.asNumber() / 100.0);
     }
 
     /** Clears reconnect timing after a successful connection. */
