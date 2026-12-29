@@ -1,6 +1,6 @@
 {
   "name": "balanced",
-  "description": "兼顾战斗辅助、可视化与常用 HUD 的中等强度预设。",
+  "description": "兼顾战斗辅助、可视化与常用 HUD 的中等强度预设，包含目标指示、雷达、搜索高亮与减益处理。",
   "version": 1,
   "moduleState": {
     "enabled": {
@@ -16,16 +16,18 @@
       "clock": true,
       "potion_status": true,
       "armor_status": true,
-      "coords": true,
-      "fps": true,
+      "coords_fps": true,
       "reach_display": true,
       "text_gui": true,
       "tracers": true,
       "nametags": true,
       "player_esp": true,
       "chams": true,
-      "target_info": true,
-      "radar": true
+      "target_indicator": true,
+      "radar": true,
+      "watermark": true,
+      "search": true,
+      "anti_debuff": true
     },
     "keybinds": {},
     "settings": {
@@ -34,13 +36,11 @@
         "speed": 170,
         "smoothness": 0.65,
         "vertical": true,
-        "mode": "HUMAN",
         "humanize": "HUMAN"
       },
       "auto_clicker": {
         "cps": 12,
         "jitter": 0.18,
-        "mode": "HUMAN",
         "humanize": "HUMAN",
         "burst": true
       },
@@ -62,9 +62,26 @@
         "range": 3.15
       },
       "tracers": {
-        "color": 4278255360,
+        "color": -16711936,
         "players_only": true,
         "through_walls": false
+      },
+      "watermark": {
+        "mode": "FULL",
+        "show_fps": true,
+        "show_ping": true,
+        "show_time": true,
+        "name": "AAC"
+      },
+      "search": {
+        "mode": "BOTH",
+        "list": "minecraft:diamond_ore,minecraft:emerald_ore",
+        "distance": 64,
+        "chance": 100
+      },
+      "anti_debuff": {
+        "mode": "HIDE",
+        "keep_strength": true
       }
     }
   }

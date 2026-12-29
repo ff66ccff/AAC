@@ -1,6 +1,6 @@
 {
   "name": "skywars",
-  "description": "空岛战争预设，侧重近战、自动换装与低血量补给。",
+  "description": "空岛战争预设，侧重近战、自动换装、补给、反火球与按键 HUD。",
   "version": 1,
   "moduleState": {
     "enabled": {
@@ -19,7 +19,10 @@
       "auto_tool": true,
       "throw_pot": true,
       "auto_heal": true,
-      "auto_totem": true
+      "auto_totem": true,
+      "auto_gap": true,
+      "anti_fireball": true,
+      "keystrokes": true
     },
     "keybinds": {
       "aim_assist": 33
@@ -64,7 +67,7 @@
         "gamma": 8
       },
       "tracers": {
-        "color": 4278255360,
+        "color": -16711936,
         "distance": 96
       },
       "throw_pot": {
@@ -75,6 +78,25 @@
       },
       "auto_totem": {
         "health": 6
+      },
+      "auto_gap": {
+        "mode": "LEGIT",
+        "health": 8,
+        "delay": 3,
+        "chance": 100
+      },
+      "anti_fireball": {
+        "mode": "LEGIT",
+        "range": 6,
+        "delay": 1,
+        "chance": 100
+      },
+      "keystrokes": {
+        "mode": "CPS",
+        "show_cps": true,
+        "show_space": true,
+        "scale": 1.0,
+        "color": -8614657
       }
     }
   }

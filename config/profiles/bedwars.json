@@ -1,6 +1,6 @@
 {
   "name": "bedwars",
-  "description": "起床战争预设，在近战与补给辅助的基础上增加搭桥和向上搭建辅助。",
+  "description": "起床战争预设，在近战与补给辅助的基础上增加搭桥、向上搭建、反火球与按键 HUD。",
   "version": 1,
   "moduleState": {
     "enabled": {
@@ -22,7 +22,10 @@
       "auto_totem": true,
       "scaffold": true,
       "bridge_assist": true,
-      "chest_stealer": true
+      "chest_stealer": true,
+      "auto_gap": true,
+      "anti_fireball": true,
+      "keystrokes": true
     },
     "keybinds": {
       "aim_assist": 33
@@ -66,7 +69,7 @@
         "gamma": 8
       },
       "tracers": {
-        "color": 4278255360,
+        "color": -16711936,
         "distance": 96
       },
       "throw_pot": {
@@ -84,6 +87,25 @@
       },
       "chest_stealer": {
         "only_valuable": true
+      },
+      "auto_gap": {
+        "mode": "LEGIT",
+        "health": 8,
+        "delay": 3,
+        "chance": 100
+      },
+      "anti_fireball": {
+        "mode": "LEGIT",
+        "range": 6,
+        "delay": 1,
+        "chance": 100
+      },
+      "keystrokes": {
+        "mode": "CPS",
+        "show_cps": true,
+        "show_space": true,
+        "scale": 1.0,
+        "color": -8614657
       }
     }
   }

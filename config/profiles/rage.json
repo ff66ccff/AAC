@@ -1,6 +1,6 @@
 {
   "name": "rage",
-  "description": "高强度战斗与自动化功能预设，适合本地测试和功能验证。",
+  "description": "高强度战斗与自动化功能预设，适合本地测试和功能验证，包含 Silent Aura、反火球与自动金苹果。",
   "version": 1,
   "moduleState": {
     "enabled": {
@@ -28,9 +28,12 @@
       "nametags": true,
       "player_esp": true,
       "text_gui": true,
-      "target_info": true,
+      "target_indicator": true,
       "radar": true,
-      "keystrokes": true
+      "keystrokes": true,
+      "anti_fireball": true,
+      "anti_debuff": true,
+      "auto_gap": true
     },
     "keybinds": {},
     "settings": {
@@ -39,13 +42,11 @@
         "speed": 280,
         "smoothness": 0.45,
         "vertical": true,
-        "mode": "HUMAN",
         "humanize": "HUMAN"
       },
       "auto_clicker": {
         "cps": 16,
         "jitter": 0.22,
-        "mode": "HUMAN",
         "humanize": "HUMAN",
         "burst": true
       },
@@ -89,9 +90,25 @@
         "delay": 2
       },
       "tracers": {
-        "color": 4278255360,
+        "color": -16711936,
         "players_only": true,
         "through_walls": false
+      },
+      "anti_fireball": {
+        "mode": "AGGRESSIVE",
+        "range": 8,
+        "delay": 0,
+        "chance": 100
+      },
+      "anti_debuff": {
+        "mode": "HIDE",
+        "keep_strength": true
+      },
+      "auto_gap": {
+        "mode": "STATIC",
+        "health": 10,
+        "delay": 2,
+        "chance": 100
       }
     }
   }

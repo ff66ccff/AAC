@@ -1,6 +1,6 @@
 {
   "name": "legit",
-  "description": "偏向自然操作与基础辅助的低强度预设。",
+  "description": "偏向自然操作与基础辅助的低强度预设，包含基础 HUD、指南针与简洁水印。",
   "version": 1,
   "moduleState": {
     "enabled": {
@@ -15,10 +15,12 @@
       "clock": true,
       "potion_status": true,
       "armor_status": true,
-      "coords": true,
-      "fps": true,
+      "coords_fps": true,
       "reach_display": true,
-      "text_gui": true
+      "text_gui": true,
+      "compass": true,
+      "watermark": true,
+      "scoreboard": true
     },
     "keybinds": {},
     "settings": {
@@ -27,13 +29,11 @@
         "speed": 110,
         "smoothness": 0.8,
         "vertical": true,
-        "mode": "HUMAN",
         "humanize": "HUMAN"
       },
       "auto_clicker": {
         "cps": 10,
         "jitter": 0.15,
-        "mode": "HUMAN",
         "humanize": "HUMAN",
         "burst": false
       },
@@ -50,6 +50,23 @@
         "horizontal": 85,
         "vertical": 100,
         "chance": 100
+      },
+      "compass": {
+        "mode": "BAR",
+        "scale": 1.0,
+        "markers": true
+      },
+      "watermark": {
+        "mode": "MINIMAL",
+        "show_fps": true,
+        "show_ping": true,
+        "show_time": false,
+        "name": "AAC"
+      },
+      "scoreboard": {
+        "mode": "NORMAL",
+        "strip_colors": true,
+        "scale": 1.0
       }
     }
   }
