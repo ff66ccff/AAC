@@ -15,12 +15,46 @@ AAC 把客户端差异留在注入、映射和游戏桥接层。核心模块只�
 
 事件从 agent 流入 game，再流入 core；模块执行时经 `GameApi` 反向读取或操作游戏。mapping 同时为 hook 计划和桥接提供符号。launcher 不参与目标 JVM 内的 tick 或渲染。
 
+## 模块、桥接与渲染
+
+### 内置模块与 core 目录
+
+`Modules.createAll()` 当前创建并注册 **57 个**内置模块，`ids()` 也列出相同数量的稳定 ID。按 `createAll()` 中的分类清单统计如下；“46 个”与当前源码注册表不符：
+
+| 分类 | 数量 |
+| --- | ---: |
+| Combat | 16 |
+| Movement | 11 |
+| Render | 11 |
+| Inventory | 8 |
+| World | 7 |
+| HUD | 4 |
+| **合计** | **57** |
+
+核心源码以 `modules/aac-core/src/main/java/dev/aac/core/` 为根。`modules/` 顶层放各功能模块及注册表 `Modules`，其 `hud/`、`render/`、`inventory/` 子目录分别放 HUD 状态模型、渲染/投影模型和背包算法模型；`ui/` 放 ClickGUI 与 HUD 布局状态，`human/` 放点击时序、旋转路径等独立行为数学，`util/` 放通用格式与颜色工具。根下另有 `game/`、`state/`、`i18n/`、`command/` 等契约和状态支撑包。这里的子目录是模型/算法分层，不代表每个文件都是可注册模块。
+
+### VanillaBridge
+
+`VanillaBridge` 同时实现 `CoreBridge.Adapter`、`GameApi` 和 `HudSource`，通过 `NameResolver` 绑定 MCP 字段/方法，再由缓存的反射成员服务 OBF、SRG、NAMED 客户端。安装时绑定 `Minecraft` 的 `thePlayer`、`theWorld`、`currentScreen`、`gameSettings`、`fpsCounter`、`leftClickCounter`、`rightClickDelayTimer`、`objectMouseOver`，以及 `clickMouse()`、`rightClickMouse()`；同时解析准星命中实体。玩家对象首次出现或类型变化时绑定位置/旋转/速度、`hurtTime`、health（先 `getHealth()`、再 `health` 字段）、疾跑与地面状态。按键对象延迟绑定；按键状态读 `KeyBinding.pressed`。HUD 数据来自玩家盔甲栏、活动药水、准星目标和 `world.playerEntities`。
+
+每个 tick 的桥接执行顺序为：先保存/应用/恢复 Fullbright 的 gamma，再执行 `RootState.tick()`（事件边沿检测和启用模块 `onTick`），随后处理 TriggerBot、受伤沿触发的 Velocity、世界时间/天气/timer 修改、BridgeAssist、AntiAFK、NoJumpDelay、JumpReset、Backtrack、消耗品、ChatSpammer。这里列的是 bridge 在 core tick 之外直接驱动的附加处理；条件均受相应模块状态和游戏数据约束。桥接 `leftClick()` 还依次执行 HitSelect、NoHitDelay、Reach 门控，清空左击计时器后调用游戏点击方法并分发攻击事件；`rightClick()` 清空右击延迟计时器后调用游戏方法。
+
+### CbBridge 字段来源与待补充项
+
+`CbBridge` 针对 CheatBreaker 1.8.9 构建 `2026.11.0` 使用硬编码混淆名，来源是该构建的本地 patch 与反编译字节码核对；构建变化时需重新验证。当前绑定 Minecraft 的 player/world/screen/settings、左右键方法，实体基类的位置和朝向、疾跑字段/方法，以及 KeyBinding 的 pressed 字段。攻击/使用键按已核对字段名绑定；前进和跳跃键通过 GameSettings 中的 KeyBinding 实例及键码扫描（W=17、SPACE=57）定位。
+
+健康、受击计时和 FPS 已有字节码研究，详见 [CB_FIELDS_MORE.md](CB_FIELDS_MORE.md)：health 可经实体中间类 `IllIIllIlIllllllllIlIlIlI` 的 `DataWatcher` 字段 `IllIlllIIIIIlIIlIIIIlIlIl`、槽位 6 读取，getter 为 `IlIlIlIllIlIlllIllIIIlIlI()`；`hurtTime` 字段为 `IllllIIIlIIIlIllIIIIIllIl`；Minecraft 的逐帧计数器为 `IlIllIIlllllIlIlIlIllIlll`。这些名称尚未接入 `CbBridge`，当前 `playerHealth()`、`playerHurtTime()`、`fps()` 仍分别返回 `20f`、`0`、`0`。待补充项还包括把这些字段安全接入；接通护甲、药水、准星目标和实体列表的 `HudSource`；验证并接入眼高/FOV 数据；以及实现 CB chat/notify。当前渲染器收到的 `HudSource` 为 `null`，所以基础 HUD 可绘制，依赖上述来源的护甲、药水、目标、ESP 和 Radar 数据不可用。
+
+### OverlayRenderer
+
+`OverlayRenderer` 由 bridge 的渲染回调驱动，使用游戏字体（CB 使用其自带字体）和 GL11 正交投影绘制。常规 HUD 控件包括水印、坐标/朝向、模块列表、药水状态、盔甲状态、目标信息、按键与鼠标 CPS；HUD 编辑器可拖动控件并右键重置布局，布局保存在 `${user.home}/.aac/hud.json`（若设置 `aac.home`，则使用该目录下的 `hud.json`）。ClickGUI 头部提供语言切换、档案切换、HUD 编辑器入口和搜索；面板也提供分类、模块开关、设置与按键绑定交互。启用 Tracers 模块且 `HudSource` 可提供目标时，渲染器投影绘制 ESP 方框/连线；Radar 通过 HUD 数据源的实体快照绘制附近目标点。HUD 编辑器复用控件渲染并显示可拖动边框。
+
 ## 热注入时序
 
 1. **Launcher → `agentmain`。** launcher 调用 `VirtualMachine.attach(pid)` 和 `loadAgent`；目标 JVM 进入 `AacAgent.agentmain`，由 `install` 执行安装。
 2. **Bootstrap → 探测 → 计划。** `appendToBootstrap` 把自包含 agent JAR 加入 bootstrap 搜索路径。`HookPlan.detectEnvironment` 根据已加载类给出环境诊断；`AacAgent.buildSpecs` 当前并列装配已知 1.8.9 候选，不按早期诊断筛选。
 3. **注册 → 重转换。** `addTransformer(transformer, true)` 启用重转换，`retransformLoaded` 只将已加载且可修改的计划目标交给 `retransformClasses`；未加载目标在加载时经过同一 transformer。随后 `GameBootstrap.attachToAgent` 发布 runtime，`agentmain` 再尝试补充自定义加载器的搜索路径。
-4. **补丁方法 → 内联分发。** 目标方法入口直接内联 `((BiConsumer) System.getProperties().get("aac.runtime")).accept("<hook>", this)`：`INVOKESTATIC System.getProperties`、`LDC "aac.runtime"`、`INVOKEVIRTUAL Properties.get`、`CHECKCAST java/util/function/BiConsumer`、`LDC "<hook>"`、`ALOAD 0`、`INVOKEINTERFACE accept`。补丁只匹配对应的类、方法名和描述符，不向目标类引入任何 AAC 类型引用，也不新增方法/字段/分支/异常表，因此既能用于 ClassFileTransformer，也能用于热 attach 的 `retransformClasses`（HotSpot 拒绝在重定义时增加方法）。
+4. **补丁方法 → 内联 JDK-only 分发。** 热注入仍以目标方法入口直接内联 `((BiConsumer) System.getProperties().get("aac.runtime")).accept("<hook>", this)` 为准：`INVOKESTATIC System.getProperties`、`LDC "aac.runtime"`、`INVOKEVIRTUAL Properties.get`、`CHECKCAST java/util/function/BiConsumer`、`LDC "<hook>"`、`ALOAD 0`、`INVOKEINTERFACE accept`。补丁只匹配对应的类、方法名和描述符，不向目标类引入任何 AAC 类型引用，也不新增方法/字段/分支/异常表，因此既能用于 ClassFileTransformer，也能用于热 attach 的 `retransformClasses`（HotSpot 拒绝在重定义时增加方法）。
 5. **内联分发 → `GameRuntime`。** `GameRuntime` 实现 `BiConsumer<String,Object>`，`"aac.runtime"` 槽位在 `retransformLoaded` 之前由 `GameBootstrap.attachToAgent()` 写入，因此补丁代码执行时该属性必然存在；`Hooks.attach` 也会把非 `BiConsumer` 对象包装成 `BiConsumer`。`Hooks` 自身的 `dispatch` 与日志缓存仍用于测试与同加载器调用。
 6. **`GameRuntime` → `CoreBridge` → `VanillaBridge` → `RootState.tick` → `ModuleManager.tick`。** 首个 tick 安装桥接器并向 core 提供 `GameApi`。随后每次 tick 经桥接进入模块管理器；只有在游戏内且已进入世界时，管理器才调用已启用的模块。
 
