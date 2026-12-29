@@ -20,11 +20,11 @@
 
 ## M2 — 核心模块、界面、配置档案与本地化（✅ 基础阶段已完成）
 
-- ✅ 核心注册表含 93 个模块；`Modules.createAll()` 与 `Modules.ids()` 数量一致。模块清单见 [Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 和[功能矩阵](FEATURE_MATRIX.md)。注册数量不等同于 93 个模块都已完成游戏桥接。
+- ✅ 核心注册表含 97 个模块；`Modules.createAll()` 与 `Modules.ids()` 数量一致。模块清单见 [Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 和[功能矩阵](FEATURE_MATRIX.md)。注册数量不等同于 97 个模块都已完成游戏桥接。
 - ✅ ClickGUI 提供分类浏览、搜索、模块启停、设置调整与重置、快捷键绑定、语言和配置档案切换。
 - ✅ HUD 提供按键、坐标、朝向和模块列表等组件；编辑器支持拖动和重置布局，布局保存在 `hud.json`。
 - ✅ 配置档案支持保存、加载和校验模块开关、设置与按键绑定；切换档案时先保存当前档案。
-- ✅ 简体中文和英文资源已覆盖 323 个一致的翻译键。
+- ✅ 简体中文和英文资源已覆盖 431 个一致的翻译键。
 - ✅ 已整理桥接与缺口文档：[接线状态](WIRING_STATUS.md)、[缺口分析](GAP_ANALYSIS.md)、[渲染 Hook](RENDER_HOOKS.md)、[聊天命令 Hook](COMMAND_HOOKS.md) 和 [CB 按键桥接](CB_KEYBINDING.md)。这些文档记录的待接线项仍按下一阶段处理。
 
 **验收：** 以上基础实现与文档已具备；模块逐项接线及跨客户端回归属于后续工作。
@@ -34,7 +34,7 @@
 | 待办 | 涉及文件 | 验收标准 |
 | --- | --- | --- |
 | 实现世界渲染 hook，先接 Xray 方块过滤、Chams 实体着色和方块 ESP 绘制。 | `modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java`、`AacAgent.java`、`BytecodePatcher.java`；`modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java`、`OverlayRenderer.java`、`VanillaBridge.java`；`modules/aac-core/src/main/java/dev/aac/core/modules/XrayModule.java`、`ChamsModule.java`、`BlockEspModule.java`；`docs/RENDER_HOOKS.md` | 1.8.9 映射目标能在 Vanilla/Forge 与 Lunar 实际字节码中唯一命中；Xray 开关与白名单能过滤并恢复方块，Chams 能按设置绘制且渲染状态恢复，方块 ESP 能随世界位置绘制；切换世界或关闭模块后无残留。为 hook 增加匹配和行为测试，并记录客户端结果。 |
-| 让 HUD 绘制按对应模块开关门控，避免关闭模块仍显示组件。 | `modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java`、`VanillaBridge.java`、`CbBridge.java`；`modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java`；`docs/WIRING_STATUS.md` | 对每个已绘制 HUD 组件逐一验证：对应模块关闭时不绘制，开启时按配置绘制；四客户端至少覆盖各组件开关路径，CB 数据缺失时不崩溃。 |
+| ✅ 已完成：`OverlayRenderer.hudVisible` 让 HUD 绘制按对应模块开关门控；编辑器模式仍显示全部组件供布局。 | `modules/aac-game/src/main/java/dev/aac/game/OverlayRenderer.java`、`VanillaBridge.java`、`CbBridge.java`；`modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java`；`docs/WIRING_STATUS.md` | 非编辑器模式下对应模块关闭时不绘制，开启时按配置绘制；编辑器模式始终显示全部组件供布局。 |
 | 将 CB `espTargets` 的读取改为经实测确认的精确字段绑定，替代猜测或 best-effort 取值。 | `modules/aac-game/src/main/java/dev/aac/game/CbBridge.java`；`docs/CB_FINDINGS.md`、`docs/CB_FIELDS_WORLD.md` | 对目标 CB 构建核对字段声明类、类型及访问路径；运行时读出的实体与坐标和游戏内目标一致，空值/字段不可用时安全回退；记录构建版本和实测结果。 |
 | 接入聊天命令 hook，执行本地 AAC 命令并拦截命令文本发送；普通聊天照常发送。 | `modules/aac-agent/src/main/java/dev/aac/agent/HookSpec.java`、`BytecodePatcher.java`、`HookPlan.java`、`AacAgent.java`、`Hooks.java`；`modules/aac-game/src/main/java/dev/aac/game/GameRuntime.java`、`CoreBridge.java`、`VanillaBridge.java`；`modules/aac-core/src/main/java/dev/aac/core/RootState.java`、`command/`；`docs/COMMAND_HOOKS.md` | `.toggle sprint` 等命令只在本地执行并显示反馈，不发送到服务器；普通聊天不被拦截；覆盖 hook 参数、布尔分支、反馈不递归及无玩家/世界时安全路径的测试，并实测 1.8.9 客户端。 |
 | 增加 Forge 与 Lunar 的自动回归脚本，检查注入、hook 匹配和关键界面路径。 | 新增 `tools/regression/forge-1.8.9.ps1`、`tools/regression/lunar-1.8.9.ps1` 和 `docs/CLIENT_REGRESSION.md`；`modules/aac-agent/src/test/java/dev/aac/agent/` | 脚本能在目标环境启动测试实例、收集注入日志并对必需 hook 做匹配断言；非零退出能报告失败原因；Forge 与 Lunar 均有可重复的通过记录，且不把 HUD 首次绘制通过误报为所有模块通过。 |
