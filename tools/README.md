@@ -137,3 +137,11 @@ java -jar modules/aac-launcher/build/libs/aac-launcher-0.1.0-SNAPSHOT.jar attach
 ```
 
 前两项分别是 agent 和 AAC 日志；游戏 stdout 中出现 `[AAC] started=true ticks=...` 表示 AAC 已启动且 tick 计数在增长。各启动脚本也会把进程 stdout 写入自身 `--log` 指定的文件（CheatBreaker 和 Lunar 默认写入临时目录）。
+
+### `verify_profiles.py`
+
+校验 `config/profiles/*.json` 中引用的模块 id 和设置 id 是否存在于 AAC 核心模块源码。脚本按 `Modules.ids()` 与 `createAll()` 的顺序关联模块，并为每个档案列出未知模块或未知设置；全部通过时返回 0，否则返回 1：
+
+```text
+python tools/verify_profiles.py
+```
