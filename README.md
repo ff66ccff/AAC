@@ -46,6 +46,8 @@ Minecraft 1.8.9 的四种环境均有冷启动（`premain`）和热 attach 通�
 
 [参考项目审计](docs/REFERENCES.md)汇总五个仓库的设计对照与许可记录，三篇专题见 [docs/refs](docs/refs/)。其余限制与计划见[已知问题](docs/KNOWN_ISSUES.md)和[路线图](docs/ROADMAP.md)。
 
+完整收尾状态、已完成/待办清单见 [项目状态](docs/STATUS.md)。
+
 ### HUD 与 ClickGUI
 
 HUD 编辑器支持 **13 个可拖动控件**。游戏中需要开启对应模块才能看到控件，编辑时可以直接预览并调整布局。坐标、准星目标等内容仍需相应的游戏数据。控件与模块的对应关系见 [HUD 控件与布局](docs/HUD_WIDGETS.md)。
