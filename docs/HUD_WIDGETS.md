@@ -4,7 +4,7 @@
 
 ## 模块门控
 
-正常游戏中，`OverlayRenderer.hudVisible` 只允许绘制对应模块已启用的控件。进入 HUD 编辑器后，`hudVisible` 放行所有控件，但预览内容仍取决于数据源和游戏状态。例如，坐标需要玩家处于游戏世界中，目标信息需要渲染器提供目标数据。
+正常游戏中，`OverlayRenderer.visibleWidgets` 使用 `HudVisibilityModel` 按模块启用状态控制控件；进入 HUD 编辑器后，模型放行全部已注册控件，但预览内容仍取决于数据源和游戏状态。例如，坐标需要玩家处于游戏世界中，目标信息需要渲染器提供目标数据。下面列出 `HudVisibilityModel.allMappings()` 中完整的 13 项控件到模块 ID 映射。
 
 | HUD 控件 ID | 门控模块 ID |
 | --- | --- |
@@ -43,7 +43,7 @@
 13. `radar` 在小地图上显示附近实体。
 14. `keystrokes` 显示键盘与鼠标按键状态。
 
-这 14 个绘制步骤中，ESP 由 `tracers` 模块独立控制，使用 `EspModel` 和 `CameraMath`。它不计入注册表的 13 个控件，也无法在编辑器中拖动。随后绘制的雷达和按键控件可能覆盖部分 ESP 内容。
+这 14 个绘制步骤中，ESP 由 `tracers` 模块独立控制，使用 `EspModel` 和 `CameraMath`。它不计入注册表的 13 个控件，也无法在编辑器中拖动。`drawEsp` 先用 `tracers.shouldDraw(...)` 筛选目标，再通过 `espVisible` 调用 `RenderCullingModel` 排除超出 64 格范围或位于相机后方/近裁剪面以内的目标，最后由 `EspModel.projectBox(...)` 检查投影结果。随后绘制的雷达和按键控件可能覆盖部分 ESP 内容。
 
 ## 控件清单
 
@@ -59,7 +59,7 @@
 | `target_info` (`TARGET_INFO`) | `(0, 4)`，登记为上方居中；渲染器动态水平居中 | `120×28` | `TargetInfoModel`；框宽为最长行宽加 14，高为行数乘 10 再加 8 | `target_indicator` 门控；无目标时游戏内不画内容，编辑器仍绕过模块门控 | `hud.widget.target_info`（资源未定义）；`module.target_indicator.name` / `.desc` |
 | `radar` (`RADAR`) | `(-4, -68)` 相对右下 | `64×64` | `RadarModel` 的 `blip` / `blipPosition` 静态几何方法 | `radar` 门控 | `hud.widget.radar`（资源未定义）；`module.radar.name` / `.desc` |
 | `keystrokes` (`KEYSTROKES`) | `(4, -80)` 相对左下 | `56×74` | `KeystrokesModel`；显示 WASD、空格、鼠标按键及 CPS | `keystrokes` 门控；这里使用渲染器自己的 `KeystrokesModel` 实例 | `hud.widget.keystrokes`（资源未定义）；`module.keystrokes.name` / `.desc` |
-| `clock` (`CLOCK`) | `(140, 20)`，左上 `TOP_LEFT` | `48×12` | `clockText(System.currentTimeMillis())` 通过 `HudFormats.formatClock` 按系统默认时区显示 `HH:mm` | `clock`（`ClockModule`）控制开关，渲染器未调用 `ClockModule.line` | `hud.widget.clock`、`module.clock.name` / `.desc` |
+| `clock` (`CLOCK`) | `(140, 20)`，左上 `TOP_LEFT` | `48×12` | `clockText(..., clock)` 用 `HudClockModel` 格式化：`24H` 显示 24 小时制并带秒，`12H` 显示 12 小时制并带秒，`INTERVAL` 显示 `HH:mm`；时区取系统默认时区 | `clock`（`ClockModule`）控制开关并提供格式模式；渲染器不调用 `ClockModule.line`，也不采用模块的 `timezone` 设置 | `hud.widget.clock`、`module.clock.name` / `.desc` |
 | `compass` (`COMPASS`) | `(4, 52)`，左上 `TOP_LEFT` | `64×12` | `HudFormats.direction(game.yaw())` 将玩家偏航角转换为八个方位之一 | `compass`（`CompassModule`）控制开关，渲染器未调用 `header` 或 `marker` | `hud.widget.compass`、`module.compass.name` / `.desc` |
 | `reach_display` (`REACH_DISPLAY`) | `(140, 36)`，左上 `TOP_LEFT` | `72×12` | `ReachDisplayModule.line(System.nanoTime())` 读取 `onAttack` 记录的最近攻击距离，可附带距今秒数 | `reach_display`（`ReachDisplayModule`） | `hud.widget.reach_display`、`module.reach_display.name` / `.desc` |
 | `duel_info` (`DUEL_INFO`) | `(140, 52)`，左上 `TOP_LEFT` | `120×38` | `DuelInfoModule.lines()` 读取 `DuelInfoModel` 中的双方名称，按 `show_health` 设置显示双方血量 | `duel_info`（`DuelInfoModule`） | `hud.widget.duel_info`、`module.duel_info.name` / `.desc` |
@@ -124,6 +124,9 @@
 - `PotionTimingModel` 以 `(效果名, amplifier)` 为键，用毫秒绝对过期时间追踪最多 16 种效果。`add(name, amplifier, nowMillis, durationTicks)` 添加或延长效果（非正时长会移除该键）；`remainingTicks(...)` 返回向上取整的剩余 tick 数，缺失或过期时为 0；`lines(nowMillis, showDuration)` 清理过期项并按名称/等级排序生成文本行；`formatDuration(remainingMillis)` 格式化为 `分:秒`；另有按名称移除的 `remove`、`clear` 和 `size`。它是独立的计时/格式化模型。
 - `NametagScaleModel` 根据实体距离计算名称标签比例和透明度。默认比例范围为 0.5–1.5、距离范围为 4–32；`setRange` 与 `setDistances` 会限制并排序端点，`scale(distance)` 在距离范围内线性插值（近处取最大比例，远处取最小比例），`alpha(distance, farFadeStart, farFadeEnd)` 返回 0–255 的远距离淡出透明度。
 - `HudSnapshot` 是可变的 HUD 数据快照，公开坐标、朝向、FPS、生命值、目标信息，以及启用模块、盔甲和药水文本列表。`setPosition` 更新坐标；`coordsLine`、`directionLine`、`fpsLine` 使用 `HudFormats` 格式化单项；`toLines(includeCoords, includeFps)` 按选项生成不可修改的显示行列表。它提供数据整理能力，不代表 OverlayRenderer 当前通过该类绘制所有控件。
+- `HudVisibilityModel` 以不可修改的映射表维护 13 个 HUD 控件 ID 与门控模块 ID 的对应关系，并提供 `moduleFor`、`visible` 和 `allMappings` 查询。`OverlayRenderer.visibleWidgets` 使用 `visible` 统一生成控件可见性判断；模块关闭时隐藏控件，编辑器模式则显示所有已注册控件。
+- `HudClockModel` 可设置 12 小时制或 24 小时制、是否显示秒数，以及固定 UTC 偏移。`OverlayRenderer.clockText` 根据 `ClockModule` 的 `mode` 设置格式选项，并传入系统默认时区在该时刻的 UTC 偏移；因此 `24H` 为 `HH:mm:ss`，`12H` 为带 AM/PM 的 12 小时格式，`INTERVAL` 为 `HH:mm`。`ClockModule` 自身的 `timezone` 文本设置目前没有被渲染器采用。
+- `RenderCullingModel` 提供距离范围和相机前方判断。`OverlayRenderer.espVisible` 在 `drawEsp` 中调用它，剔除超过 `ESP_RANGE`（64 格）或不在相机前方/近裁剪面以外的实体；之后仍由 `EspModel.projectBox` 判断投影框是否有效。
 
 ## 新增 HUD 控件
 
