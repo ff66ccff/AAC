@@ -1,8 +1,8 @@
 package dev.aac.agent;
 
 /**
- * One bytecode edit: when {@code methodName + descriptor} executes at {@code point}, call
- * the static hook. Argument loads are JVM local-variable slots loaded as objects (for the
+ * One bytecode edit: when {@code methodName + descriptor} executes at {@code point}, dispatch
+ * the hook inline. Argument loads are JVM local-variable slots loaded as objects (for the
  * receiver use slot 0). All hooks take {@code (Ljava/lang/Object;...)V} or
  * {@code (Ljava/lang/Object;...)Z} so no game types leak into the agent's signatures.
  */
@@ -21,6 +21,8 @@ public final class HookSpec {
     public final boolean chatSend;
     /** Property holding the entry decision Function, or null for a BiConsumer notification. */
     public final String cancelFunctionKey;
+    /** Property holding the BiConsumer, or null for a cancellation decision. */
+    public final String notificationKey;
 
     public HookSpec(String owner, String methodName, String descriptor, Point point,
                     String hookName, String hookDescriptor, int[] objectArgs, boolean returnsBoolean) {
@@ -39,6 +41,7 @@ public final class HookSpec {
         this.objectArgs = objectArgs == null ? new int[0] : objectArgs;
         this.returnsBoolean = returnsBoolean;
         this.cancelFunctionKey = cancelFunctionKey;
+        this.notificationKey = cancelFunctionKey == null ? Hooks.notificationKey(hookName) : null;
         this.chatSend = Hooks.CHAT_KEY.equals(cancelFunctionKey);
     }
 

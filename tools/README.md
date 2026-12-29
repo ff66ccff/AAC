@@ -29,10 +29,13 @@
 ```powershell
 python tools/bench_core.py
 python tools/bench_core.py 50000
+python tools/bench_core.py --iterations 50000
 python tools/bench_core.py --gradle
+python tools/bench_core.py --output tools/bench/baseline.json
+python tools/bench_core.py --baseline tools/bench/baseline.json --threshold 20
 ```
 
-位置参数指定模块 tick 的测量次数（默认 20,000）；`--gradle` 会先运行 `:aac-core:classes :aac-api:classes`。不传该选项时，缺少编译输出会提示先运行 Gradle，不会自动构建。此工具是参考用微基准，并非 JMH；方法说明和实测记录见 [BENCHMARKS.md](../docs/BENCHMARKS.md)。
+位置参数和 `--iterations N` 都指定模块 tick 的测量次数（默认 20,000），两者不能同时使用。`--output FILE` 保存含时间戳、环境和各指标的 JSON；`--baseline FILE` 对比之前保存的 JSON，并输出 `nsPerOp` 变化百分比。变化超过 `--threshold` 百分比（默认 20%）时发出警告并以状态码 `1` 退出。`--gradle` 会先运行 `:aac-core:classes :aac-api:classes`。不传该选项时，缺少编译输出会提示先运行 Gradle，不会自动构建。默认标准输出仍是每项一行 JSON。此工具是参考用微基准，并非 JMH；方法说明和实测记录见 [BENCHMARKS.md](../docs/BENCHMARKS.md)。
 
 ### `tools/mcclasspath.py`
 
@@ -222,7 +225,7 @@ powershell -ExecutionPolicy Bypass -File tools/regression/lunar-1.8.9.ps1 -SkipB
 
 ### `tools/check_all.py`
 
-依次运行 `verify_profiles.py`、`check_i18n.py`、`check_links.py`、`check_docs.py`、轻量 Java 源码静态检查，以及 agent JAR 校验。若 `modules/aac-agent/build/libs/aac-agent.jar` 存在，会运行 `verify_agent_jar.py`；若不存在则记为 `SKIP` 并提示先构建 `:aac-agent:shadowJar`。静态检查会报告 `modules/aac-core/src/main/java` 中含非 ASCII 字符的文件与行号（最多 20 条，作为警告），检查 `Modules.ids()` 无重复 ID，并按 `ModulesTest.SPEC` 核对 `createAll()` 模块构造顺序、模块 ID、`ids()` 顺序和各模块源码中的类别。默认跳过 Gradle 测试。
+依次检查 `tools/` 下所有 `.py` 文件的 Python 语法，然后运行 `verify_profiles.py`、`check_i18n.py`、`check_links.py`、`check_docs.py`、轻量 Java 源码静态检查，以及 agent JAR 校验。Python 语法检查使用当前 Python 解释器，不检查 `.ps1` 文件。若 `modules/aac-agent/build/libs/aac-agent.jar` 存在，会运行 `verify_agent_jar.py`；若不存在则记为 `SKIP` 并提示先构建 `:aac-agent:shadowJar`。静态检查会报告 `modules/aac-core/src/main/java` 中含非 ASCII 字符的文件与行号（最多 20 条，作为警告），检查 `Modules.ids()` 无重复 ID，并按 `ModulesTest.SPEC` 核对 `createAll()` 模块构造顺序、模块 ID、`ids()` 顺序和各模块源码中的类别。默认跳过 Gradle 测试。
 
 用法：
 
@@ -292,3 +295,16 @@ python tools/attach_agent.py --pid <PID> --jar <agent.jar> --args "optional-agen
 `Attach.java` 底层执行 `VirtualMachine.attach(pid).loadAgent(jar, args)`，成功或失败时都会打印消息和退出码。JDK 17 可以 attach 同用户权限下的 JDK 8 或 JDK 17 目标进程；JDK 8 需使用完整 JDK 并提供 `tools.jar`，JDK 17 则自带 `jdk.attach`。也可用 `--java` 和 `--javac` 覆盖默认路径。
 
 失败时先确认目标 PID 仍在运行、agent JAR 已通过 `.gradlew.bat :aac-agent:shadowJar` 生成，以及当前命令使用的是完整 JDK。`Unable to open socket file` 或权限错误通常表示 attach 者与目标进程不是同一用户；`AttachNotSupportedException` 则需确认 PID 对应 Java 客户端且进程尚未退出。
+
+### `tools/scan_detection.py`
+
+扫描 agent JAR 中的类路径、class 文件 ASCII 字符串常量和 manifest，并可用 `--source` 额外扫描 `aac-agent` 与 `aac-game` 的 Java 主源码。结果按 property keys、class paths、log strings、manifest attrs 分类；已知明文属性键标为“需处理”，其余明显特征标为“已接受风险”。默认是报告模式，发现特征仍返回 `0`；`--strict` 在发现明文 AAC 属性键时返回 `1`，读取错误或 JAR 不存在返回 `2`。源码模式不替代 JAR 扫描，仍要求目标 JAR 存在。
+
+```powershell
+python tools/scan_detection.py
+python tools/scan_detection.py --source
+python tools/scan_detection.py --jar <aac-agent.jar> --json
+python tools/scan_detection.py --strict
+```
+
+默认 JAR 为 `modules/aac-agent/build/libs/aac-agent.jar`；若缺失，先运行 `.\gradlew.bat :aac-agent:shadowJar`。当前产物仍包含 `aac.runtime` 等明文属性键，因此 `--strict` 会按设计报告 FAIL/退出码 `1`；这属于待处理风险记录，不表示普通报告扫描失败。类路径、日志标记和 agent manifest 属性按审计记录列为已接受的可观察风险。该脚本是明显标记清单，不证明产物没有其他可检测面。

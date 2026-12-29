@@ -12,7 +12,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Applies {@link HookSpec}s with {@code COMPUTE_MAXS}. Entry decisions supply their own
+ * Applies {@link HookSpec}s with {@code COMPUTE_MAXS}. Guarded entry hooks supply their own
  * handler and branch frames, preserving the host's frames and class schema for hot
  * {@code retransformClasses}.
  *
@@ -20,14 +20,16 @@ import java.util.List;
  * is inlined using a BiConsumer for notifications or a Function for decisions, using
  * only JDK types visible to every class loader. This keeps hooks working when
  * the host uses a self-first class loader that hides or caches foreign classes (Lunar's
- * Genesis loader bakes classes). The agent always publishes a runtime (or a no-op) under
- * {@code aac.runtime} before any patched class can run.</p>
+ * Genesis loader bakes classes). Ordinary notifications require {@code aac.runtime}.
+ * Packet notifications use independent, optional listeners.</p>
  */
 public final class BytecodePatcher {
     /** Property keys double as patch markers in class files. */
     public static final String RUNTIME_KEY = Hooks.RUNTIME_KEY;
     public static final String CHAT_KEY = Hooks.CHAT_KEY;
     public static final String BLOCK_CANCEL_KEY = Hooks.BLOCK_CANCEL_KEY;
+    public static final String PACKET_SEND_KEY = Hooks.PACKET_SEND_KEY;
+    public static final String PACKET_RECEIVE_KEY = Hooks.PACKET_RECEIVE_KEY;
     private static final String BICONSUMER = "java/util/function/BiConsumer";
     private static final String FUNCTION = "java/util/function/Function";
 
@@ -36,7 +38,8 @@ public final class BytecodePatcher {
     public static boolean isPatched(byte[] bytes) {
         if (bytes == null || bytes.length == 0) return false;
         return containsAscii(bytes, RUNTIME_KEY) || containsAscii(bytes, CHAT_KEY)
-                || containsAscii(bytes, BLOCK_CANCEL_KEY);
+                || containsAscii(bytes, BLOCK_CANCEL_KEY) || containsAscii(bytes, PACKET_SEND_KEY)
+                || containsAscii(bytes, PACKET_RECEIVE_KEY);
     }
 
     private static boolean containsAscii(byte[] bytes, String needle) {
@@ -85,8 +88,10 @@ public final class BytecodePatcher {
                     public void visitCode() {
                         super.visitCode();
                         for (HookSpec h : hooks) {
+                            if (h.point != HookSpec.Point.ENTRY) continue;
                             if (h.cancelFunctionKey != null) emitDecision(h);
-                            else if (h.point == HookSpec.Point.ENTRY) emit(h);
+                            else if (RUNTIME_KEY.equals(h.notificationKey)) emit(h);
+                            else emitOptionalNotification(h);
                         }
                     }
 
@@ -109,7 +114,35 @@ public final class BytecodePatcher {
                     }
 
                     private void emit(HookSpec h) {
-                        loadProperty(RUNTIME_KEY);
+                        loadProperty(h.notificationKey);
+                        emitAccept(h);
+                    }
+
+                    // Packet listeners may be absent throughout the connection. Guard only the
+                    // injected entry call so exceptions from the original method still propagate.
+                    private void emitOptionalNotification(HookSpec h) {
+                        Label start = new Label();
+                        Label end = new Label();
+                        Label discard = new Label();
+                        Label proceed = new Label();
+                        super.visitTryCatchBlock(start, end, discard, "java/lang/Throwable");
+                        super.visitLabel(start);
+                        loadProperty(h.notificationKey);
+                        super.visitInsn(Opcodes.DUP);
+                        super.visitTypeInsn(Opcodes.INSTANCEOF, BICONSUMER);
+                        super.visitJumpInsn(Opcodes.IFEQ, discard);
+                        emitAccept(h);
+                        super.visitLabel(end);
+                        super.visitJumpInsn(Opcodes.GOTO, proceed);
+                        // Both an unusable property and a caught Throwable leave one object.
+                        super.visitLabel(discard);
+                        super.visitFrame(Opcodes.F_SAME1, 0, null, 1, new Object[]{"java/lang/Object"});
+                        super.visitInsn(Opcodes.POP);
+                        super.visitLabel(proceed);
+                        super.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
+                    }
+
+                    private void emitAccept(HookSpec h) {
                         super.visitTypeInsn(Opcodes.CHECKCAST, BICONSUMER);
                         super.visitLdcInsn(h.hookName);
                         if (h.objectArgs.length > 0) {

@@ -134,7 +134,7 @@ PowerShell 可用 `Select-String -Path "$env:USERPROFILE\.aac\logs\aac.log" -Pat
 | `cbprobe post mc=...` | `RootState.get().start()` 返回后，记录 `cb bridge installed` 之前 | 若还在主菜单，通常会看到 `cbprobe no player yet`。若已有玩家，这一轮也会列出玩家字段。 |
 | `cbprobe tick mc=...` | 开启探针后首次满足 `!probedInTick && player() != null` 的客户端 tick，在 `RootState.get().tick()` 之前 | 调用前就将 `probedInTick` 设为 `true`。安装阶段不消耗这次机会。同一桥接实例只执行一轮 tick 探测，切换世界不会重置。 |
 
-每轮先用 `cbprobe mc` 列出 Minecraft 声明的字段和类型。`cbprobe mcv` 显示可读取的非空对象的运行时类，跳过基本类型和字符串。`cbprobe mcv-entityfield` 只说明该对象中有声明类型为 `CB_ENTITY` 的字段。玩家为空时，本轮到 `cbprobe no player yet` 为止。
+只看探针输出时可用 `findstr /C:"cbprobe"`（PowerShell 用 `Select-String -Pattern 'cbprobe'`）过滤。预期在进入世界且首次有玩家的 tick 看到 `cbprobe tick mc=...`、Minecraft 字段 `cbprobe mc ...`，以及当前非空对象的 `cbprobe mcv ...`；对象含声明类型为 `CB_ENTITY` 的字段时还会有 `cbprobe mcv-entityfield ...`。这些行是字段位置和类型候选，不包含候选字段当前值，也不证明它就是准星结果。主菜单可能只有 `cbprobe no player yet`，空字段不会产生 `mcv` 行。探针的 tick 轮次每个桥接实例只执行一次。
 
 有玩家时，从 `cbprobe player class=` 开始看。`cbprobe pf` 列出玩家及父类字段，`cbprobe childf` 列出子对象中的数组和集合等字段。核对背包数组看 `len=`，核对药水 Map 大小看 `pf` 的 `size=`。`cbprobe map field holder=... type=... value=...` 单独给出药水 Map 的声明类、声明类型和实际类型或 `null`。探针不会调用装备或药水的 getter。
 
@@ -147,6 +147,8 @@ PowerShell 可用 `Select-String -Path "$env:USERPROFILE\.aac\logs\aac.log" -Pat
 | Minecraft `IlIIIlIlIllIllIllIIllIlIl` | 玩家 `IlllllIIlIIIlllIIIllIIIII`、世界 `IllIIIIIIllllIlIIIIIllIIl`、界面 `IllIIlIIllIIlIlIIllIlIIll` | `player`、`world`、`screen` 分别对应这三个字段。界面类型为 `IlIIIllIlIIIlIIIlIIIlllIl`。`inWorld()` 要求玩家和世界同时非空。 |
 | Minecraft 设置与 FPS | 设置 `IlIIIllIIIlllIllIlIIIIlIl`、帧率 `IlIllIIlllllIlIlIlIllIlll` | `fps` 只检查帧率字段。用 `mcv` 核对设置对象的运行时类。 |
 | Minecraft 点击方法 | 左击 `IlllllIIlIIIlllIIIllIIIII()V`、右击 `IlllIlIIIlIIllIIllIllIllI()V` | `click` 只检查左击方法。 |
+| Minecraft 准星目标 | 准星结果 `IlIIllIIlllIlllIllllllIlI`（`IlIIIIIlllllIIIIIllIIIllI`）；其中 Entity 字段 `IllIIlIlIlllIllIlIlllIlll` | `CbBridge` 先按精确名称和类型绑定；失败时 best-effort 扫描对象字段，候选唯一才绑定，歧义则无目标。进入世界后分别对准空气、方块和实体，核对 `hasTarget()`、`targetName()`、`targetHealth()` 与 `targetDistance()`，并检查切换目标/离开世界后不残留；探针候选日志本身不能代替值变化核对。详见[准星目标字段分析](CB_TARGET_FIELDS.md)。 |
+| CB 聊天发送 hook | owner `IlllIIIIlllIIIllllIIlIllI`，method `IllIIIIllIIlIIIllIIllIlll`，descriptor `(Ljava/lang/String;)V` | `HookPlan.cheatbreakerChat1889()` 设为 `ENTRY`、`chatSend`，参数槽为 1；`AacAgent.buildSpecs()` 将该 target 加入 CB 规格。更新后确认 agent 日志中该 owner 被 patched，随后在游戏内分别发送本地命令和普通聊天核对拦截/放行。详见[聊天发送 hook 调查](CB_CHAT_HOOK.md)。 |
 | GameSettings `IllIlIlIlIllIlllIIIlIlIll` | 攻击 `IlIIIlIlIIlllIllIlIIIIllI`、使用 `IlIIIllIIIllIlllIlIIIIIlI`、前进 `IlIllIIIllIIlIIllIllIIIIl`、跳跃 `IlIIlllIIIllIlIIIllIIIlII` | `bindKeys()` 按字段名查找四个动作。`keys=true/true` 依次只表示找到攻击和前进字段。 |
 | KeyBinding `IlIlIIlllIlIIllIlIllIIlII` | 按住状态 `IllllIIlIIIlllllIIIlIlIlI`（`boolean`）、当前键码 `IlIIIlIllIlIlIlIlIIIIIIll()I` | 只有找不到跳跃字段时才调用 `bindMovementKeys()`，尝试按 17、57 补齐缺失的前进、跳跃字段。 |
 | Entity `IllIllIIllllIllIIlIllllIl` | X `IlIIIlIlIIlllIllIlIIIIllI`、Y `IlllllIIllIIllIIIIIllIIIl`、Z `IllllIlIlIIlIIlIlllIIIIIl`（`double`），yaw `IlIlIIIIlIIIIIllllIlIIIII`、pitch `IlIIIlllIIlllIllllIIllIlI`（`float`） | `pos` 和 `yaw` 只检查 X 和 yaw。移动并转动视角，逐项核对五个读数。 |
@@ -171,10 +173,10 @@ PowerShell 可用 `Select-String -Path "$env:USERPROFILE\.aac\logs\aac.log" -Pat
 
 逐件穿脱护甲，核对 HUD 的槽位、名称和剩余耐久。施加已知药水效果，核对名称、等级和倒计时，再清除效果，确认对应条目消失。
 
-### 已知未接入项
+### 目标字段与聊天 hook 核对
 
-- **准星目标信息**　CB 尚未确认 `hitResult`。`hasTarget()` 固定返回 `false`，`targetName()` 返回 `null`，`targetHealth()` 返回 `-1.0`。实体列表无法判断准星命中了谁。按[准星目标探测方案](CB_TARGET_FIELDS.md)进世界分别对准空处、方块和实体，比较候选字段。
-- **聊天命令 hook**　`cheatbreaker1889()` 只挂接 tick 和渲染循环。CB 的聊天发送入口尚未确认，`CbBridge.chat(String)` 也是空实现。本地聊天命令及拦截行为未验证，详见[聊天发送 hook 调查](CB_CHAT_HOOK.md)。
+- **准星目标字段**　`CbBridge` 已提供 `hasTarget()`、`targetName()`、`targetHealth()` 和 `targetDistance()`。前两者复用 `currentTarget()`；目标字段优先精确绑定，失败时才扫描，候选不唯一则按无目标处理。执行上方表格的进世界核对，并按[准星目标字段分析](CB_TARGET_FIELDS.md)理解 `-Daac.cbprobe=true` 输出的范围。
+- **聊天发送 hook**　`cheatbreaker1889()` 提供 tick 与渲染 hook，`cheatbreakerChat1889()` 单独提供聊天发送入口；`AacAgent.buildSpecs()` 将两者都加入 CB 规格。需按上方表格核对 patched 日志与游戏内本地命令/普通聊天行为；`CbBridge.chat(String)` 为空实现不代表 agent 的 `chatSend` hook 未配置。
 
 ## 6. 常见问题
 

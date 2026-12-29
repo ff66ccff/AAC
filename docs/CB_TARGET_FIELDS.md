@@ -6,7 +6,7 @@
 
 对已知 Minecraft 类 `IlIIIlIlIllIllIllIIllIlIl` 的 `runTick()`（`IlIIlIllIlIIIlIlIlllllIlI()V`）及 `runGameLoop()`（`IlIIlIIIllIIIlIlIllIIllIIlI()V`）检查后，**尚不能从这两个方法静态确认准星 hit-result 字段、hit-result 类型的 `entityHit` 字段或 `typeOfHit` 枚举字段**。本次可见的 `runTick()` 指令主要执行输入、世界/实体更新和 tick 计数；目标相关字段访问没有在可核对证据中出现。Minecraft 类中虽然有多个其他自定义对象字段，不能仅凭类型或名字猜作 `objectMouseOver`。
 
-因此下表中的 hit-result 成员均标注“需运行时验证”。现有 `CbBridge` 可以先复用已核实的 Entity 名称及位置读取路径；从 hit-result 取出的对象应额外确认其类型确为目标实体，并通过 `f_()` 取得显示名。距离建议按玩家与目标实体坐标的三维欧氏距离计算。若要恢复精确的混淆字段名，按下文探测方案在游戏内读取真实准星对象并打印结构信息。
+上表是对 tick 与渲染循环的静态检查；左右键处理方法另有可核实证据，见文末「实现状态」。`CbBridge` 先按已确认的准星结果字段和 Entity 字段绑定，失败时再 best-effort 扫描。运行时字段探针只列候选结构，不会单独证明当前准星命中状态。
 
 ## 静态证据
 
@@ -33,11 +33,11 @@ javap -p -c -classpath $root IllIIllIlIllllllllIlIlIlI
 
 | 信息 | 建议路径 | 已有静态依据 / 待核对项 |
 | --- | --- | --- |
-| 当前准星结果 | 反射读取 Minecraft 上经运行时探测确认的 hit-result 字段；为空时无目标。 | 字段名和描述符需运行时验证。先打印 MC 声明字段的名称、类型，以及每帧结果对象的实际类名。 |
+| 当前准星结果 | 反射读取准星结果字段；为空时无目标。 | 2026.11.0 精确字段及类型见文末映射表；绑定失败时会扫描候选。 |
 | 命中实体 | 从结果对象上经运行时确认的 Entity-typed 字段读取对象；只在命中类型对应实体命中时返回。 | `entityHit` 字段名及 `typeOfHit` 的枚举名/常量需运行时验证；不要把方块命中误认为实体目标。 |
 | 目标名称 | 将命中对象传给已绑定的 Entity 无参 `f_(): String`（`mGetEntityName`）。 | 现有 `CbBridge.bind()` 已按此名称绑定；仓库 `CB_WORLD_ENTITIES.md` 记录该方法为实体显示名。空值应有安全回退。 |
 | 距离 | 对目标和本地玩家读取 `fPosX/fPosY/fPosZ`，计算 `sqrt(dx*dx + dy*dy + dz*dz)`。 | Entity 坐标字段已在 `CbBridge` 绑定，并在 ESP 遍历中采用相同三维距离公式。距离语义（眼位置或实体位置）可按 HUD/API 约定决定；默认实体位置到实体位置。 |
-| `hasTarget()` / `targetName()` | 两者复用一个内部 `currentTarget()` 解析结果，避免字段读取/命中类型逻辑分叉；目标实体非空且属于实体命中时返回 true/name。 | 现状两方法返回空/false；本任务不修改源码，仅给出接线建议。 |
+| `hasTarget()` / `targetName()` | 两者复用 `currentTarget()`；有效目标为 true，并通过 `f_()` 取名。 | 当前实现已接入；无目标时 `hasTarget()` 为 `false`、`targetName()` 为空串。 |
 
 ## 运行时探测方案
 
@@ -49,15 +49,16 @@ javap -p -c -classpath $root IllIIllIlIllllllllIlIlIlI
 
 ## 运行时探测状态
 
-`CbBridge.probeFields()` 已补充 Minecraft 顶层字段探测。仅在 JVM 参数包含 `-Daac.cbprobe=true` 时，探测调用才会输出 `cbprobe mc` 字段信息、非原始且非 `String` 字段当前非空值的运行时类（`cbprobe mcv`），以及这些候选对象中声明类型为 Entity 的字段位置（`cbprobe mcv-entityfield`）；探测会在安装阶段运行，并在参数开启时于首次 tick 再运行一次。这些输出用于缩小候选范围；它们尚未确认哪个字段就是准星 hit-result，也没有确认候选 Entity 字段在不同瞄准情形下的实际值。
+`CbBridge.probeFields()` 仅在 JVM 参数包含 `-Daac.cbprobe=true` 时输出诊断信息：`cbprobe mc` 是 Minecraft 声明字段及类型；`cbprobe mcv` 是当前非空、非基本类型且非 `String` 字段值的运行时类；`cbprobe mcv-entityfield` 是这些对象中声明类型名等于 CB Entity 类名的字段位置。探测在 install、post 阶段调用，并在首次有玩家的 tick 再调用一次。它不输出这些字段的当前值，也不直接判定准星命中。
 
-主菜单时通常没有正在运行的世界，`objectMouseOver` 一类准星结果对象可能为空，因此启动时没有对应 `mcv`/`mcv-entityfield` 输出并不能排除该对象。进入世界并让准星更新后，查看 `aac.log` 中的 `cbprobe mcv-entityfield` 行，按其前缀定位持有 Entity 字段的 MC 对象候选；再在无目标、指向方块、指向实体时检查候选对象及其字段值，确认实际 hit-result 与命中实体的对应关系。当前日志只列候选字段位置，不应据此直接填写未经验证的混淆字段名或命中类型枚举名。
+在游戏 JVM 参数中加入 `-Daac.cbprobe=true`，进入世界并让客户端运行 tick；在 `%USERPROFILE%\.aac\logs\aac.log`（或 `-Daac.home` 指定目录的 `logs\aac.log`）筛选 `cbprobe`。预期可见 `cbprobe tick mc=<Minecraft类名>`，随后有 `cbprobe mc ...`；非空对象对应 `cbprobe mcv ...`，其含 Entity 字段时会有 `cbprobe mcv-entityfield ...`。主菜单或对象为空时缺少后两类行是正常的。逐次瞄准空气、方块、实体并检查候选字段的实际变化；现有探针日志自身不打印候选字段值，因此需用调试器/临时诊断读取值。不能只凭候选行认定 hit-result。
 
-后续在 `CbBridge` 实现 `target()` / `hasTarget()` 时，按以下步骤验收：
+当前 `CbBridge` 的 best-effort 实现与游戏内核对步骤如下：
 
 1. 在世界中分别将准星对准空气、方块和实体，记录候选对象及其字段值变化；确认哪个结果对象对应当前准星，并确认只有实体命中状态会提供目标 Entity。由此核实字段名、类型和命中判定，不以字段顺序或单次快照推断。
-2. 让 `target()` 从同一处解析当前准星结果：无实体命中（包括空气、方块、世界或玩家尚未就绪）时返回空；命中实体时返回该实体。`hasTarget()` 与该解析结果保持一致，空结果为 `false`，有效实体目标为 `true`。
-3. 在游戏内逐项验证上述三种准星状态，并检查切换目标、离开世界或返回主菜单后不会残留上一目标。确认 `hasTarget()` 与 `target()` 的空/非空结果一致后，再将实测字段和命中判定补入本文静态证据表；字段名和枚举值仅记录实测结果。
+2. `currentTarget()` 要求玩家和世界均非空；读取当前结果及其 Entity 字段，排除 null、非 Entity 值和本地玩家自身。读取异常或结果运行时类型变化时返回无目标；类型变化会清除缓存以便后续重扫。
+3. `ensureTargetBinding()` 首先按精确字段名绑定 Minecraft 的准星结果字段和结果类中的 Entity 字段，并校验两者均为实例字段及 Entity 类型兼容。精确绑定失败时，扫描 Minecraft 与父类的非静态对象字段；对非空对象按运行时类、空对象按声明类检查 Entity 类型字段。优先保留含枚举实例字段的候选；候选唯一才绑定，歧义或无候选时返回无目标，每秒最多重试一次。扫描不依赖枚举常量顺序。
+4. 进入世界后用 `-Daac.cbprobe=true` 启动，按上文过滤 `cbprobe` 日志，并分别瞄准空气、方块、不同实体，再移开准星、退出世界或回主菜单。核对 `hasTarget()`、名称、生命值和距离的变化；距离是双方实体坐标的三维欧氏距离。源码层面的空值回退为：名称空串、生命值 `-1`、距离 `0.0`、`hasTarget()` 为 `false`。
 
 ## 实现状态
 
@@ -80,4 +81,4 @@ javap -p -c -classpath $root IllIIllIlIllllllllIlIlIlI
 
 ### 验证范围
 
-`CbBridgeTargetBindingTest` 用纯 Java 伪对象覆盖精确绑定、按声明类型和运行时类型扫描、候选冲突、空值与自身过滤、目标切换、退出世界及属性读取。仍需进入游戏验证。可开启 `-Daac.cbprobe=true` 核对字段，依次瞄准空气、方块、不同实体，再退出世界。检查只有实体命中时出现目标，名称、生命值和距离随目标更新，移开准星或回到主菜单后不残留上一个目标。
+`CbBridgeTargetBindingTest` 用纯 Java 伪对象覆盖精确绑定、按声明类型和运行时类型扫描、候选冲突、空值与自身过滤、目标切换、退出世界及属性读取。仍需进入游戏验证实际补丁上的候选字段对应关系及 HUD 表现。使用 `-Daac.cbprobe=true` 时按上述过滤步骤查看日志；源码单测不能替代游戏内瞄准状态核对。

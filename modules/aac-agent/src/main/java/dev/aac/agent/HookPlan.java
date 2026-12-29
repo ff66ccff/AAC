@@ -44,6 +44,10 @@ public final class HookPlan {
             return new Target(owner, method, descriptor, point, hook, argumentSlot);
         }
 
+        private Target beforeReturn(String hook) {
+            return new Target(owner, method, descriptor, HookSpec.Point.BEFORE_RETURN, hook, argumentSlot);
+        }
+
         public String toString() {
             return key() + " -> " + hook;
         }
@@ -154,10 +158,10 @@ public final class HookPlan {
         return named1889(namespace, "net/minecraft/client/gui/GuiScreen", "drawScreen", "(IIF)V", Hooks.GUI_RENDER);
     }
 
-    /** World renderer entry hooks for 1.8.9 vanilla, Forge and named runtimes. */
+    /** World renderer hooks for 1.8.9 vanilla, Forge and named runtimes. */
     public static List<Target> worldRender1889(Namespace namespace) {
         List<Target> out = new ArrayList<>();
-        Target block = worldTarget(namespace,
+        Target block = entryTarget(namespace,
                 "net/minecraft/client/renderer/BlockRendererDispatcher", "renderBlock",
                 "(Lnet/minecraft/block/state/IBlockState;Lnet/minecraft/util/BlockPos;Lnet/minecraft/world/IBlockAccess;Lnet/minecraft/client/renderer/WorldRenderer;)Z",
                 "(Lalz;Lcj;Ladq;Lbfd;)Z", Hooks.RENDER_BLOCK);
@@ -166,16 +170,32 @@ public final class HookPlan {
             out.add(block.withHook(Hooks.RENDER_BLOCK_POS, 2));
             out.add(block.withHook(Hooks.RENDER_BLOCK_CANCEL, 1));
         }
-        Target entity = worldTarget(namespace,
+        Target entity = entryTarget(namespace,
                 "net/minecraft/client/renderer/entity/RenderManager", "doRenderEntity",
                 "(Lnet/minecraft/entity/Entity;DDDFFZ)Z",
                 "(Lpk;DDDFFZ)Z", Hooks.RENDER_ENTITY);
-        if (entity != null) out.add(entity);
+        if (entity != null) {
+            out.add(entity);
+            out.add(entity.beforeReturn(Hooks.RENDER_ENTITY_RETURN));
+        }
         return out;
     }
 
-    /** Resolve the method once for all hooks sharing the same entry point. */
-    private static Target worldTarget(Namespace namespace, String mcpOwner, String mcpMethod,
+    /** Single-argument send and inbound play chat. Both pass the packet in slot 1. */
+    public static List<Target> network1889(Namespace namespace) {
+        List<Target> out = new ArrayList<>();
+        if (namespace == Namespace.CB) return out;
+        Target send = entryTarget(namespace, "net/minecraft/network/NetworkManager", "sendPacket",
+                "(Lnet/minecraft/network/Packet;)V", "(Lff;)V", Hooks.PACKET_SEND);
+        Target receive = entryTarget(namespace, "net/minecraft/client/network/NetHandlerPlayClient", "handleChat",
+                "(Lnet/minecraft/network/play/server/S02PacketChat;)V", "(Lfy;)V", Hooks.PACKET_RECEIVE);
+        if (send != null) out.add(send);
+        if (receive != null) out.add(receive);
+        return out;
+    }
+
+    /** Look up the MCP signature before substituting the obfuscated argument types. */
+    private static Target entryTarget(Namespace namespace, String mcpOwner, String mcpMethod,
                                       String mcpDesc, String obfDesc, String hook) {
         String owner = mcpOwner;
         String method = mcpMethod;

@@ -220,6 +220,9 @@ public final class AacAgent {
         add(specs, HookPlan.worldRender1889(Namespace.OBF));
         add(specs, HookPlan.worldRender1889(Namespace.SRG));
         add(specs, HookPlan.worldRender1889(Namespace.NAMED));
+        add(specs, HookPlan.network1889(Namespace.OBF));
+        add(specs, HookPlan.network1889(Namespace.SRG));
+        add(specs, HookPlan.network1889(Namespace.NAMED));
         // CheatBreaker: fully obfuscated names resolved from the shipped patch jar.
         add(specs, HookPlan.cheatbreaker1889());
         addChat(specs, HookPlan.cheatbreakerChat1889());

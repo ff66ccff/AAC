@@ -12,7 +12,7 @@
 | `hud.coords_and_direction` | 随循环序号改变坐标和朝向，调用 `HudFormats.formatCoords()` 和 `HudFormats.direction(float)`，再计算两个字符串的哈希值。 |
 | `esp.project_box` | 用预先计算的视图和投影矩阵，在 1920 × 1080 视口下调用一次 `EspModel.projectBox()`。方框位置随循环序号变化，尺寸固定。 |
 
-模块测试先单独预热 2,000 次 tick。三项测试各自在 `measure()` 中执行 `min(1000, ops)` 次未计时操作。默认参数下，模块测试共预热 3,000 次，正式计时 20,000 次。位置参数必须是正整数，只指定模块测试的计时次数。例如传入 `1` 时，模块测试共预热 2,001 次，只计时 1 次。HUD 和 ESP 仍各计时 100,000 次。
+模块测试先单独预热 2,000 次 tick。三项测试各自在 `measure()` 中执行 `min(1000, ops)` 次未计时操作。默认参数下，模块测试共预热 3,000 次，正式计时 20,000 次。位置参数或 `--iterations` 必须是正整数，只指定模块测试的计时次数。例如传入 `1` 时，模块测试共预热 2,001 次，只计时 1 次。HUD 和 ESP 仍各计时 100,000 次。
 
 `measure()` 用 `System.nanoTime()` 记录正式循环的总耗时，除以 `ops` 得到 `nsPerOp`。校验值 `checksum` 包含 `measure()` 内的预热和正式循环结果，计时结束后才与 `volatile` 字段 `blackhole` 做异或并写回。每项输出一行 JSON，包含 `name`、`ops`、`nsPerOp`、`msPerOp` 和 `checksum`。
 
@@ -25,34 +25,37 @@
 ```powershell
 python tools/bench_core.py
 python tools/bench_core.py 50000
+python tools/bench_core.py --iterations 50000
 python tools/bench_core.py --gradle
+python tools/bench_core.py --output tools/bench/baseline.json
+python tools/bench_core.py --baseline tools/bench/baseline.json --threshold 20
 ```
 
-默认只编译基准 Java 文件，不自动运行 Gradle。脚本会检查 core 和 API 的类目录以及 core 的资源目录。缺少这些目录时，可先运行 `gradle :aac-core:classes :aac-api:classes`，或使用 `--gradle` 让脚本调用仓库 Gradle Wrapper。基准类编译到 `tools/bench/build`。
+默认只编译基准 Java 文件，不自动运行 Gradle。脚本会检查 core 和 API 的类目录以及 core 的资源目录。缺少这些目录时，可先运行 `gradle :aac-core:classes :aac-api:classes`，或使用 `--gradle` 让脚本调用仓库 Gradle Wrapper。基准类编译到系统临时目录并在运行后清理。旧的位置参数仍然有效；`--iterations N` 是等价的具名写法。默认标准输出仍为每项一行原有格式的 JSON。
+
+`--output FILE` 将本次采样写成 JSON 对象，包含 UTC 时间戳、Python/Java/操作系统环境、模块迭代数和各项指标。`--baseline FILE` 读取该格式的先前结果，按指标名比较 `nsPerOp`，并额外输出比较 JSON 行。变化百分比按 `(当前值 - 基线值) / 基线值 × 100` 计算；正值表示变慢。超过 `--threshold`（默认 20%）时输出警告并以状态码 `1` 退出。阈值不能为负数。可以组合 `--output` 与 `--baseline`，一次运行同时保存结果并比较。
 
 ## 当前环境实测
 
-2026-12-29 在 Windows 11 专业版、AMD Ryzen 9 8945HX、Zulu OpenJDK 21.0.11（`javac` 21.0.11）上运行 `python tools/bench_core.py`。使用已有的 core/API 编译产物和默认参数。当前版本有 99 个内置模块，中英文语言文件各有 441 个顶层翻译键，核对方法见[冒烟测试](SMOKE_TEST.md)。
+2026-12-29 在 Windows 11、AMD Ryzen 9 8945HX、Zulu OpenJDK 21.0.11（`javac` 21.0.11）上用 `--iterations 20000 --output tools/bench/baseline.json` 实跑并保存基线。下表列出基线 JSON 中的读数；模块正式计时 20,000 次，HUD 和 ESP 各 100,000 次。当前版本有 99 个内置模块，中英文语言文件各有 441 个顶层翻译键，核对方法见[冒烟测试](SMOKE_TEST.md)。
 
-两次采样的操作次数相同。表中差值为本次读数减去同日较早的读数，单位为纳秒/次。
+| 测试项 | `ops` | 基线 `nsPerOp` |
+| --- | ---: | ---: |
+| `modules.tick_all_enabled` | 20000 | 1474.435 |
+| `hud.coords_and_direction` | 100000 | 6636.982 |
+| `esp.project_box` | 100000 | 1368.277 |
 
-| 测试项 | `ops` | 本次 `nsPerOp` | 上次 `nsPerOp` | 差值 |
-| --- | ---: | ---: | ---: | ---: |
-| `modules.tick_all_enabled` | 20000 | 542.805 | 559.885 | −17.080 |
-| `hud.coords_and_direction` | 100000 | 2720.763 | 2747.263 | −26.500 |
-| `esp.project_box` | 100000 | 440.973 | 454.726 | −13.753 |
-
-三项读数均低于上次。仅凭两次单轮采样无法区分代码改动与运行波动。复测时应固定 JDK、CPU 和电源模式，记录后台负载，并多次独立运行。
+随后用相同参数传入 `--baseline tools/bench/baseline.json --threshold 20` 验证对比输出。复测读数相对该基线依次变化 −1.28%、+5.99%、+3.27%，均未超过 20% 阈值，命令以状态码 `0` 结束。两次单轮采样仍可能受 JIT、垃圾回收和系统负载影响；比较时应固定 JDK、CPU 和电源模式，并多次独立运行。
 
 同日的 Minecraft 1.8.9 冒烟测试中，CB 在 19:28 记录了 `ticks=36 renders=156 avgTickMs=48.75`，Lunar 在 19:30 记录了 `ticks=393 avgTickMs=53.71`。这些毫秒数是客户端相邻 tick 的平均间隔。与 17:58 的对照及统计口径见[性能与测量](PERFORMANCE.md)。
 
 <details>
-<summary>同日较早一次采样的完整 JSON 输出</summary>
+<summary>本次基线 JSON 中的指标</summary>
 
 ```text
-{"name":"modules.tick_all_enabled","ops":20000,"nsPerOp":559.885,"msPerOp":5.59885E-4,"checksum":485100000}
-{"name":"hud.coords_and_direction","ops":100000,"nsPerOp":2747.263,"msPerOp":0.002747263,"checksum":3774325350819}
-{"name":"esp.project_box","ops":100000,"nsPerOp":454.726,"msPerOp":4.54726E-4,"checksum":3411071609}
+{"name":"modules.tick_all_enabled","ops":20000,"nsPerOp":1474.435,"msPerOp":0.0014744349999999999,"checksum":485100000}
+{"name":"hud.coords_and_direction","ops":100000,"nsPerOp":6636.982,"msPerOp":0.006636982,"checksum":3774325350819}
+{"name":"esp.project_box","ops":100000,"nsPerOp":1368.277,"msPerOp":0.001368277,"checksum":3411071609}
 ```
 
 </details>

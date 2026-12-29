@@ -28,7 +28,12 @@ public final class Hooks {
     public static final String RENDER_BLOCK_POS = "renderBlockPos";
     public static final String RENDER_BLOCK_CANCEL = "renderBlockCancel";
     public static final String RENDER_ENTITY = "renderEntity";
+    public static final String RENDER_ENTITY_RETURN = "renderEntityReturn";
+    public static final String PACKET_SEND = "packetSend";
+    public static final String PACKET_RECEIVE = "packetReceive";
     public static final String RUNTIME_KEY = "aac.runtime";
+    public static final String PACKET_SEND_KEY = "aac.packetSend";
+    public static final String PACKET_RECEIVE_KEY = "aac.packetReceive";
     public static final String CHAT_KEY = "aac.chat";
     public static final String BLOCK_CANCEL_KEY = "aac.blockCancel";
 
@@ -84,6 +89,21 @@ public final class Hooks {
         dispatch(GUI_RENDER, guiIngame);
     }
 
+    public static void packetSend(Object packet) {
+        dispatch(PACKET_SEND, packet);
+    }
+
+    /** Receives the S02PacketChat object on each handleChat entry. */
+    public static void packetReceive(Object packet) {
+        dispatch(PACKET_RECEIVE, packet);
+    }
+
+    static String notificationKey(String name) {
+        if (PACKET_SEND.equals(name)) return PACKET_SEND_KEY;
+        if (PACKET_RECEIVE.equals(name)) return PACKET_RECEIVE_KEY;
+        return RUNTIME_KEY;
+    }
+
     /** Applies the isolated chat decision function; failures always allow normal chat. */
     public static boolean chatSend(String message) {
         return shouldCancel(CHAT_KEY, "chatSend", message);
@@ -120,6 +140,11 @@ public final class Hooks {
         dispatch(RENDER_ENTITY, entity);
     }
 
+    /** Dispatches the Entity argument before each normal return from RenderManager#doRenderEntity. */
+    public static void renderEntityReturn(Object entity) {
+        dispatch(RENDER_ENTITY_RETURN, entity);
+    }
+
     @SuppressWarnings("unchecked")
     private static BiConsumer<Object, Object> wrap(final Object runtimeObject) {
         if (runtimeObject instanceof BiConsumer) return (BiConsumer<Object, Object>) runtimeObject;
@@ -142,9 +167,9 @@ public final class Hooks {
             LOG.add(name + ":" + (arg == null ? "null" : arg.getClass().getName()));
             if (LOG.size() > 4096) LOG.remove(0);
         }
-        Object rt = System.getProperties().get(RUNTIME_KEY);
-        if (!(rt instanceof BiConsumer)) return;
         try {
+            Object rt = System.getProperties().get(notificationKey(name));
+            if (!(rt instanceof BiConsumer)) return;
             ((BiConsumer<Object, Object>) rt).accept(name, arg);
         } catch (Throwable t) {
             AgentLog.error("hook " + name + " failed", t);

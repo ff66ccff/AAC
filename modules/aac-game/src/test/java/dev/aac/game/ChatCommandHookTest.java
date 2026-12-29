@@ -94,6 +94,29 @@ class ChatCommandHookTest {
     }
 
     @Test
+    void toggleAndModulesFeedbackDoNotReenterChatCommandHandling() {
+        RootState state = RootState.get();
+        GameApi previous = state.game();
+        RecordingGameApi fake = new RecordingGameApi();
+        state.setGameApi(fake);
+        try {
+            assertTrue(state.handleChatMessage(".toggle"));
+            assertEquals(1, fake.sent.size());
+            assertTrue(fake.sent.get(0).startsWith("Usage:"));
+            assertFalse(state.handleChatMessage(fake.sent.get(0)));
+            assertEquals(1, fake.sent.size());
+
+            assertTrue(state.handleChatMessage(".modules"));
+            assertEquals(2, fake.sent.size());
+            assertFalse(fake.sent.get(1).startsWith("."));
+            assertFalse(state.handleChatMessage(fake.sent.get(1)));
+            assertEquals(2, fake.sent.size());
+        } finally {
+            state.setGameApi(previous);
+        }
+    }
+
+    @Test
     void ordinaryChatDoesNotSendFeedback() {
         RootState state = RootState.get();
         GameApi previous = state.game();

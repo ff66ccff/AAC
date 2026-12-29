@@ -41,6 +41,42 @@ def run_script(label: str, script: str) -> bool:
     return status
 
 
+def check_python_syntax() -> bool:
+    label = "Python 语法检查"
+    print(f"\n== {label} ==", flush=True)
+    python_files = sorted((ROOT / "tools").rglob("*.py"))
+    checker = (
+        "import sys\n"
+        "for name in sys.argv[1:]:\n"
+        "    try:\n"
+        "        with open(name, 'rb') as source_file:\n"
+        "            compile(source_file.read(), name, 'exec')\n"
+        "    except (OSError, SyntaxError, UnicodeError) as exc:\n"
+        "        print(f'{name}: {exc}')\n"
+        "        sys.exit_code = 1\n"
+        "raise SystemExit(getattr(sys, 'exit_code', 0))\n"
+    )
+    try:
+        result = subprocess.run(
+            [sys.executable, "-c", checker, *(str(path) for path in python_files)],
+            cwd=ROOT,
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+    except OSError as exc:
+        print(f"FAIL: 无法启动 Python 语法检查: {exc}")
+        return False
+    if result.stdout:
+        print(result.stdout, end="" if result.stdout.endswith("\n") else "\n")
+    if result.stderr:
+        print(result.stderr, end="" if result.stderr.endswith("\n") else "\n")
+    passed = result.returncode == 0
+    print(f"检查 Python 文件: {len(python_files)}")
+    print(f"{label}: {'PASS' if passed else 'FAIL'} (exit {result.returncode})")
+    return passed
+
+
 def check_java_source() -> tuple[bool, int]:
     print("\n== Java 源码静态检查 ==", flush=True)
     failures: list[str] = []
@@ -174,6 +210,7 @@ def main() -> int:
     args = parser.parse_args()
 
     results: list[tuple[str, bool | None]] = []
+    results.append(("Python 语法检查", check_python_syntax()))
     results.append(("verify_profiles.py", run_script("verify_profiles.py", "verify_profiles.py")))
     results.append(("check_i18n.py", run_script("check_i18n.py", "check_i18n.py")))
     results.append(("check_links.py", run_script("检查 Markdown 相对链接", "check_links.py")))

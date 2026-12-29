@@ -63,7 +63,11 @@ try {
     if ($launcherExit -ne 0) { $missing.Add("Python launcher exited with code $launcherExit") }
     if (-not ($agentLines -match 'agent start \(premain\)')) { $missing.Add('agent.log: agent start (premain)') }
     if (-not ($agentLines -match 'AAC agent installed \(premain\)')) { $missing.Add('agent.log: AAC agent installed (premain)') }
-    if (-not ($agentLines -match 'patched net/minecraft/client/Minecraft ')) { $missing.Add('agent.log REQUIRED hook: patched net/minecraft/client/Minecraft (Forge)') }
+    if (-not ($agentLines -match '^.*patched\s+net/minecraft/client/Minecraft\s+\(')) { $missing.Add('agent.log REQUIRED hook: patched net/minecraft/client/Minecraft (...) (Forge tick)') }
+    if (-not ($agentLines -match '^.*patched\s+net/minecraft/client/renderer/BlockRendererDispatcher\s+\(')) { $missing.Add('agent.log REQUIRED hook: patched .../BlockRendererDispatcher (...) (Forge world render)') }
+    if (-not ($agentLines -match '^.*patched\s+net/minecraft/client/renderer/entity/RenderManager\s+\(')) { $missing.Add('agent.log REQUIRED hook: patched .../RenderManager (...) (Forge entity render)') }
+    if (-not ($agentLines -match '^.*plan:.*BlockRendererDispatcher')) { $missing.Add('agent.log hook plan: BlockRendererDispatcher target') }
+    if (-not ($agentLines -match '^.*plan:.*RenderManager')) { $missing.Add('agent.log hook plan: RenderManager target') }
     if (-not ($aacLines -match 'root started:.*\bmodules=\d+\b')) { $missing.Add('aac.log: root started: ... modules=<count>') }
     if (-not ($agentLines -match 'plan:.*(sendChatMessage|\(Ljava/lang/String;\)V)')) { Write-Warning 'agent.log: chat hook plan/target not found (diagnostic only; target names vary by namespace)' }
     if (-not ($aacLines -match 'bridge installed for ')) { $missing.Add('aac.log: bridge installed for ...') }

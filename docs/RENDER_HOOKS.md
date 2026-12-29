@@ -178,3 +178,23 @@ System.getProperties().remove("aac.blockCancel", cancel);
 `CoreBridge.install` 在 `aac.blockCancel` 尚未设置时发布 `Function<Object, Boolean>`。参数是 `IBlockState`，仅当返回 `Boolean.TRUE` 时，Agent 才让 `BlockRendererDispatcher#renderBlock` 提前返回 `false`。判定要求 Xray 已启用且玩家处于世界中。桥接读取方块注册名，必要时回退到旧版 unlocalized name，再复用 `XrayModule.shouldShow` 的内置矿石白名单和 `show_all` 设置。无法取得状态、模块、世界或方块名称时返回 `false`，保留原版渲染路径。
 
 此接线适用于 Vanilla/Forge/Lunar 的 OBF、SRG、NAMED 命名环境。CB 暂未接入方块渲染取消 hook。当前实现尚未处理设置变化后的区块重建，仍待进世界实测白名单显示、遮挡矿石和关闭 Xray 后的地形恢复。
+
+### `renderEntity` / `renderEntityReturn` 成对通知
+
+Agent 已为 1.8.9 的 OBF、SRG、NAMED 三套映射注册同一对 hook，目标为上表中的 `RenderManager#doRenderEntity`。SRG 和 NAMED 的方法描述符为 `(Lnet/minecraft/entity/Entity;DDDFFZ)Z`，OBF 为 `(Lpk;DDDFFZ)Z`。两次通知都从局部变量槽 1 读取实体，经 `aac.runtime` 分发，回调描述符均为 `(Ljava/lang/Object;)V`。
+
+| 插入点 | 回调 | 时机 |
+| --- | --- | --- |
+| `ENTRY` | `Hooks.renderEntity(Object entity)` | 进入原方法体前 |
+| `BEFORE_RETURN` | `Hooks.renderEntityReturn(Object entity)` | 每个正常返回点的 `IRETURN` 前，包括提前返回 `false` 的路径 |
+
+返回通知只接收实体。原布尔结果保留在操作数栈上，通知结束后由原指令返回。两处插桩都不增加控制流分支，沿用原栈映射帧和 `COMPUTE_MAXS`。
+
+后续游戏侧接入 Chams 时，建议在渲染线程按调用层级配对处理。
+
+1. 进入时筛选实体，保存即将修改的 GL 状态和当前颜色，再设置目标颜色及渲染模式。嵌套绘制时每次调用都压栈，跳过的实体也压入空操作标记，避免提前恢复外层状态。
+2. 正常返回时弹出本次记录，按保存值恢复颜色、纹理、混合、深度测试、深度写入及多边形模式，并保持游戏的 GL 状态缓存同步。恢复时以入口记录为准，避免模块开关变化导致漏恢复。
+
+**异常退出不会触发 `BEFORE_RETURN`。** 游戏侧还需为异常路径安排兜底清理。当前仅完成 Agent 通知，尚未接入 Chams 着色或在客户端验证 GL 状态恢复。
+
+参考实现中，Mujina-Public 的 `Patcher.java` 分开发送渲染前后事件，MujinaBaseV2 的 `ReturnThrowMethodModifier.java` 单独处理 `ATHROW`。状态恢复可参考 OpenCommunity 的 `ItemChams.cpp` 对 GL 属性和矩阵的成对压栈与出栈，以及 DarkClient 的 `gl_state.rs` 在同一线程和 GL 上下文中恢复捕获值的做法。

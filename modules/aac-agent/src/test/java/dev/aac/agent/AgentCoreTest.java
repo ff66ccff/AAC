@@ -1,16 +1,21 @@
 package dev.aac.agent;
 
+import dev.aac.api.Namespace;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -142,6 +147,91 @@ class AgentCoreTest {
     }
 
     @Test
+    void networkPlanRegistersExactPacketEntriesAcrossNamespaces() {
+        String manager = "net/minecraft/network/NetworkManager";
+        String handler = "net/minecraft/client/network/NetHandlerPlayClient";
+        String packet = "(Lnet/minecraft/network/Packet;)V";
+        String chat = "(Lnet/minecraft/network/play/server/S02PacketChat;)V";
+        List<HookPlan.Target> obf = HookPlan.network1889(Namespace.OBF);
+        List<HookPlan.Target> srg = HookPlan.network1889(Namespace.SRG);
+        List<HookPlan.Target> named = HookPlan.network1889(Namespace.NAMED);
+        assertTrue(HookPlan.network1889(Namespace.CB).isEmpty());
+        assertPacketTarget(obf, "ek", "a", "(Lff;)V", "packetSend");
+        assertPacketTarget(obf, "bcy", "a", "(Lfy;)V", "packetReceive");
+        assertPacketTarget(srg, manager, "func_179290_a", packet, "packetSend");
+        assertPacketTarget(srg, handler, "func_147251_a", chat, "packetReceive");
+        assertPacketTarget(named, manager, "sendPacket", packet, "packetSend");
+        assertPacketTarget(named, handler, "handleChat", chat, "packetReceive");
+    }
+
+    private static void assertPacketTarget(List<HookPlan.Target> plan, String owner, String method,
+                                           String descriptor, String hook) {
+        assertEquals(2, plan.size());
+        assertTrue(plan.stream().anyMatch(t -> owner.equals(t.owner) && method.equals(t.method)
+                && descriptor.equals(t.descriptor) && hook.equals(t.hook)
+                && t.point == HookSpec.Point.ENTRY && t.argumentSlot == 1), hook);
+        List<HookSpec> specs = AacAgent.buildSpecs().get(owner);
+        assertNotNull(specs, owner);
+        assertEquals(1, specs.stream().filter(s -> method.equals(s.methodName) && descriptor.equals(s.descriptor)
+                && hook.equals(s.hookName) && s.point == HookSpec.Point.ENTRY && !s.returnsBoolean
+                && s.cancelFunctionKey == null && ("aac." + hook).equals(s.notificationKey)
+                && Arrays.equals(new int[]{1}, s.objectArgs)).count(), hook);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"packetSend,aac.packetSend", "packetReceive,aac.packetReceive"})
+    void packetEntryUsesItsOwnOptionalConsumer(String hook, String key) throws Exception {
+        HookSpec spec = HookSpec.env("test/Fake", "render", "(Ljava/lang/Object;)V", hook, 1);
+        byte[] patched = BytecodePatcher.patch(minimalRunTickClass(), Collections.singletonList(spec));
+        assertNotNull(patched);
+        assertNull(BytecodePatcher.patch(patched, Collections.singletonList(spec)));
+        String constants = new String(patched, java.nio.charset.StandardCharsets.ISO_8859_1);
+        assertTrue(constants.contains(key));
+        assertFalse(constants.contains("dev/aac"));
+        assertFalse(constants.contains("aac.runtime"));
+
+        Class<?> fixture = defineFake(patched);
+        Object instance = fixture.getDeclaredConstructor().newInstance();
+        Method method = fixture.getMethod("render", Object.class);
+        List<Object> events = new ArrayList<>();
+        Runnable packet = () -> events.add("body");
+        Object previous = System.getProperties().remove(key);
+        try {
+            method.invoke(instance, packet);
+            System.getProperties().put(key, "wrong type");
+            method.invoke(instance, packet);
+            System.getProperties().put(key, (BiConsumer<String, Object>) (name, arg) -> {
+                throw new IllegalStateException("listener unavailable");
+            });
+            method.invoke(instance, packet);
+            assertEquals(Arrays.asList("body", "body", "body"), events);
+
+            RuntimeException failure = new IllegalStateException("original method failed");
+            Runnable failingPacket = () -> { throw failure; };
+            InvocationTargetException thrown = assertThrows(InvocationTargetException.class,
+                    () -> method.invoke(instance, failingPacket));
+            assertSame(failure, thrown.getCause());
+
+            events.clear();
+            System.getProperties().put(key, (BiConsumer<String, Object>) (name, arg) -> {
+                events.add(name);
+                events.add(arg);
+            });
+            method.invoke(instance, packet);
+            assertEquals(Arrays.asList(hook, packet, "body"), events);
+            assertSame(packet, events.get(1));
+
+            events.clear();
+            if ("packetSend".equals(hook)) Hooks.packetSend(packet);
+            else Hooks.packetReceive(packet);
+            assertEquals(Arrays.asList(hook, packet), events);
+        } finally {
+            if (previous == null) System.getProperties().remove(key);
+            else System.getProperties().put(key, previous);
+        }
+    }
+
+    @Test
     void chatEntryCanCancelOrContinueAndRuntimeFailuresAreIgnored() throws Exception {
         byte[] patched = BytecodePatcher.patch(minimalSendChatClass(),
                 Collections.singletonList(HookSpec.chatSend("test/ChatFixture", "sendChatMessage")));
@@ -241,6 +331,8 @@ class AgentCoreTest {
         assertEquals(srg.get(0).descriptor, named.get(0).descriptor);
         assertEquals("doRenderEntity", named.get(3).method);
         assertEquals("(Lnet/minecraft/entity/Entity;DDDFFZ)Z", named.get(3).descriptor);
+        assertEquals(srg.get(3).owner, named.get(3).owner);
+        assertEquals(srg.get(3).descriptor, named.get(3).descriptor);
 
         java.util.Map<String, List<HookSpec>> specs = AacAgent.buildSpecs();
         for (List<HookPlan.Target> plan : Arrays.asList(obf, srg, named)) {
@@ -262,20 +354,35 @@ class AgentCoreTest {
                 }
             }
             assertEquals(Arrays.asList("renderBlock", "renderBlockPos", "renderBlockCancel"), names, block.key());
+
+            HookPlan.Target entity = plan.get(3);
+            names.clear();
+            for (HookSpec spec : specs.get(entity.owner)) {
+                if (entity.method.equals(spec.methodName) && entity.descriptor.equals(spec.descriptor)) {
+                    names.add(spec.hookName);
+                    assertEquals(Hooks.RENDER_ENTITY.equals(spec.hookName)
+                            ? HookSpec.Point.ENTRY : HookSpec.Point.BEFORE_RETURN, spec.point);
+                    assertArrayEquals(new int[]{1}, spec.objectArgs);
+                    assertEquals("(Ljava/lang/Object;)V", spec.hookDescriptor);
+                    assertNull(spec.cancelFunctionKey);
+                }
+            }
+            assertEquals(Arrays.asList("renderEntity", "renderEntityReturn"), names, entity.key());
         }
-        assertTrue(specs.get("biu").stream().anyMatch(s -> Hooks.RENDER_ENTITY.equals(s.hookName)));
     }
 
     private static void assertWorldTargets(List<HookPlan.Target> targets) {
-        assertEquals(4, targets.size());
+        assertEquals(5, targets.size());
         HookPlan.Target state = targets.get(0);
         HookPlan.Target pos = targets.get(1);
         HookPlan.Target cancel = targets.get(2);
         HookPlan.Target entity = targets.get(3);
+        HookPlan.Target entityReturn = targets.get(4);
         assertEquals(state.owner, pos.owner);
         assertEquals(state.method, pos.method);
         assertEquals(state.descriptor, pos.descriptor);
-        for (HookPlan.Target target : targets) assertEquals(HookSpec.Point.ENTRY, target.point);
+        assertEquals(HookSpec.Point.ENTRY, state.point);
+        assertEquals(HookSpec.Point.ENTRY, pos.point);
         assertEquals(Hooks.RENDER_BLOCK, state.hook);
         assertEquals(1, state.argumentSlot);
         assertEquals(Hooks.RENDER_BLOCK_POS, pos.hook);
@@ -284,7 +391,14 @@ class AgentCoreTest {
         assertEquals(Hooks.RENDER_BLOCK_CANCEL, cancel.hook);
         assertEquals(1, cancel.argumentSlot);
         assertEquals(Hooks.RENDER_ENTITY, entity.hook);
+        assertEquals(HookSpec.Point.ENTRY, entity.point);
         assertEquals(1, entity.argumentSlot);
+        assertEquals(entity.owner, entityReturn.owner);
+        assertEquals(entity.method, entityReturn.method);
+        assertEquals(entity.descriptor, entityReturn.descriptor);
+        assertEquals(Hooks.RENDER_ENTITY_RETURN, entityReturn.hook);
+        assertEquals(HookSpec.Point.BEFORE_RETURN, entityReturn.point);
+        assertEquals(1, entityReturn.argumentSlot);
     }
 
     private static Class<?> defineFake(byte[] patched) {
@@ -293,6 +407,65 @@ class AgentCoreTest {
                 return defineClass("test.Fake", patched, 0, patched.length);
             }
         }.define();
+    }
+
+    @Test
+    void patchedEntityHooksSurroundTheOriginalBody() throws Exception {
+        String desc = "(Ljava/lang/Object;)V";
+        byte[] patched = BytecodePatcher.patch(minimalRunTickClass(), Arrays.asList(
+                HookSpec.env("test/Fake", "render", desc, Hooks.RENDER_ENTITY, 1),
+                HookSpec.ret("test/Fake", "render", desc, Hooks.RENDER_ENTITY_RETURN, 1)));
+        assertNotNull(patched);
+        Class<?> fixture = defineFake(patched);
+        Object instance = fixture.getDeclaredConstructor().newInstance();
+        List<String> calls = new ArrayList<>();
+        Runnable entity = () -> calls.add("body");
+        Object previous = System.getProperties().get(Hooks.RUNTIME_KEY);
+        try {
+            Hooks.attach((BiConsumer<String, Object>) (name, arg) -> {
+                assertSame(entity, arg);
+                calls.add(name);
+            });
+            fixture.getMethod("render", Object.class).invoke(instance, entity);
+            assertEquals(Arrays.asList("renderEntity", "body", "renderEntityReturn"), calls);
+
+            calls.clear();
+            Hooks.renderEntity(entity);
+            Hooks.renderEntityReturn(entity);
+            assertEquals(Arrays.asList("renderEntity", "renderEntityReturn"), calls);
+        } finally {
+            if (previous == null) Hooks.detach();
+            else System.getProperties().put(Hooks.RUNTIME_KEY, previous);
+        }
+    }
+
+    @Test
+    void pairedEntityHooksPreserveBothBooleanReturnPaths() throws Exception {
+        // Reuse the fixture's two IRETURN sites to exercise a live result on the stack.
+        byte[] patched = BytecodePatcher.patch(minimalRunTickClass(), Arrays.asList(
+                HookSpec.env("test/Fake", "renderBlock", BLOCK_DESC, Hooks.RENDER_ENTITY, 1),
+                HookSpec.ret("test/Fake", "renderBlock", BLOCK_DESC, Hooks.RENDER_ENTITY_RETURN, 1)));
+        assertNotNull(patched);
+        Class<?> fixture = defineFake(patched);
+        Object instance = fixture.getDeclaredConstructor().newInstance();
+        Method render = fixture.getMethod("renderBlock", Object.class, Object.class);
+        Object entity = new Object();
+        List<String> calls = new ArrayList<>();
+        Object previous = System.getProperties().get(Hooks.RUNTIME_KEY);
+        try {
+            Hooks.attach((BiConsumer<String, Object>) (name, arg) -> {
+                assertSame(entity, arg);
+                calls.add(name);
+            });
+            assertEquals(true, render.invoke(instance, entity, new Object()));
+            assertEquals(Arrays.asList("renderEntity", "renderEntityReturn"), calls);
+            calls.clear();
+            assertEquals(false, render.invoke(instance, entity, null));
+            assertEquals(Arrays.asList("renderEntity", "renderEntityReturn"), calls);
+        } finally {
+            if (previous == null) Hooks.detach();
+            else System.getProperties().put(Hooks.RUNTIME_KEY, previous);
+        }
     }
 
     @Test
@@ -545,7 +718,7 @@ class AgentCoreTest {
         }
     }
 
-    /** Builds test.Fake with tick overloads and a two-argument renderBlock method. */
+    /** Builds test.Fake with tick overloads and void and boolean render methods. */
     private static byte[] minimalRunTickClass() {
         org.objectweb.asm.ClassWriter cw = new org.objectweb.asm.ClassWriter(0);
         cw.visit(org.objectweb.asm.Opcodes.V1_8, org.objectweb.asm.Opcodes.ACC_PUBLIC, "test/Fake", null, "java/lang/Object", null);
@@ -567,6 +740,15 @@ class AgentCoreTest {
         withObject.visitInsn(org.objectweb.asm.Opcodes.RETURN);
         withObject.visitMaxs(0, 2);
         withObject.visitEnd();
+        // Let the test record exactly when the original render body runs.
+        MethodVisitor render = cw.visitMethod(Opcodes.ACC_PUBLIC, "render", "(Ljava/lang/Object;)V", null, null);
+        render.visitCode();
+        render.visitVarInsn(Opcodes.ALOAD, 1);
+        render.visitTypeInsn(Opcodes.CHECKCAST, "java/lang/Runnable");
+        render.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/lang/Runnable", "run", "()V", true);
+        render.visitInsn(Opcodes.RETURN);
+        render.visitMaxs(1, 2);
+        render.visitEnd();
         // Count body executions independently of its result (pos != null).
         cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "calls", "I", null, null).visitEnd();
         MethodVisitor block = cw.visitMethod(Opcodes.ACC_PUBLIC, "renderBlock", BLOCK_DESC, null, null);
@@ -635,5 +817,74 @@ class AgentCoreTest {
             }
         };
         return Class.forName("test.ChatFixture", true, loader);
+    }
+
+    @Test
+    void cheatbreakerChatSpecPatchesAndCancelsOnlyLocalCommands() throws Exception {
+        String owner = "IlllIIIIlllIIIllllIIlIllI";
+        String methodName = "IllIIIIllIIlIIIllIIllIlll";
+        HookSpec spec = AacAgent.buildSpecs().get(owner).stream()
+                .filter(s -> methodName.equals(s.methodName)
+                        && "(Ljava/lang/String;)V".equals(s.descriptor)
+                        && s.chatSend)
+                .findFirst()
+                .orElse(null);
+        assertNotNull(spec);
+        assertEquals(HookSpec.Point.ENTRY, spec.point);
+        assertEquals("chatSend", spec.hookName);
+        assertEquals("(Ljava/lang/String;)Z", spec.hookDescriptor);
+        assertArrayEquals(new int[]{1}, spec.objectArgs);
+
+        byte[] patched = BytecodePatcher.patch(minimalCheatbreakerChatClass(),
+                Collections.singletonList(spec));
+        assertNotNull(patched);
+        assertTrue(BytecodePatcher.isPatched(patched));
+        Class<?> fixture = new ClassLoader(null) {
+            Class<?> define() {
+                return defineClass(owner.replace('/', '.'), patched, 0, patched.length);
+            }
+        }.define();
+        Object instance = fixture.getDeclaredConstructor().newInstance();
+        Method send = fixture.getMethod(methodName, String.class);
+        Field calls = fixture.getField("calls");
+        Object previous = System.getProperties().get(Hooks.CHAT_KEY);
+        try {
+            System.getProperties().put(Hooks.CHAT_KEY,
+                    (Function<String, Boolean>) message -> ".help".equals(message));
+            send.invoke(instance, "hello");
+            assertEquals(1, calls.getInt(null), "ordinary chat must execute the original method");
+
+            send.invoke(instance, ".help");
+            assertEquals(1, calls.getInt(null), "a consumed local command must return before the original method");
+        } finally {
+            if (previous == null) System.getProperties().remove(Hooks.CHAT_KEY);
+            else System.getProperties().put(Hooks.CHAT_KEY, previous);
+        }
+    }
+
+    private static byte[] minimalCheatbreakerChatClass() {
+        String owner = "IlllIIIIlllIIIllllIIlIllI";
+        String methodName = "IllIIIIllIIlIIIllIIllIlll";
+        org.objectweb.asm.ClassWriter cw = new org.objectweb.asm.ClassWriter(0);
+        cw.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "calls", "I", null, null).visitEnd();
+        MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(1, 1);
+        ctor.visitEnd();
+        MethodVisitor send = cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, "(Ljava/lang/String;)V", null, null);
+        send.visitCode();
+        send.visitFieldInsn(Opcodes.GETSTATIC, owner, "calls", "I");
+        send.visitInsn(Opcodes.ICONST_1);
+        send.visitInsn(Opcodes.IADD);
+        send.visitFieldInsn(Opcodes.PUTSTATIC, owner, "calls", "I");
+        send.visitInsn(Opcodes.RETURN);
+        send.visitMaxs(2, 2);
+        send.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
     }
 }

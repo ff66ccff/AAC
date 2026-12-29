@@ -8,6 +8,7 @@ import dev.aac.core.modules.NametagsModule;
 import dev.aac.core.modules.PlayerEspModule;
 import dev.aac.core.modules.RadarModule;
 import dev.aac.core.modules.SearchModule;
+import dev.aac.core.modules.SearchQueryModel;
 import dev.aac.core.modules.SpawnerFinderModule;
 import dev.aac.core.modules.hud.RadarModel;
 import dev.aac.core.modules.render.CameraMath;
@@ -305,6 +306,78 @@ class OverlayRendererTest {
         assertEquals(1, scene.markers().size());
         assertTrue(OverlayRenderer.blockMarkers(unavailable, scene.modules, 800, 600).isEmpty());
         assertEquals(Arrays.asList("blockRecords", "eyeX"), calls);
+    }
+
+    @Test
+    void blockVisibilityHonorsNearPlaneBoundary() {
+        float[] view = CameraMath.viewMatrix(0, 0, 0, 0, 0);
+        double near = 0.05f;
+        assertTrue(OverlayRenderer.espVisible(view, 0, 0, near));
+        assertFalse(OverlayRenderer.espVisible(view, 0, 0, Math.nextDown(near)));
+        assertFalse(OverlayRenderer.espVisible(view, 0, 0, -1));
+    }
+
+    @Test
+    void searchQueryMatchesIncludesAndRejectsExclusionsCaseInsensitively() {
+        SearchQueryModel.Query query = SearchQueryModel.parse(" ORE, gold -DIAMOND ");
+        assertEquals(Arrays.asList("ore", "gold"), query.include);
+        assertEquals(Collections.singletonList("diamond"), query.exclude);
+        assertTrue(SearchQueryModel.matches(query, "minecraft:iron_ore"));
+        assertTrue(SearchQueryModel.matches(query, "minecraft:GOLD_BLOCK"));
+        assertFalse(SearchQueryModel.matches(query, "minecraft:diamond_ore"));
+        assertFalse(SearchQueryModel.matches(query, "minecraft:stone"));
+        assertTrue(SearchQueryModel.matches("-diamond", "minecraft:stone"));
+        assertTrue(SearchQueryModel.matches("", "minecraft:stone"));
+        assertFalse(SearchQueryModel.matches("", null));
+    }
+
+    @Test
+    void hudSourceBlockRecordsDefaultToAnEmptyList() {
+        HudSource source = new HudSource() {
+            @Override public void fillArmor(dev.aac.core.modules.hud.ArmorStatusModel model) { }
+            @Override public void fillPotions(dev.aac.core.modules.hud.PotionStatusModel model) { }
+            @Override public String targetName() { return null; }
+            @Override public double targetHealth() { return -1; }
+            @Override public boolean hasTarget() { return false; }
+            @Override public List<EspTarget> espTargets() { return Collections.emptyList(); }
+            @Override public double eyeX() { return 0; }
+            @Override public double eyeY() { return 0; }
+            @Override public double eyeZ() { return 0; }
+            @Override public float cameraYaw() { return 0; }
+            @Override public float cameraPitch() { return 0; }
+            @Override public float fovDegrees() { return 70; }
+        };
+        assertNotNull(source.blockRecords());
+        assertTrue(source.blockRecords().isEmpty());
+    }
+
+    @Test
+    void searchMarkersUseFallbackColorWithoutBlockEsp() {
+        BlockScene scene = new BlockScene();
+        scene.search.setEnabled(true);
+        scene.search.setting("list").setText("diamond");
+        scene.add("minecraft:diamond_ore", 0, 0, 10);
+        List<BlockMarker> markers = scene.markers();
+        assertEquals(1, markers.size());
+        assertEquals(0xFFFFD454, markers.get(0).color);
+        assertTrue(markers.get(0).outline);
+        assertFalse(markers.get(0).fill);
+        assertFalse(markers.get(0).tracer);
+    }
+
+    @Test
+    void blockMarkersPreferRecentRecordsWhenTheLimitIsReached() {
+        BlockScene scene = new BlockScene();
+        scene.blocks.setEnabled(true);
+        scene.blocks.setting("distance").setNumber(32);
+        scene.blocks.setting("limit").setNumber(2);
+        scene.add("minecraft:stone", 0, 0, 8);
+        scene.add("minecraft:stone", 0, 0, 10);
+        scene.add("minecraft:stone", 0, 0, 12);
+        List<BlockMarker> markers = scene.markers();
+        assertEquals(2, markers.size());
+        assertEquals(12.0, markers.get(0).distance);
+        assertEquals(10.0, markers.get(1).distance);
     }
 
     private static EspTarget playerAt(double distance) {
