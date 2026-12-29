@@ -16,15 +16,19 @@ import java.util.Set;
 
 class ModulesTest {
     @Test
-    void createAllReturnsSixModulesInCombatThenMovementOrder() {
+    void createAllReturnsModulesInStableOrder() {
         List<AacModule> all = Modules.createAll();
-        assertEquals(6, all.size());
+        assertEquals(10, all.size());
         assertEquals("aim_assist", all.get(0).id());
         assertEquals("auto_clicker", all.get(1).id());
         assertEquals("hit_select", all.get(2).id());
         assertEquals("w_tap", all.get(3).id());
-        assertEquals("sprint", all.get(4).id());
-        assertEquals("strafe", all.get(5).id());
+        assertEquals("velocity", all.get(4).id());
+        assertEquals("no_hit_delay", all.get(5).id());
+        assertEquals("sprint", all.get(6).id());
+        assertEquals("strafe", all.get(7).id());
+        assertEquals("fullbright", all.get(8).id());
+        assertEquals("tracers", all.get(9).id());
     }
 
     @Test
@@ -33,7 +37,7 @@ class ModulesTest {
         for (AacModule m : Modules.createAll()) {
             assertTrue(seen.add(m.id()), "duplicate id " + m.id());
         }
-        assertEquals(6, seen.size());
+        assertEquals(10, seen.size());
     }
 
     @Test
@@ -43,8 +47,12 @@ class ModulesTest {
         assertEquals(Category.COMBAT, all.get(1).category());
         assertEquals(Category.COMBAT, all.get(2).category());
         assertEquals(Category.COMBAT, all.get(3).category());
-        assertEquals(Category.MOVEMENT, all.get(4).category());
-        assertEquals(Category.MOVEMENT, all.get(5).category());
+        assertEquals(Category.COMBAT, all.get(4).category());
+        assertEquals(Category.COMBAT, all.get(5).category());
+        assertEquals(Category.MOVEMENT, all.get(6).category());
+        assertEquals(Category.MOVEMENT, all.get(7).category());
+        assertEquals(Category.RENDER, all.get(8).category());
+        assertEquals(Category.RENDER, all.get(9).category());
     }
 
     @Test
@@ -54,8 +62,12 @@ class ModulesTest {
         assertTrue(all.get(1) instanceof AutoClickerModule);
         assertTrue(all.get(2) instanceof HitSelectModule);
         assertTrue(all.get(3) instanceof WTapModule);
-        assertTrue(all.get(4) instanceof SprintModule);
-        assertTrue(all.get(5) instanceof StrafeModule);
+        assertTrue(all.get(4) instanceof VelocityModule);
+        assertTrue(all.get(5) instanceof NoHitDelayModule);
+        assertTrue(all.get(6) instanceof SprintModule);
+        assertTrue(all.get(7) instanceof StrafeModule);
+        assertTrue(all.get(8) instanceof FullbrightModule);
+        assertTrue(all.get(9) instanceof EspTracersModule);
         for (AacModule m : all) {
             assertEquals("module." + m.id() + ".name", m.nameKey());
             assertEquals("module." + m.id() + ".desc", m.descKey());
@@ -67,13 +79,14 @@ class ModulesTest {
     void registerAddsAllModulesToManager() {
         ModuleManager manager = new ModuleManager();
         List<AacModule> registered = Modules.register(manager);
-        assertEquals(6, registered.size());
-        assertEquals(6, manager.all().size());
+        assertEquals(10, registered.size());
+        assertEquals(10, manager.all().size());
         for (AacModule m : registered) {
             assertSame(m, manager.get(m.id()));
         }
-        assertEquals(4, manager.byCategory(Category.COMBAT).size());
+        assertEquals(6, manager.byCategory(Category.COMBAT).size());
         assertEquals(2, manager.byCategory(Category.MOVEMENT).size());
+        assertEquals(2, manager.byCategory(Category.RENDER).size());
     }
 
     @Test

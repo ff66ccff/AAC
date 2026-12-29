@@ -51,8 +51,9 @@ public final class CoreBridge {
         installed = true;
         if (adapter == null && minecraft != null) {
             try {
-                Class<?> bridge = Class.forName("dev.aac.game.VanillaBridge", true,
-                        CoreBridge.class.getClassLoader());
+                String bridgeName = "IlIIIlIlIllIllIllIIllIlIl".equals(minecraft.getClass().getName())
+                        ? "dev.aac.game.CbBridge" : "dev.aac.game.VanillaBridge";
+                Class<?> bridge = Class.forName(bridgeName, true, CoreBridge.class.getClassLoader());
                 Object instance = bridge.getDeclaredConstructor().newInstance();
                 adapter = instance;
                 installMethod = bridge.getMethod("install", Object.class);

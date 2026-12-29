@@ -23,8 +23,12 @@ public final class Modules {
         list.add(new AutoClickerModule());
         list.add(new HitSelectModule());
         list.add(new WTapModule());
+        list.add(new VelocityModule());
+        list.add(new NoHitDelayModule());
         list.add(new SprintModule());
         list.add(new StrafeModule());
+        list.add(new FullbrightModule());
+        list.add(new EspTracersModule());
         return Collections.unmodifiableList(list);
     }
 
@@ -43,6 +47,7 @@ public final class Modules {
     /** Returns the stable list of built-in module ids in registration order. */
     public static List<String> ids() {
         return Collections.unmodifiableList(Arrays.asList(
-                "aim_assist", "auto_clicker", "hit_select", "w_tap", "sprint", "strafe"));
+                "aim_assist", "auto_clicker", "hit_select", "w_tap", "velocity", "no_hit_delay",
+                "sprint", "strafe", "fullbright", "tracers"));
     }
 }

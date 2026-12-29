@@ -278,5 +278,10 @@
   "notification.language_changed": "语言已切换为{language}",
   "hud.no_modules": "暂无模块",
   "hud.select_module": "悬停模块以配置",
-  "hud.gui_hint": "RSHIFT 关闭  |  左键 开关/拖动  |  右键 重置"
+  "hud.gui_hint": "RSHIFT 关闭  |  左键 开关/拖动  |  右键 重置",
+  "setting.delay_ticks": "延迟刻数",
+  "setting.gamma": "亮度",
+  "setting.night_vision": "夜视",
+  "setting.distance": "距离",
+  "setting.width": "线宽"
 }

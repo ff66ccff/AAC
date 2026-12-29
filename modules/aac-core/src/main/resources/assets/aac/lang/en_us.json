@@ -278,5 +278,10 @@
   "notification.language_changed": "Language changed to {language}",
   "hud.no_modules": "No modules",
   "hud.select_module": "Hover a module to configure it",
-  "hud.gui_hint": "RSHIFT close  |  LMB toggle / drag  |  RMB reset"
+  "hud.gui_hint": "RSHIFT close  |  LMB toggle / drag  |  RMB reset",
+  "setting.delay_ticks": "Delay Ticks",
+  "setting.gamma": "Gamma",
+  "setting.night_vision": "Night Vision",
+  "setting.distance": "Distance",
+  "setting.width": "Line Width"
 }

@@ -18,7 +18,7 @@ import java.lang.reflect.Method;
  * player members on first sight of the player object); per-tick work is plain field and
  * method invocation through cached handles.
  */
-public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
+public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private static final String MC = "net/minecraft/client/Minecraft";
     private static final String ENTITY = "net/minecraft/entity/Entity";
     private static final String LIVING = "net/minecraft/entity/EntityLivingBase";
@@ -79,7 +79,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
             this.names = NameResolver.forClass(mcClass);
             this.namespace = names.namespace();
             bindMinecraft();
-            overlay = new OverlayRenderer(minecraft, mcClass, loader, names);
+            overlay = new OverlayRenderer(minecraft, mcClass, loader, names, this);
             Environment env = detectEnvironment();
             RootState.get().setEnvironment(env);
             RootState.get().setGameApi(this);
@@ -376,9 +376,70 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
         return null;
     }
 
+    private Field fGamma;
+    private boolean gammaBound;
+    private float originalGamma = Float.NaN;
+    private int lastHurtForVelocity;
+    private boolean velocitySeen;
+
     @Override
     public void tick(Object minecraft) {
+        applyFullbright();
         RootState.get().tick();
+        applyVelocity();
+    }
+
+    /** Writes the Fullbright module's gamma into GameSettings.gammaSetting (restores on disable). */
+    private void applyFullbright() {
+        try {
+            if (!gammaBound) {
+                gammaBound = true;
+                Object gs = fGameSettings == null ? null : fGameSettings.get(minecraft);
+                if (gs != null) {
+                    String gf = names.fieldName("net/minecraft/client/settings/GameSettings", "gammaSetting");
+                    fGamma = gf == null ? null : findField(gs.getClass(), gf);
+                }
+            }
+            if (fGamma == null || fGameSettings == null) return;
+            Object gs = fGameSettings.get(minecraft);
+            if (gs == null) return;
+            dev.aac.core.state.AacModule fb = RootState.get().modules().get("fullbright");
+            if (!(fb instanceof dev.aac.core.modules.FullbrightModule)) return;
+            dev.aac.core.modules.FullbrightModule full = (dev.aac.core.modules.FullbrightModule) fb;
+            float cur = fGamma.getFloat(gs);
+            if (Float.isNaN(originalGamma)) originalGamma = cur;
+            if (full.isEnabled()) {
+                fGamma.setFloat(gs, full.gammaToApply(originalGamma));
+            } else if (cur != originalGamma) {
+                fGamma.setFloat(gs, originalGamma);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Applies the Velocity module's motion scaling when the player starts taking damage. */
+    private void applyVelocity() {
+        try {
+            dev.aac.core.state.AacModule vm = RootState.get().modules().get("velocity");
+            if (!(vm instanceof dev.aac.core.modules.VelocityModule)) return;
+            dev.aac.core.modules.VelocityModule velocity = (dev.aac.core.modules.VelocityModule) vm;
+            Object p = player();
+            if (p == null) { lastHurtForVelocity = 0; return; }
+            ensurePlayer(p);
+            if (fHurtTime == null) return;
+            int hurt = fHurtTime.getInt(p);
+            boolean increased = hurt > lastHurtForVelocity && hurt > 0;
+            lastHurtForVelocity = hurt;
+            if (!increased || !velocity.isEnabled() || !velocity.shouldModify(this)) return;
+            double mx = getDouble(fMotionX, p);
+            double mz = getDouble(fMotionZ, p);
+            double my = getDouble(fMotionY, p);
+            double[] out = velocity.modify(mx, mz, my);
+            if (fMotionX != null) fMotionX.setDouble(p, out[0]);
+            if (fMotionZ != null) fMotionZ.setDouble(p, out[1]);
+            if (fMotionY != null) fMotionY.setDouble(p, out[2]);
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
@@ -631,6 +692,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
     public void leftClick() {
         if (!attackAllowed()) return;
         try {
+            dev.aac.core.state.AacModule nhd = RootState.get().modules().get("no_hit_delay");
+            if (nhd instanceof dev.aac.core.modules.NoHitDelayModule
+                    && !((dev.aac.core.modules.NoHitDelayModule) nhd).canAttack(this)) return;
             if (mClickMouse != null) {
                 // clickMouse only fires when the vanilla hit cooldown (leftClickCounter) is 0; the
                 // auto clicker's own humanized rate limiter decides when a click happens.
@@ -710,6 +774,160 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi {
     public Object currentScreen() {
         try {
             return fCurrentScreen == null ? null : fCurrentScreen.get(minecraft);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    // ---- HudSource ---------------------------------------------------------
+
+    @Override
+    public void fillArmor(dev.aac.core.modules.hud.ArmorStatusModel model) {
+        if (model == null) return;
+        model.clearAll();
+        Object p = player();
+        if (p == null) return;
+        try {
+            Field fInventory = findField(p.getClass(), names.fieldName("net/minecraft/entity/player/EntityPlayer", "inventory"));
+            Object inv = fInventory == null ? null : fInventory.get(p);
+            if (inv == null) return;
+            Field fArmor = findField(inv.getClass(), names.fieldName("net/minecraft/entity/player/InventoryPlayer", "armorInventory"));
+            Object arr = fArmor == null ? null : fArmor.get(inv);
+            if (!(arr instanceof Object[])) return;
+            Object[] stacks = (Object[]) arr;
+            // Vanilla armorInventory order: 0 = boots, 1 = leggings, 2 = chestplate, 3 = helmet.
+            dev.aac.core.modules.hud.ArmorStatusModel.Slot[] slots = {
+                    dev.aac.core.modules.hud.ArmorStatusModel.Slot.BOOTS,
+                    dev.aac.core.modules.hud.ArmorStatusModel.Slot.LEGGINGS,
+                    dev.aac.core.modules.hud.ArmorStatusModel.Slot.CHESTPLATE,
+                    dev.aac.core.modules.hud.ArmorStatusModel.Slot.HELMET
+            };
+            for (int i = 0; i < 4 && i < stacks.length; i++) {
+                Object stack = stacks[i];
+                if (stack == null) continue;
+                int dmg = (int) getDouble(findField(stack.getClass(), names.fieldName("net/minecraft/item/ItemStack", "itemDamage")), stack);
+                Object item = getFieldValue(stack, names.fieldName("net/minecraft/item/ItemStack", "item"));
+                int max = 0;
+                String itemName = null;
+                if (item != null) {
+                    Method maxDmg = findMethod(item.getClass(), names.methodName("net/minecraft/item/Item", "getMaxDamage", "()I"), new Class<?>[0]);
+                    if (maxDmg != null) {
+                        Object v = maxDmg.invoke(item);
+                        if (v instanceof Number) max = ((Number) v).intValue();
+                    }
+                    Method disp = findMethod(item.getClass(), names.methodName("net/minecraft/item/Item", "getItemStackDisplayName",
+                            "(Lnet/minecraft/item/ItemStack;)Ljava/lang/String;"), new Class<?>[]{stack.getClass()});
+                    if (disp != null) {
+                        Object v = disp.invoke(item, stack);
+                        if (v instanceof String) itemName = (String) v;
+                    }
+                }
+                int durability = max > 0 ? Math.max(0, max - dmg) : 0;
+                model.set(new dev.aac.core.modules.hud.ArmorStatusModel.Piece(slots[i], itemName, durability, max));
+            }
+        } catch (Throwable t) {
+            AacLog.warn("armor hud read failed: " + t);
+        }
+    }
+
+    @Override
+    public void fillPotions(dev.aac.core.modules.hud.PotionStatusModel model) {
+        if (model == null) return;
+        model.clear();
+        Object p = player();
+        if (p == null) return;
+        try {
+            Field fMap = findField(p.getClass(), names.fieldName("net/minecraft/entity/EntityLivingBase", "activePotionsMap"));
+            Object map = fMap == null ? null : fMap.get(p);
+            if (!(map instanceof java.util.Map)) return;
+            for (Object o : ((java.util.Map<?, ?>) map).values()) {
+                if (o == null) continue;
+                int id = (int) getDouble(findField(o.getClass(), names.fieldName("net/minecraft/potion/PotionEffect", "potionID")), o);
+                int amp = (int) getDouble(findField(o.getClass(), names.fieldName("net/minecraft/potion/PotionEffect", "amplifier")), o);
+                int dur = (int) getDouble(findField(o.getClass(), names.fieldName("net/minecraft/potion/PotionEffect", "duration")), o);
+                boolean ambient = getBool(findField(o.getClass(), names.fieldName("net/minecraft/potion/PotionEffect", "isAmbient")), o);
+                String name = potionName(id);
+                model.set(new dev.aac.core.modules.hud.PotionStatusModel.Effect(name, amp, dur, ambient));
+            }
+        } catch (Throwable t) {
+            AacLog.warn("potion hud read failed: " + t);
+        }
+    }
+
+    private String potionName(int id) {
+        try {
+            Field types = findField(runtimeClass("net/minecraft/potion/Potion"), names.fieldName("net/minecraft/potion/Potion", "potionTypes"));
+            Object arr = types == null ? null : types.get(null);
+            if (arr != null && arr.getClass().isArray() && id >= 0 && id < java.lang.reflect.Array.getLength(arr)) {
+                Object potion = java.lang.reflect.Array.get(arr, id);
+                if (potion != null) {
+                    Method getName = findMethod(potion.getClass(), names.methodName("net/minecraft/potion/Potion", "getName", "()Ljava/lang/String;"), new Class<?>[0]);
+                    if (getName != null) {
+                        Object v = getName.invoke(potion);
+                        if (v instanceof String) {
+                            String s = (String) v;
+                            if (s.startsWith("potion.")) s = s.substring(7);
+                            return prettify(s);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "Potion " + id;
+    }
+
+    private static String prettify(String s) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (i == 0) sb.append(Character.toUpperCase(c));
+            else if (Character.isUpperCase(c)) sb.append(' ').append(c);
+            else sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    @Override
+    public String targetName() {
+        Object e = crosshairEntity();
+        if (e == null) return null;
+        try {
+            Method getName = findMethod(e.getClass(), names.methodName("net/minecraft/entity/Entity", "getName", "()Ljava/lang/String;"), new Class<?>[0]);
+            if (getName != null) {
+                Object v = getName.invoke(e);
+                if (v instanceof String) return (String) v;
+            }
+        } catch (Throwable ignored) {
+        }
+        return e.getClass().getSimpleName();
+    }
+
+    @Override
+    public double targetHealth() {
+        Object e = crosshairEntity();
+        if (e == null) return -1.0;
+        try {
+            Method gh = findMethod(e.getClass(), names.methodName("net/minecraft/entity/EntityLivingBase", "getHealth", "()F"), new Class<?>[0]);
+            if (gh != null) {
+                Object v = gh.invoke(e);
+                if (v instanceof Number) return ((Number) v).doubleValue();
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1.0;
+    }
+
+    @Override
+    public boolean hasTarget() {
+        return crosshairEntity() != null;
+    }
+
+    private static Object getFieldValue(Object on, String name) {
+        Field f = findField(on == null ? null : on.getClass(), name);
+        if (f == null) return null;
+        try {
+            return f.get(on);
         } catch (Throwable t) {
             return null;
         }

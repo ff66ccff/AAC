@@ -49,6 +49,10 @@ final class OverlayRenderer {
     private static final int HIT_BOOL = 2;
     private static final int HIT_MODE = 3;
     private static final int HIT_SLIDER = 4;
+    private static final int HIT_LANG = 5;
+    private static final int HIT_PROFILE = 6;
+    private static final int HIT_SEARCH = 7;
+    private static final int HIT_KEYBIND = 8;
 
     /** One clickable rectangle recorded while drawing. */
     private static final class Hit {
@@ -105,12 +109,40 @@ final class OverlayRenderer {
     private final KeystrokesModel keys = new KeystrokesModel();
     private boolean prevLmb, prevRmb;
     private dev.aac.core.state.BindManager binds;
+    private boolean searching;
+    private boolean listeningBind;
+    private final boolean[] textKeyPrev = new boolean[256];
+    private static final String[] KEY_CHARS = new String[256];
+    static {
+        for (int i = 0; i < 256; i++) KEY_CHARS[i] = null;
+        KEY_CHARS[30] = "a"; KEY_CHARS[48] = "b"; KEY_CHARS[46] = "c"; KEY_CHARS[32] = "d"; KEY_CHARS[18] = "e";
+        KEY_CHARS[33] = "f"; KEY_CHARS[34] = "g"; KEY_CHARS[35] = "h"; KEY_CHARS[23] = "i"; KEY_CHARS[36] = "j";
+        KEY_CHARS[37] = "k"; KEY_CHARS[38] = "l"; KEY_CHARS[50] = "m"; KEY_CHARS[49] = "n"; KEY_CHARS[24] = "o";
+        KEY_CHARS[25] = "p"; KEY_CHARS[16] = "q"; KEY_CHARS[19] = "r"; KEY_CHARS[31] = "s"; KEY_CHARS[20] = "t";
+        KEY_CHARS[22] = "u"; KEY_CHARS[47] = "v"; KEY_CHARS[17] = "w"; KEY_CHARS[45] = "x"; KEY_CHARS[21] = "y";
+        KEY_CHARS[44] = "z"; KEY_CHARS[57] = " "; KEY_CHARS[12] = "-";
+        KEY_CHARS[2] = "1"; KEY_CHARS[3] = "2"; KEY_CHARS[4] = "3"; KEY_CHARS[5] = "4"; KEY_CHARS[6] = "5";
+        KEY_CHARS[7] = "6"; KEY_CHARS[8] = "7"; KEY_CHARS[9] = "8"; KEY_CHARS[10] = "9"; KEY_CHARS[11] = "0";
+    }
+    private final HudSource source;
+    private final dev.aac.core.modules.hud.TextGuiModel textGui =
+            new dev.aac.core.modules.hud.TextGuiModel(true, false, false);
+    private final dev.aac.core.modules.hud.ArmorStatusModel armor =
+            new dev.aac.core.modules.hud.ArmorStatusModel();
+    private final dev.aac.core.modules.hud.PotionStatusModel potions =
+            new dev.aac.core.modules.hud.PotionStatusModel();
+    private final dev.aac.core.modules.hud.TargetInfoModel targetInfo =
+            new dev.aac.core.modules.hud.TargetInfoModel();
+    private String lastTargetName;
+    private int lastHurt;
+    private long hudTicks;
 
-    OverlayRenderer(Object minecraft, Class<?> mcClass, ClassLoader loader, NameResolver names) {
+    OverlayRenderer(Object minecraft, Class<?> mcClass, ClassLoader loader, NameResolver names, HudSource source) {
         this.mc = minecraft;
         this.mcClass = mcClass;
         this.loader = loader;
         this.names = names;
+        this.source = source;
     }
 
     /** Entry point from the GuiIngame overlay hook. Must never throw into the game. */
@@ -127,6 +159,7 @@ final class OverlayRenderer {
             } catch (RuntimeException ignored) {
             }
             inWorldNow = inWorld;
+            if (inWorld) updateHudModels();
             if (gui.isOpen() || (inWorld && currentScreen() == null)) drawFrame();
         } catch (Throwable t) {
             failed = true;
@@ -237,8 +270,39 @@ final class OverlayRenderer {
         }
         if (gui.isOpen() || guiOpenBefore) {
             updateMouse();
+            if (gui.isOpen()) pollTextInput();
         }
         updateKeystrokes();
+    }
+
+    /** Polls printable keys for the search box and keybind capture (edge-triggered). */
+    private void pollTextInput() {
+        for (int code = 2; code < 256; code++) {
+            boolean down = keyDown(code);
+            boolean prev = textKeyPrev[code];
+            textKeyPrev[code] = down;
+            if (!down || prev) continue;
+            if (listeningBind) {
+                if (code == KEY_ESCAPE) {
+                    listeningBind = false;
+                } else {
+                    AacModule m = RootState.get().modules().get(gui.selectedModuleId());
+                    if (m != null) m.setKeybind(code);
+                    listeningBind = false;
+                }
+                return;
+            }
+            if (!searching) continue;
+            if (code == 14) { // backspace
+                String q = gui.search();
+                if (!q.isEmpty()) gui.setSearch(q.substring(0, q.length() - 1));
+            } else if (code == 28 || code == KEY_ESCAPE) {
+                searching = false;
+            } else {
+                String ch = code < KEY_CHARS.length ? KEY_CHARS[code] : null;
+                if (ch != null) gui.setSearch((gui.search() + ch));
+            }
+        }
     }
 
     /** Polls WASD/space/LMB/RMB for the keystrokes widget (only meaningful in world). */
@@ -256,8 +320,10 @@ final class OverlayRenderer {
             rmb = ((Boolean) mIsButtonDown.invoke(null, Integer.valueOf(1))).booleanValue();
         } catch (Throwable ignored) {
         }
-        if (lmb && !prevLmb) keys.click(KeystrokesModel.Key.LMB, now);
-        else if (!lmb) keys.release(KeystrokesModel.Key.LMB);
+        if (lmb && !prevLmb) {
+            keys.click(KeystrokesModel.Key.LMB, now);
+            if (source != null && source.hasTarget()) targetInfo.onHit(now);
+        } else if (!lmb) keys.release(KeystrokesModel.Key.LMB);
         if (rmb && !prevRmb) keys.click(KeystrokesModel.Key.RMB, now);
         else if (!rmb) keys.release(KeystrokesModel.Key.RMB);
         prevLmb = lmb;
@@ -335,8 +401,21 @@ final class OverlayRenderer {
     private void handleMouse(boolean left, boolean right) {
         if (left && !prevLeft) {
             Hit hit = hitAt(mouseX, mouseY);
+            if (hit == null) {
+                searching = false;
+                listeningBind = false;
+            }
             if (hit != null) {
-                if (hit.kind == HIT_CATEGORY) {
+                if (hit.kind == HIT_SEARCH) {
+                    searching = true;
+                    listeningBind = false;
+                } else if (hit.kind == HIT_LANG) {
+                    I18n.get().cycle();
+                } else if (hit.kind == HIT_PROFILE) {
+                    cycleProfile();
+                } else if (hit.kind == HIT_KEYBIND) {
+                    listeningBind = !listeningBind;
+                } else if (hit.kind == HIT_CATEGORY) {
                     gui.selectCategory((Category) hit.payload);
                     hits.clear();
                 } else if (hit.kind == HIT_MODULE) {
@@ -363,6 +442,21 @@ final class OverlayRenderer {
             if (hit != null && (hit.kind == HIT_BOOL || hit.kind == HIT_MODE || hit.kind == HIT_SLIDER)) {
                 ((Setting) hit.payload).reset();
             }
+        }
+    }
+
+    /** Switches to the next saved profile (and saves the current one first). */
+    private void cycleProfile() {
+        try {
+            RootState state = RootState.get();
+            if (state.profiles() == null) return;
+            List<String> names = new ArrayList<String>(state.profiles().list());
+            if (names.isEmpty()) return;
+            int idx = names.indexOf(state.activeProfile());
+            String next = names.get((idx + 1) % names.size());
+            state.saveActiveProfile();
+            state.switchProfile(next);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -456,21 +550,103 @@ final class OverlayRenderer {
             }
         } catch (Throwable ignored) {
         }
-        // Enabled module array list (top right).
-        List<AacModule> enabled = state.modules().enabled();
+        // Enabled module array list (top right) built through TextGuiModel.
+        List<dev.aac.core.modules.hud.TextGuiModel.ModuleView> views = new ArrayList<dev.aac.core.modules.hud.TextGuiModel.ModuleView>();
+        for (AacModule m : state.modules().enabled()) {
+            views.add(new dev.aac.core.modules.hud.TextGuiModel.ModuleView(
+                    m.id(), I18n.get().tr(m.nameKey()), I18n.get().tr(m.category().labelKey()), C_ACCENT));
+        }
+        List<dev.aac.core.modules.hud.TextGuiModel.Entry> entries = textGui.entries(views);
         float y = 4;
-        for (int i = 0; i < enabled.size(); i++) {
-            AacModule m = enabled.get(i);
-            String name = I18n.get().tr(m.nameKey());
+        for (int i = 0; i < entries.size(); i++) {
+            String name = entries.get(i).name;
             int nw = textWidth(name);
             rect(w - nw - 12, y, nw + 8, 12, C_BG_DIM);
             rect(w - 4, y, 2, 12, C_ACCENT);
             text(name, w - nw - 7, y + 2, C_TEXT);
             y += 13;
         }
+        // Potion effects (left, below coordinates).
+        float py = 36;
+        for (String line : potions.lines(true)) {
+            int lw = textWidth(line);
+            rect(4, py, lw + 8, 12, C_BG_DIM);
+            rect(4, py, 2, 12, C_ACCENT_DIM);
+            text(line, 8, py + 2, C_TEXT);
+            py += 13;
+        }
+        // Armor status (right, below the module list, bottom aligned).
+        List<String> armorLines = armor.lines(true, true);
+        float ay = 4 + 16;
+        for (int i = 0; i < armorLines.size(); i++) {
+            String line = armorLines.get(i);
+            int lw = textWidth(line);
+            rect(w - lw - 12, ay, lw + 8, 12, C_BG_DIM);
+            text(line, w - lw - 7, ay + 2, C_TEXT);
+            ay += 13;
+        }
+        // Target info (top center).
+        drawTargetInfo(w);
         // Keystrokes widget (bottom left).
         drawKeystrokes(h);
     }
+
+    private void drawTargetInfo(int w) {
+        if (source == null) return;
+        if (!source.hasTarget()) return;
+        dev.aac.core.modules.hud.TargetInfoModel.Snapshot snap = targetInfo.snapshot(System.nanoTime());
+        List<String> lines = targetInfo.lines(snap);
+        if (lines.isEmpty()) return;
+        int maxW = 0;
+        for (int i = 0; i < lines.size(); i++) maxW = Math.max(maxW, textWidth(lines.get(i)));
+        int boxW = maxW + 14;
+        int boxH = lines.size() * 10 + 8;
+        int x = (w - boxW) / 2;
+        int y0 = 4;
+        rect(x, y0, boxW, boxH, C_BG);
+        rect(x, y0, boxW, 2, C_ACCENT);
+        for (int i = 0; i < lines.size(); i++) {
+            text(lines.get(i), x + 7, y0 + 6 + i * 10, i == 0 ? C_ACCENT : C_TEXT);
+        }
+    }
+
+    /** Feeds HUD models from the game bridge once per rendered frame. */
+    private void updateHudModels() {
+        if (source == null) return;
+        try {
+            source.fillArmor(armor);
+            source.fillPotions(potions);
+            String name = source.hasTarget() ? source.targetName() : null;
+            if (name == null) {
+                targetInfo.end();
+                lastTargetName = null;
+            } else {
+                if (!name.equals(lastTargetName)) {
+                    targetInfo.begin(name);
+                    lastTargetName = name;
+                }
+                targetInfo.setTargetHealth(source.targetHealth());
+            }
+            long now = System.nanoTime();
+            hudTicks++;
+            dev.aac.core.game.GameApi g = RootState.get().game();
+            if (g != null) {
+                int hurt = g.playerHurtTime();
+                if (hurt > lastHurt) targetInfo.onTakenDamage(now);
+                lastHurt = hurt;
+            }
+            if (lastPotionTick == 0L) lastPotionTick = now;
+            long ticks = (now - lastPotionTick) / 50_000_000L;
+            if (ticks > 0) {
+                if (ticks > 20) ticks = 20;
+                potions.tick((int) ticks);
+                lastPotionTick += ticks * 50_000_000L;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private long lastPotionTick;
 
     private void drawKeystrokes(int h) {
         long now = System.nanoTime();
@@ -515,6 +691,26 @@ final class OverlayRenderer {
         // Header.
         text("AAC", x0 + 12, y0 + 10, C_ACCENT);
         text("ClickGUI", x0 + 12 + textWidth("AAC") + 6, y0 + 10, C_MUTED);
+        // Header buttons: language, profile, search.
+        String lang = I18n.get().language().id().toUpperCase(java.util.Locale.ROOT);
+        int langW = textWidth(lang) + 8;
+        int langX = x0 + pw - langW - 8;
+        rect(langX, y0 + 6, langW, 14, C_ROW);
+        text(lang, langX + 4, y0 + 9, C_TEXT);
+        hits.add(new Hit(HIT_LANG, null, langX, y0 + 6, langW, 14));
+        String prof = "P: " + state.activeProfile();
+        int profW = textWidth(prof) + 8;
+        int profX = langX - profW - 4;
+        rect(profX, y0 + 6, profW, 14, C_ROW);
+        text(prof, profX + 4, y0 + 9, C_TEXT);
+        hits.add(new Hit(HIT_PROFILE, null, profX, y0 + 6, profW, 14));
+        int searchW = Math.max(40, profX - (x0 + 12 + textWidth("AAC") + 6 + textWidth("ClickGUI") + 8) - 6);
+        int searchX = x0 + 12 + textWidth("AAC") + 6 + textWidth("ClickGUI") + 8;
+        rect(searchX, y0 + 6, searchW, 14, searching ? C_ROW : 0x662A3145);
+        String searchText = gui.search().isEmpty() ? (searching ? "" : "Search...") : gui.search();
+        text(searchText + (searching && (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : ""),
+                searchX + 4, y0 + 9, gui.search().isEmpty() ? C_MUTED : C_TEXT);
+        hits.add(new Hit(HIT_SEARCH, null, searchX, y0 + 6, searchW, 14));
 
         // Category column.
         int leftW = 92;
@@ -558,6 +754,11 @@ final class OverlayRenderer {
         if (selectedModule != null) {
             text(I18n.get().tr(selectedModule.nameKey()), setX, y0 + 30, C_TEXT);
             text(I18n.get().tr(selectedModule.descKey()), setX, y0 + 42, C_MUTED);
+            String bind = listeningBind ? "[press key...]" : "[" + dev.aac.core.state.KeyNames.name(selectedModule.keybind()) + "]";
+            int bw = textWidth(bind);
+            rect(setX + setW - bw - 4, y0 + 26, bw + 4, 12, C_ROW);
+            text(bind, setX + setW - bw - 2, y0 + 28, C_ACCENT);
+            hits.add(new Hit(HIT_KEYBIND, selectedModule, setX + setW - bw - 4, y0 + 26, bw + 4, 12));
             int sy = y0 + 60;
             List<Setting> settings = gui.visibleSettings(selectedModule, 10);
             for (int i = 0; i < settings.size() && sy + 22 < y0 + ph - 16; i++) {
