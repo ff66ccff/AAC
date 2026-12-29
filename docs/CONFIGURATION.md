@@ -125,8 +125,8 @@ AimAssist 新增了两个用于目标切换滞回的 NUMBER 设置：
 当前 HUD 注册表支持 13 个可拖动控件 ID：
 
 ```text
-watermark, coords, potions, armor, arraylist, keystrokes, target_info,
-radar, clock, compass, reach_display, duel_info, friends
+watermark, coords, potions, armor, arraylist, target_info, radar,
+keystrokes, clock, compass, reach_display, duel_info, friends
 ```
 
 每个条目的格式是 `{"id":{"x":int,"y":int}}`。加载时，缺少 `x` 或 `y`、或坐标不是数字的条目会跳过；没有保存位置的控件使用渲染器默认位置。HUD 编辑器拖动结束时保存布局，右键重置全部控件后也会立即保存；布局文件不存在或解析失败时继续使用默认位置。
@@ -149,10 +149,12 @@ Copy-Item .\config\profiles\balanced.json "$HOME\.aac\profiles\balanced.json"
 ```powershell
 python tools/verify_profiles.py
 python tools/check_i18n.py
+python tools/check_docs.py
 python tools/check_all.py
 ```
 
 - `verify_profiles.py` 读取 `config/profiles/*.json`，检查模块 ID 和设置 ID 是否存在于 Java 模块注册表与源码中，并逐个输出档案结果。所有档案通过时返回退出码 `0`。
-- `check_i18n.py` 检查 `en_us.json` 与 `zh_cn.json` 的键集合、99 个模块所需的 198 个名称和说明键，以及源码扫描到的设置键；当前两种语言各有 438 个键。
-- `check_all.py` 依次运行预设校验、本地化校验和 Java 源码静态检查。它默认跳过 Gradle 测试；需要同时运行 `:aac-core:test` 时使用 `python tools/check_all.py --run-gradle`。
+- `check_i18n.py` 检查 `en_us.json` 与 `zh_cn.json` 的键集合、模块名称和说明键，以及 Java 源码中定义的设置所需本地化键。
+- `check_docs.py` 将文档中声明的模块总数和本地化键数与 `Modules.ids()`、`en_us.json` 的实际数量核对。
+- `check_all.py` 汇总运行预设、本地化、文档校验和 Java 源码静态检查。它默认跳过 Gradle 测试；需要同时运行 `:aac-core:test` 时使用 `python tools/check_all.py --run-gradle`。
 
