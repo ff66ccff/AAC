@@ -1,0 +1,90 @@
+{
+  "name": "bedwars",
+  "description": "起床战争预设，在近战与补给辅助的基础上增加搭桥和向上搭建辅助。",
+  "version": 1,
+  "moduleState": {
+    "enabled": {
+      "sprint": true,
+      "aim_assist": true,
+      "auto_clicker": true,
+      "w_tap": true,
+      "hit_select": true,
+      "velocity": true,
+      "no_hit_delay": true,
+      "reach": true,
+      "triggerbot": true,
+      "fullbright": true,
+      "tracers": true,
+      "auto_armor": true,
+      "auto_tool": true,
+      "throw_pot": true,
+      "auto_heal": true,
+      "auto_totem": true,
+      "scaffold": true,
+      "bridge_assist": true,
+      "chest_stealer": true
+    },
+    "keybinds": {
+      "aim_assist": 33
+    },
+    "settings": {
+      "aim_assist": {
+        "range": 12,
+        "speed": 130,
+        "smoothness": 0.7
+      },
+      "auto_clicker": {
+        "cps": 11,
+        "jitter": 0.16
+      },
+      "w_tap": {
+        "chance": 0.8,
+        "delay": 2
+      },
+      "hit_select": {
+        "mode": "DYNAMIC",
+        "wait_ticks": 2
+      },
+      "velocity": {
+        "horizontal": 75,
+        "vertical": 100
+      },
+      "no_hit_delay": {
+        "mode": "LEGIT",
+        "delay_ticks": 0
+      },
+      "reach": {
+        "mode": "STATIC",
+        "range": 3.15
+      },
+      "triggerbot": {
+        "mode": "SINGLE",
+        "range": 3.2
+      },
+      "fullbright": {
+        "mode": "GAMMA",
+        "gamma": 8
+      },
+      "tracers": {
+        "color": 4278255360,
+        "distance": 96
+      },
+      "throw_pot": {
+        "health": 14
+      },
+      "auto_heal": {
+        "health": 12
+      },
+      "auto_totem": {
+        "health": 6
+      },
+      "scaffold": {
+        "rotation": "STATIC",
+        "tower": true
+      },
+      "chest_stealer": {
+        "only_valuable": true
+      }
+    }
+  }
+}
