@@ -2,7 +2,7 @@
 
 # AAC — Aether Assist Client
 
-![里程碑：M0 完成](https://img.shields.io/badge/milestone-M0%20complete-blue) ![Minecraft：已实测 1.8.9](https://img.shields.io/badge/tested%20Minecraft-1.8.9-green) ![许可：MIT](https://img.shields.io/badge/license-MIT-lightgrey)
+[![CI](https://github.com/ff66ccff/AAC/actions/workflows/ci.yml/badge.svg)](https://github.com/ff66ccff/AAC/actions/workflows/ci.yml) ![里程碑：M0 完成](https://img.shields.io/badge/milestone-M0%20complete-blue) ![Minecraft：已实测 1.8.9](https://img.shields.io/badge/tested%20Minecraft-1.8.9-green) ![许可：MIT](https://img.shields.io/badge/license-MIT-lightgrey)
 
 AAC 是面向 Java 版 Minecraft 的跨版本热注入层，以 ghost client 风格提供模块化客户端增强，通过 Java agent 在客户端启动时加载，或注入运行中的 JVM。
 
@@ -143,16 +143,29 @@ Lunar 1.8.9 已验证 Genesis 冷启动。复用本机 Genesis 命令的 Java、
 
 - **新增模块：** 继承 `AacModule`，用 `Setting` 定义可保存的配置，把工厂条目和 ID 加入 `Modules`，让 `Modules.register(ModuleManager)` 注册该模块；补齐中英文资源和单测。`RootState.start()` 会在模块管理器为空时注册内置模块。
 - **新增版本或客户端：** 用 [`tools/build_mappings.py`](tools/build_mappings.py) 生成 `mapping/<ver>/` 中的映射，更新 `HookPlan` 和 agent 的计划，再实现或扩展 `GameApi` 的桥接层。客户端专用的映射、加载器和验收步骤见 [架构文档](docs/ARCHITECTURE.md)。
-- **运行测试**可用 `./gradlew test`，Windows 下用 `.\gradlew.bat test`。
 
-### 检查脚本
+### 本地校验与 CI
 
-在仓库根目录运行以下命令。日常检查用第一条即可，修改 README 后可再运行第二条。
+推送代码或发起、更新拉取请求时，[CI](.github/workflows/ci.yml) 会先运行 `./gradlew build`，再运行 `python tools/check_all.py`。在本地，从仓库根目录运行以下两条命令，即可分别执行快速检查和三个模块的单元测试。
 
-| 命令 | 检查范围 |
+```sh
+python tools/check_all.py
+gradle :aac-core:test :aac-game:test :aac-agent:test
+```
+
+`check_all.py` 按以下顺序执行检查，默认跳过 Gradle。加上 `--run-gradle` 只会额外运行 `:aac-core:test`。
+
+| 检查项 | 检查范围 |
 | --- | --- |
-| `python tools/check_all.py` | 校验预设档案和中英文语言键，运行文档检查和 Java 源码静态检查。默认跳过 Gradle，加上 `--run-gradle` 可一并运行 `:aac-core:test`。 |
-| `python tools/check_docs.py --readme` | 根据 `Modules.ids()` 和 `en_us.json` 核对 `docs/*.md` 中的模块总数和语言键数，跳过 `CHANGELOG.md` 和 `VERIFICATION_LOG.md`。`--readme` 只额外核对 README 中的模块总数，其中的语言键数和 HUD 控件数需另行核对。 |
+| `verify_profiles.py` | 校验预设档案的结构、模块 ID 和设置 ID。 |
+| `check_i18n.py` | 比对中英文语言文件的键集合，检查模块名称、说明和设置所需的翻译键是否齐全。 |
+| `check_links.py` | 检查 README 和 `docs/*.md` 中的相对链接，包括图片链接。 |
+| `check_docs.py` | 核对 `docs/*.md` 中的模块总数和语言键数，默认跳过 `CHANGELOG.md` 和 `VERIFICATION_LOG.md`。 |
+| Java 源码静态检查 | 检查模块 ID 是否重复，核对注册顺序和分类。对 `modules/aac-core/src/main/java` 下 Java 文件中的非 ASCII 字符仅发出警告。 |
+
+使用 Gradle Wrapper 时，将第二条命令中的 `gradle` 换成 `./gradlew`（Windows 下用 `.\gradlew.bat`）。要运行全部测试，可用 `./gradlew test`。
+
+修改 README 后，可另行运行 `python tools/check_docs.py --readme` 核对中英文段落中的模块总数。README 中的语言键数和 HUD 控件数需单独核对。
 
 要统计各子项目的测试类文件数，可在仓库根目录运行以下命令。
 
