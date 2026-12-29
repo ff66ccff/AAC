@@ -101,21 +101,28 @@ Windows 上 `~` 通常对应 `%USERPROFILE%`。若设置了 `-Daac.home`，改�
 完成当前补丁的映射并重新构建后，在 CB 的 JVM 参数中加入 `-Daac.cbprobe=true` 启动。沿用前面的启动脚本时，例如：
 
 ```bat
-python tools/run_cb_1889.py --seconds 25 --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar --jvm-arg=-Daac.cbprobe=true
+python tools/run_cb_1889.py --seconds 0 --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar --jvm-arg=-Daac.cbprobe=true
 ```
 
-查本次运行的 `aac.log`（设置了 `-Daac.home` 时查对应目录的 `logs`），搜索 `cbprobe`。探测只打印字段和值的运行时类型，不会替代构建映射；下表列出当前源码实际使用的成员和应核对的结果。当前 `CbBridge.tick()` 只在首次 tick 调用一次探测，即使当时没有玩家也会标记为已探测；若日志出现 `cbprobe no player yet`，后续进入世界不会自动补打玩家、背包和药水字段。
+查本次运行的 `aac.log`（默认位于 `%USERPROFILE%\.aac\logs\aac.log`；设置了 `-Daac.home` 时改查该目录下的 `logs\aac.log`）。日志还包含其他 AAC 信息，可用以下命令只筛出探针行：
+
+```bat
+findstr /C:"cbprobe" "%USERPROFILE%\.aac\logs\aac.log"
+```
+
+PowerShell 可用 `Select-String -Path "$env:USERPROFILE\.aac\logs\aac.log" -Pattern 'cbprobe'`。探针会在桥接安装时立即输出 `install` 和 `post` 两轮，并在首次 `player()` 非空的 tick 输出一轮 `tick`。每轮都会列 Minecraft 字段；若该时刻玩家非空，也会列玩家字段、背包子字段及药水 Map 信息。主菜单没有玩家时，安装阶段会输出 `cbprobe no player yet`；这不会消耗延迟探测机会，进入世界后首次玩家非空的 tick 仍会补打。探针输出字段名、声明类型、可读取对象的运行时类以及部分集合规模，不会替代构建映射；下表列出当前源码实际使用的成员和应核对的结果。
 
 | 对象 | 当前绑定的字段或方法 | 日志/运行核对 |
 | --- | --- | --- |
-| Minecraft `IlIIIlIlIllIllIllIIllIlIl` | `player=IlllllIIlIIIlllIIIllIIIII`、`world=IllIIIIIIllllIlIIIIIllIIl`、`screen=IllIIlIIllIIlIlIIllIlIIll`、`settings=IlIIIllIIIlllIllIlIIIIlIl`、`fps=IlIllIIlllllIlIlIlIllIlll` | `cbprobe install mc=IlIIIlIlIllIllIllIIllIlIl`、`cbprobe post mc=IlIIIlIlIllIllIllIIllIlIl` 或 `cbprobe tick mc=IlIIIlIlIllIllIllIIllIlIl`；`cb bridge installed: player=true world=true screen=true ... fps=true`。进入世界后还应有 `world joined at tick ...`。 |
-| World / WorldClient `IlIIIIllIIllIlIllllIlllll` | World 父类的实体列表字段 `IlIIIIIlIIlIllIIIIllIIIll`；Minecraft 取得世界的字段为 `IllIIIIIIllllIlIIIIIllIIl` | 世界对象加载时核对 `cbprobe mcv IllIIIIIIllllIlIIIIIllIIl ... -> IlIIIIllIIllIlIllllIlllll`（字段值非空时才会输出）；实体遍历使用上述 `List<Entity>` 字段。 |
-| GameSettings `IllIlIlIlIllIlllIIIlIlIll` | Minecraft 上的 `IlIIIllIIIlllIllIlIIIIlIl`；攻击、使用、前进、跳跃分别为 `IlIIIlIlIIlllIllIlIIIIllI`、`IlIIIllIIIllIlllIlIIIIIlI`、`IlIllIIIllIIlIIllIllIIIIl`、`IlIIlllIIIllIlIIIllIIIlII` | `cb bridge installed` 中 `keys=true/true` 的两项依次是攻击键和前进键字段；使用键、跳跃键还要逐键实际按下核对。 |
-| KeyBinding `IlIlIIlllIlIIllIlIllIIlII` | 按下状态字段 `IllllIIlIIIlllllIIIlIlIlI`；键码读取方法 `IlIIIlIllIlIlIlIlIIIIIIll()` | `keys=true/true` 不表示按下状态字段本身；按住状态须在游戏中按下/释放攻击键和前进键观察输入结果。 |
+| Minecraft `IlIIIlIlIllIllIllIIllIlIl` | `player=IlllllIIlIIIlllIIIllIIIII`、`world=IllIIIIIIllllIlIIIIIllIIl`、`screen=IllIIlIIllIIlIlIIllIlIIll`、`settings=IlIIIllIIIlllIllIlIIIIlIl`、`fps=IlIllIIlllllIlIlIlIllIlll` | 安装时有 `cbprobe install mc=...`、`cbprobe post mc=...`；玩家出现后另有 `cbprobe tick mc=...`。`cb bridge installed` 的布尔值只说明反射成员是否找到，不代表字段运行值已验证。进入世界后应有 `world joined at tick ...`。 |
+| World / WorldClient `IlIIIIllIIllIlIllllIlllll` | Minecraft 世界字段 `IllIIIIIIllllIlIIIIIllIIl`；World 父类主实体列表 `IlIIIIIlIIlIllIIIIllIIIll`（`List<Entity>`） | 有世界对象时，`cbprobe mcv IllIIIIIIllllIlIIIIIllIIl ... -> IlIIIIllIIllIlIllllIlllll` 才会出现。该列表用于 `espTargets()`，静态资料将其识别为已登记实体列表候选；实体内容和坐标仍需进世界实测，不能据此称为 tick 专用列表。 |
+| GameSettings `IllIlIlIlIllIlllIIIlIlIll` / KeyBinding `IlIlIIlllIlIIllIlIllIIlII` | Minecraft 上的设置字段 `IlIIIllIIIlllIllIlIIIIlIl`；攻击、使用、前进、跳跃绑定分别为 `IlIIIlIlIIlllIllIlIIIIllI`、`IlIIIllIIIllIlllIlIIIIIlI`、`IlIllIIIllIIlIIllIllIIIIl`、`IlIIlllIIIllIlIIIllIIIlII`；按下状态 `IllllIIlIIIlllllIIIlIlIlI` | 四种按键均已由 `bindKeys()` 绑定并由输入接口读取；`cb bridge installed` 的 `keys=true/true` 只汇报攻击键和前进键字段是否找到。逐一按下/释放四键验证行为；键码读取方法 `IlIIIlIllIlIlIlIlIIIIIIll()` 用于核验/回退扫描。 |
 | Entity `IllIllIIllllIllIIlIllllIl` | 坐标 `IlIIIlIlIIlllIllIlIIIIllI`、`IlllllIIllIIllIIIIIllIIIl`、`IllllIlIlIIlIIlIlllIIIIIl`；视角 `IlIlIIIIlIIIIIllllIlIIIII`、`IlIIIlllIIlllIllllIIllIlI`；疾跑 `IlIIlIllIllllIlIIIIlIllIl` | `cb bridge installed` 中 `pos=true yaw=true`；这两个标志只覆盖 X 和 yaw 的句柄，进入世界后还要实际核对 Y、Z、pitch 读数。 |
 | InventoryPlayer `IllIIIlIIlIlllllIlIllIIlI` | 玩家上的背包字段 `IlIIllIlllIlIlIIIIIIllIIl`；主背包 `IlIIllIIIIlIlIllIlIIlIlll`（`ItemStack[36]`）；护甲 `IlIIIIlIIlIlIlIllllIlIllI`（`ItemStack[4]`） | `cbprobe player class=...` 后应有 `cbprobe pf IlIIllIlllIlIlIIIIIIllIIl ... -> IllIIIlIIlIlllllIlIllIIlI`，并在 `cbprobe childf ...` 中看到两个数组及长度 `36`、`4`。 |
-| ItemStack `IllllIIlIlIIIIIIIIIIIIIlI` | 显示名 `IlIlIllllIIIllIlIIlIllI()String`；最大耐久 `IlIIllIIIIlIlIllIlIIlIlll()int`；损耗值 `IlIlIlIIlIIllIIIlllIIlIII()int` | 当前 `cbprobe` 不调用这些方法，也没有对应的绑定布尔值；穿戴有耐久物品后核对 HUD 名称和剩余耐久。 |
-| PotionEffect `IlllIllIIlIlIllIIIlIIllIl` | Map 宿主字段 `IlIIIllIIIIIIIIllIIllIllI`；药水 ID `IlIIllIIIIlIlIllIlIIlIlll()`、时长 `IlIIllllIIIIIlIIIIllIIIll()`、等级 `IlIlIllllIIIllIlIlIIlIllI()` | `cbprobe map field holder=IllIIllIlIllllllllIlIlIlI type=java.util.Map value=...`；有药水效果时核对 HUD 名称、等级和剩余时间。 |
+| ItemStack `IllllIIlIlIIIIIIIIIIIIIlI` | 显示名 `IlIlIllllIIIllIlIIlIllI()String`；最大耐久 `IlIIllIIIIlIlIllIlIIlIlll()int`；损耗值 `IlIlIlIIlIIllIIIlllIIlIII()int` | 这些方法由 `fillArmor()` 调用，但探针不会调用它们；穿戴有耐久物品后核对 HUD 名称与剩余耐久。 |
+| PotionEffect `IlllIllIIlIlIllIIIlIIllIl` | 玩家父类上的 Map 字段 `IlIIIllIIIIIIIIllIIllIllI`；药水 ID `IlIIllIIIIlIlIllIlIIlIlll()`、时长 `IlIIllllIIIIIlIIIIllIIIll()`、等级 `IlIlIllllIIIllIlIlIIlIllI()` | `cbprobe map field holder=... type=java.util.Map value=...` 会报告 Map 字段持有者和运行时类型；方法由 `fillPotions()` 调用但探针不会调用。药水效果与护甲读取已接入，进入世界后仍应核对 HUD 显示和变化。 |
+
+主菜单没有运行中的世界，玩家和世界字段通常为空；此时准星 `hitResult` 也没有可用的世界命中结果对象，所以没有相关运行时字段输出是正常的。CB 目前尚未定位或接入 `hitResult`，`hasTarget()` 固定返回 `false`、`targetName()` 返回 `null`、`targetHealth()` 返回 `-1`；即使进入世界，也需按 [准星目标探测方案](CB_TARGET_FIELDS.md) 分别测试空处、方块和实体后再判断字段。实体列表绑定已实现，但列表内容/坐标仍待实测；护甲、药水和四种按键已接入，按键有运行时核验记录。
 
 同时核对初始化和运行状态：
 
