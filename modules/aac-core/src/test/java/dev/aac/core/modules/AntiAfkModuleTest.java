@@ -67,6 +67,9 @@ class AntiAfkModuleTest {
     void legitRotationUsesRandomRangeAndNormalizesWrap() {
         AntiAfkModule module = new AntiAfkModule();
         module.setRngForTests(new Rng(7L));
+        float adjusted = module.nextYaw(0.0f, null);
+
+        assertTrue(adjusted >= -15.0f && adjusted <= 15.0f);
         module.setting("rotate").setNumber(0.0);
 
         assertEquals(180.0f, module.nextYaw(-180.0f, null), 0.0f);
