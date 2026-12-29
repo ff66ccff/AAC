@@ -212,3 +212,13 @@ mouseY = (int) (sh - my * sh / (float) dh - 1);
 | 雷达中心为 `(32, 32)`，偏航角为 0°，目标相对眼位的偏移为 `(0, 100, 32)` | 目标点落在 `(32, 4)`。把水平距离增至 32.01 格后，`RadarModel.blip` 返回 `null`。 |
 
 第 5 节将 `C_ACCENT_DIM` 标为未使用的说明已过时。当前渲染器用它绘制雷达边框和药水行左侧的色条。
+
+## HUD 编辑器与渲染行为补充
+
+源码核对补充：`HudEditorState` 定义的是 **8 个**可布局 ID（`watermark`、`coords`、`potions`、`armor`、`arraylist`、`target_info`、`keystrokes`、`radar`）。ClickGUI 头部 HUD 按钮进入编辑模式；`drawHudEditor` 清空命中表、按编辑模式重绘 HUD，并在底部显示拖动、右键重置和 `RSHIFT` 关闭提示。左键按下只会从已登记的控件命中区开始拖动；松开左键结束拖动并保存。右键按下不要求命中控件，会重置所有自定义坐标并保存空对象。布局文件为 UTF-8 的 `~/.aac/hud.json`（`AacPaths.home()` 下的 `hud.json`），每项形如 `{"id":{"x":int,"y":int}}`。拖动时 `HudEditorState.place` 将坐标限制到 `x ∈ [0, max(0, w - max(8, widgetW))]`、`y ∈ [0, max(0, h - max(8, widgetH))]`；控件大于屏幕时该轴归零。读取时数值会转为整数，但不会按当前屏幕尺寸重新 clamp。
+
+默认坐标以控件绘制区域左上角为准：`watermark` `(4,4)`，`coords` `(4,20)`，`potions` `(4,36)`，`armor` `(w-armorMaxW,20)`，`arraylist` `(w-listMaxW,4)`，`target_info` `((w-boxW)/2,4)`，`keystrokes` `(4,h-80)`，`radar` `(w-68,h-68)`。列表宽度来自实际文本宽度计算；目标框宽度是最宽行宽度加 14。编辑模式中的空药水、盔甲和模块列表仍有至少 40 像素宽、至少 12 像素高的命中框。目标信息在无准星目标时只于编辑模式显示；但若 `HudSource` 本身为空，目标信息方法会直接返回。
+
+`drawEsp` 仅在存在 `HudSource`、屏幕宽高为正、`tracers` 模块存在且启用时继续。视图矩阵由眼位、相机 yaw/pitch 生成；透视矩阵使用数据源 FOV、宽高比、近面 `0.05`、远面 `1000`。候选目标通过 `EspTracersModule.shouldDraw(distance, player, true)` 过滤：距离必须大于 0 且不超过设置值（默认 64 格，可设 8–256，步长 4）；`players_only` 默认开启；传入的 `true` 被当作视线检查通过，因此即使 `through_walls` 默认关闭，此调用也不会基于遮挡过滤目标。`EspModel.projectBox` 投影目标包围盒，矩形无效则跳过；有效时绘制矩形四边及从屏幕底边中心到框中心的 tracer 线。颜色调用 `colorForDistance(distance, base, base & 0x00FFFFFF, 64.0)` 后，会把结果 alpha 替换回 `base` 的 alpha；near/far 两色 RGB 相同，所以最终绘制颜色仍等于 `base`。目标名称非空时绘制居中标签；生命值大于 0 时追加一位小数的血量和 `hp`。
+
+`drawRadar` 固定绘制 `64 × 64` 面板、边框和中心自身标记；数据源为空时在此返回，因此面板仍在但不取目标。数据源存在时读取 `espTargets()`，`RadarModel.blip` 以眼位和目标的水平 `dx/dz` 计算距离，范围含 32 格边界且忽略高度；角度为 `degrees(atan2(dx,dz)) - yaw` 并归一化到 `(-180°,180°]`。`blipPosition` 将归一化距离限制在 `[0,1]`，再映射到半径 28 像素的圆内，朝向前方（相对角度 0°）落在中心上方。目标点为 `3 × 3` 像素，玩家和非玩家分别使用 `C_ON` 与 `C_MUTED`；雷达不依赖 Tracers 模块启用状态。
