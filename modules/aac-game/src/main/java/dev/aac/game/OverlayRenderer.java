@@ -3,21 +3,33 @@ package dev.aac.game;
 import dev.aac.core.AacLog;
 import dev.aac.core.RootState;
 import dev.aac.core.i18n.I18n;
+import dev.aac.core.modules.ClockModule;
+import dev.aac.core.modules.DuelInfoModule;
+import dev.aac.core.modules.FriendsModule;
+import dev.aac.core.modules.ReachDisplayModule;
+import dev.aac.core.modules.hud.HudClockModel;
 import dev.aac.core.modules.hud.HudFormats;
 import dev.aac.core.modules.hud.KeystrokesModel;
 import dev.aac.core.modules.render.CameraMath;
 import dev.aac.core.modules.render.EspModel;
+import dev.aac.core.modules.render.RenderCullingModel;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
+import dev.aac.core.state.ModuleManager;
 import dev.aac.core.state.Setting;
 import dev.aac.core.ui.ClickGuiState;
+import dev.aac.core.ui.HudEditorState;
+import dev.aac.core.ui.HudVisibilityModel;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.List;
+import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * In-game HUD and ClickGUI renderer for 1.8.9. It is called from the GuiIngame overlay hook
@@ -33,6 +45,9 @@ final class OverlayRenderer {
     private static final int GL_ONE_MINUS_SRC_ALPHA = 0x0303;
     private static final int GL_QUADS = 7;
     private static final int GL_LINES = 1;
+
+    private static final double ESP_RANGE = 64.0;
+    private static final float ESP_NEAR = 0.05f;
 
     private static final int KEY_RSHIFT = 54;
     private static final int KEY_ESCAPE = 1;
@@ -125,7 +140,7 @@ final class OverlayRenderer {
     private dev.aac.core.state.BindManager binds;
     private boolean searching;
     private boolean listeningBind;
-    private final dev.aac.core.ui.HudEditorState layoutState = new dev.aac.core.ui.HudEditorState();
+    private final HudEditorState layoutState = new HudEditorState();
     private boolean layoutLoaded;
     private boolean hudEditorMode;
     private Hit draggingHit;
@@ -767,36 +782,36 @@ final class OverlayRenderer {
         layoutScreenW = w;
         layoutScreenH = h;
         RootState state = RootState.get();
+        Predicate<String> visible = visibleWidgets(state.modules(), editor);
         // Watermark (hidden when its module is disabled, except in the HUD editor).
-        if (hudVisible(state, "watermark", editor)) {
-        String title = "AAC";
-        int tw = textWidth(title);
-        int[] wp = posOr(dev.aac.core.ui.HudEditorState.WATERMARK, 4, 4);
-        widgetOutline(editor, dev.aac.core.ui.HudEditorState.WATERMARK, wp[0], wp[1], tw + 16, 14);
-        rect(wp[0], wp[1], tw + 16, 14, C_BG_DIM);
-        rect(wp[0], wp[1], 2, 14, C_ACCENT);
-        text(title, wp[0] + 6, wp[1] + 3, C_ACCENT);
+        if (visible.test(HudEditorState.WATERMARK)) {
+            String title = "AAC";
+            int tw = textWidth(title);
+            int[] wp = posOr(HudEditorState.WATERMARK, 4, 4);
+            widgetOutline(editor, HudEditorState.WATERMARK, wp[0], wp[1], tw + 16, 14);
+            rect(wp[0], wp[1], tw + 16, 14, C_BG_DIM);
+            rect(wp[0], wp[1], 2, 14, C_ACCENT);
+            text(title, wp[0] + 6, wp[1] + 3, C_ACCENT);
         }
         // Coordinates + facing direction under the watermark.
         try {
             dev.aac.core.game.GameApi g = state.game();
-            if (hudVisible(state, "coords_fps", editor) && g != null && g.inWorld()) {
+            if (visible.test(HudEditorState.COORDS) && g != null && g.inWorld()) {
                 String coords = HudFormats.formatCoords(g.playerX(), g.playerY(), g.playerZ())
                         + " " + HudFormats.direction(g.yaw());
                 int cw = textWidth(coords);
-                int[] cp = posOr(dev.aac.core.ui.HudEditorState.COORDS, 4, 20);
-                widgetOutline(editor, dev.aac.core.ui.HudEditorState.COORDS, cp[0], cp[1], cw + 8, 12);
+                int[] cp = posOr(HudEditorState.COORDS, 4, 20);
+                widgetOutline(editor, HudEditorState.COORDS, cp[0], cp[1], cw + 8, 12);
                 rect(cp[0], cp[1], cw + 8, 12, C_BG_DIM);
                 text(coords, cp[0] + 4, cp[1] + 2, C_TEXT);
             }
         } catch (Throwable ignored) {
         }
-        drawExtraHudWidgets(state, editor);
+        drawExtraHudWidgets(state, editor, visible);
         // Enabled module array list (right side, vertically stacked) built through TextGuiModel.
         List<dev.aac.core.modules.hud.TextGuiModel.ModuleView> views = new ArrayList<dev.aac.core.modules.hud.TextGuiModel.ModuleView>();
         List<dev.aac.core.modules.hud.TextGuiModel.Entry> entries;
-        int[] lp = posOr(dev.aac.core.ui.HudEditorState.ARRAYLIST, w - 120, 4);
-        if (hudVisible(state, "text_gui", editor)) {
+        if (visible.test(HudEditorState.ARRAYLIST)) {
             for (AacModule m : state.modules().enabled()) {
                 views.add(new dev.aac.core.modules.hud.TextGuiModel.ModuleView(
                         m.id(), I18n.get().tr(m.nameKey()), I18n.get().tr(m.category().labelKey()), C_ACCENT));
@@ -805,8 +820,8 @@ final class OverlayRenderer {
         entries = textGui.entries(views);
         int listMaxW = 0;
         for (int i = 0; i < entries.size(); i++) listMaxW = Math.max(listMaxW, textWidth(entries.get(i).name) + 12);
-        lp = posOr(dev.aac.core.ui.HudEditorState.ARRAYLIST, w - listMaxW, 4);
-        if (editor) widgetOutline(true, dev.aac.core.ui.HudEditorState.ARRAYLIST, lp[0], lp[1], Math.max(listMaxW, 40), Math.max(12, entries.size() * 13));
+        int[] lp = posOr(HudEditorState.ARRAYLIST, w - listMaxW, 4);
+        if (editor) widgetOutline(true, HudEditorState.ARRAYLIST, lp[0], lp[1], Math.max(listMaxW, 40), Math.max(12, entries.size() * 13));
         float y = lp[1];
         for (int i = 0; i < entries.size(); i++) {
             String name = entries.get(i).name;
@@ -817,11 +832,11 @@ final class OverlayRenderer {
             y += 13;
         }
         // Potion effects.
-        List<String> potionLines = hudVisible(state, "potion_status", editor) ? potions.lines(true) : new ArrayList<String>();
+        List<String> potionLines = visible.test(HudEditorState.POTIONS) ? potions.lines(true) : Collections.emptyList();
         int potMaxW = 0;
         for (int i = 0; i < potionLines.size(); i++) potMaxW = Math.max(potMaxW, textWidth(potionLines.get(i)) + 8);
-        int[] pp = posOr(dev.aac.core.ui.HudEditorState.POTIONS, 4, 36);
-        if (editor) widgetOutline(true, dev.aac.core.ui.HudEditorState.POTIONS, pp[0], pp[1], Math.max(potMaxW, 40), Math.max(12, potionLines.size() * 13));
+        int[] pp = posOr(HudEditorState.POTIONS, 4, 36);
+        if (editor) widgetOutline(true, HudEditorState.POTIONS, pp[0], pp[1], Math.max(potMaxW, 40), Math.max(12, potionLines.size() * 13));
         float py = pp[1];
         for (String line : potionLines) {
             int lw = textWidth(line);
@@ -831,11 +846,11 @@ final class OverlayRenderer {
             py += 13;
         }
         // Armor status.
-        List<String> armorLines = hudVisible(state, "armor_status", editor) ? armor.lines(true, true) : new ArrayList<String>();
+        List<String> armorLines = visible.test(HudEditorState.ARMOR) ? armor.lines(true, true) : Collections.emptyList();
         int armorMaxW = 0;
         for (int i = 0; i < armorLines.size(); i++) armorMaxW = Math.max(armorMaxW, textWidth(armorLines.get(i)) + 8);
-        int[] ap = posOr(dev.aac.core.ui.HudEditorState.ARMOR, w - armorMaxW, 20);
-        if (editor) widgetOutline(true, dev.aac.core.ui.HudEditorState.ARMOR, ap[0], ap[1], Math.max(armorMaxW, 40), Math.max(12, armorLines.size() * 13));
+        int[] ap = posOr(HudEditorState.ARMOR, w - armorMaxW, 20);
+        if (editor) widgetOutline(true, HudEditorState.ARMOR, ap[0], ap[1], Math.max(armorMaxW, 40), Math.max(12, armorLines.size() * 13));
         float ay = ap[1];
         for (int i = 0; i < armorLines.size(); i++) {
             String line = armorLines.get(i);
@@ -844,81 +859,93 @@ final class OverlayRenderer {
             ay += 13;
         }
         // Target info (top center).
-        if (hudVisible(state, "target_indicator", editor)) drawTargetInfo(w, editor);
+        if (visible.test(HudEditorState.TARGET_INFO)) drawTargetInfo(w, editor);
         // ESP boxes + tracers for nearby players (bottom layer of the HUD, still under the panel).
         drawEsp(w, h);
         // Radar widget (bottom right).
-        if (hudVisible(state, "radar", editor)) drawRadar(w, h, editor);
+        if (visible.test(HudEditorState.RADAR)) drawRadar(w, h, editor);
         // Keystrokes widget.
-        if (hudVisible(state, "keystrokes", editor)) drawKeystrokes(h, editor);
+        if (visible.test(HudEditorState.KEYSTROKES)) drawKeystrokes(h, editor);
     }
 
-    /** Returns whether a HUD widget backed by the given module should render. */
-    private static boolean hudVisible(RootState state, String moduleId, boolean editor) {
-        if (editor) return true;
-        AacModule m = state.modules().get(moduleId);
-        return m != null && m.isEnabled();
+    static Predicate<String> visibleWidgets(ModuleManager modules, boolean editor) {
+        Predicate<String> enabled = moduleId -> {
+            AacModule module = modules.get(moduleId);
+            return module != null && module.isEnabled();
+        };
+        return widgetId -> HudVisibilityModel.visible(widgetId, editor, enabled);
     }
 
-    private void drawExtraHudWidgets(RootState state, boolean editor) {
-        dev.aac.core.game.GameApi game = state.game();
-        dev.aac.core.modules.ClockModule clock = module(state, "clock", dev.aac.core.modules.ClockModule.class);
-        String clockLine = clock != null && clock.isEnabled() ? clockText(System.currentTimeMillis()) : "";
-        if (editor && clockLine.isEmpty()) clockLine = "00:00";
-        drawHudLines(state, editor, dev.aac.core.ui.HudEditorState.CLOCK, "clock", clockLine,
-                140, 20, 12);
-
-        String compassLine = game == null ? "" : HudFormats.direction(game.yaw());
-        if (editor && compassLine.isEmpty()) compassLine = "S";
-        drawHudLines(state, editor, dev.aac.core.ui.HudEditorState.COMPASS, "compass", compassLine,
-                4, 52, 12);
-
-        dev.aac.core.modules.ReachDisplayModule reach = module(state, "reach_display",
-                dev.aac.core.modules.ReachDisplayModule.class);
-        String reachLine = reach == null ? "" : reach.line(System.nanoTime());
-        if (editor && reachLine.isEmpty()) reachLine = "Reach --";
-        drawHudLines(state, editor, dev.aac.core.ui.HudEditorState.REACH_DISPLAY, "reach_display", reachLine,
-                140, 36, 12);
-
-        dev.aac.core.modules.DuelInfoModule duel = module(state, "duel_info",
-                dev.aac.core.modules.DuelInfoModule.class);
-        List<String> duelLines = duel == null ? new ArrayList<String>() : new ArrayList<String>(duel.lines());
-        if (editor && duelLines.isEmpty()) duelLines.add("No duel");
-        drawHudLines(state, editor, dev.aac.core.ui.HudEditorState.DUEL_INFO, "duel_info", duelLines,
-                140, 52, 120);
-
-        dev.aac.core.modules.FriendsModule friends = module(state, "friends",
-                dev.aac.core.modules.FriendsModule.class);
-        List<String> friendLines = new ArrayList<String>();
-        if (friends != null) {
-            List<String> names = friends.friends();
-            for (int i = 0; i < names.size() && i < 8; i++) friendLines.add(names.get(i));
+    private void drawExtraHudWidgets(RootState state, boolean editor, Predicate<String> visible) {
+        if (visible.test(HudEditorState.CLOCK)) {
+            ClockModule clock = widgetModule(state, HudEditorState.CLOCK, ClockModule.class);
+            String line = clockText(System.currentTimeMillis(), clock);
+            drawHudLines(editor, HudEditorState.CLOCK, line, 140, 20, 12);
         }
-        if (editor && friendLines.isEmpty()) friendLines.add("Friends: --");
-        drawHudLines(state, editor, dev.aac.core.ui.HudEditorState.FRIENDS, "friends", friendLines,
-                140, 96, 100);
+
+        if (visible.test(HudEditorState.COMPASS)) {
+            dev.aac.core.game.GameApi game = state.game();
+            String line = game == null ? "" : HudFormats.direction(game.yaw());
+            if (editor && line.isEmpty()) line = "S";
+            drawHudLines(editor, HudEditorState.COMPASS, line, 4, 52, 12);
+        }
+
+        if (visible.test(HudEditorState.REACH_DISPLAY)) {
+            ReachDisplayModule reach = widgetModule(state, HudEditorState.REACH_DISPLAY, ReachDisplayModule.class);
+            String line = reach == null ? "" : reach.line(System.nanoTime());
+            if (editor && line.isEmpty()) line = "Reach --";
+            drawHudLines(editor, HudEditorState.REACH_DISPLAY, line, 140, 36, 12);
+        }
+
+        if (visible.test(HudEditorState.DUEL_INFO)) {
+            DuelInfoModule duel = widgetModule(state, HudEditorState.DUEL_INFO, DuelInfoModule.class);
+            List<String> lines = duel == null ? Collections.emptyList() : duel.lines();
+            if (editor && lines.isEmpty()) lines = Collections.singletonList("No duel");
+            drawHudLines(editor, HudEditorState.DUEL_INFO, lines, 140, 52, 120);
+        }
+
+        if (visible.test(HudEditorState.FRIENDS)) {
+            FriendsModule friends = widgetModule(state, HudEditorState.FRIENDS, FriendsModule.class);
+            List<String> lines = new ArrayList<String>();
+            if (friends != null) {
+                List<String> names = friends.friends();
+                for (int i = 0; i < names.size() && i < 8; i++) lines.add(names.get(i));
+            }
+            if (editor && lines.isEmpty()) lines.add("Friends: --");
+            drawHudLines(editor, HudEditorState.FRIENDS, lines, 140, 96, 100);
+        }
     }
 
     static String clockText(long epochMillis) {
-        return HudFormats.formatClock(epochMillis, ZoneId.systemDefault().getId()).substring(0, 5);
+        return clockText(epochMillis, null);
     }
 
-    private static <T> T module(RootState state, String id, Class<T> type) {
-        AacModule value = state.modules().get(id);
+    static String clockText(long epochMillis, ClockModule clock) {
+        HudClockModel model = new HudClockModel();
+        if (clock != null) {
+            String mode = clock.setting("mode").asModeName();
+            model.setFormat24(!"12H".equals(mode));
+            model.setShowSeconds(!"INTERVAL".equals(mode));
+        }
+        int offsetSeconds = ZoneId.systemDefault().getRules().getOffset(Instant.ofEpochMilli(epochMillis))
+                .getTotalSeconds();
+        model.setTimezoneOffsetMinutes(offsetSeconds / 60);
+        return model.format(epochMillis);
+    }
+
+    private static <T> T widgetModule(RootState state, String widgetId, Class<T> type) {
+        AacModule value = state.modules().get(HudVisibilityModel.moduleFor(widgetId));
         return type.isInstance(value) ? type.cast(value) : null;
     }
 
-    private void drawHudLines(RootState state, boolean editor, String widgetId, String moduleId,
-            String line, int defaultX, int defaultY, int minimumWidth) {
-        List<String> lines = new ArrayList<String>();
-        if (hudVisible(state, moduleId, editor) && line != null && !line.isEmpty()) lines.add(line);
-        drawHudLines(state, editor, widgetId, moduleId, lines, defaultX, defaultY, minimumWidth);
+    private void drawHudLines(boolean editor, String widgetId, String line,
+            int defaultX, int defaultY, int minimumWidth) {
+        List<String> lines = line == null || line.isEmpty() ? Collections.emptyList() : Collections.singletonList(line);
+        drawHudLines(editor, widgetId, lines, defaultX, defaultY, minimumWidth);
     }
 
-    private void drawHudLines(RootState state, boolean editor, String widgetId, String moduleId,
-            List<String> lines, int defaultX, int defaultY, int minimumWidth) {
-        boolean visible = hudVisible(state, moduleId, editor);
-        if (!visible) lines = new ArrayList<String>();
+    private void drawHudLines(boolean editor, String widgetId, List<String> lines,
+            int defaultX, int defaultY, int minimumWidth) {
         int width = minimumWidth;
         for (String line : lines) width = Math.max(width, textWidth(line) + 8);
         int height = Math.max(12, lines.size() * 13);
@@ -935,8 +962,8 @@ final class OverlayRenderer {
     /** Compact radar built on RadarModel: nearby players inside a 32 block radius. */
     private void drawRadar(int w, int h, boolean editor) {
         int size = 64;
-        int[] rp = posOr(dev.aac.core.ui.HudEditorState.RADAR, w - size - 4, h - size - 4);
-        if (editor) widgetOutline(true, dev.aac.core.ui.HudEditorState.RADAR, rp[0], rp[1], size, size);
+        int[] rp = posOr(HudEditorState.RADAR, w - size - 4, h - size - 4);
+        if (editor) widgetOutline(true, HudEditorState.RADAR, rp[0], rp[1], size, size);
         rect(rp[0], rp[1], size, size, C_BG_DIM);
         rect(rp[0], rp[1], size, 1, C_ACCENT_DIM);
         rect(rp[0], rp[1] + size - 1, size, 1, C_ACCENT_DIM);
@@ -967,6 +994,13 @@ final class OverlayRenderer {
         }
     }
 
+    static boolean espVisible(float[] view, double dx, double dy, double dz) {
+        if (!RenderCullingModel.inRange(dx, dy, dz, ESP_RANGE)) return false;
+        // Eye-relative offsets need only the Z row of the view rotation, without its translation.
+        double viewZ = view[2] * dx + view[6] * dy + view[10] * dz;
+        return RenderCullingModel.inFront(viewZ, ESP_NEAR);
+    }
+
     /** Draws 2D ESP boxes and tracer lines for the Tracers module using CameraMath + EspModel. */
     private void drawEsp(int w, int h) {
         if (source == null || w <= 0 || h <= 0) return;
@@ -982,16 +1016,17 @@ final class OverlayRenderer {
         }
         if (targets == null || targets.isEmpty()) return;
         float aspect = (float) w / (float) h;
-        float[] view = CameraMath.viewMatrix(source.eyeX(), source.eyeY(), source.eyeZ(),
-                source.cameraYaw(), source.cameraPitch());
-        float[] proj = CameraMath.perspective(source.fovDegrees(), aspect, 0.05f, 1000f);
+        double eyeX = source.eyeX(), eyeY = source.eyeY(), eyeZ = source.eyeZ();
+        float[] view = CameraMath.viewMatrix(eyeX, eyeY, eyeZ, source.cameraYaw(), source.cameraPitch());
+        float[] proj = CameraMath.perspective(source.fovDegrees(), aspect, ESP_NEAR, 1000f);
         int base = tracers.color();
         for (int i = 0; i < targets.size(); i++) {
             EspTarget t = targets.get(i);
             if (!tracers.shouldDraw(t.distance, t.player, true)) continue;
+            if (!espVisible(view, t.x - eyeX, t.y - eyeY, t.z - eyeZ)) continue;
             EspModel.ScreenRect r = EspModel.projectBox(t.x, t.y, t.z, t.width, t.height, view, proj, w, h);
             if (!r.valid) continue;
-            int faded = EspModel.colorForDistance(t.distance, base, base & 0x00FFFFFF, 64.0);
+            int faded = EspModel.colorForDistance(t.distance, base, base & 0x00FFFFFF, ESP_RANGE);
             int color = (base & 0xFF000000) | (faded & 0x00FFFFFF);
             float x0 = r.x, y0 = r.y, x1 = r.x + r.width, y1 = r.y + r.height;
             line(x0, y0, x1, y0, color);
@@ -1032,10 +1067,10 @@ final class OverlayRenderer {
         for (int i = 0; i < lines.size(); i++) maxW = Math.max(maxW, textWidth(lines.get(i)));
         int boxW = maxW + 14;
         int boxH = lines.size() * 10 + 8;
-        int[] tp = posOr(dev.aac.core.ui.HudEditorState.TARGET_INFO, (w - boxW) / 2, 4);
+        int[] tp = posOr(HudEditorState.TARGET_INFO, (w - boxW) / 2, 4);
         int x = tp[0];
         int y0 = tp[1];
-        widgetOutline(editor, dev.aac.core.ui.HudEditorState.TARGET_INFO, x, y0, boxW, boxH);
+        widgetOutline(editor, HudEditorState.TARGET_INFO, x, y0, boxW, boxH);
         rect(x, y0, boxW, boxH, C_BG);
         rect(x, y0, boxW, 2, C_ACCENT);
         for (int i = 0; i < lines.size(); i++) {
@@ -1083,10 +1118,10 @@ final class OverlayRenderer {
 
     private void drawKeystrokes(int h, boolean editor) {
         long now = System.nanoTime();
-        int[] kp = posOr(dev.aac.core.ui.HudEditorState.KEYSTROKES, 4, h - 80);
+        int[] kp = posOr(HudEditorState.KEYSTROKES, 4, h - 80);
         int bx = kp[0];
         int by = kp[1];
-        if (editor) widgetOutline(true, dev.aac.core.ui.HudEditorState.KEYSTROKES, bx, by, 56, 74);
+        if (editor) widgetOutline(true, HudEditorState.KEYSTROKES, bx, by, 56, 74);
         int k = 16, gap = 2;
         keyBox("W", bx + k + gap, by, k, k, keys.isDown(KeystrokesModel.Key.W));
         keyBox("A", bx, by + k + gap, k, k, keys.isDown(KeystrokesModel.Key.A));

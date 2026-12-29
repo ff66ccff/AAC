@@ -1,25 +1,32 @@
 package dev.aac.core.modules;
 
 import dev.aac.core.game.GameApi;
-import dev.aac.core.human.HumanProfile;
 import dev.aac.core.human.Jitter;
 import dev.aac.core.human.Rng;
 import dev.aac.core.human.RotationPath;
+import dev.aac.core.modules.combat.TargetSwitchModel;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
 import dev.aac.core.state.Setting;
 
-/**
- * Smooth, human-like aim assist that steers the player's view toward a target supplied by a
- * pluggable {@link TargetProvider}. A new target is acquired after a short randomised reaction
- * delay, then followed with a {@link RotationPath} (HUMAN) or a straight constant-speed sweep
- * sampled once per tick (NONE). Time is derived from {@code game.tickCount()} at 50 ms per tick.
- */
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/** Follows a supplied target with a reaction delay and a human or linear rotation path. */
 public final class AimAssistModule extends AacModule {
     /** Supplies the rotation the module should aim at, or null when there is no target. */
     public interface TargetProvider {
         /** Returns {@code {yaw, pitch}} in degrees, or null when no target is available. */
         double[] target(GameApi game);
+    }
+
+    /** Supplies eligible targets by stable ID and resolves the chosen rotation. */
+    public interface CandidateProvider {
+        /** Returns current distances in tie-breaking order, or an empty map for no targets. */
+        Map<String, Double> distances(GameApi game);
+        /** Returns the chosen target's {yaw, pitch} in degrees, or null if it disappeared. */
+        double[] target(GameApi game, String id);
     }
 
     private static final int HUMANIZE_HUMAN = 0;
@@ -36,14 +43,12 @@ public final class AimAssistModule extends AacModule {
     private final Setting vertical = add(Setting.bool("vertical", true));
     private final Setting humanize = add(Setting.mode("humanize", HUMANIZE_HUMAN, "HUMAN", "NONE"));
     private final Setting reaction = add(Setting.number("reaction", 0.14, 0.0, 0.5, 0.01));
+    private final Setting switchMargin = add(Setting.number("switch_margin", 1.0, 0, 10, 0.5));
+    private final Setting stickyTicks = add(Setting.number("sticky_ticks", 8, 0, 100, 1));
 
-    private TargetProvider provider = new TargetProvider() {
-        @Override
-        public double[] target(GameApi game) {
-            return null;
-        }
-    };
-
+    private final TargetSwitchModel switchModel = new TargetSwitchModel();
+    private String targetId;
+    private TargetProvider provider;
     private final Rng rng = new Rng();
     private RotationPath path;
     private boolean tracking;
@@ -56,24 +61,43 @@ public final class AimAssistModule extends AacModule {
     private double lastYawError;
     private double lastPitchError;
 
-    @Override
-    public Category category() {
-        return Category.COMBAT;
-    }
-
-    @Override
-    public String id() {
-        return "aim_assist";
-    }
+    @Override public Category category() { return Category.COMBAT; }
+    @Override public String id() { return "aim_assist"; }
 
     /** Attaches the target provider used to locate the aim point (null resets to no target). */
     public void setTargetProvider(TargetProvider provider) {
-        this.provider = provider == null ? new TargetProvider() {
-            @Override
-            public double[] target(GameApi game) {
-                return null;
+        this.provider = provider;
+        targetId = null;
+        switchModel.reset();
+    }
+
+    /** Replaces the single-target provider with sticky selection among eligible candidates. */
+    public void setCandidateProvider(CandidateProvider candidates) {
+        setTargetProvider(candidates == null ? null : game -> {
+            Map<String, Double> distances = candidates.distances(game);
+            if (distances == null || distances.isEmpty()) return null;
+            List<String> ids = new ArrayList<>(distances.size());
+            List<Double> values = new ArrayList<>(distances.size());
+            for (Map.Entry<String, Double> entry : distances.entrySet()) {
+                ids.add(entry.getKey());
+                values.add(entry.getValue());
             }
-        } : provider;
+            Double current = targetId == null ? null : distances.get(targetId);
+            String next = selectTargetSticky(targetId, current == null ? Double.POSITIVE_INFINITY : current,
+                    ids, values, game.tickCount());
+            if (next == null || distances.get(next) == null) return null;
+            if (!next.equals(targetId)) tracking = false;
+            targetId = next;
+            return candidates.target(game, next);
+        });
+    }
+
+    /** Selects by distance using the current settings and this module's last switch tick. */
+    public String selectTargetSticky(String currentId, double currentDistance, List<String> ids,
+                                     List<Double> distances, long tick) {
+        switchModel.setSwitchMargin(switchMargin.asNumber());
+        switchModel.setStickyTicks(stickyTicks.asInt());
+        return switchModel.select(currentId, currentDistance, ids, distances, tick);
     }
 
     /** Returns the last computed {@code {yawError, pitchError}} in degrees, or {0, 0}. */
@@ -81,22 +105,13 @@ public final class AimAssistModule extends AacModule {
         return new double[] {lastYawError, lastPitchError};
     }
 
-    @Override
-    protected void onEnable() {
-        clearTarget();
-    }
-
-    @Override
-    protected void onDisable() {
-        clearTarget();
-    }
-
-    @Override
-    public void onWorldLeave(GameApi game) {
-        clearTarget();
-    }
+    @Override protected void onEnable() { clearTarget(); }
+    @Override protected void onDisable() { clearTarget(); }
+    @Override public void onWorldLeave(GameApi game) { clearTarget(); }
 
     private void clearTarget() {
+        switchModel.reset();
+        targetId = null;
         path = null;
         tracking = false;
         finished = false;
@@ -106,14 +121,8 @@ public final class AimAssistModule extends AacModule {
 
     @Override
     public void onTick(GameApi game) {
-        if (!isEnabled()) {
-            return;
-        }
-        if (!game.inWorld()) {
-            clearTarget();
-            return;
-        }
-        double[] target = provider.target(game);
+        if (!isEnabled()) return;
+        double[] target = game.inWorld() && provider != null ? provider.target(game) : null;
         if (target == null || target.length < 2 || Double.isNaN(target[0]) || Double.isNaN(target[1])) {
             clearTarget();
             return;
@@ -126,8 +135,7 @@ public final class AimAssistModule extends AacModule {
             finished = false;
             path = null;
             acquiredTick = game.tickCount();
-            double scale = 1.0 + rng.range(-0.3, 0.3);
-            reactionDelay = Math.max(0.0, reaction.asNumber() * scale);
+            reactionDelay = Math.max(0.0, reaction.asNumber() * (1.0 + rng.range(-0.3, 0.3)));
         }
         targetYaw = tYaw;
         targetPitch = tPitch;
@@ -155,12 +163,7 @@ public final class AimAssistModule extends AacModule {
         }
 
         long tick = game.tickCount();
-        if (!finished) {
-            double elapsed = (tick - acquiredTick) * TICK_SECONDS;
-            if (elapsed < reactionDelay) {
-                return;
-            }
-        }
+        if (!finished && (tick - acquiredTick) * TICK_SECONDS < reactionDelay) return;
         finished = false;
         if (humanize.asMode() == HUMANIZE_NONE) {
             moveLinear(game, yawErr, pitchErr, distance);
@@ -177,9 +180,7 @@ public final class AimAssistModule extends AacModule {
             if (vertical.asBool()) {
                 game.setPitch((float) Jitter.clamp(sample[1], -MAX_PITCH, MAX_PITCH));
             }
-            if (path.isFinished(sampleTime)) {
-                path = null;
-            }
+            if (path.isFinished(sampleTime)) path = null;
         }
         lastYawError = Jitter.wrapAngleDifference(game.yaw(), targetYaw);
         lastPitchError = vertical.asBool() ? targetPitch - game.pitch() : 0.0;

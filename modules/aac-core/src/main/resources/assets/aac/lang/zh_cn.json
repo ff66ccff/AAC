@@ -434,5 +434,7 @@
   "module.duel_info.desc": "显示决斗对手与双方血量。",
   "setting.enabled_delay": "Enabled Delay",
   "setting.max_clicks": "Max Clicks",
-  "setting.min_clicks": "Min Clicks"
+  "setting.min_clicks": "Min Clicks",
+  "setting.sticky_ticks": "粘性帧数",
+  "setting.switch_margin": "切换余量"
 }

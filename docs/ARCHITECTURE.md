@@ -15,6 +15,22 @@ agent（HookPlan / BytecodePatcher）
 
 agent 的 hook 事件由 `GameRuntime` 接收，再经 `CoreBridge` 转给所选 bridge；bridge 向 `RootState` 提供 `GameApi` 并驱动 tick。overlay 回调也经 `CoreBridge` 到 bridge，再交给 `OverlayRenderer`。`HudSource` 是 renderer 可选的数据接口，不是 `GameApi` 的父接口；`VanillaBridge` 和 `CbBridge` 均实现两者。
 
+### Agent hook 列表
+
+当前 1.8.9 计划包含以下逻辑 hook 名：
+
+| hookName | 处理路径 |
+| --- | --- |
+| `clientTick` | `GameRuntime.onClientTick` 保存客户端对象；首次调用 `CoreBridge.install`，每次调用 `CoreBridge.tick`。 |
+| `clientRender` | `GameRuntime` 增加渲染计数并调用 `CoreBridge.overlay`，CB 的 `runGameLoop` 使用此入口。 |
+| `guiRender` | `GameRuntime.onGuiRender` 增加覆盖层计数并调用 `CoreBridge.overlay`。 |
+| `guiInput` | `GameRuntime` 增加 GUI 输入计数。 |
+| `renderBlock` | `GameRuntime` 经 `CoreBridge.renderBlock` 调用 `Adapter.onRenderBlock`；`VanillaBridge` 统计方块渲染调用次数。 |
+| `renderEntity` | `GameRuntime` 经 `CoreBridge.renderEntity` 调用 `Adapter.onRenderEntity`；`VanillaBridge` 按对象身份缓存渲染到的实体。 |
+| `chatSend` | `BytecodePatcher` 在 `EntityPlayerSP.sendChatMessage(String)` 入口调用 `aac.chat`；回调返回 `true` 时直接返回，取消原消息发送。该路径不经 `aac.runtime`。 |
+
+`renderBlock` 和 `renderEntity` 是普通通知，参数分别为方块状态和实体；`chatSend` 是返回布尔值的聊天拦截入口。
+
 | 层 | 职责 |
 | --- | --- |
 | `aac-launcher` | 在独立进程中列出 JVM、选择 PID、定位 agent JAR，通过 JDK Attach API 调用 `VirtualMachine.loadAgent`。 |
@@ -50,7 +66,7 @@ agent 的 hook 事件由 `GameRuntime` 接收，再经 `CoreBridge` 转给所选
 
 每个 tick 的桥接执行顺序为：先保存/应用/恢复 Fullbright 的 gamma，再执行 `RootState.tick()`（事件边沿检测和启用模块 `onTick`），随后处理 TriggerBot、受伤沿触发的 Velocity、世界时间/天气/timer 修改、BridgeAssist、AntiAFK、NoJumpDelay、JumpReset、Backtrack、消耗品、ChatSpammer。这里列的是 bridge 在 core tick 之外直接驱动的附加处理；条件均受相应模块状态和游戏数据约束。桥接 `leftClick()` 还依次执行 HitSelect、NoHitDelay、Reach 门控，清空左击计时器后调用游戏点击方法并分发攻击事件；`rightClick()` 清空右击延迟计时器后调用游戏方法。
 
-### CbBridge 字段来源与待补充项
+### CbBridge 字段来源与数据流
 
 `CbBridge` 针对 CheatBreaker 1.8.9 构建 `2026.11.0` 使用硬编码混淆名；构建变化时要重新核对。下表把字节码/patch 文档确认的字段与源码当前绑定方式并列记录。来源分别为 [CB_KEYBINDING.md](CB_KEYBINDING.md)、[CB_FIELDS_WORLD.md](CB_FIELDS_WORLD.md) 和 [CB_FIELDS_MORE.md](CB_FIELDS_MORE.md)。
 
@@ -64,16 +80,23 @@ agent 的 hook 事件由 `GameRuntime` 接收，再经 `CoreBridge` 转给所选
 | health | 玩家基类 `IllIIllIlIllllllllIlIlIlI`：getter `IlIlIlIllIlIlllIllIIIlIlI()`；DataWatcher 字段 `IllIlllIIIIIlIIlIIIIlIlIl`，槽位 6 | `bind()` 绑定 getter 与 watcher 字段；`playerHealth()` 调 getter，失败时返回 `20f`。对应字节码证据见 [CB_FIELDS_MORE.md](CB_FIELDS_MORE.md)。 |
 | hurt | 同一玩家基类字段 `IllllIIIlIIIlIllIIIIIllIl` | `bind()` 绑定，`playerHurtTime()` 读取，失败时返回 `0`；[CB_FIELDS_MORE.md](CB_FIELDS_MORE.md) 以递减路径确认其为 hurtTime。 |
 | fps | Minecraft.`IlIllIIlllllIlIlIlIllIlll` | `bind()` 绑定，`fps()` 读取；[CB_FIELDS_MORE.md](CB_FIELDS_MORE.md) 以逐帧累加、约每秒发布并清零的字节码确认。 |
+| inventory | 玩家字段 `IlIIllIlllIlIlIIIIIIllIIl` | `fillArmor()` 读取玩家的 `InventoryPlayer` 对象。 |
+| armorInventory | `InventoryPlayer.IlIIIIlIIlIlIlIllllIlIllI` | `fillArmor()` 读取长度为 4 的 `ItemStack[]`，数组顺序为靴子、护腿、胸甲、头盔。 |
+| ItemStack | `IlIlIllllIIIllIlIIlIllI()`、`IlIIllIIIIlIlIllIlIIlIlll()`、`IlIlIlIIlIIllIIIlllIIlIII()` | `fillArmor()` 分别读取显示名、最大耐久和损耗值，并按 `max - damage` 填入剩余耐久。 |
+| activePotionsMap | 玩家基类字段 `IlIIIllIIIIIIIIllIIllIllI` | `fillPotions()` 遍历 `Map` 的 values，将每个 `PotionEffect` 填入药水模型。 |
+| PotionEffect | `IlIIllIIIIlIlIllIlIIlIlll()`、`IlIIllllIIIIIlIIIIllIIIll()`、`IlIlIllllIIIllIlIlIIlIllI()` | `fillPotions()` 读取药水 ID、持续 tick 和 amplifier；药水名由本地 1.8.9 药水表解析。 |
 
-CB 的 `HudSource` 目前只部分可用：护甲和药水方法清空模型，准星目标方法返回空/无目标；`espTargets()` 会尝试取世界实体列表，但 `ensureWorld()` 目前通过扫描含实体位置字段的非空 List 来选择列表。文档已确认 `World` 基类的精确字段：`IlIIIllllIllIIIIlIlllIlll` 为 `playerEntities`，`IlIIIIIlIIlIllIIIIllIIIll` 为 `loadedEntityList`，详见 [CB_FIELDS_WORLD.md](CB_FIELDS_WORLD.md)。源码尚未按这两个字段名绑定，因此不能把 CB ESP/Radar 数据描述为稳定可用。CB 眼位和 FOV 当前使用固定眼高 `1.62`、视场角 `70°`；CB `chat()` 为空。Vanilla 路径则将 bridge 自身作为 `HudSource` 传给 renderer。
+CB 的 `fillArmor()` 和 `fillPotions()` 每次先清空模型，再通过上述 `InventoryPlayer`、`ItemStack`、`activePotionsMap` 和 `PotionEffect` 成员读取当前数据；空玩家、空背包、空槽位或空 Map 会安全跳过。`hasTarget()` 当前固定返回 `false`，所以 CB 目标信息没有目标数据。`espTargets()` 优先读取世界字段 `IlIIIIIlIIlIllIIIIllIIIll`，失败时扫描带实体位置字段的非空 `List`；CB 眼位和 FOV 使用固定眼高 `1.62` 与视场角 `70°`，`chat()` 为空。Vanilla 路径则将 bridge 自身作为 `HudSource` 传给 renderer。
 
 ### OverlayRenderer
 
 `OverlayRenderer` 由 bridge 的渲染回调驱动，使用游戏字体（CB 使用其自带字体）和 GL11 正交投影绘制。`render()`/`drawFrame()` 处理绘制入口与帧状态；`drawHudInternal()` 组织常规 HUD，`drawClickGui()` 绘制 ClickGUI，`drawHudEditor()` 复用 HUD 绘制并显示可拖动边框。HUD 编辑器支持拖动和右键重置布局，布局保存在 `${user.home}/.aac/hud.json`（若设置 `aac.home`，则使用该目录下的 `hud.json`）。
 
-HUD 与 ESP 的当前流程是：bridge 的 overlay 回调 → `OverlayRenderer.render()` → 在可绘制界面/世界条件下建立 2D 绘制状态 → `updateHudModels()` 从 `HudSource` 更新护甲、药水和目标模型 → 绘制各 HUD 控件。Tracers 开启时，`drawEsp()` 获取 `espTargets()`，用 bridge 提供的眼位、yaw/pitch、FOV 与屏幕宽高比构造 `CameraMath.viewMatrix()` 和 `perspective()`；每个通过模块过滤的目标交给 `EspModel.projectBox()`，有效矩形再绘出方框、从屏幕底部中心发出的连线及可用名称/生命值标签。Radar 从同一数据源的目标快照计算并绘制附近点。该过程是屏幕空间覆盖层投影，不是世界渲染 hook，也不会改写区块网格或实体模型渲染阶段。
+HUD 使用 13 个注册控件。`drawHudInternal()` 通过 `visibleWidgets(state.modules(), editor)` 取得可见性谓词，该方法实际调用 `HudVisibilityModel.visible(widgetId, editor, enabled)`：正常模式按模块开关门控，编辑器模式放行控件以便预览和拖动。控件与门控模块为：`watermark→watermark`、`coords→coords_fps`、`arraylist→text_gui`、`potions→potion_status`、`armor→armor_status`、`target_info→target_indicator`、`radar→radar`、`keystrokes→keystrokes`、`clock→clock`、`compass→compass`、`reach_display→reach_display`、`duel_info→duel_info`、`friends→friends`。其中 `clock` 由 `ClockModule` 控制，`drawExtraHudWidgets()` 调用 `clockText()`，再由 `HudClockModel` 按模块设置和系统时区格式化时间。
 
-世界几何相关 hook 仍是计划，候选点、模块共用策略与接入风险见 [RENDER_HOOKS.md](RENDER_HOOKS.md)。聊天命令入口及拦截方案也尚未接入，现状和分步方案见 [COMMAND_HOOKS.md](COMMAND_HOOKS.md)。
+HUD 与 ESP 的当前流程是：bridge 的 overlay 回调 → `OverlayRenderer.render()` → 在可绘制界面/世界条件下建立 2D 绘制状态 → `updateHudModels()` 每个渲染帧从 `HudSource` 更新护甲、药水和目标模型 → 按 13 个控件的门控绘制 HUD。Tracers 开启时，`drawEsp()` 获取 `espTargets()`，用 bridge 提供的眼位、yaw/pitch、FOV 与屏幕宽高比构造 `CameraMath.viewMatrix()` 和 `perspective()`；每个通过模块过滤的目标交给 `EspModel.projectBox()`，有效矩形再绘出方框、从屏幕底部中心发出的连线及可用名称/生命值标签。Radar 从同一数据源的目标快照计算并绘制附近点。该过程是屏幕空间覆盖层投影，不是世界渲染 hook，也不会改写区块网格或实体模型渲染阶段。
+
+`renderBlock`/`renderEntity` 的 agent → `GameRuntime` → `CoreBridge` → bridge 分发链已接入；`VanillaBridge` 只统计方块调用并缓存实体，当前没有在这些回调中执行世界效果绘制。聊天命令链路为 OBF/SRG 下的 `EntityPlayerSP.sendChatMessage(String)` → `chatSend` → `aac.chat` 的 `Function<String, Boolean>` → `RootState.handleChatMessage` → `CommandRegistry.dispatch(trimmed, '.')` → `GameApi.sendChat(feedback)`。`handleChatMessage` 只对去除首尾空白后以 `.` 开头且长度至少为 2 的消息进行分发；普通聊天、空消息和单独的 `.` 放行，正常处理完成时拦截原消息，异常时返回 `false` 并继续原方法。
 
 ## 热注入时序
 
@@ -91,7 +114,7 @@ HUD 与 ESP 的当前流程是：bridge 的 overlay 回调 → `OverlayRenderer.
 - **同名类可能是不同类型。** 类的身份还取决于定义它的加载器。补丁后的游戏类不再引用任何 AAC 类型，只通过 JDK 的 `BiConsumer` 接口与 `"aac.runtime"` 槽位通信，因此不受宿主加载器委派策略影响；跨加载器入口传 `Object`，`CoreBridge` 用自身所在的加载器（bootstrap/system，agent JAR 所在处）加载 `VanillaBridge`，避免宿主加载器隐藏或缓存旧版 AAC 类。
 - **改 `java.class.path` 不会重建已有加载器。** 冷启动时 `premain` 对非 Lunar 宿主默认把 agent JAR 追加到该属性，可用 `-Daac.extendClassPath=false` 关闭。Lunar 宿主（检测到 `lunar.dataDir` 系统属性或 Genesis 类资源）跳过该步骤。
 - **Lunar 的 GenesisClassLoader 会烘焙缓存它加载到的类。** 之前把 agent JAR 放进 `java.class.path`（或热注入时 `addURL` 到 Genesis 加载器）后，Genesis 会把 `dev.aac.*`（包括旧版 `Hooks` / `RootState`）连同游戏类一起写进 `cache/<hash>/bake.zip` 并跨次复用，导致 `NoSuchMethodError` 或运行旧代码。现在 Lunar 宿主（`lunar.dataDir` 系统属性或 Genesis 类资源）不再扩展 `java.class.path`、也不对 Genesis 加载器 `addURL`；被改写类不引用任何 AAC 类，`CoreBridge` 通过自身（bootstrap/system）加载器加载桥接。Lunar 1.8.9 的 `premain` 与热 attach 均已实测：`env=LUNAR`、桥接与 HUD 绘制就绪、`ticks` 与 `overlays` 增长，`retransformed 3 class(es)`。
-- **CheatBreaker 的启动链是 `Start → Main`。** `Start` 是引导入口；不能用它或启动命令里的 `Main` 代替实际持有 tick 的游戏类。CB 2026.11.0 构建中真正的 `Minecraft` 类是 `IlIIIlIlIllIllIllIIllIlIl`（系统类加载器），`runTick` 为 `IlIIlIllIlIIIlIlIlllllIlI()V`，`runGameLoop` 为 `IlIIlIIIllIIIlIllIIllIIlI()V`；完整核对过程与字段表见 [CB_FINDINGS.md][cb-findings]。CB 的探测、tick/render hook、`premain` 与热 attach 均已实测。`CoreBridge` 将 `clientRender` 转发给 `CbBridge.renderOverlay`；`CbBridge` 实现 `CoreBridge.Adapter`、`GameApi` 和 `HudSource`，并创建 CB 模式的 `OverlayRenderer`，将自身作为数据源传入。该模式反射取得 CheatBreaker 自带的 `IlllllIllIIlIllIIlIIllIll` FontRenderer 的 `drawString(String,float,float,int)` 与 `getStringWidth(String)`，通过 `GL11.glOrtho` 临时建立 GUI 正交投影绘制 HUD/ClickGUI。CB 的盔甲、药水和准星目标数据目前未接通；实体快照的列表选择仍是启发式扫描，详见上文。
+- **CheatBreaker 的启动链是 `Start → Main`。** `Start` 是引导入口；不能用它或启动命令里的 `Main` 代替实际持有 tick 的游戏类。CB 2026.11.0 构建中真正的 `Minecraft` 类是 `IlIIIlIlIllIllIllIIllIlIl`（系统类加载器），`runTick` 为 `IlIIlIllIlIIIlIlIlllllIlI()V`，`runGameLoop` 为 `IlIIlIIIllIIIlIllIIllIIlI()V`；完整核对过程与字段表见 [CB_FINDINGS.md][cb-findings]。CB 的探测、tick/render hook、`premain` 与热 attach 均已实测。`CoreBridge` 将 `clientRender` 转发给 `CbBridge.renderOverlay`；`CbBridge` 实现 `CoreBridge.Adapter`、`GameApi` 和 `HudSource`，并创建 CB 模式的 `OverlayRenderer`，将自身作为数据源传入。该模式反射取得 CheatBreaker 自带的 `IlllllIllIIlIllIIlIIllIll` FontRenderer 的 `drawString(String,float,float,int)` 与 `getStringWidth(String)`，通过 `GL11.glOrtho` 临时建立 GUI 正交投影绘制 HUD/ClickGUI。CB 的盔甲和药水数据已由 `InventoryPlayer`、`ItemStack`、`activePotionsMap` 与 `PotionEffect` 读取；准星目标仍无目标数据，实体快照的列表选择详见上文。
 
 ## 命名空间与映射
 
@@ -180,9 +203,9 @@ public final class WorldNoticeModule extends AacModule {
 ## 已知限制
 
 - 1.8.9 之外没有真实集成实测；API 枚举里有某个客户端名称，并不表示已接入。
-- CheatBreaker 的混淆类名随构建变化。更新时先核对本地补丁（见 [CB_FINDINGS.md][cb-findings]），再更新 `HookPlan` 中的 CB 常量与 `mapping/1.8.9/cb_names.tsv`。CB 使用独立的 `CbBridge`，并非由 `VanillaBridge` 处理；目前 CB 的 `HudSource` 为空，部分依赖实体、护甲或药水数据的 HUD 内容无法从桥接器取得数据。
+- CheatBreaker 的混淆类名随构建变化。更新时先核对本地补丁（见 [CB_FINDINGS.md][cb-findings]），再更新 `HookPlan` 中的 CB 常量与 `mapping/1.8.9/cb_names.tsv`。CB 使用独立的 `CbBridge`，并非由 `VanillaBridge` 处理；当前 `fillArmor()` 和 `fillPotions()` 已读取护甲、药水数据，`hasTarget()` 仍返回无目标，`chat()` 仍为空。
 - Lunar 更新可能重新随机化类名（包括自定义 loader），也可能改变运行时成员。每次更新都应重测 `premain` 和桥接绑定。
-- `VanillaBridge` 已通过 `NameResolver` 覆盖 1.8.9 的 OBF（Vanilla/OptiFine）、SRG（Forge）与 NAMED（Lunar）命名，能解析玩家、世界、GameSettings 按键与点击方法；Vanilla、Forge + OptiFine、Lunar 和 CB 均有 HUD/ClickGUI 渲染路径。攻击/受伤仍缺少字节码级 hook（目前靠每 tick 的状态边沿推断），CB 的 HUD 数据源也未接入。hook 已命中、模块拥有单测，都不代表所有模块在完整游戏场景中均可用。
+- `VanillaBridge` 已通过 `NameResolver` 覆盖 1.8.9 的 OBF（Vanilla/OptiFine）、SRG（Forge）与 NAMED（Lunar）命名，能解析玩家、世界、GameSettings 按键与点击方法；Vanilla、Forge + OptiFine、Lunar 和 CB 均有 HUD/ClickGUI 渲染路径。攻击/受伤仍缺少字节码级 hook（目前靠每 tick 的状态边沿推断），`renderBlock`/`renderEntity` 当前只做数据采集，未执行世界效果绘制。hook 已命中、模块拥有单测，都不代表所有模块在完整游戏场景中均可用。
 
 [readme]: ../README.md
 [agent]: ../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java
