@@ -1,6 +1,6 @@
 # AAC 兼容性矩阵
 
-下表记录 Minecraft 1.8.9 的真实客户端测试结果。`premain` 指通过 `-javaagent` 冷启动，热 attach 指游戏启动后通过 `agentmain` 加载。✅ 表示已验证注入、目标方法改写和持续的 tick / 渲染回调。四端均已实测 HUD 与 ClickGUI 绘制，82 个注册模块的实际可用范围取决于各端桥接。
+下表记录 Minecraft 1.8.9 的真实客户端测试结果。`premain` 指通过 `-javaagent` 冷启动，热 attach 指游戏启动后通过 `agentmain` 加载。✅ 表示已验证注入、目标方法改写和持续的 tick / 渲染回调。四端均已实测 HUD 与 ClickGUI 绘制，各模块的实际可用范围取决于各端桥接。
 
 ## 1.8.9 兼容矩阵
 

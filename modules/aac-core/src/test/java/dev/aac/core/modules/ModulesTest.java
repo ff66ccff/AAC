@@ -39,17 +39,20 @@ class ModulesTest {
             {"inventory_blur", "RENDER"}, {"player_esp", "RENDER"}, {"block_esp", "RENDER"},
             {"cape", "RENDER"}, {"search", "RENDER"}, {"anti_debuff", "RENDER"},
             {"freecam", "RENDER"}, {"projectiles", "RENDER"}, {"spawner_finder", "RENDER"},
+            {"rearview", "RENDER"},
             {"auto_armor", "INVENTORY"}, {"auto_tool", "INVENTORY"}, {"throw_pot", "INVENTORY"},
             {"auto_heal", "INVENTORY"}, {"auto_totem", "INVENTORY"}, {"auto_eat", "INVENTORY"},
             {"chest_stealer", "INVENTORY"}, {"refill", "INVENTORY"}, {"auto_gap", "INVENTORY"},
             {"inventory_cleaner", "INVENTORY"}, {"armor_switch", "INVENTORY"},
+            {"throw_debuff", "INVENTORY"},
             {"chat_spammer", "WORLD"}, {"fast_place", "WORLD"}, {"fastbreak", "WORLD"},
             {"time_changer", "WORLD"}, {"weather_changer", "WORLD"}, {"auto_respawn", "WORLD"},
             {"auto_reconnect", "WORLD"}, {"panic", "WORLD"},
             {"target_indicator", "HUD"}, {"potion_status", "HUD"}, {"armor_status", "HUD"},
             {"text_gui", "HUD"}, {"radar", "HUD"}, {"compass", "HUD"}, {"keystrokes", "HUD"},
             {"clock", "HUD"}, {"coords_fps", "HUD"}, {"reach_display", "HUD"},
-            {"watermark", "HUD"}, {"scoreboard", "HUD"}
+            {"watermark", "HUD"}, {"scoreboard", "HUD"},
+            {"chat_filter", "HUD"}, {"name_protect", "HUD"}
     };
 
     private static Map<String, AacModule> byId(List<AacModule> all) {
@@ -134,6 +137,10 @@ class ModulesTest {
         assertTrue(m.get("reach_display") instanceof ReachDisplayModule);
         assertTrue(m.get("watermark") instanceof WatermarkModule);
         assertTrue(m.get("scoreboard") instanceof ScoreboardModule);
+        assertTrue(m.get("rearview") instanceof RearviewModule);
+        assertTrue(m.get("throw_debuff") instanceof ThrowDebuffModule);
+        assertTrue(m.get("chat_filter") instanceof ChatFilterModule);
+        assertTrue(m.get("name_protect") instanceof NameProtectModule);
         for (AacModule mod : m.values()) {
             assertEquals("module." + mod.id() + ".name", mod.nameKey());
             assertEquals("module." + mod.id() + ".desc", mod.descKey());

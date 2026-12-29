@@ -1,0 +1,141 @@
+# 1.8.9 客户端 Smoke Test
+
+本文从仓库根目录 E:\AAC 执行。测试目标是确认 AAC agent 已通过 premain 或热 attach 注入，tick/render hook 持续工作，游戏桥接和 HUD 渲染完成初始化。
+
+## 前置条件
+
+- Windows、Python 3.13，以及本机已安装的 Minecraft 1.8.9 客户端文件。
+- JDK 8：D:\JDK8\bin\java.exe。run_vanilla_1889.py 和 run_forge_1889.py 的默认 Java 路径就是该路径；也可以用 --java 覆盖。
+- JDK 17：D:\jdk17\bin\java.exe。Lunar 脚本默认使用 %JAVA_HOME%\bin\java.exe，未设置 JAVA_HOME 时回退到该路径。热 attach 使用完整 JDK，以提供 Attach API。
+- 先构建 agent：
+
+    .\gradlew.bat :aac-agent:shadowJar
+
+  产物应为 modules\aac-agent\build\libs\aac-agent.jar。本文命令使用绝对路径 E:\AAC\modules\aac-agent\build\libs\aac-agent.jar。
+- Vanilla 和 Forge 需要一个由 tools/mcclasspath.py 生成的 classpath 文件，以及对应的 assets、game-dir、natives 目录。示例安装目录为：
+  - Vanilla：D:\MC\vanilla，classpath：E:\AAC\cp-vanilla.txt，资源目录：D:\MC\assets，原生库：D:\MC\vanilla\natives。
+  - Forge + OptiFine：D:\MC\forge，classpath：E:\AAC\cp-forge.txt，资源目录：D:\MC\assets，原生库：D:\MC\forge\natives。
+- Lunar 的离线 Genesis 缓存默认是 %USERPROFILE%\.lunarclient\offline\multiver，也可用 --dir 指定。脚本默认游戏目录为 D:\Minecraft\.minecraft，默认资源目录为 C:\Users\66ccff\.lunarclient\shared\assets，原生库自动取缓存目录下 natives 的第一个子目录。
+- CheatBreaker 的下载目录由 %APPDATA%\CheatBreaker\downloads 确定，其中版本元数据为 %APPDATA%\CheatBreaker\downloads\versions\1.8.9\1.8.9.json，补丁为同目录下的 1.8.9.patch，libraries、assets、natives 也从该 downloads 目录读取。Java 由 launcher\settings.json 或 %APPDATA%\CheatBreaker\jres\*\bin\java.exe 自动发现；CB 脚本默认游戏目录为 D:\Minecraft\.minecraft。
+- 默认 AAC 日志目录是 %USERPROFILE%\.aac\logs，包括 agent.log 和 aac.log。若启动参数设置了非空的 -Daac.home=...，改查该目录下的 logs。
+
+## 冷启动命令
+
+--jvm-arg 是可重复参数。冷启动都把 -javaagent 作为一个 --jvm-arg=-javaagent:... 参数传给脚本。--seconds N 运行 N 秒后结束游戏；--seconds 0 打印 PID 后立即返回，让游戏继续运行，适合热 attach。
+
+### 1. Vanilla 1.8.9
+
+1. 确认 cp-vanilla.txt 中的 jar 路径存在，并确认 D:\MC\vanilla、D:\MC\assets、D:\MC\vanilla\natives 与本机一致。
+2. 执行：
+
+    python tools/run_vanilla_1889.py --java D:\JDK8\bin\java.exe --cp E:\AAC\cp-vanilla.txt --assets D:\MC\assets --game-dir D:\MC\vanilla --natives D:\MC\vanilla\natives --seconds 40 --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar
+
+3. Vanilla/Forge 脚本默认把 stdout/stderr 合并输出到终端；需要保存时可额外传入脚本已有的 --log <文件> 参数。
+
+### 2. Forge + OptiFine 1.8.9
+
+1. 确认 cp-forge.txt 是本地 Forge 1.8.9 实例的 classpath。
+2. 执行：
+
+    python tools/run_forge_1889.py --java D:\JDK8\bin\java.exe --cp E:\AAC\cp-forge.txt --assets D:\MC\assets --game-dir D:\MC\forge --natives D:\MC\forge\natives --optifine --seconds 40 --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar
+
+3. --optifine 会让脚本追加 optifine.OptiFineTweaker；如果测试的是不带 OptiFine 的 Forge classpath，去掉该参数。
+
+### 3. Lunar Client 1.8.9
+
+1. 确认 %USERPROFILE%\.lunarclient\offline\multiver 已有完整离线缓存；需要其他缓存目录时使用 --dir <目录>。
+2. 执行：
+
+    python tools/run_lunar_1889.py --java D:\jdk17\bin\java.exe --seconds 40 --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar
+
+3. Lunar stdout/stderr 默认写入 %TEMP%\lunar_run.out；可用已有的 --log <文件> 覆盖。不要把 agent JAR 另行加入 java.class.path 或 Genesis classpath。若游戏目录或资源目录不是脚本默认值，可用已有的 --game-dir、--assets 覆盖。
+
+### 4. CheatBreaker 1.8.9
+
+1. 先让 CheatBreaker 启动器下载完整的 1.8.9 版本，使 %APPDATA%\CheatBreaker\downloads 下存在版本 JSON、patch、libraries、assets 和 natives。
+2. 执行：
+
+    python tools/run_cb_1889.py --seconds 40 --jvm-arg=-javaagent:E:\AAC\modules\aac-agent\build\libs\aac-agent.jar
+
+3. CB stdout/stderr 默认写入 %TEMP%\cb_run.out；可用已有的 --log <文件> 覆盖。需要指定游戏目录时加 --game-dir <已有的游戏目录>。脚本会自动补齐 --installationID、--websocketToken 和 --launcherVersion，不要把这些游戏参数写进 --jvm-arg。
+
+## 热 attach 命令
+
+对每个客户端都先执行对应脚本的无 agent 命令，将 --seconds 40 改为 --seconds 0，等待脚本打印 PID：
+
+    python tools/run_vanilla_1889.py --java D:\JDK8\bin\java.exe --cp E:\AAC\cp-vanilla.txt --assets D:\MC\assets --game-dir D:\MC\vanilla --natives D:\MC\vanilla\natives --seconds 0
+    python tools/run_forge_1889.py --java D:\JDK8\bin\java.exe --cp E:\AAC\cp-forge.txt --assets D:\MC\assets --game-dir D:\MC\forge --natives D:\MC\forge\natives --optifine --seconds 0
+    python tools/run_lunar_1889.py --java D:\jdk17\bin\java.exe --seconds 0
+    python tools/run_cb_1889.py --seconds 0
+
+把脚本输出的 <PID> 代入 launcher 命令：
+
+    java -cp modules/aac-launcher/build/libs/aac-launcher-0.1.0-SNAPSHOT.jar dev.aac.launcher.AacLauncher attach <PID> --jar modules/aac-agent/build/libs/aac-agent.jar
+
+launcher 输出 attached to <PID> -> <agent 路径> (ok) 后，检查 agent.log 中的 agent start (hot-inject)。目标类已经加载时还应出现 retransformed ... class(es)；若目标类尚未加载，后续首次加载时出现 patched ... 即可。冷启动的 agent start (premain) 和 retransformed 都不是必需同时出现的。
+
+## 期望日志
+
+先清楚区分三类证据：
+
+- agent.log：确认入口和目标类改写。冷启动看 agent start (premain) 与 patched ...；热 attach 看 agent start (hot-inject)、retransformed ... class(es)，并在目标类之后加载时看 patched ...。
+- %USERPROFILE%\.aac\logs\aac.log：确认 root、bridge、overlay 初始化。root started 中当前源码的内置模块数应为 modules=89；enabled= 取决于 profile。
+- 游戏 stdout 或脚本的 --log 文件：每 5 秒左右打印一行 [AAC] started=true ticks=... renders=... overlays=... guiInputs=... avgTickMs=... mc=...。至少比较两行，确认 ticks 持续增长；overlays 只表示 guiRender hook 次数，不等于实际绘制次数。
+
+### Vanilla、Forge、Lunar
+
+这三端由 VanillaBridge 接入，aac.log 依次关注：
+
+    root started: env=... version=1.8.9 profile=default modules=89 enabled=...
+    bridge installed for ... mode=... env=... player=true world=... settings=true click=true target=...
+    overlay ready (mode=..., receiverMc=true, drawStringWithShadow=true, scaledResolution=true)
+    world joined at tick ...
+    hud drawn first time on <宽>x<高>
+    clickgui drawn first time on <宽>x<高> at mouse <x>,<y>
+
+root started、bridge installed 和 overlay ready 是初始化证据；hud drawn first time 只有在进入世界并实际经过 HUD 绘制路径时出现；clickgui drawn first time 只有打开 ClickGUI 并完成首帧绘制时出现。主菜单没有 world joined 属于正常情况。
+
+- Vanilla：stdout 的 mc= 应为 Vanilla 运行时类名，ticks 持续增长；aac.log 的 mode 为 OBF 路径。
+- Forge + OptiFine：stdout 的 ticks 持续增长；aac.log 仍是 VanillaBridge 的 bridge installed for ...，overlay 为 scaledResolution=true。
+- Lunar：默认 stdout 文件为 %TEMP%\lunar_run.out；agent.log 还应能看到 env=LUNAR 的诊断和 Lunar 目标类的 patched ...。aac.log 的 bridge/overlay 行按实际绑定结果检查。
+
+### CheatBreaker
+
+CB 使用独立的 CbBridge 和 CB 字体、自建正交投影。aac.log 关注源码中的实际文本：
+
+    root started: env=CHEATBREAKER version=1.8.9 profile=default modules=89 enabled=...
+    cb bridge installed: player=... world=... screen=... click=... pos=... yaw=... keys=.../... health=... hurt=... fps=...
+    cb overlay ready (font=CB FontRenderer, custom ortho)
+    world joined at tick ...
+    hud drawn first time on <宽>x<高>
+    clickgui drawn first time on <宽>x<高> at mouse <x>,<y>
+
+cb bridge installed 中 keys= 的两个布尔值依次是攻击键字段和前进键字段是否找到；world、screen、pos、yaw 只表示对应成员是否绑定成功。CB 的渲染观察重点是 stdout/%TEMP%\cb_run.out 中 ticks、renders 持续增长，以及画面中的 HUD；CB 的 overlays 可能为 0，因为 CB 通过 runGameLoop 的 render hook 绘制。
+
+## 检查清单
+
+| 检查项 | Vanilla | Forge | Lunar | CB |
+| --- | --- | --- | --- | --- |
+| premain 冷启动 | agent start (premain)、目标类 patched | 同左 | env=LUNAR、目标类 patched | CB 目标类 patched |
+| attach 热注入 | agent start (hot-inject)；已加载目标类时 retransformed ... | 同左 | 同左 | 同左 |
+| root 与模块 | root started，modules=89，enabled= 可读取 | 同左 | 同左 | env=CHEATBREAKER，modules=89 |
+| bridge | bridge installed for ...，检查 player/world/settings/click | 同左 | 同左 | cb bridge installed，检查 world/screen/pos/yaw/keys |
+| overlay 绑定 | overlay ready ... scaledResolution=true | 同左 | 同左 | cb overlay ready ... custom ortho |
+| HUD 实际绘制 | hud drawn first time...，画面可见 HUD | 同左 | 同左 | 同左 |
+| ClickGUI/按键 | 打开 ClickGUI，检查 clickgui drawn first time...；按键状态/CPS 可变化 | 同左 | 同左 | 同左；CB 前进键绑定失败时先看 keys= |
+| tick/render 统计 | stdout 多行 [AAC] started=true，ticks 增长 | 同左 | %TEMP%\lunar_run.out 中 ticks 增长 | %TEMP%\cb_run.out 中 ticks、renders 增长 |
+| 无异常 | 无持续 Exception、Error、NoClassDefFoundError、NoSuchMethodError | 同左 | 同左，并确认没有旧 bake 类 | 同左；CB 更新后重点确认混淆名仍匹配 |
+
+## 常见失败对照
+
+| 现象 | 处理 |
+| --- | --- |
+| Lunar 报 NoSuchMethodError，或日志仍显示旧 AAC 类 | Genesis 复用了旧的 bake.zip。确认没有把 agent 加入 java.class.path 或 Genesis classpath，删除对应缓存目录（当前文档和工具说明指向 %USERPROFILE%\.lunarclient\offline\multiver\cache\72c13d03），再用当前 aac-agent.jar 重启并检查 env=LUNAR、patched、持续增长的 ticks。 |
+| cb bridge installed 中 world=false 或 screen=false | CB 更新后字段名或字段类型变化，或仍使用了旧构建的映射。按 docs/CB_UPDATE_GUIDE.md 重新核对当前 patch；进入本地世界后还要确认 world joined at tick ...。 |
+| cb bridge installed 中 keys=false/false，或 HUD 按键状态无响应 | keys= 的第一项是攻击键字段，第二项是前进键字段。检查 CB 设置类、KeyBinding 类、字段名和布尔 pressed 字段；前进和跳跃按 W=17、空格=57 查找，改过游戏按键后需要重新核对。 |
+| 没有 root started | 检查 agent.log 是否有 premain/hot-inject 和目标类 patched，以及 stdout 的 ticks 是否增长；只看到 launcher 的 (ok) 不足以证明 runtime 已收到 tick。 |
+| 有 patched，但 ticks 不增长 | 核对目标 owner、方法名和 ()V 描述符是否对应当前客户端构建；确认 stdout/--log 文件来自本次目标 JVM。 |
+| 有 ticks，没有普通 bridge installed 或 overlay ready | 检查 player/world/settings/click 绑定和 aac.log 中的失败异常。overlay ready 只证明反射绑定，进入世界后还要看 hud drawn first time...。 |
+| 有 ticks，没有 cb overlay ready | 检查 cb overlay bind failed 或 cb overlay disabled: FontRenderer not found；CB overlay 依赖 CB 自带 FontRenderer 和 GL11。 |
+| overlays=0 | 该字段只计 guiRender hook。检查是否经过对应 GUI/render 路径；CB 主要看 renders 和实际画面，不要单凭 overlays=0 判定 CB HUD 失败。 |
+| NoClassDefFoundError 或持续异常 | 检查目标类加载器的可见性、agent 是否按当前启动方式加载，以及 agent.log 中的 loader/异常信息。

@@ -19,7 +19,7 @@ AAC 是面向 Java 版 Minecraft 的跨版本热注入层，以 ghost client 风
 
 ## 当前状态
 
-M0 工程骨架已完成。AAC 启动时注册 **82 个内置模块**，其中战斗 18 个、移动 14 个、渲染 21 个、物品栏 10 个、世界 7 个、HUD 12 个。完整清单见 [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java)。
+M0 工程骨架已完成。本次 [发布检查](docs/RELEASE_CHECKLIST.md) 以 **82 个内置模块** 为基准，其中战斗 18 个、移动 14 个、渲染 21 个、物品栏 10 个、世界 7 个、HUD 12 个。开发版启动时注册的模块以 [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 为准。
 
 Minecraft 1.8.9 的四个客户端均已实测冷启动（`premain`）、热 attach 和 HUD / ClickGUI 绘制。各模块能否正常工作，还取决于客户端桥接提供的数据和操作。
 
@@ -37,7 +37,7 @@ Minecraft 1.8.9 的四个客户端均已实测冷启动（`premain`）、热 att
 
 HUD 编辑器提供 **8 个可拖动控件**。有些控件需要进入世界或取得相应数据才会显示内容。
 
-- **基础信息**包括 AAC 水印、坐标与朝向、已启用模块列表（TextGUI）和按键显示（Keystrokes，显示 WASD、空格、鼠标左右键及各自的 CPS）。
+- **基础信息**包括 AAC 水印、坐标与朝向、已启用模块列表（TextGUI）和按键显示（Keystrokes）。按键控件显示 WASD、空格和鼠标左右键的状态，左右键分别统计每秒点击次数（CPS）。
 - **状态与目标**包括药水效果、盔甲耐久、准星目标信息和雷达（Radar，半径 32 格）。另可开启 `tracers`，在游戏画面上绘制 ESP 方框和连线。
 
 Vanilla、Forge + OptiFine 和 Lunar 通过 `VanillaBridge` 读取盔甲、药水、准星目标和附近玩家。CB 已接入基础 HUD，盔甲、药水和准星目标仍待接入。CB 会尝试查找实体列表，找不到时雷达没有目标点，ESP 和连线也不会显示。
@@ -46,7 +46,7 @@ Vanilla、Forge + OptiFine 和 Lunar 通过 `VanillaBridge` 读取盔甲、药�
 
 | 功能 | 操作 |
 | --- | --- |
-| 搜索 | 点击 `Search...`，输入模块名称或 ID 的一部分（如 `radar`），可跨分类搜索。退格键删除字符，回车结束输入。 |
+| 搜索 | 点击 `Search...`，输入模块名称或 ID 的一部分（如 `radar`），可跨分类搜索。退格键删除字符，回车结束输入。输入框支持英文字母、数字、空格和连字符。 |
 | 语言 | 点击右上角的语言代码，在简体中文与英文之间切换。 |
 | 档案 | 点击 `P:` 后的档案名，先保存当前档案，再切换到下一个已有档案。关闭界面时也会保存当前档案。 |
 | 按键绑定 | 点击设置栏中的方括号，按下要绑定的键。关闭 ClickGUI 后，按该键即可切换模块。 |
@@ -205,9 +205,9 @@ AAC (Aether Assist Client) is a modular enhancement layer for Minecraft: Java Ed
 
 ### Status
 
-The M0 foundation is complete. AAC registers **82 built-in modules** at startup across six categories (18 Combat, 14 Movement, 21 Render, 10 Inventory, 7 World, and 12 HUD). See [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) for the full list.
+The M0 foundation is complete. The [release checklist](docs/RELEASE_CHECKLIST.md) covers **82 built-in modules** across six categories (18 Combat, 14 Movement, 21 Render, 10 Inventory, 7 World, and 12 HUD). See [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) for the modules registered at startup in the development build.
 
-Both startup modes and HUD / ClickGUI rendering have been tested on four Minecraft 1.8.9 clients. Individual modules depend on the data and actions available through each client bridge.
+Four Minecraft 1.8.9 clients have been tested with `premain`, hot attach, and HUD / ClickGUI rendering. Individual modules depend on the data and actions available through each client bridge.
 
 | Client | Tested on 1.8.9 | Other versions |
 | --- | --- | --- |
@@ -232,7 +232,7 @@ In a world, press **Right Shift** to toggle ClickGUI or **Esc** to close it. Hov
 
 | Feature | How to use it |
 | --- | --- |
-| Search | Click `Search...` and enter part of a module name or ID, such as `radar`, to search across categories. Backspace deletes a character and Enter ends text input. |
+| Search | Click `Search...` and enter part of a module name or ID, such as `radar`, to search across categories. Backspace deletes a character and Enter ends text input. The field accepts English letters, digits, spaces, and hyphens. |
 | Language | Click the language code in the upper right to switch between Simplified Chinese and English. |
 | Profiles | Click the profile name next to `P:` to save the current profile and load the next saved one. Closing ClickGUI also saves the active profile. |
 | Key bindings | Click the bracketed key in the settings pane and press a key. With ClickGUI closed, press it to toggle the module. |

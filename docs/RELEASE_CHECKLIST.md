@@ -12,8 +12,8 @@
 .\gradlew.bat test --rerun-tasks
 ```
 
-- [ ] **82 个模块**。核对 [Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()`、`ids()` 和 `register()`。`ModulesTest` 应验证 ID 唯一、顺序一致、分类正确，且每个模块都能从管理器取回。发布基线为战斗 18、移动 14、渲染 21、物品栏 10、世界 7、HUD 12。
-- [ ] **测试全绿**。确认命令返回码均为 0，预期测试套件均已执行，失败、错误和跳过均为 0。按子项目核对 `modules/*/build/reports/tests/test/index.html` 和 `modules/*/build/test-results/test/TEST-*.xml`，记录总数并保存报告。
+- [ ] 按 **82 个模块** 的发布基线核对 [Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()`、`ids()` 和 `register()`。`ModulesTest` 应验证 ID 唯一、顺序一致、分类正确，且每个模块都能从管理器取回。各类数量应为战斗 18、移动 14、渲染 21、物品栏 10、世界 7、HUD 12。
+- [ ] 确认 **测试全绿**，即命令返回码均为 0，预期测试套件均已执行，失败、错误和跳过均为 0。按子项目核对 `modules/*/build/reports/tests/test/index.html` 和 `modules/*/build/test-results/test/TEST-*.xml`，记录总数并保存报告。
 - [ ] 单独核对 `I18nCoverageTest` 确实通过。缺少翻译键时该测试会显示 `SKIPPED`，即使 Gradle 打印 `BUILD SUCCESSFUL` 也不能勾选全绿。查看报告中的 `I18n coverage missing keys`，补齐后重新运行上述测试。
 
 ```powershell
@@ -91,7 +91,7 @@ java -cp $launcher dev.aac.launcher.AacLauncher attach 1234 --jar $agent
 - [ ] CB 单独核对字体、缩放和鼠标点击位置。记录 `keys`、`health`、`hurt`、`fps` 绑定结果及雷达和 ESP 的实际表现。盔甲、药水、准星目标按 [桥接限制](COMPATIBILITY.md) 记录。
 - [ ] 切换分类，搜索 `radar`，清空后检查分类列表恢复。悬停查看设置，左键开关模块、切换模式、拖动滑块，右键重置单项。
 - [ ] 切换中英文，检查分类、模块和设置文案。用两个测试档案验证切换前自动保存、切回后设置恢复。绑定一个空闲键，确认界面打开时不会触发，关闭后每按一次只切换一次。
-- [ ] 进入 HUD 编辑器，拖动控件后松开，重启后检查 `~/.aac/hud.json` 中的布局已恢复。用测试布局验证右键重置全部位置。
+- [ ] 进入 HUD 编辑器，拖动控件后松开，确认 `~/.aac/hud.json` 已更新，重启后控件仍在新位置。用测试布局验证右键重置全部位置。
 - [ ] 分别用右 Shift 和 Esc 关闭界面，确认鼠标和游戏输入恢复。离开世界、重新进入并正常退出，检查无残留绘制、卡死或崩溃。
 
 ## 中英文 i18n
