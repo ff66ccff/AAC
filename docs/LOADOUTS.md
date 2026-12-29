@@ -1,16 +1,16 @@
 # 场景档案与模块推荐
 
-本文按仓库内五份 JSON 预设和 `Modules.ids()` 整理。当前共登记 **97 个模块 ID**。清单中的名称均为实际模块 ID；未列出的设置沿用模块默认值。开启模块数按各 JSON 中 `moduleState.enabled` 为 `true` 的条目统计。
+本文按仓库内五份 JSON 预设和 `Modules.ids()` 整理。当前共登记 **99 个模块 ID**。清单中的名称均为实际模块 ID；未列出的设置沿用模块默认值。开启模块数按各 JSON 中 `moduleState.enabled` 为 `true` 的条目统计。
 
 ## 预设档案定位
 
 | 档案 | 适用场景 | 开启数量 | 关键参数（JSON 原值） |
 | --- | --- | ---: | --- |
-| `legit` | 基础辅助和 HUD，参数相对保守 | 17 | `aim_assist`: range 10、speed 110、smoothness 0.8、humanize `HUMAN`；`auto_clicker`: 10 CPS、jitter 0.15、burst `false`；`w_tap`: chance 0.5、delay 2；`velocity`: horizontal 85、vertical 100。 |
-| `balanced` | 中等强度战斗辅助、目标可视化和常用 HUD | 24 | `aim_assist`: range 20、speed 170、smoothness 0.65；`auto_clicker`: 12 CPS、jitter 0.18、burst `true`；`reach`: 3.15；`velocity`: horizontal 80、vertical 100；`search`: 钻石矿与绿宝石矿、distance 64。 |
-| `rage` | 高强度战斗、自动化和本地功能验证 | 30 | `aim_assist`: range 60、speed 280、smoothness 0.45；`auto_clicker`: 16 CPS、jitter 0.22；`reach`: 3.6；`silent_aura`: range 4.5；`backtrack`: delay 100；`anti_fireball`: range 8、delay 0。 |
-| `skywars` | 空岛战争：近战、补给、反火球和按键 HUD | 19 | `aim_assist`: range 12、speed 130、smoothness 0.7；`auto_clicker`: 11 CPS、jitter 0.16；`reach`: `LEGIT`，min 3.0、max 3.2；`velocity`: horizontal 80；`auto_gap`: health 8、delay 3；`anti_fireball`: range 6、delay 1。 |
-| `bedwars` | 起床战争：近战、补给、搭桥和反火球 | 22 | `aim_assist`: range 12、speed 130、smoothness 0.7；`auto_clicker`: 11 CPS、jitter 0.16；`reach`: `STATIC`，range 3.15；`velocity`: horizontal 75；`scaffold`: rotation `STATIC`、tower `true`；`auto_gap`: health 8、delay 3。 |
+| `legit` | 基础辅助和 HUD，参数相对保守 | 19 | `aim_assist`: range 10、speed 110、smoothness 0.8、humanize `HUMAN`；`auto_clicker`: 10 CPS、jitter 0.15、burst `false`；`w_tap`: chance 0.5、delay 2；`velocity`: horizontal 85、vertical 100。 |
+| `balanced` | 中等强度战斗辅助、目标可视化和常用 HUD | 29 | `aim_assist`: range 20、speed 170、smoothness 0.65；`auto_clicker`: 12 CPS、jitter 0.18、burst `true`；`reach`: 3.15；`velocity`: horizontal 80、vertical 100；`search`: 钻石矿与绿宝石矿、distance 64。 |
+| `rage` | 高强度战斗、自动化和本地功能验证 | 34 | `aim_assist`: range 60、speed 280、smoothness 0.45；`auto_clicker`: 16 CPS、jitter 0.22；`reach`: 3.6；`silent_aura`: range 4.5；`backtrack`: delay 100；`anti_fireball`: range 8、delay 0。 |
+| `skywars` | 空岛战争：近战、补给、反火球和按键 HUD | 21 | `aim_assist`: range 12、speed 130、smoothness 0.7；`auto_clicker`: 11 CPS、jitter 0.16；`reach`: `LEGIT`，min 3.0、max 3.2；`velocity`: horizontal 80；`auto_gap`: health 8、delay 3；`anti_fireball`: range 6、delay 1。 |
+| `bedwars` | 起床战争：近战、补给、搭桥和反火球 | 25 | `aim_assist`: range 12、speed 130、smoothness 0.7；`auto_clicker`: 11 CPS、jitter 0.16；`reach`: `STATIC`，range 3.15；`velocity`: horizontal 75；`scaffold`: rotation `STATIC`、tower `true`；`auto_gap`: health 8、delay 3。 |
 
 `skywars` 与 `bedwars` 还都设有 `w_tap` chance 0.8、delay 2，`hit_select` 为 `DYNAMIC` 且 wait_ticks 2，`triggerbot` range 3.2，`fullbright` gamma 8，`tracers` distance 96，`throw_pot` health 14、`auto_heal` health 12、`auto_totem` health 6；两者都给 `aim_assist` 绑定键码 33。`bedwars` 额外启用 `bridge_assist`、`scaffold` 和 `chest_stealer`（only_valuable 为 true）。
 
@@ -18,16 +18,18 @@
 
 下列是可按需组合的建议，不要求一次全部开启。战斗类和自动化模块是否可用、是否符合服务器规则，取决于具体环境；多人服务器请遵守其规则。
 
+HUD 控件由对应模块控制，可按需要组合：基础状态可用 `watermark`、`coords_fps`、`clock`、`compass`；战斗信息可用 `target_indicator`、`reach_display`、`duel_info`；状态与操作可用 `potion_status`、`armor_status`、`keystrokes`；界面和周边信息可用 `text_gui`、`radar`、`friends`。这 13 个模块分别控制同名或对应的 HUD 控件，具体门控关系见 `docs/HUD_WIDGETS.md`。其中 `duel_info` 需要有决斗数据才会显示双方信息，`friends` 需要先有好友名单；启用模块本身不会生成这些数据。
+
 ### 空岛战争（SkyWars）
 
-- 近战：`sprint`、`aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`reach`、`triggerbot`。
+- 近战：`sprint`、`aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`no_click_delay`、`reach`、`triggerbot`。
 - 补给和应急：`auto_armor`、`auto_tool`、`auto_item`、`throw_pot`、`throw_debuff`、`auto_heal`、`auto_totem`、`auto_gap`、`mlg`、`panic`。
 - 场景与信息：`anti_fireball`、`projectiles`、`rearview`、`friends`、`tracers`、`keystrokes`、`fullbright`、`chat_filter`、`name_protect`、`macros`。
 - 理由：沿用 `skywars` 的近战、物品管理、火球处理和操作 HUD 方向；`auto_item` 可按血量条件使用配置物品，`throw_debuff` 用于投掷减益药水；`friends` 可标记队友，`chat_filter` 和 `name_protect` 分别用于过滤聊天内容和替换聊天/玩家列表中的名称，`macros` 可绑定常用命令。`projectiles` 用于观察投射物，`rearview` 适合撤退时观察身后，`mlg` 可用于坠落脱险，`panic` 适合绑定为紧急关闭键。若只想看状态，可只开 HUD/显示类模块。
 
 ### 起床战争（Bedwars，含跑图与搭桥）
 
-- 近战：`sprint`、`aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`reach`、`triggerbot`。
+- 近战：`sprint`、`aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`no_click_delay`、`reach`、`triggerbot`。
 - 跑图和搭桥：`bridge_assist`、`scaffold`、`rearview`、`mlg`。
 - 补给和防守：`auto_armor`、`auto_tool`、`auto_item`、`chest_stealer`、`auto_gap`、`throw_debuff`、`anti_fireball`、`projectiles`。
 - 信息与应急：`friends`、`tracers`、`keystrokes`、`fullbright`、`chat_filter`、`name_protect`、`macros`、`panic`。
@@ -35,7 +37,7 @@
 
 ### Bedwars PvP（专注交战）
 
-- 建议组合：`sprint`、`aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`reach`、`triggerbot`、`auto_gap`、`auto_item`、`throw_debuff`、`projectiles`、`rearview`、`friends`、`keystrokes`、`reach_display`、`chat_filter`、`name_protect`、`macros`。
+- 建议组合：`sprint`、`aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`no_click_delay`、`reach`、`triggerbot`、`duel_info`、`auto_gap`、`auto_item`、`throw_debuff`、`projectiles`、`rearview`、`friends`、`keystrokes`、`reach_display`、`chat_filter`、`name_protect`、`macros`。
 - 理由：从 `bedwars` 预设中取交战、续航和按键 HUD 模块；`auto_item` 可按条件使用配置物品，`throw_debuff` 用于向附近敌人投掷减益药水，`friends` 便于识别队友，`projectiles` 和 `rearview` 分别补充投射物与身后信息，`reach_display` 可补充最近攻击距离的 HUD 反馈，`chat_filter`、`name_protect` 和 `macros` 可按个人需要启用。专注 PvP 时可不启用 `scaffold`、`bridge_assist` 和 `chest_stealer`；`blink` 仅适合本地测试或明确允许的环境，`panic` 可作为紧急关闭键。
 
 ### SMP（生存多人）
@@ -50,7 +52,7 @@
 
 ## 现有预设可补充项
 
-当前五份 `config/profiles/*.json` 均未启用 `friends`、`macros`、`auto_item`、`inventory_manager`、`chat_filter` 或 `name_protect`；`throw_debuff` 和 `rearview` 也未写入这些预设。可按用途考虑：在 `skywars`、`bedwars` 或 `rage` 增加 `auto_item`、`throw_debuff`；在偏生存的自定义档案增加 `inventory_manager`；在常用 HUD 档案增加 `friends`、`chat_filter`、`name_protect` 和 `macros`。这里仅作配置建议，本次不改 JSON；启用前应结合具体服务器规则和个人偏好决定。
+五份 `config/profiles/*.json` 都未启用 `no_click_delay` 或 `duel_info`；可分别在近战场景和需要查看决斗信息的场景按需加入。HUD 模块的启用情况各不相同：`legit` 已启用 `clock`、`compass`、`friends` 等，`skywars` 已启用 `friends` 和 `keystrokes`，`balanced` 已启用 `clock`、`keystrokes`、`reach_display` 等；其余控件可按个人布局补充。`auto_item` 已在 `balanced` 与 `bedwars` 启用，`inventory_manager` 和 `throw_debuff` 已在 `bedwars` 启用，`chat_filter`、`name_protect` 已在 `balanced` 启用，`macros` 与 `rearview` 已在 `rage` 启用。这里仅作配置建议，本次不改 JSON；启用前应结合具体服务器规则和个人偏好决定。
 
 ## 场景参数建议
 
