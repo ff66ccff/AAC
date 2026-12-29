@@ -7,6 +7,7 @@
 | `tools/build_mappings.py` | Python |
 | `tools/cb_build_table.py` | Python |
 | `tools/cb_map.py` | Python |
+| `tools/check_all.py` | Python |
 | `tools/check_i18n.py` | Python |
 | `tools/mcclasspath.py` | Python |
 | `tools/run_cb_1889.py` | Python |
@@ -89,7 +90,9 @@ python tools/cb_build_table.py --patch <1.8.9.patch> --out mapping/1.8.9
 python tools/check_i18n.py
 ```
 
-没有命令行参数。脚本从仓库根目录定位 `en_us.json`、`zh_cn.json`、`Modules.java` 和模块 Java 源码；发现缺失时返回非零退出码。
+没有命令行参数。脚本从仓库根目录定位 `en_us.json`、`zh_cn.json`、`Modules.java` 和模块 Java 源码。它要求英文和中文语言文件的键集合一致，并检查英文文件是否包含每个模块的 `module.<id>.name`、`module.<id>.desc`，以及源码中声明的 `setting.<id>`。
+
+输出以 `AAC i18n check` 开头，分别报告语言键、模块键和设置键的数量；缺失或多余的键会逐项列出，最后输出 `result: PASS` 或 `result: FAIL`。文件读取、JSON 解析或源码解析失败时输出 `ERROR: ...`。通过时退出码为 `0`，发现问题时退出码为 `1`。
 
 图形环境：否。联网：否。长时间运行：否。
 
@@ -103,7 +106,9 @@ python tools/check_i18n.py
 python tools/verify_profiles.py
 ```
 
-没有命令行参数。脚本固定扫描仓库内的 `config/profiles`；发现 profile 错误或找不到 profile 时返回非零退出码。
+没有命令行参数。脚本固定扫描仓库内的 `config/profiles/*.json`，验证档案顶层、`moduleState`、`enabled`、`keybinds`、`settings` 的结构，并检查模块 ID 和设置 ID 是否存在于 Java 源码注册表中。
+
+输出会为每个档案打印 `文件名：通过`，或打印错误数量及逐项错误；最后输出全部通过或失败汇总。找不到模块注册表、模块源码或任何 profile 时会将错误写到标准错误并以 `1` 退出；发现 profile 错误时也以 `1` 退出，全部通过时退出码为 `0`。
 
 图形环境：否。联网：否。长时间运行：否。
 
@@ -121,7 +126,7 @@ python tools/run_vanilla_1889.py --cp <cp.txt> --assets <assets> --game-dir <gam
 
 可选参数：`--java`、`--seconds`（默认 60，`<= 0` 时打印 PID 后保持游戏运行）、`--log`、`--version`（默认 `1.8.9`）、`--main-class`（默认 `net.minecraft.client.main.Main`）、`--optifine`、可重复的 `--jvm-arg`。
 
-图形环境：是，启动游戏客户端。联网：否，脚本只使用传入的本地 classpath、资源、游戏目录和 natives。长时间运行：可，`--seconds <= 0` 时脚本立即返回而游戏继续运行。
+图形环境：是，启动游戏客户端。联网：否，脚本只使用传入的本地 classpath、资源、游戏目录和 natives；OptiFine 模式还要求相应的 launchwrapper 和 OptiFine jar 已在 classpath 中。默认 Java 为 `D:\JDK8\bin\java.exe`，可用 `--java` 覆盖。长时间运行：可，`--seconds <= 0` 时脚本打印 PID 后立即返回，游戏继续运行。
 
 ### `tools/run_forge_1889.py`
 
@@ -137,11 +142,11 @@ python tools/run_forge_1889.py --cp <cp.txt> --assets <assets> --game-dir <game-
 
 可选参数：`--java`、`--seconds`（默认 60，`<= 0` 时打印 PID 后保持游戏运行）、`--log`、可重复的 `--jvm-arg`、`--optifine`。
 
-图形环境：是，启动游戏客户端。联网：否，脚本只使用传入的本地 classpath、资源、游戏目录和 natives。长时间运行：可，`--seconds <= 0` 时脚本立即返回而游戏继续运行。
+图形环境：是，启动游戏客户端。联网：否，脚本只使用传入的本地 classpath、资源、游戏目录和 natives。默认 Java 为 `D:\JDK8\bin\java.exe`，可用 `--java` 覆盖。长时间运行：可，`--seconds <= 0` 时脚本打印 PID 后立即返回，游戏继续运行。
 
 ### `tools/run_lunar_1889.py`
 
-直接启动 Lunar Client 1.8.9 的离线 Genesis 缓存，用于 AAC 的 premain 和热 attach 测试。默认缓存目录是 `%USERPROFILE%\.lunarclient\offline\multiver`，默认 Java 是 `%JAVA_HOME%\bin\java.exe`；`--natives` 为空时自动选择缓存中 `natives` 下的目录。
+直接启动 Lunar Client 1.8.9 的离线 Genesis 缓存，用于 AAC 的 premain 和热 attach 测试。默认缓存目录是 `%USERPROFILE%\.lunarclient\offline\multiver`；默认 Java 是 `%JAVA_HOME%\bin\java.exe`，未设置 `JAVA_HOME` 时使用 `D:\jdk17\bin\java.exe`。默认游戏目录是 `D:\Minecraft\.minecraft`，默认资源目录是 `C:\Users\66ccff\.lunarclient\shared\assets`；`--natives` 为空时自动选择缓存中 `natives` 下的第一个目录。
 
 典型用法：
 
@@ -152,7 +157,7 @@ python tools/run_lunar_1889.py --dir <multiver-dir> --java <java.exe> --seconds 
 
 没有必需命令行参数。可覆盖的参数包括 `--dir`、`--java`、`--version`、`--username`、`--game-dir`、`--assets`、`--asset-index`、`--natives`、可重复的 `--jvm-arg`、`--seconds`（默认 40，`<= 0` 时保持游戏运行）和 `--log`。
 
-图形环境：是，启动游戏客户端。联网：否，脚本启动本地离线缓存，不负责下载。长时间运行：可，`--seconds <= 0` 时脚本立即返回而游戏继续运行。
+图形环境：是，启动游戏客户端。联网：否，脚本启动本地离线缓存，不负责下载，因此缓存、资源、游戏目录和 Java 必须事先准备好。长时间运行：可，`--seconds <= 0` 时脚本打印 PID 后立即返回，游戏继续运行。
 
 ### `tools/run_cb_1889.py`
 
@@ -165,9 +170,9 @@ python tools/run_cb_1889.py --jvm-arg="-javaagent:<path-to-aac-agent.jar>" --sec
 python tools/run_cb_1889.py --game-dir <game-dir> --username Dev --seconds 0
 ```
 
-没有必需命令行参数。可覆盖的参数包括 `--version`（默认 `1.8.9`）、`--username`、`--game-dir`、可重复的 `--jvm-arg`、`--seconds`（默认 30，`0` 时保持游戏运行）和 `--log`。
+没有必需命令行参数。可覆盖的参数包括 `--version`（默认 `1.8.9`）、`--username`、`--game-dir`（默认 `D:\Minecraft\.minecraft`）、可重复的 `--jvm-arg`、`--seconds`（默认 30，`<= 0` 时保持游戏运行）和 `--log`。脚本要求 `%APPDATA%\CheatBreaker\downloads\versions\<version>\<version>.json`、对应的 patch 文件和本地 libraries 已存在；它不下载文件。Java 优先从 CheatBreaker 设置或 `%APPDATA%\CheatBreaker\jres` 查找，找不到时使用 PATH 中的 `java`。
 
-图形环境：是，启动游戏客户端。联网：否，脚本直接使用 CheatBreaker 的本地下载内容，不经过 Electron 登录界面。长时间运行：可，`--seconds 0` 时脚本立即返回而游戏继续运行。
+图形环境：是，启动游戏客户端。联网：否，脚本直接使用 CheatBreaker 的本地下载内容，不经过 Electron 登录界面。长时间运行：可，`--seconds <= 0` 时脚本打印 PID 后立即返回，游戏继续运行。
 
 ## 回归脚本
 
@@ -182,9 +187,9 @@ powershell -ExecutionPolicy Bypass -File tools/regression/forge-1.8.9.ps1
 powershell -ExecutionPolicy Bypass -File tools/regression/forge-1.8.9.ps1 -SkipBuild -Seconds 60 -Classpath cp-forge.txt -Assets <assets> -GameDir <game-dir> -Natives <natives>
 ```
 
-参数：`-Seconds`（默认 25，范围 1 到 3600）、`-Jar`（默认 `modules\aac-agent\build\libs\aac-agent.jar`）、`-SkipBuild`、`-Classpath`（默认 `cp-forge.txt`）、`-Assets`（默认 `D:\MC\assets`）、`-GameDir`（默认 `D:\MC\forge`）、`-Natives`（默认 `D:\MC\forge\natives`）。
+参数：`-Seconds`（默认 25，`ValidateRange(1, 3600)`）、`-Jar`（默认 `modules\aac-agent\build\libs\aac-agent.jar`）、`-SkipBuild`、`-Classpath`（默认 `cp-forge.txt`）、`-Assets`（默认 `D:\MC\assets`）、`-GameDir`（默认 `D:\MC\forge`）、`-Natives`（默认 `D:\MC\forge\natives`）。
 
-图形环境：是，启动 Forge 客户端。联网：可能需要；未使用 `-SkipBuild` 时 Gradle 依赖未缓存可能访问网络，游戏资源和 classpath 仍需提前准备。长时间运行：可，默认运行 25 秒，`-Seconds` 最多 3600 秒。
+运行前需要 Python、可执行的 `gradlew.bat`（除非使用 `-SkipBuild`）、agent JAR、Forge classpath 文件，以及已准备好的 assets、游戏目录和 natives。脚本通过 `python` 调用 `tools/run_forge_1889.py`，并把 `-Jar` 作为 `-javaagent` 传入。未使用 `-SkipBuild` 时 Gradle 依赖未缓存可能访问网络；脚本会检查 agent、AAC 和游戏日志中的启动、Forge hook、bridge、overlay、tick 证据，日志位于 `%USERPROFILE%\.aac\logs` 和 `%TEMP%`。图形环境：是，启动 Forge 客户端。长时间运行：可，默认运行 25 秒，`-Seconds` 最大 3600 秒。
 
 ### `tools/regression/lunar-1.8.9.ps1`
 
@@ -197,13 +202,13 @@ powershell -ExecutionPolicy Bypass -File tools/regression/lunar-1.8.9.ps1
 powershell -ExecutionPolicy Bypass -File tools/regression/lunar-1.8.9.ps1 -SkipBuild -Seconds 60 -Jar <aac-agent.jar>
 ```
 
-参数：`-Seconds`（默认 25，范围 1 到 3600）、`-Jar`（默认 `modules\aac-agent\build\libs\aac-agent.jar`）、`-SkipBuild`。
+参数：`-Seconds`（默认 25，`ValidateRange(1, 3600)`）、`-Jar`（默认 `modules\aac-agent\build\libs\aac-agent.jar`）、`-SkipBuild`。该脚本没有 `-Classpath`、`-Assets`、`-GameDir`、`-Natives` 或 Java 路径参数；它固定把进程 `JAVA_HOME` 临时设为 `D:\jdk17`，因此需要 `D:\jdk17\bin\java.exe`，并使用 `tools/run_lunar_1889.py` 的默认 Lunar 缓存、游戏目录和资源目录。
 
-图形环境：是，启动 Lunar 客户端。联网：可能需要；未使用 `-SkipBuild` 时 Gradle 依赖未缓存可能访问网络，Lunar 离线缓存仍需提前准备。长时间运行：可，默认运行 25 秒，`-Seconds` 最多 3600 秒。
+运行前需要 Python、可执行的 `gradlew.bat`（除非使用 `-SkipBuild`）、agent JAR、Lunar 离线缓存以及默认游戏目录和资源目录。未使用 `-SkipBuild` 时 Gradle 依赖未缓存可能访问网络；脚本会检查 agent、Lunar 环境、AAC 和游戏日志中的启动、hook、bridge、overlay、tick 证据，日志位于 `%USERPROFILE%\.aac\logs` 和 `%TEMP%`。图形环境：是，启动 Lunar 客户端。长时间运行：可，默认运行 25 秒，`-Seconds` 最大 3600 秒。
 
-### `check_all.py`
+### `tools/check_all.py`
 
-依次运行 profile 校验、i18n 校验和轻量 Java 源码静态检查。静态检查会报告 `modules/aac-core/src/main/java` 中含非 ASCII 字符的文件与行号（最多 20 条，作为警告），检查 `Modules.ids()` 无重复 ID，并按 `ModulesTest.SPEC` 核对 `createAll()` 模块构造顺序、模块 ID、`ids()` 顺序和各模块源码中的类别。默认跳过 Gradle 测试。
+依次运行 `verify_profiles.py`、`check_i18n.py` 和轻量 Java 源码静态检查。静态检查会报告 `modules/aac-core/src/main/java` 中含非 ASCII 字符的文件与行号（最多 20 条，作为警告），检查 `Modules.ids()` 无重复 ID，并按 `ModulesTest.SPEC` 核对 `createAll()` 模块构造顺序、模块 ID、`ids()` 顺序和各模块源码中的类别。默认跳过 Gradle 测试。
 
 用法：
 
@@ -213,4 +218,4 @@ python tools/check_all.py --skip-gradle
 python tools/check_all.py --run-gradle
 ```
 
-`--skip-gradle` 为默认行为；`--run-gradle` 会运行 `gradle :aac-core:test`。如 Gradle 不在 PATH 中，可将 `GRADLE` 环境变量设为 Gradle 可执行文件路径。所有已运行步骤成功时退出码为 `0`，任一步骤失败时为 `1`。
+`--skip-gradle` 和 `--run-gradle` 是互斥参数；不传参数时也是跳过 Gradle。`--run-gradle` 会查找 PATH 中的 `gradle`，或使用 `GRADLE` 环境变量指定的可执行文件，然后运行 `:aac-core:test`。所有已运行步骤成功时退出码为 `0`，任一步骤失败时为 `1`。
