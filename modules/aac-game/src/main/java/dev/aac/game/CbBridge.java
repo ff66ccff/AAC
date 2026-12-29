@@ -77,7 +77,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         fWorld = field(mcClass, "IllIIIIIIllllIlIIIIIllIIl");
         fScreen = field(mcClass, "IllIIlIIllIIlIlIIllIlIIll");
         fFpsCounter = field(mcClass, "IlIllIIlllllIlIlIlIllIlll");
-        fSettings = field(mcClass, "IlIIIllIlIlllIllIlIIIIlIl");
+        // GameSettings (IllIlIlIlIllIlllIIIlIlIll): public MC field verified in docs/CB_KEYBINDING.md.
+        fSettings = field(mcClass, "IlIIIllIIIlllIllIlIIIIlIl");
         mClickMouse = method(mcClass, "IlllllIIlIIIlllIIIllIIIII");
         mRightClickMouse = method(mcClass, "IlllIlIIIlIIllIIllIllIllI");
         Class<?> entity = classFor(CB_ENTITY);
@@ -110,9 +111,12 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         try {
             Object gs = fSettings.get(minecraft);
             if (gs == null) return;
-            fAttackKey = field(gs.getClass(), "IlIIIlIlIIlllIllIlIIIIllI");
-            fUseKey = field(gs.getClass(), "IlllIIllIlIllIlIllIIllIIl");
-            bindMovementKeys(gs);
+            Class<?> gsClass = gs.getClass();
+            fAttackKey = field(gsClass, "IlIIIlIlIIlllIllIlIIIIllI");
+            fUseKey = field(gsClass, "IlIIIllIIIllIlllIlIIIIIlI");
+            fForwardKey = field(gsClass, "IlIllIIIllIIlIIllIllIIIIl");
+            fJumpKey = field(gsClass, "IlIIlllIIIllIlIIIllIIIlII");
+            if (fJumpKey == null) bindMovementKeys(gs);
         } catch (Throwable t) {
             AacLog.warn("cb key bindings unavailable: " + t);
         }
