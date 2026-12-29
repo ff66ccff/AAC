@@ -1,6 +1,6 @@
 # 场景档案与模块推荐
 
-本文按仓库内五份 JSON 预设和 `Modules.ids()` 整理。清单中的名称均为实际模块 ID；未列出的设置沿用模块默认值。开启模块数按各 JSON 中 `moduleState.enabled` 为 `true` 的条目统计。
+本文按仓库内五份 JSON 预设和 `Modules.ids()` 整理。当前共登记 **93 个模块 ID**。清单中的名称均为实际模块 ID；未列出的设置沿用模块默认值。开启模块数按各 JSON 中 `moduleState.enabled` 为 `true` 的条目统计。
 
 ## 预设档案定位
 
@@ -21,32 +21,32 @@
 ### 空岛战争（SkyWars）
 
 - 近战：`sprint`、`aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`reach`、`triggerbot`。
-- 补给和应急：`auto_armor`、`auto_tool`、`throw_pot`、`auto_heal`、`auto_totem`、`auto_gap`。
-- 场景与信息：`anti_fireball`、`tracers`、`keystrokes`、`fullbright`。
-- 理由：沿用 `skywars` 的近战、物品管理、火球处理和操作 HUD 方向；若只想看状态，可只开 HUD/显示类模块。
+- 补给和应急：`auto_armor`、`auto_tool`、`throw_pot`、`throw_debuff`、`auto_heal`、`auto_totem`、`auto_gap`、`mlg`、`panic`。
+- 场景与信息：`anti_fireball`、`projectiles`、`rearview`、`tracers`、`keystrokes`、`fullbright`。
+- 理由：沿用 `skywars` 的近战、物品管理、火球处理和操作 HUD 方向；`projectiles` 用于观察投射物，`rearview` 适合撤退或搭路时观察身后，`mlg` 可用于坠落脱险，`panic` 适合绑定为紧急关闭键。若只想看状态，可只开 HUD/显示类模块。
 
 ### 起床战争（Bedwars，含跑图与搭桥）
 
 - 近战：`sprint`、`aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`reach`、`triggerbot`。
-- 跑图和搭桥：`bridge_assist`、`scaffold`。
-- 补给和防守：`auto_armor`、`auto_tool`、`chest_stealer`、`auto_gap`、`anti_fireball`。
-- 信息：`tracers`、`keystrokes`、`fullbright`。
-- 理由：与 `bedwars` 预设一致，重点是桥接、搭塔选项、贵重物品筛选及火球应对。若服务器禁用自动搭建或战斗辅助，应关闭相应模块。
+- 跑图和搭桥：`bridge_assist`、`scaffold`、`rearview`、`mlg`。
+- 补给和防守：`auto_armor`、`auto_tool`、`chest_stealer`、`auto_gap`、`throw_debuff`、`anti_fireball`、`projectiles`。
+- 信息与应急：`tracers`、`keystrokes`、`fullbright`、`panic`。
+- 理由：与 `bedwars` 预设一致，重点是桥接、搭塔选项、贵重物品筛选、投射物观察及火球应对；`throw_debuff` 用于向附近敌人投掷减益药水，`rearview` 适合搭桥和撤退，`mlg` 可应对意外坠落，`panic` 可绑定为紧急关闭键。若服务器禁用自动搭建或战斗辅助，应关闭相应模块。
 
 ### Bedwars PvP（专注交战）
 
-- 建议组合：`sprint`、`aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`reach`、`triggerbot`、`auto_gap`、`keystrokes`、`reach_display`。
-- 理由：从 `bedwars` 预设中取交战、续航和按键 HUD 模块；`reach_display` 可补充最近攻击距离的 HUD 反馈。专注 PvP 时可不启用 `scaffold`、`bridge_assist` 和 `chest_stealer`。
+- 建议组合：`sprint`、`aim_assist`、`auto_clicker`、`w_tap`、`hit_select`、`velocity`、`reach`、`triggerbot`、`auto_gap`、`throw_debuff`、`projectiles`、`rearview`、`keystrokes`、`reach_display`。
+- 理由：从 `bedwars` 预设中取交战、续航和按键 HUD 模块；`throw_debuff` 用于向附近敌人投掷减益药水，`projectiles` 和 `rearview` 分别补充投射物与身后信息，`reach_display` 可补充最近攻击距离的 HUD 反馈。专注 PvP 时可不启用 `scaffold`、`bridge_assist` 和 `chest_stealer`；`blink` 仅适合本地测试或明确允许的环境，`panic` 可作为紧急关闭键。
 
 ### SMP（生存多人）
 
-- 建议组合：`sprint`、`auto_eat`、`auto_armor`、`auto_tool`、`auto_heal`、`auto_totem`、`anti_void`、`safe_walk`、`fullbright`、`coords_fps`、`armor_status`、`potion_status`、`compass`、`scoreboard`。
-- 理由：偏向生存状态、装备和环境信息；`anti_void`、`safe_walk` 可提供坠落边缘相关辅助。若 SMP 服务器限制自动操作，保留显示类模块并关闭自动化模块。
+- 建议组合：`sprint`、`auto_eat`、`auto_armor`、`auto_tool`、`auto_heal`、`auto_totem`、`anti_void`、`safe_walk`、`mlg`、`fullbright`、`projectiles`、`rearview`、`spawner_finder`、`coords_fps`、`armor_status`、`potion_status`、`compass`、`scoreboard`、`panic`。
+- 理由：偏向生存状态、装备和环境信息；`anti_void`、`safe_walk`、`mlg` 可提供坠落边缘相关辅助，`spawner_finder` 适合探索地牢或刷怪区域，`projectiles` 和 `rearview` 便于应对远程威胁与身后动静。若 SMP 服务器限制自动操作，保留显示类模块并关闭自动化模块。
 
 ### 生存挂机（单人或获准挂机环境）
 
-- 建议组合：`anti_afk`、`auto_eat`、`auto_reconnect`、`auto_respawn`、`fullbright`、`coords_fps`、`clock`、`watermark`、`armor_status`、`potion_status`。
-- 理由：前四项分别面向防挂机动作、进食、断线重连和死亡后重生；其余用于查看状态。自动挂机行为可能违反服务器规则，只在单人或明确允许的环境使用。
+- 建议组合：`anti_afk`、`auto_eat`、`auto_reconnect`、`auto_respawn`、`fullbright`、`coords_fps`、`clock`、`watermark`、`armor_status`、`potion_status`、`panic`。
+- 理由：前四项分别面向防挂机动作、进食、断线重连和死亡后重生；其余用于查看状态，`panic` 可在需要时快速关闭自动化模块。自动挂机行为可能违反服务器规则，只在单人或明确允许的环境使用。
 
 ## 场景参数建议
 
