@@ -5,6 +5,12 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 修复 CB anti_debuff HUD 过滤缺失
+
+- **问题**：默认档案启用 `anti_debuff` 与 `potion_status`，但 `CbBridge.fillPotions()` 未应用 `AntiDebuffModule` 的 HIDE 过滤，CB 上负面药水仍显示在 HUD。
+- **修复**：`CbBridge.fillPotions()` 读取玩家 activePotionsMap 时按 `anti_debuff` 的 HIDE 模式与 `shouldHide(name, isPositive)` 过滤；补充与 VanillaBridge 一致的负面效果分类，保持不修改玩家原始药水 map。
+- **测试**：新增 `CbBridgePotionHudTest`，覆盖 HIDE 隐藏 Slowness、保留 Strength/Speed，以及关闭模块后恢复显示；全模块测试与 `check_all.py` 通过；重新打包 `dist/AacInjector/`。
+
 ## 2026-12-30 补齐 CB fast_place / fastbreak 并清除原版点击延迟
 
 - **问题**：`CbBridge` 未绑定 `Minecraft.leftClickCounter` / `rightClickDelayTimer` 与 `PlayerControllerMP.blockHitDelay`，`leftClick()`/`rightClick()` 调用原版点击方法前也未清零计数器。CB 上自动点击可能被原版 10 tick 计数器压制，`fast_place`/`fastbreak` 完全未接入。

@@ -494,6 +494,15 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 CB anti_debuff HUD 过滤修复
+
+| 项 | 结果 |
+| --- | --- |
+| 根因 | `CbBridge.fillPotions()` 直接写入所有 activePotionsMap 效果，未调用 `AntiDebuffModule.shouldHide`，默认档案的 anti_debuff 在 CB 上无效果 |
+| 实现 | 在 `fillPotions()` 中读取 anti_debuff（HIDE 模式）并过滤负面效果；新增 negativeEffect 分类，沿用已有 debuffName 辅助；不修改玩家原始药水 map |
+| 测试 | 新增 `CbBridgePotionHudTest`（HIDE 下 Slowness 被过滤、Strength/Speed 保留、关闭模块后恢复显示）；全模块 Gradle 测试 PASS；`verify_cb_mapping.py` PASS（195 行 / 60 类 / 135 成员）；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 官方 CB 进世界验证 AntiDebuff HIDE 对药水 HUD 的显示过滤；TINT 模式仍待渲染层支持 |
+
 ## 2026-12-30 CB fast_place/fastbreak 与点击延迟清零修复
 
 | 项 | 结果 |

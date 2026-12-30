@@ -7,6 +7,7 @@ import dev.aac.core.RootState;
 import dev.aac.core.game.GameApi;
 import dev.aac.core.human.StrafeMath;
 import dev.aac.core.modules.AimAssistModule;
+import dev.aac.core.modules.AntiDebuffModule;
 import dev.aac.core.modules.AntiAfkModule;
 import dev.aac.core.modules.AntiBotModule;
 import dev.aac.core.modules.AntiFireballModule;
@@ -3645,14 +3646,19 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             if (mapF == null) return;
             Object rawMap = mapF.get(p);
             if (!(rawMap instanceof java.util.Map)) return;
+            AntiDebuffModule anti = inWorld()
+                    ? enabled("anti_debuff", AntiDebuffModule.class) : null;
             for (Object v : ((java.util.Map<?, ?>) rawMap).values()) {
                 if (v == null) continue;
                 int id = invokeInt(v, n.methodEffectId);
                 int duration = invokeInt(v, n.methodDuration);
                 int amp = invokeInt(v, n.methodAmplifier);
                 if (duration <= 0) continue;
+                String name = potionName(id);
+                if (anti != null && "HIDE".equals(anti.modeName())
+                        && anti.shouldHide(name, !negativeEffect(id))) continue;
                 model.set(new dev.aac.core.modules.hud.PotionStatusModel.Effect(
-                        potionName(id), Math.max(0, amp), duration, false));
+                        name, Math.max(0, amp), duration, false));
             }
         } catch (Throwable ignored) {
         }
@@ -3676,6 +3682,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         } catch (Throwable t) {
             return 0;
         }
+    }
+
+    // Negative 1.8.9 effects. Preserve unfamiliar/modded effects; never modify the player map.
+    private static boolean negativeEffect(int id) {
+        return debuffName(id) != null || id == 4 || id == 9 || id == 15 || id == 17;
     }
 
     private static String potionName(int id) {
