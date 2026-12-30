@@ -582,9 +582,17 @@ class PacketRenderHookWiringTest extends BridgeTestFixture {
         static float[] color;
         static boolean texture, failColor, failFrontRestore;
         static int front, back;
+        static float lineWidth = 1.0f;
 
         public static void glGetFloat(int key, FloatBuffer out) {
+            if (key == 0x0B21) {
+                out.put(0, lineWidth);
+                return;
+            }
             for (int i = 0; i < 4; i++) out.put(i, color[i]);
+        }
+        public static void glLineWidth(float width) {
+            lineWidth = width;
         }
         public static void glGetInteger(int key, IntBuffer out) {
             out.put(0, front);

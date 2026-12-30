@@ -14,17 +14,21 @@ import java.nio.IntBuffer;
  * through the game class loader, so it needs no obfuscated client class names.
  */
 final class CbChamsPass {
-    private static final int CURRENT_COLOR = 0x0B00, TEXTURE_2D = 0x0DE1, POLYGON_MODE = 0x0B40;
+    private static final int CURRENT_COLOR = 0x0B00, TEXTURE_2D = 0x0DE1, POLYGON_MODE = 0x0B40,
+            LINE_WIDTH = 0x0B21;
     private static final int FRONT = 0x0404, BACK = 0x0405, BOTH = 0x0408, LINE = 0x1B01, FILL = 0x1B02;
 
-    private final Method getFloat, getInteger, isEnabled, enable, disable, color, polygon;
+    private final Method getFloat, getInteger, isEnabled, enable, disable, color, polygon, lineWidth;
     private final Frame[] frames = new Frame[16];
     private int depth, overflow;
 
     private static final class Frame {
         Object entity;
-        boolean saved, textured;
+        boolean saved, textured, lineWidthSaved;
+        float savedLineWidth = 1.0f;
         final FloatBuffer rgba = ByteBuffer.allocateDirect(64)
+                .order(ByteOrder.nativeOrder()).asFloatBuffer();
+        final FloatBuffer widthBuf = ByteBuffer.allocateDirect(64)
                 .order(ByteOrder.nativeOrder()).asFloatBuffer();
         final IntBuffer modes = ByteBuffer.allocateDirect(64)
                 .order(ByteOrder.nativeOrder()).asIntBuffer();
@@ -38,6 +42,7 @@ final class CbChamsPass {
         disable = gl.getMethod("glDisable", int.class);
         color = gl.getMethod("glColor4f", float.class, float.class, float.class, float.class);
         polygon = gl.getMethod("glPolygonMode", int.class, int.class);
+        lineWidth = gl.getMethod("glLineWidth", float.class);
     }
 
     void enter(Object entity, ChamsModule module, int hitColor) throws ReflectiveOperationException {
@@ -51,7 +56,9 @@ final class CbChamsPass {
         depth++;
         frame.entity = entity;
         frame.saved = false;
+        frame.lineWidthSaved = false;
         if (module == null && hitColor < 0) return;
+        if (module != null && !module.fill() && !module.outline()) return;
         frame.rgba.clear();
         frame.modes.clear();
         getFloat.invoke(null, Integer.valueOf(CURRENT_COLOR), frame.rgba);
@@ -64,8 +71,18 @@ final class CbChamsPass {
             ChamsModel.RenderType type = module.renderType();
             argb = module.visibleColor();
             textured = ChamsModel.useTexture(type);
+            boolean outlineMode = type == ChamsModel.RenderType.WIREFRAME || module.outline()
+                    || !module.fill();
+            if (outlineMode) {
+                frame.widthBuf.clear();
+                getFloat.invoke(null, Integer.valueOf(LINE_WIDTH), frame.widthBuf);
+                frame.savedLineWidth = frame.widthBuf.get(0);
+                frame.lineWidthSaved = true;
+                float width = module.outlineWidth();
+                if (width > 0.0f) lineWidth.invoke(null, Float.valueOf(width));
+            }
             polygon.invoke(null, Integer.valueOf(BOTH),
-                    Integer.valueOf(type == ChamsModel.RenderType.WIREFRAME ? LINE : FILL));
+                    Integer.valueOf(outlineMode ? LINE : FILL));
         } else {
             argb = hitColor;
             polygon.invoke(null, Integer.valueOf(BOTH), Integer.valueOf(FILL));
@@ -101,6 +118,9 @@ final class CbChamsPass {
                 FloatBuffer c = frame.rgba;
                 color.invoke(null, Float.valueOf(c.get(0)), Float.valueOf(c.get(1)),
                         Float.valueOf(c.get(2)), Float.valueOf(c.get(3)));
+                if (frame.lineWidthSaved) {
+                    lineWidth.invoke(null, Float.valueOf(frame.savedLineWidth));
+                }
             }
         }
     }

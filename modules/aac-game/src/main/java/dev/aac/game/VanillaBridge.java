@@ -4784,19 +4784,22 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
 
     /** Single visible pass. Depth testing, depth writes and blending are left to the game. */
     static final class ChamsPass {
-        private static final int CURRENT_COLOR = 0x0B00, TEXTURE_2D = 0x0DE1, POLYGON_MODE = 0x0B40;
+        private static final int CURRENT_COLOR = 0x0B00, TEXTURE_2D = 0x0DE1, POLYGON_MODE = 0x0B40,
+                LINE_WIDTH = 0x0B21;
         private static final int FRONT = 0x0404, BACK = 0x0405, BOTH = 0x0408, LINE = 0x1B01, FILL = 0x1B02;
         private static final String STATE = "net/minecraft/client/renderer/GlStateManager";
-        private final Method getFloat, getInteger, isEnabled, enable, disable, color, polygon;
+        private final Method getFloat, getInteger, isEnabled, enable, disable, color, polygon, lineWidth;
         private final Method cachedColor, cachedEnable, cachedDisable;
         private final Frame[] frames = new Frame[16];
         private int depth, overflow;
 
         private static final class Frame {
             Object entity;
-            boolean saved, textured;
+            boolean saved, textured, lineWidthSaved;
+            float savedLineWidth = 1.0f;
             // LWJGL 2 requires space for 16 values even for the 4- and 2-value queries.
             final FloatBuffer rgba = ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder()).asFloatBuffer();
+            final FloatBuffer widthBuf = ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder()).asFloatBuffer();
             final IntBuffer modes = ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder()).asIntBuffer();
         }
 
@@ -4808,6 +4811,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             disable = gl.getMethod("glDisable", int.class);
             color = gl.getMethod("glColor4f", float.class, float.class, float.class, float.class);
             polygon = gl.getMethod("glPolygonMode", int.class, int.class);
+            lineWidth = gl.getMethod("glLineWidth", float.class);
             cachedColor = bridge.mappedMethod(STATE, "color", "(FFFF)V");
             cachedEnable = bridge.mappedMethod(STATE, "enableTexture2D", "()V");
             cachedDisable = bridge.mappedMethod(STATE, "disableTexture2D", "()V");
@@ -4824,8 +4828,10 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             depth++;
             frame.entity = entity;
             frame.saved = false;
+            frame.lineWidthSaved = false;
             // Even a skipped nested call may render the very same object.
             if (module == null && hitColor < 0) return;
+            if (module != null && !module.fill() && !module.outline()) return;
             getFloat.invoke(null, CURRENT_COLOR, frame.rgba);
             getInteger.invoke(null, POLYGON_MODE, frame.modes);
             frame.textured = (boolean) isEnabled.invoke(null, TEXTURE_2D);
@@ -4836,7 +4842,17 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 ChamsModel.RenderType type = module.renderType();
                 argb = module.renderVisiblePass() ? module.visibleColor() : module.hiddenColor();
                 textured = ChamsModel.useTexture(type);
-                polygon.invoke(null, BOTH, type == ChamsModel.RenderType.WIREFRAME ? LINE : FILL);
+                boolean outlineMode = type == ChamsModel.RenderType.WIREFRAME || module.outline()
+                        || !module.fill();
+                if (outlineMode) {
+                    frame.widthBuf.clear();
+                    getFloat.invoke(null, LINE_WIDTH, frame.widthBuf);
+                    frame.savedLineWidth = frame.widthBuf.get(0);
+                    frame.lineWidthSaved = true;
+                    float width = module.outlineWidth();
+                    if (width > 0.0f) lineWidth.invoke(null, Float.valueOf(width));
+                }
+                polygon.invoke(null, BOTH, outlineMode ? LINE : FILL);
             } else {
                 argb = hitColor;
                 polygon.invoke(null, BOTH, FILL);
@@ -4875,6 +4891,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                     color.invoke(null, c.get(0), c.get(1), c.get(2), c.get(3));
                     // The renderer may have changed Minecraft's cached values inside this pass.
                     if (cachedColor != null) cachedColor.invoke(null, c.get(0), c.get(1), c.get(2), c.get(3));
+                    if (frame.lineWidthSaved) {
+                        lineWidth.invoke(null, Float.valueOf(frame.savedLineWidth));
+                    }
                 }
             }
         }
