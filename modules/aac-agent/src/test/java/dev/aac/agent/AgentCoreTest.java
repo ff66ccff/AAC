@@ -160,16 +160,47 @@ class AgentCoreTest {
     @Test
     void vanillaPlanUsesObfNamesAndForgeUsesSrg() {
         List<HookPlan.Target> obf = HookPlan.vanilla1889(dev.aac.api.Namespace.OBF);
-        assertEquals(1, obf.size());
-        assertEquals("ave", obf.get(0).owner);
-        assertEquals("s", obf.get(0).method);
-        assertEquals("()V", obf.get(0).descriptor);
-        assertEquals(Hooks.CLIENT_TICK, obf.get(0).hook);
+        assertEquals(2, obf.size());
+        HookPlan.Target obfTick = null;
+        HookPlan.Target obfFocus = null;
+        for (HookPlan.Target t : obf) {
+            if (Hooks.CLIENT_TICK.equals(t.hook)) obfTick = t;
+            if (Hooks.FOCUS_CANCEL.equals(t.hook)) obfFocus = t;
+        }
+        assertNotNull(obfTick);
+        assertEquals("ave", obfTick.owner);
+        assertEquals("s", obfTick.method);
+        assertEquals("()V", obfTick.descriptor);
+        assertNotNull(obfFocus);
+        assertEquals("ave", obfFocus.owner);
+        assertEquals("n", obfFocus.method);
+        assertEquals("()V", obfFocus.descriptor);
 
         List<HookPlan.Target> srg = HookPlan.vanilla1889(dev.aac.api.Namespace.SRG);
         // Forge 1.8.9 deobfuscates class names (net.minecraft.client.Minecraft) but renames members to SRG.
-        assertEquals("net/minecraft/client/Minecraft", srg.get(0).owner);
-        assertEquals("func_71407_l", srg.get(0).method);
+        HookPlan.Target srgTick = null;
+        HookPlan.Target srgFocus = null;
+        for (HookPlan.Target t : srg) {
+            if (Hooks.CLIENT_TICK.equals(t.hook)) srgTick = t;
+            if (Hooks.FOCUS_CANCEL.equals(t.hook)) srgFocus = t;
+        }
+        assertNotNull(srgTick);
+        assertEquals("net/minecraft/client/Minecraft", srgTick.owner);
+        assertEquals("func_71407_l", srgTick.method);
+        assertNotNull(srgFocus);
+        assertEquals("net/minecraft/client/Minecraft", srgFocus.owner);
+        assertEquals("func_71381_h", srgFocus.method);
+
+        List<HookPlan.Target> lunar = HookPlan.lunar1889();
+        boolean lunarFocus = false;
+        for (HookPlan.Target t : lunar) {
+            if (Hooks.FOCUS_CANCEL.equals(t.hook)) {
+                lunarFocus = true;
+                assertEquals("net/minecraft/client/Minecraft", t.owner);
+                assertEquals("setIngameFocus", t.method);
+            }
+        }
+        assertTrue(lunarFocus);
     }
 
     @Test

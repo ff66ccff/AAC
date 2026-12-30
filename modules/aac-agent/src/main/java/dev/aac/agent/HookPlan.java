@@ -83,9 +83,15 @@ public final class HookPlan {
             String method = t.methodName("net/minecraft/client/Minecraft", "runTick", "()V");
             List<Target> out = new ArrayList<>();
             if (method != null) out.add(new Target("net/minecraft/client/Minecraft", method, "()V", HookSpec.Point.ENTRY, Hooks.CLIENT_TICK));
+            Target focus = noArgTarget(namespace, "net/minecraft/client/Minecraft", "setIngameFocus", Hooks.FOCUS_CANCEL, t);
+            if (focus != null) out.add(focus);
             return out;
         }
-        return fromMapping("net/minecraft/client/Minecraft", "runTick", "()V", HookSpec.Point.ENTRY, Hooks.CLIENT_TICK, t);
+        List<Target> out = new ArrayList<>(fromMapping("net/minecraft/client/Minecraft", "runTick", "()V",
+                HookSpec.Point.ENTRY, Hooks.CLIENT_TICK, t));
+        Target focus = noArgTarget(namespace, "net/minecraft/client/Minecraft", "setIngameFocus", Hooks.FOCUS_CANCEL, t);
+        if (focus != null) out.add(focus);
+        return out;
     }
 
     /** Outgoing player chat entry for vanilla/Forge 1.8.9. */
@@ -106,6 +112,8 @@ public final class HookPlan {
     public static List<Target> lunar1889() {
         List<Target> out = new ArrayList<>();
         out.add(new Target("net/minecraft/client/Minecraft", "runTick", "()V", HookSpec.Point.ENTRY, Hooks.CLIENT_TICK));
+        out.add(new Target("net/minecraft/client/Minecraft", "setIngameFocus", "()V",
+                HookSpec.Point.ENTRY, Hooks.FOCUS_CANCEL));
         MappingTable srg = Mappings.forSrg("1.8.9");
         String gui = srg.className("net/minecraft/client/gui/GuiScreen");
         String input = srg.methodName("net/minecraft/client/gui/GuiScreen", "handleInput", "()V");
@@ -259,6 +267,23 @@ public final class HookPlan {
             out.add(receive.withHook(Hooks.CHAT_RECEIVE, receive.argumentSlot));
         }
         return out;
+    }
+
+    /** Resolves a no-argument Minecraft method (such as setIngameFocus) in the given namespace. */
+    private static Target noArgTarget(Namespace namespace, String mcpOwner, String mcpMethod,
+                                      String hook, MappingTable table) {
+        String owner = mcpOwner;
+        String method = mcpMethod;
+        if (namespace == Namespace.SRG) {
+            method = table.methodName(mcpOwner, mcpMethod, "()V");
+        } else if (namespace == Namespace.NAMED) {
+            // Official/Lunar names are used directly.
+        } else {
+            owner = table.className(mcpOwner);
+            method = table.methodName(mcpOwner, mcpMethod, "()V");
+        }
+        if (owner == null || method == null) return null;
+        return new Target(owner, method, "()V", HookSpec.Point.ENTRY, hook);
     }
 
     /** Look up the MCP signature before substituting the obfuscated argument types. */
