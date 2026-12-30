@@ -1,3 +1,12 @@
+## 2026-12-30 修复 CB 原生热注入后 ClickGUI 不响应
+
+- **根因**：原生 JVMTI 把 7 个已加载 CB 目标类一次性 `RetransformClasses`；其中 `RenderManager`/`doRenderEntity` 的 BEFORE_RETURN 注入落在被 ProGuard 剥离 locals 的返回汇合 frame 上，校验报 `JVMTI_ERROR_FAILS_VERIFICATION (62)`，整批回滚，导致 Minecraft tick/render 实际未打上 hook（统计 `started=false mc=null`），所以注入后按菜单键无反应。
+- **修复**：
+  - `aac_inject.cpp` 改为逐类 `RetransformClasses(1)` 并逐类记录 OK/error，避免单个类校验失败阻塞 Minecraft 核心 hook；全部失败才返回错误码。
+  - `BytecodePatcher` 对含 BEFORE_RETURN hook 的方法缓冲 StackMap frame；返回点 `F_FULL` frame 缺失参数 locals 时自动补回方法参数类型，再插入 return hook，修复 `RenderManager.doRenderEntity` 的字节码校验。
+  - 新增 `AgentCoreTest.beforeReturnHookRestoresStrippedArgumentLocalsInFullFrame` 回归测试。
+- **验证**：离线 CB 2026.12.3 冷启动后原生注入 7/7 目标类 `RetransformClasses` 全部 OK，`[AAC] started=true ticks` 增长，`root started`/`cb bridge installed`/`cb overlay ready` 写入 `aac.log`；Gradle 全模块测试、`check_all.py`、`native_inject.py --package` 全部通过。
+
 ## 2026-12-30 ClickGUI 菜单键默认 `~` 且可配置
 
 - **默认菜单键改为 `~`**：`MenuKeyConfig.DEFAULT_KEY = 41`（LWJGL `Keyboard.KEY_GRAVE`，波浪号/反引号），不再硬编码 `Home`；`OverlayRenderer` 从 `RootState.menuKey()` 读取当前菜单键，宏/模块/FreeCam/FreeLook/Rearview 输入跳过当前菜单键与 `Esc`，`HOME` 可作为普通模块键。

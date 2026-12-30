@@ -460,3 +460,14 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 文案 | Injector 成功与状态文案、`使用说明.txt`、README/docs/FAQ/KEYBINDS/GUI/EXAMPLES/UPGRADING/BRIDGE/STYLE 同步为 `~` 与改键说明；i18n 仍 740 键 |
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`verify_cb_mapping.py` PASS（186 行 / 58 类 / 128 成员）；`check_all.py` PASS（99 modules / 740 keys / 435 setting IDs）；`native_inject.py --package` 成功（`aac-agent.jar` 2,830,010 bytes、`AacInjector.exe` 945,746 bytes、`aac_inject.dll` 748,754 bytes、`使用说明.txt` 3,526 bytes） |
 | 实机 | 仍待人工：官方 CB / Lunar Home / Vanilla / Forge 进世界后按 `~` 打开 ClickGUI、改键并重启确认持久化 |
+
+## 2026-12-30 修复 CB 官方/离线进程原生注入后 `started=false`（`~` 无响应根因）
+
+| 项 | 结果 |
+| --- | --- |
+| 现场证据 | 官方 CB 10:55 注入日志：`RetransformClasses(7) -> 62`（`JVMTI_ERROR_FAILS_VERIFICATION`）；`renderer.log` 统计持续 `[AAC] started=false ticks=0 ... mc=null`，`aac.log` 无新 `root started`；因此不是 `~` 键码问题 |
+| 根因 1 | 一次性 retransform 7 个已加载 CB 目标类；`IlIlIllIlIIIlIIIIIlllIlIl`（`RenderManager.doRenderEntity`）的 BEFORE_RETURN hook 使用 `aload_1`，但原类在返回汇合点有 ProGuard 剥离 locals 的 `F_FULL` frame，校验失败导致整批 7 个类回滚 |
+| 根因 2 | `aac_inject.cpp` 把 `RetransformClasses` 非零错误只写日志，注入仍返回 `OK`，Injector UI 显示成功但游戏侧未安装核心 hook |
+| 修复 | `aac_inject.cpp` 逐类 `RetransformClasses(1)` 并记录每个类 OK/error（全部失败返回 code 13）；`BytecodePatcher` 缓冲 return-hook 方法的 StackMap frame，返回点缺失参数 locals 时补全为 `F_FULL`；新增 `AgentCoreTest.beforeReturnHookRestoresStrippedArgumentLocalsInFullFrame` |
+| 验证 | 离线 CB 2026.12.3 冷启动 + `dist/AacInjector/AacInjector.exe --inject`：`RetransformClasses summary: ok=7 failed=0 total=7`，`result=OK code=0`；游戏输出 `[AAC] started=true ticks=98 renders=412 ... mc=IllllIIIIIlIllllIIIlIlIll`；`aac.log` 新增 `root started: env=CHEATBREAKER`、`cb bridge installed`、`cb overlay ready`；Gradle 全模块测试 + shadowJar、`verify_cb_mapping.py`、`check_all.py`、`native_inject.py --package` PASS |
+| 仍需实机 | 用户重启 CB 后用新版 `dist/AacInjector/AacInjector.exe` 重新注入，进入世界按 `~` 打开 ClickGUI 并确认改键持久化 |

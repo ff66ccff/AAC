@@ -403,9 +403,32 @@ DWORD runWorker() {
         if (attached) g_vm->DetachCurrentThread();
         return 12;
     }
+    jint retransformError = 0;
     if (!toRetransform.empty()) {
-        err = g_jvmti->RetransformClasses((jint)toRetransform.size(), toRetransform.data());
-        logf("RetransformClasses(%d) -> %d", (int)toRetransform.size(), (int)err);
+        // Retransform one class at a time: one class that fails verification must not block
+        // the core Minecraft tick/render hooks from being installed.
+        int okCount = 0;
+        int failedCount = 0;
+        for (size_t i = 0; i < toRetransform.size(); i++) {
+            jclass cls = toRetransform[i];
+            std::string owner = "(unknown)";
+            char* sig = nullptr;
+            if (g_jvmti->GetClassSignature(cls, &sig, nullptr) == JVMTI_ERROR_NONE && sig != nullptr) {
+                owner = signatureToInternal(sig);
+                g_jvmti->Deallocate(reinterpret_cast<unsigned char*>(sig));
+            }
+            err = g_jvmti->RetransformClasses(1, &cls);
+            if (err == JVMTI_ERROR_NONE) {
+                okCount++;
+                logf("RetransformClasses %s -> OK", owner.c_str());
+            } else {
+                failedCount++;
+                logf("WARN: RetransformClasses %s -> error %d", owner.c_str(), (int)err);
+            }
+        }
+        logf("RetransformClasses summary: ok=%d failed=%d total=%d",
+             okCount, failedCount, (int)toRetransform.size());
+        if (okCount == 0 && failedCount > 0) retransformError = 13;
     } else {
         logf("no loaded AAC target classes to retransform");
     }
@@ -417,7 +440,7 @@ DWORD runWorker() {
     g_jvmti->Deallocate(reinterpret_cast<unsigned char*>(classes));
     env->DeleteLocalRef(loadedNames);
     if (attached) g_vm->DetachCurrentThread();
-    return 0;
+    return retransformError;
 }
 
 DWORD WINAPI worker(LPVOID) {

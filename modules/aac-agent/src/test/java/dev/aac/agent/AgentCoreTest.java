@@ -651,6 +651,69 @@ class AgentCoreTest {
     }
 
     @Test
+    void beforeReturnHookRestoresStrippedArgumentLocalsInFullFrame() throws Exception {
+        byte[] fixture = strippedReturnFrameClass();
+        String desc = "(Ljava/lang/Object;)Z";
+        byte[] patched = BytecodePatcher.patch(fixture, Collections.singletonList(
+                HookSpec.ret("test/Stripped", "check", desc, Hooks.RENDER_ENTITY_RETURN, 1)));
+        assertNotNull(patched);
+        Class<?> cls = new ClassLoader(null) {
+            Class<?> define() {
+                return defineClass("test.Stripped", patched, 0, patched.length);
+            }
+        }.define();
+        Object instance = cls.getDeclaredConstructor().newInstance();
+        Method check = cls.getMethod("check", Object.class);
+        Object argument = new Object();
+        List<Object> seen = new ArrayList<Object>();
+        Object previous = System.getProperties().get(Hooks.RUNTIME_KEY);
+        try {
+            Hooks.attach((BiConsumer<String, Object>) (name, arg) -> {
+                if (Hooks.RENDER_ENTITY_RETURN.equals(name)) seen.add(arg);
+            });
+            assertEquals(false, check.invoke(instance, argument));
+            assertEquals(true, check.invoke(instance, (Object) null));
+            assertEquals(2, seen.size());
+            assertSame(argument, seen.get(0));
+            assertSame(null, seen.get(1));
+        } finally {
+            if (previous == null) Hooks.detach();
+            else System.getProperties().put(Hooks.RUNTIME_KEY, previous);
+        }
+    }
+
+    /** Mimics ProGuard-style frames that strip argument locals at a return join point. */
+    private static byte[] strippedReturnFrameClass() {
+        org.objectweb.asm.ClassWriter cw = new org.objectweb.asm.ClassWriter(0);
+        cw.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, "test/Stripped", null, "java/lang/Object", null);
+        MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(1, 1);
+        ctor.visitEnd();
+        MethodVisitor check = cw.visitMethod(Opcodes.ACC_PUBLIC, "check", "(Ljava/lang/Object;)Z", null, null);
+        check.visitCode();
+        Label isNull = new Label();
+        Label join = new Label();
+        check.visitVarInsn(Opcodes.ALOAD, 1);
+        check.visitJumpInsn(Opcodes.IFNULL, isNull);
+        check.visitInsn(Opcodes.ICONST_0);
+        check.visitJumpInsn(Opcodes.GOTO, join);
+        check.visitLabel(isNull);
+        check.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
+        check.visitInsn(Opcodes.ICONST_1);
+        check.visitLabel(join);
+        check.visitFrame(Opcodes.F_FULL, 0, new Object[0], 1, new Object[]{Opcodes.INTEGER});
+        check.visitInsn(Opcodes.IRETURN);
+        check.visitMaxs(1, 2);
+        check.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    @Test
     void pairedEntityHooksPreserveBothBooleanReturnPaths() throws Exception {
         // Reuse the fixture's two IRETURN sites to exercise a live result on the stack.
         byte[] patched = BytecodePatcher.patch(minimalRunTickClass(), Arrays.asList(

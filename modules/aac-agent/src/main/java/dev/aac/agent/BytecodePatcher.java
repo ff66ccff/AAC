@@ -6,11 +6,16 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Applies {@link HookSpec}s with {@code COMPUTE_MAXS}. Guarded entry hooks supply their own
@@ -202,6 +207,7 @@ public final class BytecodePatcher {
         } catch (RuntimeException notAClass) {
             return null;
         }
+        final String selfName = reader.getClassName();
         final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
         final boolean[] changed = {false};
         final List<HookSpec> local = new ArrayList<HookSpec>(specs);
@@ -219,7 +225,133 @@ public final class BytecodePatcher {
                 if (mine == null) return mv;
                 changed[0] = true;
                 final List<HookSpec> hooks = mine;
+                final int methodAccess = access;
+                final String methodDesc = desc;
+                boolean returnHooks = false;
+                for (HookSpec h : hooks) {
+                    if (h.point == HookSpec.Point.BEFORE_RETURN) {
+                        returnHooks = true;
+                        break;
+                    }
+                }
+                final boolean bufferFrames = returnHooks;
                 return new MethodVisitor(Opcodes.ASM9, mv) {
+                    private final Map<Integer, Integer> argArrayIndex = new HashMap<Integer, Integer>();
+                    private final Map<Integer, Object> argFrameType = new HashMap<Integer, Object>();
+                    private final Set<Integer> neededArgSlots = new HashSet<Integer>();
+                    private boolean framePending;
+                    private int pendingFrameType;
+                    private int pendingNumLocal;
+                    private Object[] pendingLocals;
+                    private int pendingNumStack;
+                    private Object[] pendingStack;
+
+                    {
+                        if (bufferFrames) {
+                            int slot = 0;
+                            int arr = 0;
+                            if ((methodAccess & Opcodes.ACC_STATIC) == 0) {
+                                argArrayIndex.put(Integer.valueOf(0), Integer.valueOf(0));
+                                argFrameType.put(Integer.valueOf(0), selfName);
+                                slot = 1;
+                                arr = 1;
+                            }
+                            for (Type t : Type.getArgumentTypes(methodDesc)) {
+                                argArrayIndex.put(Integer.valueOf(slot), Integer.valueOf(arr));
+                                argFrameType.put(Integer.valueOf(slot), frameTypeFor(t));
+                                slot += t.getSize();
+                                arr++;
+                            }
+                            for (HookSpec h : hooks) {
+                                if (h.point != HookSpec.Point.BEFORE_RETURN) continue;
+                                for (int arg : h.objectArgs) neededArgSlots.add(Integer.valueOf(arg));
+                            }
+                        }
+                    }
+
+                    private Object frameTypeFor(Type type) {
+                        switch (type.getSort()) {
+                            case Type.BOOLEAN:
+                            case Type.BYTE:
+                            case Type.CHAR:
+                            case Type.SHORT:
+                            case Type.INT:
+                                return Opcodes.INTEGER;
+                            case Type.FLOAT:
+                                return Opcodes.FLOAT;
+                            case Type.LONG:
+                                return Opcodes.LONG;
+                            case Type.DOUBLE:
+                                return Opcodes.DOUBLE;
+                            case Type.ARRAY:
+                                return type.getDescriptor();
+                            case Type.OBJECT:
+                                return type.getInternalName();
+                            default:
+                                return Opcodes.TOP;
+                        }
+                    }
+
+                    @Override
+                    public void visitFrame(int type, int numLocal, Object[] local, int numStack, Object[] stack) {
+                        if (!bufferFrames) {
+                            super.visitFrame(type, numLocal, local, numStack, stack);
+                            return;
+                        }
+                        flushFrame(false);
+                        framePending = true;
+                        pendingFrameType = type;
+                        pendingNumLocal = numLocal;
+                        pendingLocals = local == null ? null : local.clone();
+                        pendingNumStack = numStack;
+                        pendingStack = stack == null ? null : stack.clone();
+                    }
+
+                    private void flushFrame(boolean beforeReturn) {
+                        if (!framePending) return;
+                        framePending = false;
+                        int type = pendingFrameType;
+                        int numLocal = pendingNumLocal;
+                        Object[] locals = pendingLocals;
+                        int numStack = pendingNumStack;
+                        Object[] stack = pendingStack;
+                        if (beforeReturn && type == Opcodes.F_FULL && !neededArgSlots.isEmpty()) {
+                            int origLen = locals == null ? 0 : Math.min(locals.length, numLocal);
+                            int needLen = 0;
+                            for (Integer needed : neededArgSlots) {
+                                Integer idx = argArrayIndex.get(needed);
+                                if (idx != null && idx.intValue() + 1 > needLen) needLen = idx.intValue() + 1;
+                            }
+                            if (needLen > 0) {
+                                Object[] adjusted = new Object[Math.max(origLen, needLen)];
+                                for (int i = 0; i < adjusted.length; i++) {
+                                    Object value = i < origLen && locals != null ? locals[i] : null;
+                                    adjusted[i] = value == null ? Opcodes.TOP : value;
+                                }
+                                boolean changedLocals = false;
+                                for (Integer needed : neededArgSlots) {
+                                    Integer idx = argArrayIndex.get(needed);
+                                    if (idx == null || idx.intValue() >= adjusted.length) continue;
+                                    Object existing = idx.intValue() < origLen && locals != null
+                                            ? locals[idx.intValue()] : null;
+                                    if (existing == null || existing == Opcodes.TOP) {
+                                        Object typed = argFrameType.get(needed);
+                                        if (typed != null) {
+                                            adjusted[idx.intValue()] = typed;
+                                            changedLocals = true;
+                                        }
+                                    }
+                                }
+                                if (changedLocals) {
+                                    type = Opcodes.F_FULL;
+                                    numLocal = adjusted.length;
+                                    locals = adjusted;
+                                }
+                            }
+                        }
+                        super.visitFrame(type, numLocal, locals, numStack, stack);
+                    }
+
                     @Override
                     public void visitCode() {
                         super.visitCode();
@@ -232,13 +364,115 @@ public final class BytecodePatcher {
                     }
 
                     @Override
+                    public void visitLabel(Label label) {
+                        flushFrame(false);
+                        super.visitLabel(label);
+                    }
+
+                    @Override
                     public void visitInsn(int opcode) {
-                        if (opcode >= Opcodes.IRETURN && opcode <= Opcodes.RETURN) {
+                        boolean isReturn = opcode >= Opcodes.IRETURN && opcode <= Opcodes.RETURN;
+                        flushFrame(isReturn);
+                        if (isReturn) {
                             for (HookSpec h : hooks) {
                                 if (h.point == HookSpec.Point.BEFORE_RETURN) emit(h);
                             }
                         }
                         super.visitInsn(opcode);
+                    }
+
+                    @Override
+                    public void visitIntInsn(int opcode, int operand) {
+                        flushFrame(false);
+                        super.visitIntInsn(opcode, operand);
+                    }
+
+                    @Override
+                    public void visitVarInsn(int opcode, int var) {
+                        flushFrame(false);
+                        super.visitVarInsn(opcode, var);
+                    }
+
+                    @Override
+                    public void visitTypeInsn(int opcode, String type) {
+                        flushFrame(false);
+                        super.visitTypeInsn(opcode, type);
+                    }
+
+                    @Override
+                    public void visitFieldInsn(int opcode, String owner, String fieldName, String descriptor) {
+                        flushFrame(false);
+                        super.visitFieldInsn(opcode, owner, fieldName, descriptor);
+                    }
+
+                    @Override
+                    public void visitMethodInsn(int opcode, String owner, String methodName,
+                                                String descriptor, boolean isInterface) {
+                        flushFrame(false);
+                        super.visitMethodInsn(opcode, owner, methodName, descriptor, isInterface);
+                    }
+
+                    @Override
+                    public void visitInvokeDynamicInsn(String methodName, String descriptor,
+                                                       org.objectweb.asm.Handle bootstrapMethodHandle,
+                                                       Object... bootstrapMethodArguments) {
+                        flushFrame(false);
+                        super.visitInvokeDynamicInsn(methodName, descriptor, bootstrapMethodHandle,
+                                bootstrapMethodArguments);
+                    }
+
+                    @Override
+                    public void visitJumpInsn(int opcode, Label label) {
+                        flushFrame(false);
+                        super.visitJumpInsn(opcode, label);
+                    }
+
+                    @Override
+                    public void visitLdcInsn(Object value) {
+                        flushFrame(false);
+                        super.visitLdcInsn(value);
+                    }
+
+                    @Override
+                    public void visitIincInsn(int var, int increment) {
+                        flushFrame(false);
+                        super.visitIincInsn(var, increment);
+                    }
+
+                    @Override
+                    public void visitTableSwitchInsn(int min, int max, Label dflt, Label... labels) {
+                        flushFrame(false);
+                        super.visitTableSwitchInsn(min, max, dflt, labels);
+                    }
+
+                    @Override
+                    public void visitLookupSwitchInsn(Label dflt, int[] keys, Label[] labels) {
+                        flushFrame(false);
+                        super.visitLookupSwitchInsn(dflt, keys, labels);
+                    }
+
+                    @Override
+                    public void visitMultiANewArrayInsn(String descriptor, int numDimensions) {
+                        flushFrame(false);
+                        super.visitMultiANewArrayInsn(descriptor, numDimensions);
+                    }
+
+                    @Override
+                    public void visitTryCatchBlock(Label start, Label end, Label handler, String type) {
+                        flushFrame(false);
+                        super.visitTryCatchBlock(start, end, handler, type);
+                    }
+
+                    @Override
+                    public void visitMaxs(int maxStack, int maxLocals) {
+                        flushFrame(false);
+                        super.visitMaxs(maxStack, maxLocals);
+                    }
+
+                    @Override
+                    public void visitEnd() {
+                        flushFrame(false);
+                        super.visitEnd();
                     }
 
                     private void loadProperty(String key) {
