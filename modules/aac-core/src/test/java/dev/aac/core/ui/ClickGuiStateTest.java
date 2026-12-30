@@ -194,11 +194,14 @@ class ClickGuiStateTest {
         AacModule aim = all.get(0);
         ClickGuiState s = new ClickGuiState();
         assertEquals(1, s.visibleSettings(aim, 8).size());
+        assertEquals(1, s.visibleSettingCount(aim));
         aim.setting("mode").setMode(1);
         List<Setting> visible = s.visibleSettings(aim, 8);
         assertEquals(2, visible.size());
+        assertEquals(2, s.visibleSettingCount(aim));
         assertEquals("range", visible.get(1).id());
         assertTrue(s.visibleSettings(null, 8).isEmpty());
+        assertEquals(0, s.visibleSettingCount(null));
     }
 
     @Test

@@ -107,13 +107,24 @@ public final class ClickGuiState {
         return out;
     }
 
+    /** Number of settings that currently pass their visibility conditions. */
+    public int visibleSettingCount(AacModule module) {
+        if (module == null) return 0;
+        int count = 0;
+        for (Setting setting : module.settings()) {
+            if (setting.isVisible()) count++;
+        }
+        return count;
+    }
+
     /** Returns a bounded settings window while preserving registration order. */
     public List<Setting> visibleSettingsWindow(AacModule module, int first, int limit) {
-        List<Setting> all = visibleSettings(module, 0);
+        if (module == null) return Collections.emptyList();
+        List<Setting> visible = visibleSettings(module, 0);
         int size = Math.max(0, limit);
-        int start = clamp(first, 0, Math.max(0, all.size() - size));
-        int end = start + Math.min(size, all.size() - start);
-        return new ArrayList<>(all.subList(start, end));
+        int start = clamp(first, 0, Math.max(0, visible.size() - size));
+        int end = start + Math.min(size, visible.size() - start);
+        return new ArrayList<>(visible.subList(start, end));
     }
 
     /** Index of the selected module inside {@code list}, or -1. */

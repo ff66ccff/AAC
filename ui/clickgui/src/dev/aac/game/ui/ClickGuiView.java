@@ -309,8 +309,7 @@ public final class ClickGuiView {
             hero(g, m, x, y, w, h, pulse);
             y += h;
             // The state supplies the current window of settings in registration order.
-            List<Setting> allSettings = gui.visibleSettings(m, 0);
-            List<Setting> settings = allSettings;
+            int count = gui.visibleSettingCount(m);
             float metaH = small ? 26 : 42;
             float cy = y + metaH / 2;
             float bindX = bind(g, m, listening, x + w, cy, pulse);
@@ -319,20 +318,19 @@ public final class ClickGuiView {
             float titleX = x + icon + (small ? 7 : 11);
             float titleEnd = label(g, I18n.get().tr("gui.settings"), titleX, cy,
                     bindX - titleX - (small ? 29 : 44), body, true, WHITE);
-            badge(g, String.valueOf(settings.size()), titleEnd + pad / 2, cy,
+            badge(g, String.valueOf(count), titleEnd + pad / 2, cy,
                     small ? 18 : 24, small ? 14 : 17, note, CARD, MUTED);
             y += metaH;
-            if (settings.isEmpty()) {
+            if (count == 0) {
                 center(g, tr("gui.no_settings", "No settings"), x, (y + bottom) / 2, w, body, false, MUTED);
                 return;
             }
 
             float available = bottom - y;
             int numbers = 0;
-            for (int i = 0; i < settings.size(); i++) {
-                if (settings.get(i).kind() == Setting.Kind.NUMBER) numbers++;
+            for (Setting setting : m.settings()) {
+                if (setting.isVisible() && setting.kind() == Setting.Kind.NUMBER) numbers++;
             }
-            int count = allSettings.size();
             float gap = small ? 3 : count > 7 ? 3 : 5;
             boolean stacked = !small && count * (29 + gap) - gap + numbers * 12 <= available;
             float extra = stacked ? 12 : 0;
@@ -349,7 +347,7 @@ public final class ClickGuiView {
             }
             int start = Math.min(Math.max(0, count - shown), Math.max(0, gui.scrollSettings()));
             gui.scrollSettingsBy(0, Math.max(0, count - shown));
-            settings = gui.visibleSettingsWindow(m, start, shown);
+            List<Setting> settings = gui.visibleSettingsWindow(m, start, shown);
             float base = Math.min(small ? 23 : 38, (room + gap) / shown - gap);
             for (int i = 0; i < shown; i++) {
                 Setting setting = settings.get(i);
