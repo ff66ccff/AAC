@@ -430,6 +430,15 @@ class MovementSettingsExtensionTest {
         assertTrue(module.silentAim());
         assertEquals(75.0f, module.aimPitch(), 0.0f);
         assertFalse(module.restoreRotation());
+        assertFalse(module.staticMode());
+        module.setRngForTests(new Rng(33L));
+        Rng expected = new Rng(33L);
+        for (int i = 0; i < 10; i++) {
+            assertEquals((float) expected.range(72.0, 78.0), module.nextAimPitch(), 1.0e-5f);
+        }
+        module.setting("mode").setMode("STATIC");
+        assertTrue(module.staticMode());
+        assertEquals(75.0f, module.nextAimPitch(), 0.0f);
     }
 
     /** Minimal game double exposing optional capabilities used by movement tests. */

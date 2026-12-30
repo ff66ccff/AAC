@@ -5,6 +5,12 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 对齐 MLG mode/随机静默瞄准与 FastBreak break_damage
+
+- **MLG**：`MLGModule` 新增 `staticMode()` 与 `nextAimPitch()`；LEGIT 在 `aim_pitch ± 3` 区间随机采样并始终恢复相机，STATIC 使用固定 `aim_pitch` 且只在 `restore_rotation/silent_aim` 开启时恢复。Vanilla/CB `useWaterBucket`/`applyMLG` 改用 `nextAimPitch` 与对应恢复规则。
+- **FastBreak**：`break_damage` 语义改为进度写入：`blockHitDelay` 清零后若 `curBlockDamageMP` 在 (0, breakDamage) 区间则提升到 `break_damage`；CB 新增映射 `PlayerControllerMP.curBlockDamageMP` 并同步 `CbNames.fieldCurBlockDamage`。
+- **测试**：`MovementSettingsExtensionTest` 新增 MLG 随机/固定 pitch 与 mode 断言；`CbBridgeMlgTest` 验证 LEGIT pitch 恢复与 STATIC 固定/不恢复；`CbBridgeFastPlaceBreakTest` 验证 break_damage 推进 `curBlockDamageMP`；全模块测试、映射校验、`check_all.py`、打包通过。
+
 ## 2026-12-30 吸收 RavenXD SilentAura 服务端旋转包注入与 AutoBlock 多模式
 
 - **SilentAura 静默旋转**：新增 `SilentRotationPacket`，在 SILENT 模式下攻击前构造并发送 `C05PacketPlayerLook`（`aimRotation` 计算出的 yaw/pitch/onGround），客户端视角不改变；VISIBLE 模式仍走本地旋转。Vanilla 通过 `C03PacketPlayer$C05PacketPlayerLook`，CB 通过新增映射 `C03PacketPlayer`/`C05PacketPlayerLook`。

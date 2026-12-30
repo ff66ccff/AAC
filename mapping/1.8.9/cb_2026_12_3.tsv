@@ -221,3 +221,4 @@ C07PacketPlayerDigging	class		IlIllIlIllIIIIllllIIlIllI			IlIlllIIIIIIlIlIIlIIlI
 C08PacketPlayerBlockPlacement	class		IllIIIlllIIlIIIllIllIIIlI			IlIlllIIlIIlllIIllIIlIlll		confirmed	C08 block placement packet
 C03PacketPlayer	class		IlIIlIlllIlIllIllllIlIlll			IlIlIlllllIlIlIIllIIlIIlI		confirmed	C03 player movement packet
 C05PacketPlayerLook	class		IlIlIllIlIllIIIlIlIllIIlI			IlllIllIIlIllIIIlIIlIllll		confirmed	C05 player look subclass
+curBlockDamageMP	field	IllIIIlIIlIlIIIIIlIIIIllI	IlIllIllIllIlIlllllIlllIl	F	IlIlllIIllllIIllIlllIIIll	IllIIlllIllllllIIIllIlIll	F	confirmed	PlayerControllerMP curBlockDamageMP progress field

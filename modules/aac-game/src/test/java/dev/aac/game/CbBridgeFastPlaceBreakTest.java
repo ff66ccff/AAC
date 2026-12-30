@@ -22,6 +22,7 @@ class CbBridgeFastPlaceBreakTest {
 
     static final class Controller {
         int blockHitDelay;
+        float curBlockDamage;
     }
 
     static final class HitType {
@@ -148,6 +149,42 @@ class CbBridgeFastPlaceBreakTest {
             place.setting("min_hold_time").setNumber(minHold);
             place.setting("start_delay").setNumber(startDelay);
             if (added) root.modules().unregister("fast_place");
+        }
+    }
+
+    @Test
+    void fastBreakAppliesBreakDamageProgress() throws Exception {
+        RootState root = RootState.get();
+        FastBreakModule mine = (FastBreakModule) root.modules().get("fastbreak");
+        boolean added = false;
+        if (mine == null) {
+            mine = new FastBreakModule();
+            root.modules().register(mine);
+            added = true;
+        }
+        boolean was = mine.isEnabled();
+        double wasDamage = mine.setting("break_damage").asNumber();
+        try {
+            mine.setting("break_damage").setNumber(0.8);
+            mine.setEnabled(true);
+            Client client = new Client();
+            client.playerController.blockHitDelay = 3;
+            client.playerController.curBlockDamage = 0.2f;
+            client.gameSettings.attackKey.pressed = true;
+            CbBridge bridge = bridge(client);
+            set(bridge, "fCurBlockDamage", Controller.class.getDeclaredField("curBlockDamage"));
+            set(bridge, "fHitResult", Client.class.getDeclaredField("hitResult"));
+            client.hitResult = new Hit();
+            set(bridge, "fHitKind", Hit.class.getDeclaredField("kind"));
+            set(bridge, "fBlockHit", HitType.class.getDeclaredField("BLOCK"));
+            set(bridge, "lastLeftClickTick", -1L);
+            invoke(bridge, "applyBlockDelays");
+            assertEquals(0, client.playerController.blockHitDelay);
+            assertEquals(0.8f, client.playerController.curBlockDamage, 1.0e-5f);
+        } finally {
+            mine.setEnabled(was);
+            mine.setting("break_damage").setNumber(wasDamage);
+            if (added) root.modules().unregister("fastbreak");
         }
     }
 

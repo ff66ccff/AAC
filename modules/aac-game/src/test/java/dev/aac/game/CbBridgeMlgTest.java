@@ -59,6 +59,7 @@ class CbBridgeMlgTest {
         double posX = 4.5;
         double posY = 65.0;
         double posZ = 7.5;
+        float rotationPitch;
         Inventory inventory = new Inventory();
     }
 
@@ -139,6 +140,57 @@ class CbBridgeMlgTest {
         }
     }
 
+    @Test
+    void mlgLegitRandomizesRestoresPitchAndStaticUsesExactPitch() throws Exception {
+        RootState root = RootState.get();
+        MLGModule mlg = (MLGModule) root.modules().get("mlg");
+        boolean added = false;
+        if (mlg == null) {
+            mlg = new MLGModule();
+            root.modules().register(mlg);
+            added = true;
+        }
+        boolean was = mlg.isEnabled();
+        String wasMode = mlg.setting("mode").asModeName();
+        boolean wasAuto = mlg.setting("auto_switch").asBool();
+        boolean wasRestore = mlg.setting("restore_rotation").asBool();
+        double wasAim = mlg.setting("aim_pitch").asNumber();
+        try {
+            mlg.setEnabled(true);
+            mlg.setting("auto_switch").setBool(true);
+            mlg.setting("restore_rotation").setBool(true);
+            mlg.setting("mode").setMode("LEGIT");
+            mlg.setting("aim_pitch").setNumber(75.0);
+            mlg.setRngForTests(new dev.aac.core.human.Rng(12L));
+            Client legit = new Client();
+            Stack bucket = new Stack();
+            bucket.item = new Item();
+            legit.thePlayer.inventory.main[5] = bucket;
+            legit.thePlayer.rotationPitch = 10.0f;
+            legit.hitResult = new Hit();
+            CbBridge bridge = bridge(legit);
+            assertTrue(invoke(bridge, "applyMLG", true));
+            assertEquals(10.0f, legit.thePlayer.rotationPitch, 1.0e-5f);
+
+            mlg.setting("mode").setMode("STATIC");
+            mlg.setting("restore_rotation").setBool(false);
+            Client fixed = new Client();
+            fixed.thePlayer.inventory.main[5] = bucket;
+            fixed.thePlayer.rotationPitch = 10.0f;
+            fixed.hitResult = new Hit();
+            CbBridge bridge2 = bridge(fixed);
+            assertTrue(invoke(bridge2, "applyMLG", true));
+            assertEquals(75.0f, fixed.thePlayer.rotationPitch, 1.0e-5f);
+        } finally {
+            mlg.setEnabled(was);
+            mlg.setting("mode").setMode(wasMode);
+            mlg.setting("auto_switch").setBool(wasAuto);
+            mlg.setting("restore_rotation").setBool(wasRestore);
+            mlg.setting("aim_pitch").setNumber(wasAim);
+            if (added) root.modules().unregister("mlg");
+        }
+    }
+
     private static CbBridge bridge(Client client) throws Exception {
         CbBridge bridge = new CbBridge();
         set(bridge, "minecraft", client);
@@ -152,6 +204,7 @@ class CbBridgeMlgTest {
         set(bridge, "fPosX", field(Player.class, "posX"));
         set(bridge, "fPosY", field(Player.class, "posY"));
         set(bridge, "fPosZ", field(Player.class, "posZ"));
+        set(bridge, "fPitch", field(Player.class, "rotationPitch"));
         set(bridge, "fHitResult", field(Client.class, "hitResult"));
         set(bridge, "fHitKind", field(Hit.class, "type"));
         set(bridge, "fBlockHit", field(HitType.class, "BLOCK"));

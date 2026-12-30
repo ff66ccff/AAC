@@ -87,6 +87,7 @@ ROLE_FIELD = {
     "C08PacketPlayerBlockPlacement": "c08PacketClass",
     "C03PacketPlayer": "c03PacketClass",
     "C05PacketPlayerLook": "c05PacketClass",
+    "curBlockDamageMP": "fieldCurBlockDamage",
     "rotationYaw": "fieldYaw",
     "rotationPitch": "fieldPitch",
     "onGround": "fieldOnGround",

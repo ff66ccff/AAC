@@ -22,6 +22,7 @@ final class CbNames {
     final String c08PacketClass;
     final String c03PacketClass;
     final String c05PacketClass;
+    final String fieldCurBlockDamage;
     final String itemStackClass;
     final String keyBindingClass;
     final String settingsClass;
@@ -413,6 +414,7 @@ final class CbNames {
         this.c08PacketClass = v[190];
         this.c03PacketClass = v[191];
         this.c05PacketClass = v[192];
+        this.fieldCurBlockDamage = v[193];
     }
 
     static CbNames forMinecraftClass(String className) {
@@ -634,6 +636,7 @@ final class CbNames {
             "IllIIIlllIIlIIIllIllIIIlI", // c08PacketClass
             "IlIIlIlllIlIllIllllIlIlll", // c03PacketClass
             "IlIlIllIlIllIIIlIlIllIIlI", // c05PacketClass
+            "IlIllIllIllIlIlllllIlllIl", // fieldCurBlockDamage
     });
 
     /** CheatBreaker 1.8.9 build 2026.12.3. */
@@ -831,5 +834,6 @@ final class CbNames {
             "IlIlllIIlIIlllIIllIIlIlll", // c08PacketClass
             "IlIlIlllllIlIlIIllIIlIIlI", // c03PacketClass
             "IlllIllIIlIllIIIlIIlIllll", // c05PacketClass
+            "IllIIlllIllllllIIIllIlIll", // fieldCurBlockDamage
     });
 }

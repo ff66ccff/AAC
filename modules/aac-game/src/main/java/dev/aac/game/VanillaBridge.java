@@ -217,6 +217,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private boolean antiAfkMoveHeld;
     private long antiAfkMoveReleaseTick = -1L;
     private boolean mlgPickupPending;
+    private Field fCurBlockDamage;
     private final SilentRotationPacket silentRotation = new SilentRotationPacket();
     private boolean silentRotationBound;
     private Constructor<?> ctVec3, ctEntityHit;
@@ -1785,6 +1786,21 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         if (ab.isInteractMode() || ab.isDualMode()) swing();
     }
 
+    private void applyBreakDamage(Object control, double targetProgress) {
+        try {
+            if (fCurBlockDamage == null) {
+                fCurBlockDamage = mappedField(
+                        "net/minecraft/client/multiplayer/PlayerControllerMP", "curBlockDamageMP");
+            }
+            if (fCurBlockDamage == null || control == null) return;
+            float current = fCurBlockDamage.getFloat(control);
+            if (current > 0.0f && current < targetProgress) {
+                fCurBlockDamage.setFloat(control, (float) targetProgress);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void applySilentAutoBlock(Object target, double distance) {
         try {
             AutoBlockModule ab = enabled(RootState.get().modules().get("auto_block"), AutoBlockModule.class);
@@ -2486,10 +2502,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 int delay = blockHitDelay.getInt(control);
                 if (delay > previousMineDelay && lastLeftClickTick != tickCount()) mine.onMine(VanillaBridge.this);
                 if (delay > 0 && fastBreakAllows(mine) && mine.canMine(VanillaBridge.this)) {
-                    if (mine.breakDamage() < 1.0) {
-                        blockHitDelay.setInt(control, 0);
-                        delay = 0;
-                    }
+                    blockHitDelay.setInt(control, 0);
+                    delay = 0;
+                    applyBreakDamage(control, mine.breakDamage());
                 }
                 previousMineDelay = delay;
             } else {
@@ -2678,14 +2693,15 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                         || !module.shouldMLG(false, fall, true, VanillaBridge.this)) return false;
                 int previous = selectedSlot();
                 float previousPitch = pitch();
-                float aimPitch = module.aimPitch();
+                float aimPitch = module.nextAimPitch();
                 if (aimPitch >= 60.0f && aimPitch <= 90.0f && fPitch != null) setPitch(aimPitch);
                 boolean placed = false;
                 try {
                     placed = useSlot(slot) && lastRightClickTick == tickCount();
                     if (placed && module.pickupWater()) mlgPickupPending = true;
                 } finally {
-                    if ((module.silentAim() || module.restoreRotation()) && fPitch != null) setPitch(previousPitch);
+                    if ((module.silentAim() || module.restoreRotation() || !module.staticMode())
+                            && fPitch != null) setPitch(previousPitch);
                     if (player() == self && selectedSlot() == slot
                             && (!placed || !module.pickupWater())) setSelectedSlot(previous);
                 }

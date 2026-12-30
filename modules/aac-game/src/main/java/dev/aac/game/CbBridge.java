@@ -213,6 +213,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private boolean antiAfkMoveHeld;
     private long antiAfkMoveReleaseTick = -1L;
     private boolean mlgPickupPending;
+    private Field fCurBlockDamage;
     private final SilentRotationPacket silentRotation = new SilentRotationPacket();
     private boolean silentRotationBound;
     // Reach getMouseOver override helpers.
@@ -1344,6 +1345,20 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         if (swordSlot >= 0 && selectedSlot() != swordSlot) setSelectedSlot(swordSlot);
         rightClick();
         if (ab.isInteractMode() || ab.isDualMode()) swing();
+    }
+
+    private void applyBreakDamage(Object control, double targetProgress) {
+        try {
+            if (fCurBlockDamage == null && fController != null) {
+                fCurBlockDamage = field(fController.getType(), n.fieldCurBlockDamage);
+            }
+            if (fCurBlockDamage == null || control == null) return;
+            float current = fCurBlockDamage.getFloat(control);
+            if (current > 0.0f && current < targetProgress) {
+                fCurBlockDamage.setFloat(control, (float) targetProgress);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private void applySilentAutoBlock(Object target, double distance) {
@@ -2514,7 +2529,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 if (!mlg.shouldMLG(false, fall, true, this)) return false;
                 int previous = selectedSlot();
                 float previousPitch = pitch();
-                float aimPitch = mlg.aimPitch();
+                float aimPitch = mlg.nextAimPitch();
                 boolean placed = false;
                 if (aimPitch >= 60.0f && aimPitch <= 90.0f && fPitch != null) setPitch(aimPitch);
                 try {
@@ -2524,7 +2539,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                     placed = lastRightClickTick == tickCount();
                     if (placed && mlg.pickupWater()) mlgPickupPending = true;
                 } finally {
-                    if ((mlg.silentAim() || mlg.restoreRotation()) && fPitch != null) setPitch(previousPitch);
+                    if ((mlg.silentAim() || mlg.restoreRotation() || !mlg.staticMode())
+                            && fPitch != null) setPitch(previousPitch);
                     if (player() == self && selectedSlot() == slot
                             && (!placed || !mlg.pickupWater())) setSelectedSlot(previous);
                 }
@@ -3967,9 +3983,10 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             if (control == null) return;
             int delay = fBlockHitDelay.getInt(control);
             if (delay > previousMineDelay && lastLeftClickTick != tickCount()) mine.onMine(this);
-            if (delay > 0 && mine.canMine(this) && mine.breakDamage() < 1.0) {
+            if (delay > 0 && mine.canMine(this)) {
                 fBlockHitDelay.setInt(control, 0);
                 delay = 0;
+                applyBreakDamage(control, mine.breakDamage());
             }
             previousMineDelay = delay;
         } else {

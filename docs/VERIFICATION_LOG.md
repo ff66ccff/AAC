@@ -494,6 +494,14 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 MLG mode/随机静默瞄准与 FastBreak break_damage
+
+| 项 | 结果 |
+| --- | --- |
+| 实现 | MLG `nextAimPitch` LEGIT 随机/STATIC 固定、LEGIT 恢复相机；FastBreak `break_damage` 提升 `curBlockDamageMP`；CB 映射新增 curBlockDamageMP |
+| 测试 | `MovementSettingsExtensionTest`、`CbBridgeMlgTest`、`CbBridgeFastPlaceBreakTest` 新增用例；全模块 Gradle PASS；`verify_cb_mapping.py` PASS（223 行 / 71 类 / 152 成员）；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 四端进世界验证 MLG LEGIT 随机 pitch/落地水恢复、FastBreak 进度提升手感与服务端表现 |
+
 ## 2026-12-30 RavenXD SilentAura 服务端旋转包注入与 AutoBlock 多模式
 
 | 项 | 结果 |

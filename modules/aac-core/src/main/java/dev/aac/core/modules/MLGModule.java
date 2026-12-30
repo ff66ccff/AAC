@@ -73,6 +73,23 @@ public final class MLGModule extends AacModule {
         return (float) aimPitch.asNumber();
     }
 
+    /** Returns true when the STATIC mode is selected. */
+    public boolean staticMode() {
+        return "STATIC".equals(mode.asModeName());
+    }
+
+    /**
+     * Returns the pitch for the next water placement. LEGIT adds a small random offset
+     * around aim_pitch; STATIC uses the configured pitch exactly.
+     */
+    public float nextAimPitch() {
+        double configured = aimPitch.asNumber();
+        if (staticMode()) return (float) configured;
+        double low = Math.max(60.0, configured - 3.0);
+        double high = Math.min(90.0, configured + 3.0);
+        return (float) rng.range(low, high);
+    }
+
     /** Returns whether the bridge should restore the camera rotation after saving the fall. */
     public boolean restoreRotation() {
         return restoreRotation.asBool();
