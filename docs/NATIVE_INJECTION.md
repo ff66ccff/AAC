@@ -10,7 +10,7 @@ retransform 已加载的游戏类，不经过 Attach API。
 > `AacAgent.nativeAttach` 不依赖 `java.lang.instrument.Instrumentation`。
 
 
-> **面向普通用户的一键注入器（2026-12-30）**：运行 `python tools/native_inject.py --package` 生成 `dist/AacInjector/`（`AacInjector.exe`、`aac_inject.dll`、`aac-agent.jar`、`使用说明.txt`）。双击 `AacInjector.exe` 会自动识别运行中的 Minecraft/Lunar/CheatBreaker 客户端，选中后点击“注入所选客户端”即可，无需查找 PID 或输入命令；注入成功后回到游戏按 **Home** 打开 ClickGUI。`--list-out` / `--inject <pid>` 自动化接口保持不变。
+> **面向普通用户的一键注入器（2026-12-30）**：运行 `python tools/native_inject.py --package` 生成 `dist/AacInjector/`（`AacInjector.exe`、`aac_inject.dll`、`aac-agent.jar`、`使用说明.txt`）。双击 `AacInjector.exe` 会自动识别运行中的 Minecraft/Lunar/CheatBreaker 客户端，选中后点击“注入所选客户端”即可，无需查找 PID 或输入命令；注入成功后回到游戏按 **~**（默认菜单键，可在 ClickGUI 底部 `MENU` 按钮修改）打开 ClickGUI。`--list-out` / `--inject <pid>` 自动化接口保持不变。
 
 ## 组件
 

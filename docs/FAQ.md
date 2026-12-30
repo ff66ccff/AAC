@@ -65,7 +65,10 @@ A：CB 的 `chatSend` 目标已列入 agent hook并完成插桩；`CbBridge.chat
 A：GUI 只在主菜单，或已经进入世界且当前没有其他 GUI 界面时处理输入；在设置、背包等其他界面中不会打开，已打开时也会关闭。
 
 **Q：如何打开或关闭 GUI？**  
-A：在符合上述条件时按 Home 键（HOME）切换；GUI 打开后也可按 ESC 关闭。
+A：在符合上述条件时按默认菜单键 **~**（波浪号/反引号，键码 `41`）切换；GUI 打开后也可按 ESC 关闭。
+
+**Q：如何修改 ClickGUI 菜单键？**
+A：打开 ClickGUI 后点击底部的 `MENU: ~` 按钮，看到 `Press key...` 后按目标键即生效并保存；按 `ESC` 取消，按 `DELETE` 或右键该按钮恢复默认 `~`。也可关闭游戏后编辑 `~/.aac/config.json` 中的 `"menuKey"` 键码（合法范围 `2`–`255`）。
 
 **Q：为什么默认 HUD 没显示？**
 A：游戏中每个 HUD 控件都受对应模块开关控制；模块未启用时控件不会绘制。按需要在 ClickGUI 中启用 `watermark`、`coords_fps`、`text_gui`、`keystrokes`、`potion_status`、`armor_status`、`target_indicator`、`radar` 等模块，实体 ESP/连线则由 `tracers` 控制。HUD 编辑器会绕过模块开关显示全部 13 个控件的边框，但预览内容仍依赖游戏状态和数据：例如主菜单没有玩家坐标；CB 目标字段虽已接线，游戏内显示仍待验证。
@@ -74,13 +77,13 @@ A：游戏中每个 HUD 控件都受对应模块开关控制；模块未启用�
 A：当前有 13 个可拖动控件：`watermark`（`watermark` 模块）、`coords`（`coords_fps`）、`arraylist`（`text_gui`）、`potions`（`potion_status`）、`armor`（`armor_status`）、`target_info`（`target_indicator`）、`radar`（`radar`）、`keystrokes`（`keystrokes`），以及 `clock`（`clock`）、`compass`（`compass`）、`reach_display`（`reach_display`）、`duel_info`（`duel_info`）、`friends`（`friends`）。通常模块关闭时对应控件不显示；HUD 编辑器会显示控件边框，便于调整位置。实体 ESP/Tracers 不是可拖动控件，由 `tracers` 模块单独控制。
 
 **Q：如何进入 HUD 编辑器并保存布局？**
-A：打开 ClickGUI 后点击顶部的 `HUD` 按钮。左键按住控件并拖动，松开鼠标左键时会自动保存；在编辑器中点击鼠标右键会重置全部自定义位置并保存。按 HOME 或 ESC 退出编辑器，布局默认保存到 `~/.aac/hud.json`；若设置了 `-Daac.home=...`，则保存在对应 AAC 根目录下。控件布局示例见[使用示例](EXAMPLES.md)。
+A：打开 ClickGUI 后点击顶部的 `HUD` 按钮。左键按住控件并拖动，松开鼠标左键时会自动保存；在编辑器中点击鼠标右键会重置全部自定义位置并保存。按当前菜单键（默认 `~`）或 ESC 退出编辑器，布局默认保存到 `~/.aac/hud.json`；若设置了 `-Daac.home=...`，则保存在对应 AAC 根目录下。控件布局示例见[使用示例](EXAMPLES.md)。
 
 **Q：如何搜索模块？**
 A：在 ClickGUI 顶部点击 `Search...`，输入字母、数字、空格或连字符筛选模块；Backspace 删除最后一个字符，Enter 结束输入。ESC 会按全局规则关闭 ClickGUI。
 
 **Q：如何修改模块按键？**  
-A：打开 ClickGUI 并选中模块，点击模块信息区域右侧显示当前键名的按键绑定按钮；按钮变为 `[press key...]` 后按目标键即可写入。再次点击按钮或点击空白区域会取消监听并保留原绑定；ESC 是全局关闭键，不能作为普通模块绑定使用。
+A：打开 ClickGUI 并选中模块，点击模块信息区域右侧显示当前键名的按键绑定按钮；按钮变为 `[press key...]` 后按目标键即可写入。再次点击按钮或点击空白区域会取消监听并保留原绑定；ESC 不能作为普通模块绑定使用；当前 ClickGUI 菜单键（默认 `~`）也不能绑定给模块。
 
 **Q：如何切换档案？**  
 A：在 ClickGUI 顶部点击 P: 档案名，AAC 会按名称循环切换已保存的档案；关闭 GUI 时会保存当前档案。

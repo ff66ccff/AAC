@@ -47,7 +47,7 @@ Use `input` pills with a 6 px dot and an explicit label in the same semantic col
 | Empty | No clients, muted | Center `No clients detected` and `Open Minecraft, then refresh.` in the viewport. Keep Refresh available | Disabled |
 | Ready | Ready, accent-start | Show cards and mirror the selected name and PID in the action bar | Enable with a valid selection |
 | Working | Working, accent-start | Hold selection and PID steady. Disable refresh and selection changes while busy | Disabled, `Working...` |
-| Success | Complete, success | Keep the target visible. Show `Completed for PID 12345. Return to the game and press Home.` | `Done`, disabled for the completed target |
+| Success | Complete, success | Keep the target visible. Show `Completed for PID 12345. Return to the game and press ~.` | `Done`, disabled for the completed target |
 | Error | Failed, error | Keep the list and log. Show a short reason and recovery hint. Use `Refresh failed` for a scan error | `Retry` only for a still-valid failed action. Use Refresh for scan errors |
 
 Draw the primary button with a left-to-right accent gradient and `root` text. Hover adds a 1 px light inner stroke. Press moves the label down 1 px. Disabled uses solid `card` and `muted` text. Refresh uses `input` with a control edge and `card-hover` on hover. Focus adds a 2 px cyan ring separated by a 2 px dark gap, inset where the viewport clips.

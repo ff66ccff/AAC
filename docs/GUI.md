@@ -69,8 +69,8 @@ ClickGUI 打开时，符合条件的 HUD 先画，ClickGUI 后画。`CbBridge` �
 
 | 输入或条件 | 行为 |
 | --- | --- |
-| `HOME`（`199`）按下沿 | 仅在没有阻塞游戏界面时切换 ClickGUI 开关；`GuiMainMenu` 是允许切换的例外。打开时清空命中表及拖动状态，释放鼠标并让游戏失去输入焦点；关闭时尝试恢复焦点、抓回鼠标并调用 `RootState.get().saveActiveProfile()`。档案保存在关闭分支，打开时不保存。 |
-| `ESC`（`1`）按下沿 | 关闭已经打开的 ClickGUI。 |
+| 当前菜单键（默认 `~`，`41`）按下沿 | 仅在没有阻塞游戏界面、且不在搜索/按键捕获状态时切换 ClickGUI 开关；`GuiMainMenu` 是允许切换的例外。打开时清空命中表及拖动状态，释放鼠标并让游戏失去输入焦点；关闭时尝试恢复焦点、抓回鼠标并调用 `RootState.get().saveActiveProfile()`。档案保存在关闭分支，打开时不保存。 |
+| `ESC`（`1`）按下沿 | 在非搜索、非按键捕获状态下关闭已经打开的 ClickGUI；搜索时结束搜索，模块绑定监听时取消监听。 |
 | `currentScreen() != null` | 轮询发现非 `GuiMainMenu` 的原版或其他游戏界面打开时，自动关闭 ClickGUI；主菜单不阻塞 ClickGUI。 |
 | ClickGUI 头部搜索框 | 点击后进入搜索输入状态；按映射到的键追加字符，`Backspace` 删除最后一个字符，`Enter` 或 `Esc` 结束搜索输入状态。搜索文本直接写入 `ClickGuiState`，过滤模块列表；全局 `Esc` 处理还会关闭已打开的 ClickGUI。 |
 | 语言按钮 | 点击后调用 `I18n.get().cycle()`，切换到下一种语言。 |
@@ -78,7 +78,8 @@ ClickGUI 打开时，符合条件的 HUD 先画，ClickGUI 后画。`CbBridge` �
 | 设置区按键绑定按钮 | 点击后进入等待按键状态；下一次捕获到的键码写入所选模块的 `keybind`。按 `Esc` 取消等待；由于全局 `Esc` 分支先执行，当前源码中该键也会关闭已打开的 ClickGUI。 |
 | 鼠标悬停 | 绘制前，若命中模块行，则选择对应模块；移开鼠标不清除选择。 |
 | `LMB`（鼠标按钮 `0`） | 按下沿命中分类则切换分类并清空命中表；命中模块则切换启停；命中 `BOOL` 则翻转；命中 `MODE` 则轮转；命中 `NUMBER` 滑块则更新值并开始拖动。按住左键继续更新滑块，松开结束拖动。 |
-| `RMB`（鼠标按钮 `1`） | 按下沿命中 `BOOL`、`MODE` 或 `NUMBER` 的命中区时调用 `Setting.reset()`，恢复默认值。 |
+| `RMB`（鼠标按钮 `1`） | 按下沿命中 `BOOL`、`MODE` 或 `NUMBER` 的命中区时调用 `Setting.reset()`，恢复默认值；命中 `MENU` 菜单键按钮时恢复默认菜单键 `~`。 |
+| 底部 `MENU` 按钮 | 左键按下切换菜单键监听状态，随后按下的键盘键（`2`–`255`）保存为新的 ClickGUI 菜单键；`DELETE` 恢复默认，`ESC` 取消。 |
 
 设 `dw`、`dh` 为 `Display` 像素尺寸，`sw`、`sh` 为缩放后的尺寸，`mx`、`my` 为 LWJGL 鼠标坐标。`dw <= 0` 或 `dh <= 0` 时跳过更新；否则用以下计算把鼠标坐标转成逻辑像素，其中 `y` 轴翻转为从上向下：
 
@@ -154,11 +155,11 @@ mouseY = (int) (sh - my * sh / (float) dh - 1);
 
 > 第 7 节中关于游戏内尚无 HUD 拖拽编辑的两条说明已过时。当前版本支持拖动和重置，网页设计稿中的吸附功能尚未接入游戏。
 
-在 ClickGUI 头部左键点击搜索框与档案按钮之间的 **HUD** 按钮，进入编辑模式。`drawHudEditor` 清空命中表，调用 `drawHudInternal(w, h, true)` 重绘 HUD，并在屏幕底部居中叠加提示 `HUD editor: drag widgets  |  RMB reset  |  HOME close`。
+在 ClickGUI 头部左键点击搜索框与档案按钮之间的 **HUD** 按钮，进入编辑模式。`drawHudEditor` 清空命中表，调用 `drawHudInternal(w, h, true)` 重绘 HUD，并在屏幕底部居中叠加提示 `HUD editor: drag widgets  |  RMB reset  |  <当前菜单键> close`（默认显示 `~ close`）。
 
 - **左键拖动。** `widgetOutline` 给控件画 1 像素宽的强调色外框，并登记 `HIT_HUD` 命中区。按住左键拖动框内的控件，鼠标与控件左上角的偏移保持不变。多个控件重叠时，优先选中最后登记的控件。松开左键时，`handleHudEditorMouse` 结束拖动并调用 `saveLayout()`。
 - **右键重置。** 在编辑器任意位置按下右键，立即取消拖动、清除所有控件的自定义位置并保存空布局 `{}`。
-- **退出。** 按 `HOME` 或 `Esc` 关闭 ClickGUI，同时退出编辑模式。
+- **退出。** 按当前菜单键（默认 `~`）或 `Esc` 关闭 ClickGUI，同时退出编辑模式。
 
 布局默认保存在 `~/.aac/hud.json`。设置 `-Daac.home=...` 后，文件位于指定目录下。文件使用 UTF-8，结构为 `{"id":{"x":int,"y":int}}`，只记录自定义的左上角坐标，例如 `{"watermark":{"x":12,"y":34}}`。首次执行 `drawHudInternal` 时，`loadLayout()` 尝试读取一次。缺少数值型 `x` 或 `y` 的条目会跳过，未保存位置的控件由 `posOr` 取默认值。
 
@@ -215,7 +216,7 @@ mouseY = (int) (sh - my * sh / (float) dh - 1);
 
 ## HUD 编辑器与渲染行为补充
 
-源码核对补充：`HudEditorState` 定义的是 **8 个**可布局 ID（`watermark`、`coords`、`potions`、`armor`、`arraylist`、`target_info`、`keystrokes`、`radar`）。ClickGUI 头部 HUD 按钮进入编辑模式；`drawHudEditor` 清空命中表、按编辑模式重绘 HUD，并在底部显示拖动、右键重置和 `HOME` 关闭提示。左键按下只会从已登记的控件命中区开始拖动；松开左键结束拖动并保存。右键按下不要求命中控件，会重置所有自定义坐标并保存空对象。布局文件为 UTF-8 的 `~/.aac/hud.json`（`AacPaths.home()` 下的 `hud.json`），每项形如 `{"id":{"x":int,"y":int}}`。拖动时 `HudEditorState.place` 将坐标限制到 `x ∈ [0, max(0, w - max(8, widgetW))]`、`y ∈ [0, max(0, h - max(8, widgetH))]`；控件大于屏幕时该轴归零。读取时数值会转为整数，但不会按当前屏幕尺寸重新 clamp。
+源码核对补充：`HudEditorState` 定义的是 **8 个**可布局 ID（`watermark`、`coords`、`potions`、`armor`、`arraylist`、`target_info`、`keystrokes`、`radar`）。ClickGUI 头部 HUD 按钮进入编辑模式；`drawHudEditor` 清空命中表、按编辑模式重绘 HUD，并在底部显示拖动、右键重置和当前菜单键（默认 `~`）关闭提示。左键按下只会从已登记的控件命中区开始拖动；松开左键结束拖动并保存。右键按下不要求命中控件，会重置所有自定义坐标并保存空对象。布局文件为 UTF-8 的 `~/.aac/hud.json`（`AacPaths.home()` 下的 `hud.json`），每项形如 `{"id":{"x":int,"y":int}}`。拖动时 `HudEditorState.place` 将坐标限制到 `x ∈ [0, max(0, w - max(8, widgetW))]`、`y ∈ [0, max(0, h - max(8, widgetH))]`；控件大于屏幕时该轴归零。读取时数值会转为整数，但不会按当前屏幕尺寸重新 clamp。
 
 默认坐标以控件绘制区域左上角为准：`watermark` `(4,4)`，`coords` `(4,20)`，`potions` `(4,36)`，`armor` `(w-armorMaxW,20)`，`arraylist` `(w-listMaxW,4)`，`target_info` `((w-boxW)/2,4)`，`keystrokes` `(4,h-80)`，`radar` `(w-68,h-68)`。列表宽度来自实际文本宽度计算；目标框宽度是最宽行宽度加 14。编辑模式中的空药水、盔甲和模块列表仍有至少 40 像素宽、至少 12 像素高的命中框。目标信息在无准星目标时只于编辑模式显示；但若 `HudSource` 本身为空，目标信息方法会直接返回。
 

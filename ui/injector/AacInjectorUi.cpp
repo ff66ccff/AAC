@@ -408,7 +408,7 @@ InjectOutcome injectInto(DWORD pid, const std::wstring& dllPath, const std::wstr
     outcome.ok = done && logText.find(L"result=OK") != std::wstring::npos
             && logText.find(L"ERROR") == std::wstring::npos;
     if (outcome.ok) {
-        outcome.text = format(L"注入成功（PID %lu）。请回到游戏，按 Home 键打开功能菜单。", (unsigned long)pid);
+        outcome.text = format(L"注入成功（PID %lu）。请回到游戏，按 ~ 键打开功能菜单。", (unsigned long)pid);
     } else if (targetExited) {
         outcome.text = format(L"目标进程 (PID %lu) 在注入完成前已退出。", (unsigned long)pid);
     } else if (!done) {
@@ -2085,7 +2085,7 @@ static void paintStatusStrip(gp::Graphics& g) {
         fillRound(g, x, y, w, h, 9.0f, 0xFF0E241D);
         strokeRound(g, x, y, w, h, 9.0f, 1.0f, 0xFF1F6E4F);
         drawCheckIcon(g, x + 31.0f, cy, 12.0f, 1.9f, 0xFF74EBD0);
-        drawText(g, L"注入成功 \u00b7 已切回游戏，按 Home 打开功能菜单",
+        drawText(g, L"注入成功 \u00b7 已切回游戏，按 ~ 打开功能菜单",
                  x + 60.0f, y, w - 60.0f - 88.0f, h, 12.0f, 0xFF74EBD0, true);
         if (sel >= 0 && sel < (int)g_clients.size()) {
             std::wstring pid = L"PID " + std::to_wstring((unsigned long)g_clients[sel].pid);
@@ -2257,7 +2257,7 @@ static void paintSuccessOverlay(gp::Graphics& g) {
         std::wstring tag = g_activeTargetName + L"  \u00b7  PID " + std::to_wstring((unsigned long)g_activeTargetPid);
         drawText(g, tag, 50.0f, 392.0f, kWinW - 100.0f, 20.0f, 14.0f, 0xFFC4D5EA, false, 1);
     }
-    drawText(g, L"已切回游戏窗口 \u00b7 按 Home 键打开功能菜单", 30.0f, 427.0f, kWinW - 60.0f, 18.0f,
+    drawText(g, L"已切回游戏窗口 \u00b7 按 ~ 键打开功能菜单", 30.0f, 427.0f, kWinW - 60.0f, 18.0f,
              13.0f, 0xFF74EBD0, false, 1);
     drawText(g, L"点击任意位置或按 Esc 返回客户端列表", 30.0f, 468.0f, kWinW - 60.0f, 16.0f,
              12.0f, 0xFFAABCD4, false, 1);
@@ -2652,7 +2652,7 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
             if (outcome != nullptr) {
                 if (outcome->ok) {
                     g_statusKind = 1;
-                    g_statusText = L"注入成功 \u00b7 回到游戏按 Home 打开功能菜单";
+                    g_statusText = L"注入成功 \u00b7 回到游戏按 ~ 打开功能菜单";
                     g_attemptFailed = false;
                     g_attemptFailedPid = 0;
                     g_attemptFailedName.clear();

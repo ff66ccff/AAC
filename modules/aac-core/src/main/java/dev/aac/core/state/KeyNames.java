@@ -118,6 +118,11 @@ public final class KeyNames {
         }
     }
 
+    /** Returns the compact display name used for the configurable ClickGUI menu key. */
+    public static String menuName(int keyCode) {
+        return keyCode == 41 ? "~" : name(keyCode);
+    }
+
     /** Returns true when the code is one of the supported mouse buttons. */
     public static boolean isMouse(int keyCode) {
         return keyCode >= 1000 && keyCode <= 1002;

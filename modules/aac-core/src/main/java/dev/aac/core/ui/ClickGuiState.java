@@ -20,12 +20,20 @@ public final class ClickGuiState {
     private String selectedModuleId;
     private boolean open;
     private boolean hudEditor;
+    private boolean menuKeyListening;
     private int scrollModules;
     private int scrollSettings;
 
     public boolean isOpen() { return open; }
-    public void setOpen(boolean open) { this.open = open; if (!open) { hudEditor = false; scrollModules = 0; scrollSettings = 0; } }
+    public void setOpen(boolean open) {
+        this.open = open;
+        menuKeyListening = false;
+        if (!open) { hudEditor = false; scrollModules = 0; scrollSettings = 0; }
+    }
     public void toggleOpen() { setOpen(!open); }
+
+    public boolean isMenuKeyListening() { return menuKeyListening; }
+    public void setMenuKeyListening(boolean on) { this.menuKeyListening = on; }
 
     public boolean isHudEditor() { return hudEditor; }
     public void setHudEditor(boolean on) { this.hudEditor = on; }

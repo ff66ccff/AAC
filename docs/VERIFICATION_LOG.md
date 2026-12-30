@@ -448,3 +448,15 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 最终校验 | Gradle 全模块测试 + shadowJar PASS；`verify_cb_mapping.py` PASS（186 行 / 58 类 / 128 成员）；`check_all.py` PASS（99 modules / 740 keys / 435 setting IDs） |
 
 仍需用户/桌面人工完成：按 [人工验收清单](MANUAL_IN_WORLD_CHECKLIST_2026_12_30.md) 在官方 CB / Lunar Home / Vanilla / Forge 启动器上进入世界验证真实画面、操作、相机/GL 状态恢复与联机网络时序；这些不能由离线脚本或模拟进程替代。
+
+## 2026-12-30 ClickGUI 菜单键默认 `~` 与可配置
+
+| 项 | 结果 |
+| --- | --- |
+| 默认菜单键 | `MenuKeyConfig.DEFAULT_KEY = 41`（`Keyboard.KEY_GRAVE`，显示 `~`）；`KeyNames.menuName(41) == "~"`；旧 `HOME`（199）释放为普通模块键 |
+| 配置持久化 | `~/.aac/config.json` 的 `menuKey`；`MenuKeyConfigTest` 验证默认/保存/重载/重置/非法值回退/保留其它 JSON 字段；`ClickGuiStateTest` 验证关闭界面重置监听状态 |
+| UI 改键 | ClickGUI footer `MENU: ~` 胶囊（`HIT_MENUKEY = 11`）；左键监听、任意键盘键保存、`Delete`/右键恢复默认、`Esc` 取消；`HIT_*` 0..10 原值不变 |
+| 输入互斥 | 菜单键监听/搜索/模块绑定监听期间不触发菜单开关；模块绑定跳过当前菜单键与 `Esc`；`pollMacros`/`pollFeatureKey`/`pollModuleBinds` 跳过当前菜单键 |
+| 文案 | Injector 成功与状态文案、`使用说明.txt`、README/docs/FAQ/KEYBINDS/GUI/EXAMPLES/UPGRADING/BRIDGE/STYLE 同步为 `~` 与改键说明；i18n 仍 740 键 |
+| 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`verify_cb_mapping.py` PASS（186 行 / 58 类 / 128 成员）；`check_all.py` PASS（99 modules / 740 keys / 435 setting IDs）；`native_inject.py --package` 成功（`aac-agent.jar` 2,830,010 bytes、`AacInjector.exe` 945,746 bytes、`aac_inject.dll` 748,754 bytes、`使用说明.txt` 3,526 bytes） |
+| 实机 | 仍待人工：官方 CB / Lunar Home / Vanilla / Forge 进世界后按 `~` 打开 ClickGUI、改键并重启确认持久化 |

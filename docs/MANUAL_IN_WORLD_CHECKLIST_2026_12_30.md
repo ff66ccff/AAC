@@ -12,7 +12,7 @@
 ## 2. Injector UI 与游戏内 UI 一致性
 
 - [ ] 100% / 125% / 150% DPI 下检查 Injector 列表/空状态/滚动/注入中/成功/失败/重试条无裁剪；键盘 ↑/↓/Enter/F5/Esc 与鼠标滚轮/聚焦正常。
-- [ ] `Home` 打开 ClickGUI：确认分类栏、模块列表（滚轮）、右侧设置面板（滚轮分页 + “+N more”）正常；10 个公共 `HIT_*` 交互区域无偏移。
+- [ ] 按 `~`（默认菜单键）打开 ClickGUI：确认分类栏、模块列表（滚轮）、右侧设置面板（滚轮分页 + “+N more”）正常；原有 10 个公共 `HIT_*` 交互区域无偏移。点击底部 `MENU: ~` 改键、右键/Delete 恢复默认并重启游戏确认持久化。
 - [ ] 搜索、语言切换、Profile 切换、HUD 编辑模式、keybind 捕获（`ESC`/`Delete` 清为 `NONE`）正常；打开 ClickGUI 时角色不移动、镜头不转动。
 - [ ] 对照 `ui/injector/reference/current_*.png`、`ui/clickgui/reference/current_smooth.png`、`ui/design-system/deliverables/index.html` 检查字体/间距/配色/AAC 品牌一致性。
 

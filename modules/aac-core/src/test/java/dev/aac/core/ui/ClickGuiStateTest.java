@@ -52,13 +52,16 @@ class ClickGuiStateTest {
         assertFalse(s.isOpen());
         s.setOpen(true);
         s.setHudEditor(true);
+        s.setMenuKeyListening(true);
         s.scrollModulesBy(5, 20);
         s.scrollSettingsBy(3, 20);
         assertTrue(s.isOpen());
         assertTrue(s.isHudEditor());
+        assertTrue(s.isMenuKeyListening());
         s.setOpen(false);
         assertFalse(s.isOpen());
         assertFalse(s.isHudEditor());
+        assertFalse(s.isMenuKeyListening());
         assertEquals(0, s.scrollModules());
         assertEquals(0, s.scrollSettings());
         s.toggleOpen();

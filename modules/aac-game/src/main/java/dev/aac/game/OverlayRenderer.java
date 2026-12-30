@@ -51,6 +51,7 @@ import dev.aac.core.modules.render.RenderCullingModel;
 import dev.aac.core.modules.render.RenderMath;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
+import dev.aac.core.state.KeyNames;
 import dev.aac.core.state.ModuleManager;
 import dev.aac.core.state.Setting;
 import dev.aac.core.ui.ClickGuiState;
@@ -74,7 +75,7 @@ import java.util.function.Predicate;
  * In-game HUD and ClickGUI renderer for 1.8.9. It is called from the GuiIngame overlay hook
  * (see {@code Hooks.guiRender}) and draws through LWJGL's GL11 + the game's FontRenderer via
  * reflection, so neither the agent nor the core needs a compile-time Minecraft dependency.
- * Input (HOME to open/close, mouse buttons, cursor) is polled directly from LWJGL; while the
+ * Input (configurable menu key, mouse buttons, cursor) is polled directly from LWJGL; while the
  * GUI is open the game loses input focus and the cursor is released.
  */
 final class OverlayRenderer implements ClickGuiView.Host {
@@ -100,7 +101,6 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private static final int RADAR_BASE_SIZE = HudWidgetRegistry.byId(HudEditorState.RADAR).defaultWidth;
     private static final double RADAR_DEFAULT_RANGE = new RadarModule().setting("range").asNumber();
 
-    private static final int KEY_HOME = 199;
     private static final int KEY_ESCAPE = 1;
     private static final int KEY_DELETE = 211;
 
@@ -136,6 +136,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private static final int HIT_KEYBIND = 8;
     private static final int HIT_HUD = 9;
     private static final int HIT_HUDEDIT = 10;
+    private static final int HIT_MENUKEY = 11;
 
     /** One clickable rectangle recorded while drawing. */
     private static final class Hit {
@@ -206,7 +207,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private boolean guiLogged;
     private boolean textMode;
     private boolean prevLeft, prevRight;
-    private boolean homeDown, escDown;
+    private boolean menuKeyDown, escDown;
     private boolean guiWasOpen;
     private int mouseX, mouseY;
     private Setting dragSetting;
@@ -500,15 +501,17 @@ final class OverlayRenderer implements ClickGuiView.Host {
         boolean mainMenu = isMainMenu(screen);
         boolean blockingScreen = screen != null && !mainMenu;
         boolean guiOpenBefore = gui.isOpen();
-        boolean home = keyDown(KEY_HOME);
+        int menuKey = RootState.get().menuKey();
+        boolean menuPressed = keyDown(menuKey);
         boolean esc = keyDown(KEY_ESCAPE);
-        if (!blockingScreen && home && !homeDown) {
+        boolean capturing = listeningBind || searching || gui.isMenuKeyListening();
+        if (!blockingScreen && menuPressed && !menuKeyDown && !capturing) {
             setOpen(!gui.isOpen());
         }
-        if (gui.isOpen() && esc && !escDown && !listeningBind && !searching) {
+        if (gui.isOpen() && esc && !escDown && !capturing) {
             setOpen(false);
         }
-        homeDown = home;
+        menuKeyDown = menuPressed;
         escDown = esc;
         if (blockingScreen && gui.isOpen()) {
             setOpen(false);
@@ -539,9 +542,10 @@ final class OverlayRenderer implements ClickGuiView.Host {
             }
             dev.aac.core.game.GameApi game = RootState.get().game();
             boolean inWorld = game != null && game.inGame() && game.inWorld();
+            int menuKey = RootState.get().menuKey();
             for (Integer key : keys) {
                 int code = key == null ? -1 : key.intValue();
-                if (code < 1 || code >= macroKeyPrev.length || code == KEY_HOME || code == KEY_ESCAPE) continue;
+                if (code < 1 || code >= macroKeyPrev.length || code == menuKey || code == KEY_ESCAPE) continue;
                 boolean down = keyDown(code);
                 boolean prev = macroKeyPrev[code];
                 macroKeyPrev[code] = down;
@@ -572,7 +576,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private void pollFeatureKey(AacModule module, boolean allowed) {
         if (module == null) return;
         int code = module.keybind();
-        if (code < 1 || code >= 256 || code == KEY_HOME || code == KEY_ESCAPE) return;
+        if (code < 1 || code >= 256 || code == RootState.get().menuKey() || code == KEY_ESCAPE) return;
         String token = module.id() + ":" + code;
         boolean down = allowed && keyDown(code);
         boolean prev = Boolean.TRUE.equals(featureKeyPrev.get(token));
@@ -613,14 +617,28 @@ final class OverlayRenderer implements ClickGuiView.Host {
             boolean prev = textKeyPrev[code];
             textKeyPrev[code] = down;
             if (!down || prev) continue;
+            if (gui.isMenuKeyListening()) {
+                if (code == KEY_ESCAPE) {
+                    // Esc cancels menu-key capture and keeps the current binding.
+                    gui.setMenuKeyListening(false);
+                } else if (code == KEY_DELETE) {
+                    RootState.get().resetMenuKey();
+                    menuKeyDown = true;
+                    gui.setMenuKeyListening(false);
+                } else if (RootState.get().setMenuKey(code)) {
+                    menuKeyDown = true;
+                    gui.setMenuKeyListening(false);
+                }
+                return;
+            }
             if (listeningBind) {
                 AacModule m = RootState.get().modules().get(gui.selectedModuleId());
                 if (code == KEY_ESCAPE || code == KEY_DELETE) {
                     // Esc / Delete clears the module bind instead of assigning the key.
                     if (m != null) m.setKeybind(-1);
                     listeningBind = false;
-                } else if (code == KEY_HOME) {
-                    // Home is reserved for the ClickGUI toggle.
+                } else if (code == RootState.get().menuKey()) {
+                    // The active ClickGUI toggle key is reserved.
                     listeningBind = false;
                 } else {
                     if (m != null) m.setKeybind(code);
@@ -674,9 +692,10 @@ final class OverlayRenderer implements ClickGuiView.Host {
             if (binds == null) binds = new dev.aac.core.state.BindManager(RootState.get().modules());
             java.util.Map<Integer, java.util.List<String>> map = binds.bindings();
             if (map.isEmpty()) return;
+            int menuKey = RootState.get().menuKey();
             for (Integer code : map.keySet()) {
                 int k = code.intValue();
-                if (k == KEY_HOME || k == KEY_ESCAPE) continue;
+                if (k == menuKey || k == KEY_ESCAPE) continue;
                 boolean consumed = featureKeyConsumes(k);
                 boolean down = keyDown(k);
                 boolean wasDown = binds.isDown(k);
@@ -773,11 +792,18 @@ final class OverlayRenderer implements ClickGuiView.Host {
             if (hit == null) {
                 searching = false;
                 listeningBind = false;
+                gui.setMenuKeyListening(false);
             }
             if (hit != null) {
+                if (hit.kind != HIT_MENUKEY) gui.setMenuKeyListening(false);
                 if (hit.kind == HIT_HUDEDIT) {
+                    gui.setMenuKeyListening(false);
                     gui.setHudEditor(true);
                     hits.clear();
+                } else if (hit.kind == HIT_MENUKEY) {
+                    searching = false;
+                    listeningBind = false;
+                    gui.setMenuKeyListening(!gui.isMenuKeyListening());
                 } else if (hit.kind == HIT_SEARCH) {
                     searching = true;
                     listeningBind = false;
@@ -816,6 +842,9 @@ final class OverlayRenderer implements ClickGuiView.Host {
             } else if (hit != null && hit.kind == HIT_KEYBIND) {
                 ((AacModule) hit.payload).setKeybind(-1);
                 listeningBind = false;
+            } else if (hit != null && hit.kind == HIT_MENUKEY) {
+                RootState.get().resetMenuKey();
+                gui.setMenuKeyListening(false);
             }
         }
     }
@@ -1492,7 +1521,8 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private void drawHudEditor(int w, int h) {
         hits.clear();
         drawHudInternal(w, h, true);
-        String hint = "HUD editor: drag widgets  |  RMB reset  |  HOME close";
+        String hint = "HUD editor: drag widgets  |  RMB reset  |  "
+                + KeyNames.menuName(RootState.get().menuKey()) + " close";
         int hw = textWidth(hint);
         rect((w - hw) / 2 - 6, h - 16, hw + 12, 13, C_BG);
         text(hint, (w - hw) / 2, h - 13, C_ACCENT);

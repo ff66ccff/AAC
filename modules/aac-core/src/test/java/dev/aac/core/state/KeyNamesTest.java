@@ -41,6 +41,9 @@ public final class KeyNamesTest {
         assertEquals("LSHIFT", KeyNames.name(42));
         assertEquals("SPACE", KeyNames.name(57));
         assertEquals("HOME", KeyNames.name(199));
+        assertEquals("GRAVE", KeyNames.name(41));
+        assertEquals("~", KeyNames.menuName(41));
+        assertEquals("F8", KeyNames.menuName(66));
         assertEquals("UP", KeyNames.name(200));
         assertEquals("NUMPAD_MINUS", KeyNames.name(74));
         assertEquals("NUMPAD0", KeyNames.name(82));

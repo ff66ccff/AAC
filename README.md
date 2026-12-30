@@ -22,7 +22,7 @@ AAC 是面向 Java 版 Minecraft 的跨版本热注入层，以 ghost client 风
 1. 打开 Minecraft 1.8.9（Vanilla / Forge + OptiFine / Lunar Client / CheatBreaker），进入世界。
 2. 运行 `python tools/native_inject.py --package` 生成 `dist/AacInjector/`，然后双击 `dist/AacInjector/AacInjector.exe`（`AacInjector.exe`、`aac_inject.dll`、`aac-agent.jar` 需在同一目录）。
 3. 注入器会自动识别正在运行的游戏客户端；在列表里选中它，点击 **注入所选客户端**。注入成功后会自动切回游戏。
-4. 回到游戏按 **Home** 打开 ClickGUI：点击模块开关功能，鼠标悬停在模块上即可在右侧调整具体参数；`Esc` 或再次按 **Home** 关闭。
+4. 回到游戏按 **~**（波浪号/反引号，默认菜单键）打开 ClickGUI：点击模块开关功能，鼠标悬停在模块上即可在右侧调整具体参数；`Esc` 或再次按菜单键关闭。菜单底部的 `MENU: ~` 按钮可点击后按任意键修改菜单键（右键或 Delete 恢复默认）。
 
 > 界面采用深色 shadcn/ui 风格（注入器与游戏内 ClickGUI），ClickGUI 使用平滑字体并按分辨率自适应缩放；无需手动查找 PID、无需命令行、无需重启游戏。
 
@@ -76,7 +76,7 @@ ReachDisplay 和 DuelInfo 需要相应的命中记录和决斗数据。即使模
 
 Vanilla、Forge + OptiFine 和 Lunar 通过 `VanillaBridge` 读取盔甲、药水、准星目标和附近玩家。CB 通过 `CbBridge` 从 `InventoryPlayer` 的四个盔甲槽读取装备和剩余耐久，从玩家的药水 `Map` 字段读取效果、等级和剩余时间。`CbBridge` 每次读取前都会先清空对应模型，再跳过空槽、空条目和已过期的效果。若读取时缺少玩家、背包或药水数据，对应模型会保持为空。
 
-进入世界后，按 **Home** 开关 ClickGUI，按 **Esc** 也能关闭。悬停在模块上查看设置，左键切换模块，右键点击开关、模式或滑块可恢复该项的默认值。
+进入世界后，按 **~** 开关 ClickGUI，按 **Esc** 也能关闭。悬停在模块上查看设置，左键切换模块，右键点击开关、模式或滑块可恢复该项的默认值。菜单底部的 `MENU: ~` 按钮可点击后按任意键修改菜单键（右键或 Delete 恢复默认）。
 
 | 功能 | 操作 |
 | --- | --- |
@@ -371,13 +371,14 @@ Entity boxes, lines, and names use separate module controls (`player_esp`, `trac
 
 Vanilla, Forge + OptiFine, and Lunar use `VanillaBridge` to read armor, potion effects, crosshair targets, and nearby players. On CB, `CbBridge` reads equipment and remaining durability from the four armor slots in `InventoryPlayer`, and active effects, levels, and remaining time from the player’s potion `Map` field. Each read clears the corresponding model first, then skips empty slots, null entries, and expired effects. If the player, inventory, or potion data is unavailable at read time, the corresponding model stays empty.
 
-In a world, press **Home** to toggle ClickGUI or **Esc** to close it. Hover over a module to see its settings and left-click to toggle it. Right-click a switch, mode, or slider to reset that setting.
+In a world, press **~** (tilde/grave, the default menu key) to toggle ClickGUI or **Esc** to close it. Hover over a module to see its settings and left-click to toggle it. Right-click a switch, mode, or slider to reset that setting.
 
 | Feature | How to use it |
 | --- | --- |
 | Search | Click `Search...` and enter part of a module name or ID, such as `radar`, to search across categories. Backspace deletes a character and Enter ends text input. The field accepts English letters, digits, spaces, and hyphens. |
 | Language | Click the language code in the upper right to switch between Simplified Chinese and English. |
 | Profiles | Click the profile name next to `P:` to save the current profile and load the next saved one. Closing ClickGUI also saves the active profile. |
+| Menu key | Click `MENU: ~` in the footer and press a key to change the ClickGUI toggle key. Right-click or Delete resets it to `~`. |
 | Key bindings | Click the bracketed key in the settings pane and press a key. With ClickGUI closed, press it to toggle the module. |
 | HUD editor | Click `HUD` and drag an outlined widget with the left mouse button. Release to save the layout to `~/.aac/hud.json`. Right-click to reset the entire layout. |
 

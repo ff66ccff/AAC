@@ -43,7 +43,7 @@ All rectangles are `(x, y, width, height)` in scaled pixels with a top-left orig
 | Sidebar | `(0,44,104,324)` | Six categories |
 | Modules | `(104,44,168,324)` | Scroll clip `(112,56,152,300)` |
 | Settings | `(272,44,348,324)` | Fixed summary, scroll clip `(284,104,324,252)` |
-| Footer | `(0,368,620,32)` | Context hint `(12,368,488,32)`, right-aligned `Home close` in `(508,368,100,32)` |
+| Footer | `(0,368,620,32)` | Context hint `(12,368,488,32)`, right-aligned `MENU: ~` key pill, then brand string |
 
 Draw 1 px dividers at y = 43 and 368, and at x = 103 and 271 within the body. Center chip text with 8 px horizontal padding. Search and chips use their full rectangles as targets.
 

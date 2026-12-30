@@ -14,7 +14,7 @@
 | `.lang zh_cn` | `.language zh_cn` | 切换到简体中文。输入 `.lang` 可查看当前语言。 |
 | `.profile balanced` | `.p balanced` | 加载已安装的 `balanced` 档案。若返回 `Unknown profile: balanced`，按下一节复制文件，再用 `.profile` 查看列表。 |
 
-**CheatBreaker（CB）2026.11.0** 已有[聊天发送入口的插桩记录](CB_CHAT_HOOK.md)。当前 `CbBridge.chat(String)` 是空实现，不能依靠聊天栏反馈判断命令是否生效。试用 `.toggle sprint` 后，可按 Home 打开 ClickGUI，查看疾跑开关是否变化。命令拦截、反馈显示和普通聊天发送仍待在游戏内逐项验证。
+**CheatBreaker（CB）2026.11.0** 已有[聊天发送入口的插桩记录](CB_CHAT_HOOK.md)。当前 `CbBridge.chat(String)` 是空实现，不能依靠聊天栏反馈判断命令是否生效。试用 `.toggle sprint` 后，可按 ~（默认菜单键）打开 ClickGUI，查看疾跑开关是否变化。命令拦截、反馈显示和普通聊天发送仍待在游戏内逐项验证。
 
 **需要保留当前改动时，先打开再关闭 ClickGUI。** 关闭界面和点击顶部的 `P:` 切换档案都会先保存当前档案。直接输入 `.profile balanced` 会加载目标档案，跳过保存步骤。
 
@@ -77,7 +77,7 @@ foreach ($name in 'balanced', 'my-balanced') {
 | --- | --- | --- | --- | --- | --- |
 | `moduleState.enabled` 模块 | `coords_fps` | `potion_status` | `armor_status` | `text_gui` | `target_indicator` |
 
-手改文件请在启动前完成，渲染器只加载一次布局。若 GUI 尺寸不同，按 Home 打开 ClickGUI，点击 `HUD`，用左键拖动控件，松开即保存。**右键会重置并保存全部控件的位置。**
+手改文件请在启动前完成，渲染器只加载一次布局。若 GUI 尺寸不同，按 ~（默认菜单键）打开 ClickGUI，点击 `HUD`，用左键拖动控件，松开即保存。**右键会重置并保存全部控件的位置。**
 
 编辑器允许预览已关闭模块的控件。正常游戏中，开启 `reach_display` 和 `duel_info` 后，若没有有效的攻击距离或当前决斗，控件会分别显示 `Reach --` 和 `No duel`。好友列表为空时，`friends` 会隐藏。详见 [HUD 控件与布局](HUD_WIDGETS.md)。
 
@@ -99,7 +99,7 @@ foreach ($name in 'balanced', 'my-balanced') {
 
 加载档案并关闭 ClickGUI 后，按 **G**（34）切换疾跑，按 **H**（35）切换时钟，按 **K**（37）切换按键显示。按住只切换一次。多个模块共用一键时会一起切换。删除条目或写入 `-1` 可解除绑定。
 
-也可在 ClickGUI 的模块设置区点击方括号，看到 `[press key...]` 后按目标键。避开全局键 Home（199）和 Esc（1）。`skywars` 和 `bedwars` 已用 **F**（33）绑定 `aim_assist`。其他键码见 [KeyNames.java](../modules/aac-core/src/main/java/dev/aac/core/state/KeyNames.java) 和[按键指南](KEYBINDS.md)。
+也可在 ClickGUI 的模块设置区点击方括号，看到 `[press key...]` 后按目标键。避开当前 ClickGUI 菜单键（默认 `~`，键码 41，可在底部 `MENU` 按钮或 `config.json` 修改）和 Esc（1）。`skywars` 和 `bedwars` 已用 **F**（33）绑定 `aim_assist`。其他键码见 [KeyNames.java](../modules/aac-core/src/main/java/dev/aac/core/state/KeyNames.java) 和[按键指南](KEYBINDS.md)。
 
 ## 5. 按场景组合模块
 

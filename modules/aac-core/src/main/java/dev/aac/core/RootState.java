@@ -9,6 +9,7 @@ import dev.aac.core.i18n.I18n;
 import dev.aac.core.i18n.Language;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
+import dev.aac.core.state.MenuKeyConfig;
 import dev.aac.core.state.ModuleManager;
 import dev.aac.core.state.Profile;
 import dev.aac.core.state.ProfileStore;
@@ -37,6 +38,7 @@ public final class RootState {
     private volatile long ticks;
     private ProfileStore profiles;
     private volatile String activeProfile = "default";
+    private MenuKeyConfig menuKeyConfig;
     private final dev.aac.core.game.EventDetector events = new dev.aac.core.game.EventDetector();
     private CommandRegistry commands;
     private boolean chatHandling;
@@ -187,6 +189,31 @@ public final class RootState {
         } catch (Exception e) {
             AacLog.error("profile save failed", e);
         }
+    }
+
+    // ---- client configuration ---------------------------------------------
+
+    private synchronized MenuKeyConfig menuKeyConfig() {
+        if (menuKeyConfig == null) {
+            menuKeyConfig = MenuKeyConfig.load(
+                    AacPaths.home().toPath().resolve(MenuKeyConfig.FILE_NAME));
+        }
+        return menuKeyConfig;
+    }
+
+    /** Key code that toggles the ClickGUI; defaults to tilde/grave (41). */
+    public int menuKey() {
+        return menuKeyConfig().key();
+    }
+
+    /** Sets and persists the ClickGUI toggle key; rejects Escape and invalid codes. */
+    public boolean setMenuKey(int keyCode) {
+        return menuKeyConfig().setKey(keyCode);
+    }
+
+    /** Restores the default tilde/grave ClickGUI toggle key. */
+    public void resetMenuKey() {
+        menuKeyConfig().reset();
     }
 
     // ---- localisation -----------------------------------------------------

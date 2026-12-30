@@ -25,6 +25,7 @@ public final class ClickGuiView {
     public static final int HIT_KEYBIND = 8;
     public static final int HIT_HUD = 9;
     public static final int HIT_HUDEDIT = 10;
+    public static final int HIT_MENUKEY = 11;
 
     public interface Host {
         void setTransform(float tx, float ty, float scale);
@@ -110,7 +111,7 @@ public final class ClickGuiView {
             int enabled = navigation(g, gui, all, filtered, pulse);
             browser(g, gui, modules, filtered, pulse);
             inspector(g, gui, selectedModule(gui, modules), listening, pulse);
-            status(g, enabled, pulse);
+            status(g, enabled, gui, pulse);
         }
 
         void toolbar(Host g, RootState state, String query, int matches, boolean focused, float blink) {
@@ -490,7 +491,7 @@ public final class ClickGuiView {
             label(g, name, left, cy, right - left - inset, body, false, TEXT);
         }
 
-        void status(Host g, int enabled, float pulse) {
+        void status(Host g, int enabled, ClickGuiState gui, float pulse) {
             float cy = (height + footer) / 2;
             float x = pad + 6;
             dot(g, x, cy, 6, alpha(MINT, 20 + pulse * 26));
@@ -501,8 +502,20 @@ public final class ClickGuiView {
             float bw = Math.min(width * .33f, g.measureText(brand, note, false) + 1);
             float bx = width - pad - bw;
             label(g, brand, bx, cy, bw, note, false, MUTED);
-            label(g, tr("hud.gui_hint", "Home close   /   LMB toggle   /   RMB reset"),
-                    rail + pad, cy, bx - rail - 2 * pad, note, false, MUTED);
+            boolean listening = gui.isMenuKeyListening();
+            float mh = small ? 15 : 20;
+            float mw = small ? 58 : 92;
+            float mx = bx - (small ? 5 : 9) - mw;
+            if (listening) glow(g, mx, cy - mh / 2, mw, mh, pulse);
+            box(g, mx, cy - mh / 2, mw, mh, mh / 4, listening ? TEAL : CARD,
+                    listening ? mix(CYAN, VIOLET, pulse) : EDGE);
+            String pill = listening
+                    ? tr("gui.binding.press_key", "Press key...")
+                    : "MENU: " + KeyNames.menuName(RootState.get().menuKey());
+            center(g, pill, mx + 2, cy, mw - 4, note, true, listening ? CYAN : LILAC);
+            g.addHit(HIT_MENUKEY, null, mx, cy - mh / 2, mw, mh);
+            label(g, tr("hud.gui_hint", "LMB toggle   /   RMB reset"),
+                    rail + pad, cy, mx - rail - 2 * pad, note, false, MUTED);
         }
     }
 

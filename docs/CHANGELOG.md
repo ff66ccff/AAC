@@ -1,3 +1,11 @@
+## 2026-12-30 ClickGUI 菜单键默认 `~` 且可配置
+
+- **默认菜单键改为 `~`**：`MenuKeyConfig.DEFAULT_KEY = 41`（LWJGL `Keyboard.KEY_GRAVE`，波浪号/反引号），不再硬编码 `Home`；`OverlayRenderer` 从 `RootState.menuKey()` 读取当前菜单键，宏/模块/FreeCam/FreeLook/Rearview 输入跳过当前菜单键与 `Esc`，`HOME` 可作为普通模块键。
+- **ClickGUI 内改键**：底部状态栏新增可点击 `MENU: ~` 胶囊（`HIT_MENUKEY = 11`，保留原 `HIT_*` 0..10 契约）；左键进入监听后按任意键盘键保存，`Delete`/右键恢复默认，`Esc` 取消。监听/搜索/改键期间不会误触发菜单开关。
+- **持久化**：配置写入 `~/.aac/config.json` 的 `menuKey` 字段，保留其它 JSON 字段，非法/越界值回退默认；增删改键测试在 `MenuKeyConfigTest`、`KeyNamesTest`、`ClickGuiStateTest`。
+- **同步**：注入器成功/状态文案与 `使用说明.txt`、README/docs/FAQ/KEYBINDS/GUI/EXAMPLES/UPGRADING/BRIDGE 等文档更新为 `~` 并说明改键方式；`en_us.json`/`zh_cn.json` 仍各 740 键。
+- **验证**：Gradle 全模块测试 + `:aac-agent:shadowJar` PASS；`verify_cb_mapping.py` 186 行 PASS；`check_all.py` PASS；`python tools/native_inject.py --package` 重新打包 `dist/AacInjector/`。
+
 ## 2026-12-30 模块参数对齐 RavenXD / LiquidBounce（参数扩充）
 
 - **全模块参数扩充**：99 个注册模块 + 未注册 `MisplaceModule` 全部按 RavenXD / LiquidBounce 参考模块补足可调参数；setting 调用从约 397 提升到 **1032**，覆盖 **435 个不同 setting ID**（原 136），每个模块最少 5 个参数（`freelook`）、最多 16 个（`text_gui`）。

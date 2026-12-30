@@ -8,6 +8,7 @@ AAC 的运行 home 默认是 `~/.aac`；在 Windows 上通常对应 `%USERPROFIL
 | --- | --- |
 | `~/.aac/profiles/<name>.json` | 名为 `<name>` 的档案。文件名去掉 `.json` 后就是档案名。 |
 | `~/.aac/hud.json` | HUD 编辑器保存的控件位置。 |
+| `~/.aac/config.json` | 客户端配置；`menuKey` 为 ClickGUI 菜单键码（默认 `41`，即 `~`）。 |
 | `~/.aac/logs/aac.log` | AAC 核心运行日志；启动核心时设置，父目录会自动创建。 |
 | `~/.aac/logs/agent.log` | agent 启动与注入阶段的日志；agent 启动时设置，父目录会自动创建。 |
 
@@ -16,6 +17,16 @@ AAC 的运行 home 默认是 `~/.aac`；在 Windows 上通常对应 `%USERPROFIL
 ```text
 -Daac.home=D:\AAC-data
 ```
+
+ClickGUI 菜单键保存在 `~/.aac/config.json`（或 `-Daac.home` 指定目录下的 `config.json`）：
+
+```json
+{
+  "menuKey": 41
+}
+```
+
+`41` 是 LWJGL `Keyboard.KEY_GRAVE`（`~` / 反引号键）。合法范围为键盘键码 `2`–`255`；缺失、越界或无法解析的值会回退到默认 `41`。可在 ClickGUI 底部点击 `MENU: ~` 按钮后按新键直接修改（按 `Delete` 或右键按钮恢复默认）。
 
 ## 档案 JSON 格式
 
