@@ -5,6 +5,11 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 RavenXD 隐蔽性对照审计与 Velocity 目标门控修复
+
+- **对照**：新增 `docs/RAVENXD_STEALTH_ALIGNMENT.md`，按 RavenXD 参考源逐类对照 AAX 功能实现与隐蔽性差距，列出优先级（旋转灵敏度/GCD、Reach 真实射线、KillAura/SilentAura、AutoClicker 慢速相位、Velocity/WTap/NoSlow 包级、Scaffold/FastPlace/MLG/AntiAFK 设置接通等）。
+- **修复**：`VanillaBridge.applyVelocity()` 补上 `only_while_targeting` 门控（`crosshairEntity() == null` 时不改 motion），与 `CbBridge` 对齐。
+
 ## 2026-12-30 接入 CB freecam / freelook / rearview 相机路径
 
 - **问题**：`CbBridge` 未实现相机实体与 `renderViewEntity` 切换，CB 上 `freecam`、`freelook`（及 `rearview`）无视觉效果。

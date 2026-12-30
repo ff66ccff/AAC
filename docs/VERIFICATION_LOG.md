@@ -494,6 +494,15 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 RavenXD 隐蔽性对照审计与 Velocity 目标门控
+
+| 项 | 结果 |
+| --- | --- |
+| 对照文档 | 新增 `docs/RAVENXD_STEALTH_ALIGNMENT.md`，覆盖 AimAssist/AutoClicker/Reach/SilentAura/Velocity/WTap/NoSlow/Timer/Scaffold/BlockIn/FastPlace/FastBreak/MLG/AntiAFK/Backtrack 等及缺失模块 |
+| 修复 | `VanillaBridge.applyVelocity` 增加 `velocity.isOnlyWhileTargeting() && crosshairEntity() == null` 提前返回，与 CB 桥一致 |
+| 校验 | 全模块 Gradle 测试 PASS；`verify_cb_mapping.py` PASS（211 行 / 65 类 / 146 成员）；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 官方四端进世界验证 Velocity only_while_targeting 与后续隐蔽性改动 |
+
 ## 2026-12-30 CB freecam / freelook / rearview 相机路径接入
 
 | 项 | 结果 |

@@ -3159,6 +3159,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             boolean increased = hurt > lastHurtForVelocity && hurt > 0;
             lastHurtForVelocity = hurt;
             if (!increased || !velocity.isEnabled() || !velocity.shouldModify(this)) return;
+            if (velocity.isOnlyWhileTargeting() && crosshairEntity() == null) return;
             double mx = getDouble(fMotionX, p);
             double mz = getDouble(fMotionZ, p);
             double my = getDouble(fMotionY, p);
