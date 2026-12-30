@@ -100,6 +100,13 @@ public final class ArmorStatusModel {
         return (int) Math.max(0L, Math.min(100L, rounded));
     }
 
+    /** Returns equipped slots in their stable display order. */
+    public List<Slot> equippedSlots() {
+        List<Slot> result = new ArrayList<Slot>();
+        for (Slot slot : Slot.values()) if (pieces.containsKey(slot)) result.add(slot);
+        return result;
+    }
+
     /** Returns the durability color for a slot. */
     public int colorArgb(Slot slot) {
         if (slot == null || !pieces.containsKey(slot)) {

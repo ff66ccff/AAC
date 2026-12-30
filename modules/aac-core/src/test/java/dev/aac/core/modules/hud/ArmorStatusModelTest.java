@@ -29,6 +29,8 @@ class ArmorStatusModelTest {
         model.set(new ArmorStatusModel.Piece(ArmorStatusModel.Slot.LEGGINGS, null, 20, 100));
         model.set(new ArmorStatusModel.Piece(ArmorStatusModel.Slot.BOOTS, null, 19, 100));
 
+        assertEquals(Arrays.asList(ArmorStatusModel.Slot.HELMET, ArmorStatusModel.Slot.CHESTPLATE,
+                ArmorStatusModel.Slot.LEGGINGS, ArmorStatusModel.Slot.BOOTS), model.equippedSlots());
         assertEquals(0xFF6FCF97, model.colorArgb(ArmorStatusModel.Slot.HELMET));
         assertEquals(0xFFF2C94C, model.colorArgb(ArmorStatusModel.Slot.CHESTPLATE));
         assertEquals(0xFFF2C94C, model.colorArgb(ArmorStatusModel.Slot.LEGGINGS));

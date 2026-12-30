@@ -72,6 +72,16 @@ class WorldMarkersTest {
     }
 
     @Test
+    void targetYawHandlesCardinalsAndUnknownCoordinates() {
+        assertEquals(0.0, RenderFacts.yawTo(0, 1), 0.0001);
+        assertEquals(-90.0, RenderFacts.yawTo(1, 0), 0.0001);
+        assertEquals(90.0, RenderFacts.yawTo(-1, 0), 0.0001);
+        assertEquals(180.0, Math.abs(RenderFacts.yawTo(0, -1)), 0.0001);
+        assertTrue(Double.isNaN(RenderFacts.yawTo(0, 0)));
+        assertTrue(Double.isNaN(RenderFacts.yawTo(Double.NaN, 1)));
+    }
+
+    @Test
     void depthIsScopedAndOpenStorageDoesNotConsumeLimit() {
         items.setting("through_walls").setBool(false);
         shots.setting("through_walls").setBool(false);

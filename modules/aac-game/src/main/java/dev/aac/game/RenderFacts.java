@@ -7,6 +7,11 @@ import java.lang.reflect.Method;
 final class RenderFacts {
     private RenderFacts() { }
 
+    static double yawTo(double dx, double dz) {
+        if (!Double.isFinite(dx) || !Double.isFinite(dz) || dx == 0.0 && dz == 0.0) return Double.NaN;
+        return Math.toDegrees(Math.atan2(-dx, dz));
+    }
+
     static int count(Field size, Object stack) {
         if (size == null || stack == null) return -1;
         try {

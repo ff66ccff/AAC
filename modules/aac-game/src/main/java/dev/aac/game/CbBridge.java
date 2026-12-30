@@ -3651,6 +3651,20 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         return readHealth(currentTarget(), -1f);
     }
 
+    @Override
+    public double targetYaw() {
+        Object target = currentTarget();
+        if (target == null || fPosX == null || fPosZ == null) return Double.NaN;
+        try {
+            double dx = fPosX.getDouble(target) - eyeX();
+            double dz = fPosZ.getDouble(target) - eyeZ();
+            return RenderFacts.yawTo(dx, dz);
+        } catch (IllegalAccessException ignored) {
+            return Double.NaN;
+        }
+    }
+
+    @Override
     public double targetDistance() {
         Object target = currentTarget();
         Object self = player();

@@ -21,6 +21,10 @@ interface HudSource {
     /** Health of the crosshair entity, or -1 when unknown. */
     double targetHealth();
 
+    default double targetDistance() { return -1; }
+
+    default double targetYaw() { return Double.NaN; }
+
     /** True when the crosshair points at a living entity. */
     boolean hasTarget();
 

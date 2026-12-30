@@ -21,6 +21,7 @@ import dev.aac.core.modules.hud.TargetInfoModel;
 import dev.aac.core.modules.render.CameraMath;
 import dev.aac.core.state.ModuleManager;
 import dev.aac.core.ui.HudEditorState;
+import dev.aac.core.modules.hud.HudLayout;
 import dev.aac.game.OverlayRenderer.BlockMarker;
 import dev.aac.game.OverlayRenderer.EspGeometry;
 import dev.aac.game.OverlayRenderer.EspMarker;
@@ -726,6 +727,21 @@ class OverlayRendererTest {
         assertEquals(EspGeometry.BOX, OverlayRenderer.espGeometry(tracers, players, player));
         tracers.setEnabled(false);
         assertEquals(EspGeometry.BOX, OverlayRenderer.espGeometry(tracers, players, playerAt(4)));
+    }
+
+    @Test
+    void hudAnchorsYieldToSavedEditorPositions() {
+        HudEditorState layout = new HudEditorState();
+        HudLayout.Box right = OverlayRenderer.placeWidget(layout, HudEditorState.COMPASS, 800, 600,
+                100, 20, 4, 52, HudLayout.Anchor.TOP_RIGHT, 8, 12);
+        assertEquals(new HudLayout.Box(692, 12, 100, 20), right);
+        layout.place(HudEditorState.COMPASS, 37, 49, 100, 20, 800, 600);
+        HudLayout.Box saved = OverlayRenderer.placeWidget(layout, HudEditorState.COMPASS, 800, 600,
+                100, 20, 4, 52, HudLayout.Anchor.TOP_RIGHT, 8, 12);
+        assertEquals(new HudLayout.Box(45, 61, 100, 20), saved);
+        HudLayout.Box fallback = OverlayRenderer.placeWidget(null, "unknown", 800, 600,
+                20, 12, 4, 7, null, 3, 5);
+        assertEquals(new HudLayout.Box(7, 12, 20, 12), fallback);
     }
 
     @Test

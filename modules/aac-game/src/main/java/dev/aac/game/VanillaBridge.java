@@ -5495,6 +5495,21 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     }
 
     @Override
+    public double targetDistance() {
+        Object target = crosshairEntity();
+        return target == null ? -1 : targetDistance(target);
+    }
+
+    @Override
+    public double targetYaw() {
+        Object target = crosshairEntity();
+        if (target == null) return Double.NaN;
+        double dx = getDouble(findField(target.getClass(), names.fieldName(ENTITY, "posX")), target) - eyeX();
+        double dz = getDouble(findField(target.getClass(), names.fieldName(ENTITY, "posZ")), target) - eyeZ();
+        return RenderFacts.yawTo(dx, dz);
+    }
+
+    @Override
     public boolean hasTarget() {
         return crosshairEntity() != null;
     }
