@@ -141,6 +141,22 @@ class ClickGuiStateTest {
     }
 
     @Test
+    void scrollPositionsRemainClampedForExtremeDeltas() {
+        ClickGuiState s = new ClickGuiState();
+        s.scrollModulesBy(Integer.MAX_VALUE, Integer.MAX_VALUE);
+        assertEquals(Integer.MAX_VALUE, s.scrollModules());
+        s.scrollModulesBy(1, Integer.MAX_VALUE);
+        assertEquals(Integer.MAX_VALUE, s.scrollModules());
+        s.scrollModulesBy(Integer.MIN_VALUE, Integer.MAX_VALUE);
+        assertEquals(0, s.scrollModules());
+
+        s.scrollSettingsBy(Integer.MAX_VALUE, Integer.MAX_VALUE);
+        assertEquals(Integer.MAX_VALUE, s.scrollSettings());
+        s.scrollSettingsBy(Integer.MIN_VALUE, Integer.MAX_VALUE);
+        assertEquals(0, s.scrollSettings());
+    }
+
+    @Test
     void moduleSelectionAndCycling() {
         List<AacModule> all = sampleModules();
         ClickGuiState s = new ClickGuiState();
@@ -194,6 +210,25 @@ class ClickGuiStateTest {
         assertEquals(Arrays.asList("mode"), ids(s.visibleSettingsWindow(module, -5, 1)));
         assertEquals(Arrays.asList("range"), ids(s.visibleSettingsWindow(module, 50, 1)));
         assertTrue(s.visibleSettingsWindow(module, 0, 0).isEmpty());
+        assertEquals(Arrays.asList("mode", "range"),
+                ids(s.visibleSettingsWindow(module, 0, Integer.MAX_VALUE)));
+        assertEquals(Arrays.asList("mode", "range"),
+                ids(s.visibleSettingsWindow(module, Integer.MAX_VALUE, Integer.MAX_VALUE)));
+    }
+
+    @Test
+    void cyclingHandlesExtremeDeltasWithoutOverflow() {
+        List<AacModule> all = sampleModules();
+        ClickGuiState s = new ClickGuiState();
+        s.selectModule("aim_assist");
+        assertEquals("fullbright", s.cycleModule(all, Integer.MAX_VALUE).id());
+        assertEquals("fullbright", s.cycleModule(all, Integer.MIN_VALUE).id());
+
+        s.selectCategory(Category.COMBAT);
+        s.cycleCategory(Integer.MAX_VALUE);
+        assertEquals(Category.MOVEMENT, s.selectedCategory());
+        s.cycleCategory(Integer.MIN_VALUE);
+        assertEquals(Category.HUD, s.selectedCategory());
     }
 
     private static List<String> ids(List<Setting> settings) {

@@ -47,7 +47,7 @@ public final class ClickGuiState {
         List<Category> all = Category.ordered();
         int idx = all.indexOf(selectedCategory);
         int n = all.size();
-        selectCategory(all.get(((idx + delta) % n + n) % n));
+        selectCategory(all.get(wrapIndex((long) idx + delta, n)));
     }
 
     public String search() { return search; }
@@ -66,12 +66,12 @@ public final class ClickGuiState {
 
     public int scrollModules() { return scrollModules; }
     public void scrollModulesBy(int delta, int max) {
-        scrollModules = clamp(scrollModules + delta, 0, Math.max(0, max));
+        scrollModules = clamp((long) scrollModules + delta, 0, Math.max(0, max));
     }
 
     public int scrollSettings() { return scrollSettings; }
     public void scrollSettingsBy(int delta, int max) {
-        scrollSettings = clamp(scrollSettings + delta, 0, Math.max(0, max));
+        scrollSettings = clamp((long) scrollSettings + delta, 0, Math.max(0, max));
     }
 
     /**
@@ -112,7 +112,7 @@ public final class ClickGuiState {
         List<Setting> all = visibleSettings(module, 0);
         int size = Math.max(0, limit);
         int start = clamp(first, 0, Math.max(0, all.size() - size));
-        int end = Math.min(all.size(), start + size);
+        int end = start + Math.min(size, all.size() - start);
         return new ArrayList<>(all.subList(start, end));
     }
 
@@ -130,7 +130,7 @@ public final class ClickGuiState {
         if (list == null || list.isEmpty()) return null;
         int idx = selectedIndex(list);
         int n = list.size();
-        int next = idx < 0 ? (delta >= 0 ? 0 : n - 1) : ((idx + delta) % n + n) % n;
+        int next = idx < 0 ? (delta >= 0 ? 0 : n - 1) : wrapIndex((long) idx + delta, n);
         AacModule m = list.get(next);
         selectModule(m.id());
         return m;
@@ -138,5 +138,13 @@ public final class ClickGuiState {
 
     private static int clamp(int v, int lo, int hi) {
         return v < lo ? lo : (v > hi ? hi : v);
+    }
+
+    private static int clamp(long v, int lo, int hi) {
+        return v < lo ? lo : (v > hi ? hi : (int) v);
+    }
+
+    private static int wrapIndex(long value, int size) {
+        return (int) ((value % size + size) % size);
     }
 }

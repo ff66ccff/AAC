@@ -358,9 +358,8 @@ public final class ClickGuiView {
                 y += row + gap;
             }
             if (shown < count) {
-                String more = (start > 0 ? "-" + start + "  " : "")
-                        + "+" + (count - start - shown) + " " + tr("gui.more", "more");
-                center(g, more, x, bottom - note / 2, w, note, true, LILAC);
+                String page = (start + 1) + "-" + (start + shown) + " / " + count;
+                center(g, page, x, bottom - note / 2, w, note, true, LILAC);
             }
         }
 
