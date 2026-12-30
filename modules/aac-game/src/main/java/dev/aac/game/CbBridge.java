@@ -220,6 +220,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private final SilentRotationPacket silentRotation = new SilentRotationPacket();
     private final PacketBurstQueue silentAuraBurst = new PacketBurstQueue();
     private final PacketBurstQueue autoBlockBurst = new PacketBurstQueue();
+    private final AttackIntervalGate silentAttackGate = new AttackIntervalGate();
+    private final AutoBlockPulseState autoBlockPulses = new AutoBlockPulseState();
     private boolean silentRotationBound;
     // Reach getMouseOver override helpers.
     private boolean rayBound;
@@ -1373,9 +1375,23 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             autoBlockBurst.tick(null);
         } catch (Throwable ignored) {
         }
+        autoBlockPulses.arm(tickCount(), interact);
     }
 
     private void tickAutoBlockState(AutoBlockModule ab) {
+        if (ab == null || !(ab.isInteractMode() || ab.isDualMode())) {
+            autoBlockPulses.reset();
+        } else if (autoBlockPulses.due(tickCount())) {
+            autoBlockPulses.consume(tickCount());
+            try {
+                autoBlockBurst.clear();
+                autoBlockBurst.enqueueAction(new PacketBurstQueue.Action() {
+                    @Override public void run() { swing(); }
+                });
+                autoBlockBurst.tick(null);
+            } catch (Throwable ignored) {
+            }
+        }
         if (autoBlockSwappedSlot < 0) return;
         if (ab != null && tickCount() <= autoBlockSwapUntilTick) return;
         try {
@@ -2214,7 +2230,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
 
     private void applySilentAura() {
         SilentAuraModule aura = enabled("silent_aura", SilentAuraModule.class);
-        if (aura == null || !gameplayActive()) return;
+        if (aura == null) {
+            silentAttackGate.reset();
+            return;
+        }
+        if (!gameplayActive()) return;
         Object self = player();
         Object world = mcField(fWorld);
         if (self == null || world == null) return;
@@ -2280,6 +2300,9 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (!aura.shouldAttack(best.name, best.x, best.y, best.z, best.health, best.player,
                     ex, ey, ez, yaw(), pitch(), this)) return;
+            long attackTick = tickCount();
+            if (!silentAttackGate.ready(attackTick)) return;
+            silentAttackGate.accept(attackTick, aura.attackDelayTicks());
             Object controller = fController == null ? null : fController.get(minecraft);
             if (controller == null) return;
             Object look = null;

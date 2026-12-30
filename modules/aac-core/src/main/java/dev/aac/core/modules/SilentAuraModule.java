@@ -162,6 +162,11 @@ public final class SilentAuraModule extends AacModule {
         return rotation.asMode() == 0;
     }
 
+    /** Returns the configured minimum attack interval in ticks. */
+    public int attackDelayTicks() {
+        return delay.asInt();
+    }
+
     /** Returns true when invisible targets remain eligible for attack selection. */
     public boolean aimsInvisible() {
         return aimInvisible.asBool();

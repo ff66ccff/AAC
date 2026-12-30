@@ -11,7 +11,7 @@ AAC 已有较完整的人性化基础设施（`AimNoise`、`ClickTiming`、`Rota
 | --- | --- | --- | --- | --- |
 | P0 | 鼠标灵敏度 / GCD 对齐 | `RotationUtils.fixSensitivity` 把每次 yaw/pitch 增量量化到 `mouseSensitivity` 对应的最小步长，并可加 jitter | 已接入 `RotationUtil.fixYaw/fixPitch`；`GameApi.mouseSensitivity()` 由 Vanilla/CB 桥读取 GameSettings；用于 AimAssist 与 SilentAura 可见旋转 | 已对齐基础量化；仍缺 RavenXD 的随机 jitter 步进 |
 | P0 | Reach | `ReachModule` 重写 `getMouseOver`/`rayTrace(min,max)`，按 `weaponOnly`/`movingOnly`/`sprintOnly`/`hitThroughBlocks` 扩展准星并随机采样距离 | 已补 Vanilla/Forge/Lunar/CB `getMouseOver` BEFORE_RETURN 钩子、`ReachTrace` 实体射线与 `objectMouseOver`/`pointedEntity` 覆写；`rayReach` 接入 min/max、概率、移动/冲刺/仅武器门控，保留 `canReach` 自动点击门控 | 已对齐核心射线扩展；仍缺 `getCollisionBorderSize` 动态值与物品展示框等非 Living 目标细节 |
-| P0 | KillAura / SilentAura | RavenXD KillAura 1482 行：静默旋转、瞄准点选择、命中概率/延迟、自动格挡、发包顺序、随机化 | 已补目标预过滤、随机步进/抖动/灵敏度量化、AutoBlock 联动、swing→attack 顺序；新增 `PacketBurstQueue` 保证 SilentAura C05→C02 同 tick 有序队列；AutoBlock `LEGIT/STATIC/INTERACT/SWAP/DUAL` 使用队列执行 swap→rightClick→swing 并维护 10 tick 槽位恢复状态 | 核心队列与状态机已对齐；仍缺更复杂的攻击间隔/连续交互多包节奏 |
+| P0 | KillAura / SilentAura | RavenXD KillAura 1482 行：静默旋转、瞄准点选择、命中概率/延迟、自动格挡、目标过滤、发包顺序、随机化 | 已补目标预过滤、随机步进/抖动/灵敏度量化、AutoBlock 联动、swing→attack 顺序；`PacketBurstQueue` 保证 C05→C02 同 tick 顺序；新增 `AttackIntervalGate` 在配置 delay 上偶发 +1 tick 抖动；AutoBlock `LEGIT/STATIC/INTERACT/SWAP/DUAL` 使用队列执行 swap→rightClick→swing，`AutoBlockPulseState` 控制 INTERACT/DUAL 间隔挥臂脉冲与 10 tick 槽位恢复 | 离线隐蔽节奏已完整；仍缺真实服务端多包攻击间隔与 AutoBlock 交互 C02 包细节 |
 | P1 | AutoClicker 长周期节奏 | RavenXD 增加 0.7-2.2s 慢速阶段（80% 概率、1.1-1.25x 慢化）与 50-90ms 额外延迟（75% 概率），并随机 min/max CPS | 已加入 HUMAN+burst 模式的 0.7-2.2s 慢速相位与 50-90ms 额外延迟段；保留 LINEAR 模式的确定性 | 已对齐长周期波形 |
 | P1 | Velocity | RavenXD 17 种模式（Normal/Standard/Jump/AAC5/AACZero/Buffer/Cancel/Reverse/Intave/Matrix/...），支持包级取消、buffer、jump、reverse、boost | 已补 CANCEL/REVERSE/JUMP 模式与 Vanilla `only_while_targeting` 门控；仍缺包级 Buffer/AACZero/Intave/Matrix 等 | 部分对齐 |
 | P1 | WTap | RavenXD 支持 `silent` 模式（拦截 `C0BPacketEntityAction.START_SPRINTING`）与复位延迟、之间延迟、chance | 已新增 `SILENT` 模式（复用 mode 设置，保持 435 setting ID 不变）；`WtapSilentPacket` 在 `NetworkManager.sendPacket` 入口将客户端首个 START_SPRINTING 重写为 STOP_SPRINTING，并清/恢复 `EntityPlayerSP.serverSprintState` 让下一 tick 自然重发 START_SPRINTING；客户端保持疾跑不闪烁；复位延迟/between-reset/概率门控沿用既有逻辑；CB 映射新增 `C0BPacketEntityAction` 与 `serverSprintState` | 已对齐 silent 包级重置；仍缺 `players_only`/`disable_while_chasing` 目标过滤接线 |
@@ -31,7 +31,7 @@ AAC 已有较完整的人性化基础设施（`AimNoise`、`ClickTiming`、`Rota
 - `ReachModule`（AAC）：只有 `canReach` 判定；`through_walls`/`weapon_only` 等条件只被 bridge 用于门控自动点击。RavenXD 是真正扩展射线并随机 min/max 距离。
 - `VelocityModule`（AAC）：仅缩放 motion，不支持包级模式；CB/Vanilla 目前基于 hurtTime 增长触发。本次修复 Vanilla `only_while_targeting` 缺失检查。
 - `WTapModule`：已有 chance/delay/reset_delay/delay_between_reset/playersOnly/disableWhileChasing；本轮以 `SILENT` 模式补齐 RavenXD 静默 sprint 包重写，`players_only`/`disable_while_chasing` 仍未接入桥接目标判断。
-- `HitSelectModule`/`JumpResetModule`/`AutoBlockModule`：AutoBlock mode 扩展为 `LEGIT/STATIC/INTERACT/SWAP/DUAL`；SWAP 自动切剑槽、INTERACT/DUAL 追加挥臂、DUAL 允许按住右键触发；其余包级交互仍可继续深化。
+- `HitSelectModule`/`JumpResetModule`/`AutoBlockModule`：AutoBlock 已有多模式队列、脉冲节奏与槽位恢复；交互 C02 包化仍待继续。
 
 ### Movement
 - `SprintModule`/`NoSlowModule`/`StrafeModule`/`SafeWalkModule`：AAC 核心判定较完整；NoSlow 已写入 `slow_amount` 并提供 NCP/INTERACT 包路径；SilentAura 已补随机步进与自动格挡联动但静默服务端旋转仍待加强。

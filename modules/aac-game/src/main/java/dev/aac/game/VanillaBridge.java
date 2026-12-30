@@ -224,6 +224,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private final SilentRotationPacket silentRotation = new SilentRotationPacket();
     private final PacketBurstQueue silentAuraBurst = new PacketBurstQueue();
     private final PacketBurstQueue autoBlockBurst = new PacketBurstQueue();
+    private final AttackIntervalGate silentAttackGate = new AttackIntervalGate();
+    private final AutoBlockPulseState autoBlockPulses = new AutoBlockPulseState();
     private boolean silentRotationBound;
     private Constructor<?> ctVec3, ctEntityHit;
     private Method mCanBeCollidedWith;
@@ -1022,7 +1024,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
 
     private void applySilentAura() {
         SilentAuraModule aura = enabled(RootState.get().modules().get("silent_aura"), SilentAuraModule.class);
-        if (aura == null || mAttackEntity == null || !gameplayActive()) return;
+        if (aura == null) {
+            silentAttackGate.reset();
+            return;
+        }
+        if (mAttackEntity == null || !gameplayActive()) return;
         try {
             ensureExtras();
             Object self = player();
@@ -1103,6 +1109,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (!aura.shouldAttack(best.name, best.x, best.y, best.z, best.health, best.player,
                     ex, ey, ez, yaw(), pitch(), this)) return;
+            long attackTick = tickCount();
+            if (!silentAttackGate.ready(attackTick)) return;
+            silentAttackGate.accept(attackTick, aura.attackDelayTicks());
             Object look = null;
             if (aura.rotationSilent()) {
                 float[] rot = aura.aimRotation(best.x, best.y, best.z, ex, ey, ez, yaw(), pitch(), this);
@@ -1824,9 +1833,23 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             autoBlockBurst.tick(null);
         } catch (Throwable ignored) {
         }
+        autoBlockPulses.arm(tickCount(), interact);
     }
 
     private void tickAutoBlockState(AutoBlockModule ab) {
+        if (ab == null || !(ab.isInteractMode() || ab.isDualMode())) {
+            autoBlockPulses.reset();
+        } else if (autoBlockPulses.due(tickCount())) {
+            autoBlockPulses.consume(tickCount());
+            try {
+                autoBlockBurst.clear();
+                autoBlockBurst.enqueueAction(new PacketBurstQueue.Action() {
+                    @Override public void run() { swing(); }
+                });
+                autoBlockBurst.tick(null);
+            } catch (Throwable ignored) {
+            }
+        }
         if (autoBlockSwappedSlot < 0) return;
         if (ab != null && tickCount() <= autoBlockSwapUntilTick) return;
         try {

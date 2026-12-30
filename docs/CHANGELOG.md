@@ -5,6 +5,12 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 深化 SilentAura/AutoBlock 攻击间隔与连续交互节奏
+
+- **SilentAura 攻击间隔**：新增 `AttackIntervalGate`，在模块 delay 基础上以 35% 概率追加 1 tick 抖动，避免完全周期化攻击；Vanilla/CB 的 `shouldAttack` 通过后在队列发送前应用该门控。
+- **AutoBlock 连续交互**：新增 `AutoBlockPulseState`，INTERACT/DUAL 激活后安排 3 次、间隔 2 tick 的挥臂脉冲；`tickAutoBlockState` 在到期时通过 `PacketBurstQueue` 执行 `swing()`，模块不在交互模式/失效时清理状态；SWAP 槽位恢复逻辑保留。
+- **测试**：新增 `AttackIntervalGateTest`（基础 delay/抖动/重置）与 `AutoBlockPulseStateTest`（脉冲节奏/失效清理）；全模块测试、映射校验、`check_all.py`、打包通过。
+
 ## 2026-12-30 补齐 MLG 90° 非前进分支与 SilentAura/AutoBlock 多包队列
 
 - **MLG**：`MLGModule.nextAimPitch(boolean straightForward)` 增加 RavenXD 非前进分支：LEGIT + `silent_aim` 且非直线前进时返回 90°；直线前进时保持 81–84° 随机；STATIC 仍固定 `aim_pitch`。Vanilla/CB 传入 `forwardKeyDown && !backKeyDown`。
