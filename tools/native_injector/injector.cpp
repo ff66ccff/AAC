@@ -117,8 +117,14 @@ int wmain(int argc, wchar_t** argv) {
         CloseHandle(proc);
         return 4;
     }
-    HMODULE kernel32 = GetModuleHandleA("kernel32.dll");
-    FARPROC loadLibrary = GetProcAddress(kernel32, "LoadLibraryW");
+    HMODULE kernel32 = GetModuleHandleW(L"kernel32.dll");
+    FARPROC loadLibrary = kernel32 == nullptr ? nullptr : GetProcAddress(kernel32, "LoadLibraryW");
+    if (loadLibrary == nullptr) {
+        fprintf(stderr, "error: LoadLibraryW is unavailable in kernel32.dll\n");
+        VirtualFreeEx(proc, remote, 0, MEM_RELEASE);
+        CloseHandle(proc);
+        return 5;
+    }
     HANDLE thread = CreateRemoteThread(proc, nullptr, 0,
         reinterpret_cast<LPTHREAD_START_ROUTINE>(loadLibrary), remote, 0, nullptr);
     if (thread == nullptr) {
@@ -128,34 +134,55 @@ int wmain(int argc, wchar_t** argv) {
         return 5;
     }
     DWORD wait = WaitForSingleObject(thread, 30000);
+    DWORD waitError = wait == WAIT_FAILED ? GetLastError() : ERROR_SUCCESS;
     DWORD moduleBase = 0;
-    GetExitCodeThread(thread, &moduleBase);
+    BOOL gotExitCode = wait == WAIT_OBJECT_0 && GetExitCodeThread(thread, &moduleBase);
     CloseHandle(thread);
-    VirtualFreeEx(proc, remote, 0, MEM_RELEASE);
+    // A timed-out loader thread may still be reading this path. The target owns
+    // the allocation until it exits, so only release it after confirmed completion.
+    if (wait == WAIT_OBJECT_0) VirtualFreeEx(proc, remote, 0, MEM_RELEASE);
+    DWORD processWait = WaitForSingleObject(proc, 0);
     CloseHandle(proc);
-    if (wait != WAIT_OBJECT_0 || moduleBase == 0) {
+    if (processWait == WAIT_OBJECT_0) {
+        fprintf(stderr, "error: target process exited while loading the helper\n");
+        return 6;
+    }
+    if (wait != WAIT_OBJECT_0 || !gotExitCode || moduleBase == 0) {
         fprintf(stderr, "error: LoadLibraryW remote thread failed (wait=%lu module=%lu err=%lu)\n",
-                (unsigned long)wait, (unsigned long)moduleBase, (unsigned long)GetLastError());
+                (unsigned long)wait, (unsigned long)moduleBase,
+                (unsigned long)(waitError != ERROR_SUCCESS ? waitError : GetLastError()));
         return 6;
     }
     printf("helper loaded (module=0x%lx); waiting for worker...\n", (unsigned long)moduleBase);
     // The helper worker runs asynchronously; wait until it reports "done" or times out.
     std::string content;
-    bool done = false;
+    bool terminal = false;
+    bool targetExited = false;
+    HANDLE target = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)pid);
     for (int i = 0; i < 100; i++) {
-        Sleep(200);
+        if (target != nullptr && WaitForSingleObject(target, 200) == WAIT_OBJECT_0) {
+            targetExited = true;
+            break;
+        }
+        if (target == nullptr) Sleep(200);
         content = readFile(logPath);
-        if (content.find("done") != std::string::npos) {
-            done = true;
+        if (content.find("result=OK") != std::string::npos ||
+                content.find("result=FAIL") != std::string::npos) {
+            terminal = true;
             break;
         }
     }
+    if (target != nullptr) CloseHandle(target);
     fputs(content.c_str(), stdout);
-    if (!done) {
+    if (targetExited) {
+        fprintf(stderr, "error: target process exited before helper completion\n");
+        return 7;
+    }
+    if (!terminal) {
         fprintf(stderr, "error: helper worker did not report completion\n");
         return 7;
     }
-    if (content.find("ERROR") != std::string::npos) {
+    if (content.find("result=OK") == std::string::npos || content.find("ERROR") != std::string::npos) {
         return 8;
     }
     return 0;

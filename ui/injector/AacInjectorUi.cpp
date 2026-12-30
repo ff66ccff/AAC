@@ -30,8 +30,9 @@ namespace {
 const wchar_t* kAppTitle = L"AAC Injector \u00b7 Aether Assist Client";
 const UINT WM_APP_INJECT_DONE = WM_APP + 1;
 const UINT_PTR kTimer = 1;
-const int kTimerIntervalMs = 33;      // ~30 FPS for smooth progress easing & subtle shimmer
-const int kRefreshEveryTicks = 45;    // ~1.5s automatic process list refresh
+const int kTimerIntervalMs = 33;      // ~30 FPS while progress is animating
+const int kIdleTimerIntervalMs = 1500;
+const int kErrorTimerIntervalMs = 250;
 const int kSuccessOverlayDuration = 68; // ~2.2s success transition overlay
 
 struct ClientInfo {
@@ -355,19 +356,33 @@ InjectOutcome injectInto(DWORD pid, const std::wstring& dllPath, const std::wstr
         return outcome;
     }
     DWORD wait = WaitForSingleObject(thread, 30000);
+    DWORD waitError = wait == WAIT_FAILED ? GetLastError() : ERROR_SUCCESS;
     DWORD moduleBase = 0;
-    GetExitCodeThread(thread, &moduleBase);
+    BOOL gotExitCode = wait == WAIT_OBJECT_0 && GetExitCodeThread(thread, &moduleBase);
     CloseHandle(thread);
-    VirtualFreeEx(proc, remote, 0, MEM_RELEASE);
-    CloseHandle(proc);
-    if (wait != WAIT_OBJECT_0 || moduleBase == 0) {
+    // Keep the path alive if the remote loader thread timed out. The target
+    // process will reclaim it when it exits.
+    if (wait == WAIT_OBJECT_0) VirtualFreeEx(proc, remote, 0, MEM_RELEASE);
+    if (WaitForSingleObject(proc, 0) == WAIT_OBJECT_0) {
+        CloseHandle(proc);
+        outcome.text = format(L"目标进程 (PID %lu) 在加载组件时已退出。", (unsigned long)pid);
+        return outcome;
+    }
+    if (wait != WAIT_OBJECT_0 || !gotExitCode || moduleBase == 0) {
+        CloseHandle(proc);
         outcome.text = format(L"加载注入组件失败（等待=%lu，模块=0x%lx，错误码 %lu）。",
-                              (unsigned long)wait, (unsigned long)moduleBase, (unsigned long)GetLastError());
+                              (unsigned long)wait, (unsigned long)moduleBase,
+                              (unsigned long)(waitError != ERROR_SUCCESS ? waitError : GetLastError()));
         return outcome;
     }
     std::wstring logText;
     bool done = false;
+    bool targetExited = false;
     for (int i = 0; i < 100; i++) {
+        if (WaitForSingleObject(proc, 0) == WAIT_OBJECT_0) {
+            targetExited = true;
+            break;
+        }
         Sleep(200);
         logText = readAllText(logPath, true);
         LONG nextStage = 2;
@@ -383,14 +398,19 @@ InjectOutcome injectInto(DWORD pid, const std::wstring& dllPath, const std::wstr
         if (nextStage > g_injectStage) {
             InterlockedExchange(&g_injectStage, nextStage);
         }
-        if (logText.find(L"done") != std::wstring::npos) {
+        if (logText.find(L"result=OK") != std::wstring::npos ||
+                logText.find(L"result=FAIL") != std::wstring::npos) {
             done = true;
             break;
         }
     }
-    outcome.ok = done && logText.find(L"ERROR") == std::wstring::npos;
+    CloseHandle(proc);
+    outcome.ok = done && logText.find(L"result=OK") != std::wstring::npos
+            && logText.find(L"ERROR") == std::wstring::npos;
     if (outcome.ok) {
         outcome.text = format(L"注入成功（PID %lu）。请回到游戏，按 Home 键打开功能菜单。", (unsigned long)pid);
+    } else if (targetExited) {
+        outcome.text = format(L"目标进程 (PID %lu) 在注入完成前已退出。", (unsigned long)pid);
     } else if (!done) {
         outcome.text = format(L"注入超时（PID %lu）。请确认已进入世界后重试；若仍失败请右键以管理员身份运行本程序。", (unsigned long)pid);
     } else {
@@ -1523,6 +1543,7 @@ static void startInject(HWND hwnd) {
     g_activeTargetName = g_clients[idx].name;
     g_statusKind = 0;
     g_statusText = format(L"正在注入 PID %lu …", (unsigned long)pid);
+    SetTimer(hwnd, kTimer, kTimerIntervalMs, nullptr);
     InjectJob* job = new InjectJob();
     job->hwnd = hwnd;
     job->pid = pid;
@@ -1539,6 +1560,7 @@ static void startInject(HWND hwnd) {
         g_attemptFailedName = g_activeTargetName;
         g_attemptShortCause = g_statusText;
         g_errorOverlay = true;
+        SetTimer(hwnd, kTimer, kErrorTimerIntervalMs, nullptr);
     } else {
         CloseHandle(thread);
     }
@@ -1557,7 +1579,10 @@ static void dismissOverlay(HWND hwnd) {
         changed = true;
         scanClients(false);
     }
-    if (changed) InvalidateRect(hwnd, nullptr, FALSE);
+    if (changed) {
+        SetTimer(hwnd, kTimer, kIdleTimerIntervalMs, nullptr);
+        InvalidateRect(hwnd, nullptr, FALSE);
+    }
 }
 
 // ----- Client cube badges -----
@@ -2453,7 +2478,7 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
     switch (msg) {
         case WM_CREATE: {
             g_statusText = infoStatusText();
-            SetTimer(hwnd, kTimer, kTimerIntervalMs, nullptr);
+            SetTimer(hwnd, kTimer, kIdleTimerIntervalMs, nullptr);
             scanClients(true);
             InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
@@ -2556,6 +2581,14 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
                 }
             }
             return 0;
+        case WM_SETFOCUS:
+            g_keyboardNav = true;
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        case WM_KILLFOCUS:
+            g_pressedAction = 0;
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
         case WM_SETCURSOR: {
             POINT p;
             GetCursorPos(&p);
@@ -2599,13 +2632,15 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
                     g_successOverlayTicks--;
                     if (g_successOverlayTicks <= 0) {
                         g_successOverlayTicks = 0;
+                        SetTimer(hwnd, kTimer, kIdleTimerIntervalMs, nullptr);
                         InvalidateRect(hwnd, nullptr, FALSE);
                     } else {
                         InvalidateRect(hwnd, nullptr, FALSE);
                     }
-                } else if (!g_errorOverlay && g_timerTicks % kRefreshEveryTicks == 0) {
-                    scanClients(false);
+                } else if (g_errorOverlay) {
                     InvalidateRect(hwnd, nullptr, FALSE);
+                } else {
+                    scanClients(false);
                 }
             }
             return 0;
@@ -2639,6 +2674,7 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
                     g_successOverlayTicks = 0;
                     g_errorOverlay = true;
                 }
+                SetTimer(hwnd, kTimer, g_statusKind == 1 ? kTimerIntervalMs : kErrorTimerIntervalMs, nullptr);
                 delete outcome;
             }
             scanClients(true);

@@ -200,7 +200,7 @@ HMODULE findJvmModule() {
 
 typedef jint(JNICALL* JNI_GetCreatedJavaVMs_t)(JavaVM**, jsize, jsize*);
 
-DWORD WINAPI worker(LPVOID) {
+DWORD runWorker() {
     InitializeCriticalSection(&g_logLock);
     g_baseDir = moduleDir(g_module);
     logf("helper loaded, pid=%lu", (unsigned long)GetCurrentProcessId());
@@ -417,8 +417,14 @@ DWORD WINAPI worker(LPVOID) {
     g_jvmti->Deallocate(reinterpret_cast<unsigned char*>(classes));
     env->DeleteLocalRef(loadedNames);
     if (attached) g_vm->DetachCurrentThread();
-    logf("done");
     return 0;
+}
+
+DWORD WINAPI worker(LPVOID) {
+    DWORD result = runWorker();
+    logf("result=%s code=%lu", result == 0 ? "OK" : "FAIL", (unsigned long)result);
+    logf("done");
+    return result;
 }
 
 }  // namespace
@@ -428,7 +434,8 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
         g_module = instance;
         DisableThreadLibraryCalls(instance);
         // Do as little as possible under the loader lock: initialization happens on the worker.
-        CreateThread(nullptr, 0, worker, nullptr, 0, nullptr);
+        HANDLE thread = CreateThread(nullptr, 0, worker, nullptr, 0, nullptr);
+        if (thread != nullptr) CloseHandle(thread);
     }
     return TRUE;
 }
