@@ -2191,6 +2191,22 @@ static void paintProgressBar(gp::Graphics& g, float x, float y, float w, float h
     if (fillW <= 0.5f) return;
     fillRoundTriGradient(g, x, y, fillW, h, h * 0.5f,
                          0xFF34D399, 0xFF67E8F9, 0xFFA78BFA, x, y, x + w, y, 0.5f);
+
+    // A soft travelling sheen makes ongoing progress feel active while keeping
+    // its fill width tied exactly to the displayed percentage.
+    if (pct < 100 && fillW > 24.0f) {
+        const float sheenW = 44.0f;
+        float travel = fmodf((float)g_phase * 1.35f, w + sheenW) - sheenW;
+        gp::GraphicsPath clip;
+        addRound(clip, x, y, fillW, h, h * 0.5f);
+        gp::GraphicsState state = g.Save();
+        g.SetClip(&clip, gp::CombineModeIntersect);
+        gp::LinearGradientBrush sheen(gp::PointF(x + travel, y), gp::PointF(x + travel + sheenW, y),
+                                      col(0x00FFFFFF), col(0x42FFFFFF));
+        sheen.SetWrapMode(gp::WrapModeTileFlipX);
+        g.FillRectangle(&sheen, x + travel, y, sheenW, h);
+        g.Restore(state);
+    }
 }
 
 static void drawOverlayBackdrop(gp::Graphics& g) {
