@@ -5,6 +5,12 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 接入 CB freecam / freelook / rearview 相机路径
+
+- **问题**：`CbBridge` 未实现相机实体与 `renderViewEntity` 切换，CB 上 `freecam`、`freelook`（及 `rearview`）无视觉效果。
+- **修复**：新增 CB 映射 `EntityOtherPlayerMP` 类、`Minecraft.renderViewEntity` 字段，以及 Entity 的 `prevPosX/Y/Z`、`prevRotationYaw/Pitch` 字段；`CbBridge` 绑定相机实体构造器与姿态字段，tick 及 worldRender 中调用 `updateCameraFeatures()`：支持 freecam 移动与按键冻结、freelook 视角累计与还原、rearview 偏移，并通过 `renderViewEntity` 安装相机、tick 开始时恢复玩家视图。
+- **测试**：新增 `CbBridgeCameraTest`，覆盖 freecam 相机姿态/renderViewEntity 切换与恢复、freelook 临时视角与玩家旋转还原；`verify_cb_mapping.py` 211 行（65 类 / 146 成员）通过；全模块测试与 `check_all.py` 通过；重新打包 `dist/AacInjector/`。
+
 ## 2026-12-30 接入 CB cape 纹理覆盖路径
 
 - **问题**：`CbBridge` 未接入 `cape` 模块，CB 上自定义披风/保留原披风/关闭恢复均无效果。

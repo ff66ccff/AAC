@@ -195,6 +195,13 @@ final class CbNames {
     final String fieldLocationCape;
     final String methodGetTextureManager;
     final String methodLoadTexture;
+    final String entityOtherPlayerClass;
+    final String fieldRenderViewEntity;
+    final String fieldPrevPosX;
+    final String fieldPrevPosY;
+    final String fieldPrevPosZ;
+    final String fieldPrevRotationYaw;
+    final String fieldPrevRotationPitch;
 
     // Chat display support (mapping rows IChatComponent, ChatComponentText and addChatMessage).
     static final String CHAT_COMPONENT_2026_11_0 = "IllIlIlIlllIIllllllIlllII";
@@ -383,6 +390,13 @@ final class CbNames {
         this.fieldLocationCape = v[175];
         this.methodGetTextureManager = v[176];
         this.methodLoadTexture = v[177];
+        this.entityOtherPlayerClass = v[178];
+        this.fieldRenderViewEntity = v[179];
+        this.fieldPrevPosX = v[180];
+        this.fieldPrevPosY = v[181];
+        this.fieldPrevPosZ = v[182];
+        this.fieldPrevRotationYaw = v[183];
+        this.fieldPrevRotationPitch = v[184];
     }
 
     static CbNames forMinecraftClass(String className) {
@@ -589,6 +603,13 @@ final class CbNames {
             "IlIIllIIIIlIlIllIlIIlIlll", // fieldLocationCape
             "IllIIlIlIlllIllIlIlllIlll", // methodGetTextureManager
             "IlIIIlIllIlIlIlIlIIIIIIll", // methodLoadTexture
+            "IlIIlIIllllllIIIIlllIIIlI", // entityOtherPlayerClass
+            "IllIllllIIIIIlIIlIllllllI", // fieldRenderViewEntity
+            "IllIllllllIIIlIlIllIlIIlI", // fieldPrevPosX
+            "IlIIIllIIIlllIllIlIIIIlIl", // fieldPrevPosY
+            "IlllIIIIIIlIIllIlllIIIIlI", // fieldPrevPosZ
+            "IlIlIllIIllIIlIllIIlIllII", // fieldPrevRotationYaw
+            "IlllIIIIllIIIIIlIllllIIII", // fieldPrevRotationPitch
     });
 
     /** CheatBreaker 1.8.9 build 2026.12.3. */
@@ -771,5 +792,12 @@ final class CbNames {
             "IlIllIIlIIIlIIIIIIIIllllI", // fieldLocationCape
             "IlIllIlllIIIlIIllIllllllI", // methodGetTextureManager
             "IlIIIllllIIlIlIllIllllIII", // methodLoadTexture
+            "IllIlIIlIIllIlIIIIlIIlIIl", // entityOtherPlayerClass
+            "IlIIlllIlllIlIIlIIIllIIIl", // fieldRenderViewEntity
+            "IllIIIIIIIlIlllllIlllllll", // fieldPrevPosX
+            "IllllIlIIIllIlIllIlllllIl", // fieldPrevPosY
+            "IlIlllIlllIIIIllIlIIlIIII", // fieldPrevPosZ
+            "IllllIllIIlIIlIIlllIIIIIl", // fieldPrevRotationYaw
+            "IlIllIIIlIlllIIlllIlIllIl", // fieldPrevRotationPitch
     });
 }

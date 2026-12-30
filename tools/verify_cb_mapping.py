@@ -232,6 +232,13 @@ ROLE_FIELD = {
     "locationCape": "fieldLocationCape",
     "getTextureManager": "methodGetTextureManager",
     "loadTexture": "methodLoadTexture",
+    "EntityOtherPlayerMP": "entityOtherPlayerClass",
+    "renderViewEntity": "fieldRenderViewEntity",
+    "prevPosX": "fieldPrevPosX",
+    "prevPosY": "fieldPrevPosY",
+    "prevPosZ": "fieldPrevPosZ",
+    "prevRotationYaw": "fieldPrevRotationYaw",
+    "prevRotationPitch": "fieldPrevRotationPitch",
 }
 
 

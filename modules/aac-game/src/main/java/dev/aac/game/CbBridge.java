@@ -43,6 +43,9 @@ import dev.aac.core.modules.ChatSpammerModule;
 import dev.aac.core.modules.ChestStealerModule;
 import dev.aac.core.modules.FakeLagModule;
 import dev.aac.core.modules.FastBreakModule;
+import dev.aac.core.modules.RearviewModule;
+import dev.aac.core.modules.FreeLookModule;
+import dev.aac.core.modules.FreeCamModule;
 import dev.aac.core.modules.FastPlaceModule;
 import dev.aac.core.modules.HitColorModule;
 import dev.aac.core.modules.HitSelectModule;
@@ -165,6 +168,16 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private final Map<String, Object> capeTextures = new LinkedHashMap<String, Object>();
     private final Map<String, CapeDownload> capeDownloads = new LinkedHashMap<String, CapeDownload>();
     private final Set<String> capeFailedUrls = new HashSet<String>();
+    private Field fRenderViewEntity, fPrevPosX, fPrevPosY, fPrevPosZ, fPrevRotationYaw, fPrevRotationPitch;
+    private Constructor<?> ctCameraEntity;
+    private boolean cameraEntityFailed;
+    private Object cameraEntity, cameraEntityWorld;
+    private boolean cameraViewInstalled;
+    private int cameraMode;
+    private boolean freeCamWasActive, freeLookWasActive, rearviewWasActive;
+    private double freeCamLastX, freeCamLastY, freeCamLastZ, freeCamPrevX, freeCamPrevY, freeCamPrevZ;
+    private float freeLookBaselineYaw, freeLookBaselinePitch, freeLookCumYaw, freeLookCumPitch;
+    private float freeLookViewYaw, freeLookViewPitch;
     private Method mHitPos, mStateAt, mBlock, mMaterial, mToolOptional, mSpeed, mHarvest;
     private Method mSpectator, mTeammate, mVisible;
     private Method mItemId, mFoodStats, mFoodLevel, mEffects, mEffectId;
@@ -284,6 +297,22 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         fSettings = field(mcClass, n.fieldSettings);
         if (fSettings != null) fGammaSetting = field(fSettings.getType(), n.fieldGammaSetting);
         fLeftClickCounter = field(mcClass, n.fieldLeftClickCounter);
+        fRenderViewEntity = field(mcClass, n.fieldRenderViewEntity);
+        Class<?> cameraClass = classFor(n.entityOtherPlayerClass);
+        if (cameraClass != null) {
+            for (Constructor<?> ctor : cameraClass.getDeclaredConstructors()) {
+                Class<?>[] params = ctor.getParameterTypes();
+                if (params.length == 2 && params[0].getName().contains("World")) {
+                    try { ctor.setAccessible(true); ctCameraEntity = ctor; break; } catch (Throwable ignored) { }
+                }
+            }
+        }
+        Class<?> cameraEntityClass = classFor(n.entityClass);
+        fPrevPosX = field(cameraEntityClass, n.fieldPrevPosX);
+        fPrevPosY = field(cameraEntityClass, n.fieldPrevPosY);
+        fPrevPosZ = field(cameraEntityClass, n.fieldPrevPosZ);
+        fPrevRotationYaw = field(cameraEntityClass, n.fieldPrevRotationYaw);
+        fPrevRotationPitch = field(cameraEntityClass, n.fieldPrevRotationPitch);
         fRightClickDelayTimer = field(mcClass, n.fieldRightClickDelayTimer);
         fTimer = field(mcClass, n.fieldTimer);
         if (fTimer != null) fTimerSpeed = field(fTimer.getType(), n.fieldTimerSpeed);
@@ -672,6 +701,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     public void tick(Object minecraft) {
         clientThread = Thread.currentThread();
         finishChams();
+        endCameraFrame();
+        updateCameraFeatures(false);
         applyFullbright();
         applyCape();
         blocks.nextTick();
@@ -1282,6 +1313,251 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             if (needle != null && haystack.contains(needle.toLowerCase(Locale.ROOT))) return true;
         }
         return false;
+    }
+
+    private Object currentRenderViewEntity() {
+        try {
+            return fRenderViewEntity == null ? null : fRenderViewEntity.get(minecraft);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private void setRenderViewEntity(Object entity) {
+        try {
+            if (fRenderViewEntity != null) fRenderViewEntity.set(minecraft, entity);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void endCameraFrame() {
+        if (!cameraViewInstalled) return;
+        cameraViewInstalled = false;
+        setRenderViewEntity(player());
+    }
+
+    private void deactivateCameraState() {
+        cameraMode = 0;
+        if (cameraViewInstalled) {
+            cameraViewInstalled = false;
+            setRenderViewEntity(player());
+        }
+    }
+
+    private Object localGameProfile() {
+        Object info = localPlayerInfo();
+        if (info == null) return null;
+        for (Field f : allFields(info.getClass())) {
+            if (f.getType().getName().equals("com.mojang.authlib.GameProfile")) {
+                try {
+                    f.setAccessible(true);
+                    Object value = f.get(info);
+                    if (value != null) return value;
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return null;
+    }
+
+    private Object ensureCameraEntity() {
+        Object world = mcField(fWorld);
+        Object player = player();
+        if (world == null || player == null || ctCameraEntity == null || cameraEntityFailed) return null;
+        if (cameraEntity != null && cameraEntityWorld == world) return cameraEntity;
+        try {
+            Object profile = localGameProfile();
+            if (profile == null) { cameraEntityFailed = true; return null; }
+            Object entity = ctCameraEntity.newInstance(world, profile);
+            cameraEntity = entity;
+            cameraEntityWorld = world;
+            return entity;
+        } catch (Throwable t) {
+            cameraEntityFailed = true;
+            warnOnce("camera entity", t);
+            return null;
+        }
+    }
+
+    private void setCameraPose(Object entity, double x, double y, double z,
+                               double prevX, double prevY, double prevZ,
+                               float yaw, float pitch, float prevYaw, float prevPitch) {
+        try {
+            if (fPosX != null) fPosX.setDouble(entity, x);
+            if (fPosY != null) fPosY.setDouble(entity, y);
+            if (fPosZ != null) fPosZ.setDouble(entity, z);
+            if (fPrevPosX != null) fPrevPosX.setDouble(entity, prevX);
+            if (fPrevPosY != null) fPrevPosY.setDouble(entity, prevY);
+            if (fPrevPosZ != null) fPrevPosZ.setDouble(entity, prevZ);
+            if (fYaw != null) fYaw.setFloat(entity, yaw);
+            if (fPitch != null) fPitch.setFloat(entity, pitch);
+            if (fPrevRotationYaw != null) fPrevRotationYaw.setFloat(entity, prevYaw);
+            if (fPrevRotationPitch != null) fPrevRotationPitch.setFloat(entity, prevPitch);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static float wrapDegrees(float angle) {
+        float wrapped = angle % 360.0f;
+        if (wrapped > 180.0f) wrapped -= 360.0f;
+        if (wrapped <= -180.0f) wrapped += 360.0f;
+        return wrapped;
+    }
+
+    private void resetPlayerView(float yaw, float pitch) {
+        setYaw(yaw);
+        setPitch(pitch);
+        try {
+            Object self = player();
+            if (self != null && fPrevRotationYaw != null && fPrevRotationPitch != null) {
+                fPrevRotationYaw.setFloat(self, yaw);
+                fPrevRotationPitch.setFloat(self, pitch);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void updateCameraFeatures(boolean frame) {
+        try {
+            if (!inWorld()) {
+                if (cameraMode != 0 || cameraViewInstalled) deactivateCameraState();
+                freeCamWasActive = freeLookWasActive = rearviewWasActive = false;
+                return;
+            }
+            Object player = player();
+            if (player == null) return;
+            FreeCamModule freeCam = enabled("freecam", FreeCamModule.class);
+            FreeLookModule freeLook = enabled("freelook", FreeLookModule.class);
+            RearviewModule rearview = enabled("rearview", RearviewModule.class);
+            boolean freeCamActive = freeCam != null && freeCam.isActive();
+            boolean freeLookActive = freeLook != null && freeLook.isActive();
+            boolean rearActive = rearview != null && rearview.isActive();
+            if (freeCamActive && freeCam.disableOnDamage() && playerHurtTime() > 0) {
+                freeCam.setEnabled(false);
+                freeCamActive = false;
+            }
+            if (rearActive && rearview.disableOnDamage() && playerHurtTime() > 0) {
+                rearview.setEnabled(false);
+                rearActive = false;
+            }
+            if (freeCamActive) {
+                if (!freeCamWasActive) {
+                    freeCamWasActive = true;
+                    double ex = playerX(), ey = playerY(), ez = playerZ();
+                    freeCam.setPosition(ex, ey, ez);
+                    freeCamLastX = freeCamPrevX = ex;
+                    freeCamLastY = freeCamPrevY = ey;
+                    freeCamLastZ = freeCamPrevZ = ez;
+                }
+                if (!frame && !OverlayRenderer.menuOpen) {
+                    double forward = (pressed(fForwardKey) ? 1.0 : 0.0) - (pressed(fBackKey) ? 1.0 : 0.0);
+                    double strafe = (pressed(fRightKey) ? 1.0 : 0.0) - (pressed(fLeftKey) ? 1.0 : 0.0);
+                    double vertical = (pressed(fJumpKey) ? 1.0 : 0.0) - (pressed(fSneakKey) ? 1.0 : 0.0);
+                    freeCamPrevX = freeCamLastX;
+                    freeCamPrevY = freeCamLastY;
+                    freeCamPrevZ = freeCamLastZ;
+                    freeCam.step(yaw(), forward, strafe, vertical);
+                    double[] pos = freeCam.position();
+                    freeCamLastX = pos[0];
+                    freeCamLastY = pos[1];
+                    freeCamLastZ = pos[2];
+                }
+                freezePlayerForFreeCam();
+            } else if (freeCamWasActive) {
+                freeCamWasActive = false;
+            }
+            if (freeLookActive) {
+                if (!freeLookWasActive) {
+                    freeLookWasActive = true;
+                    freeLookBaselineYaw = freeLook.savedYaw();
+                    freeLookBaselinePitch = freeLook.savedPitch();
+                    freeLookCumYaw = 0.0f;
+                    freeLookCumPitch = 0.0f;
+                    freeLookViewYaw = freeLookBaselineYaw;
+                    freeLookViewPitch = freeLookBaselinePitch;
+                    resetPlayerView(freeLookBaselineYaw, freeLookBaselinePitch);
+                }
+                if (frame) {
+                    float currentYaw = yaw();
+                    float currentPitch = pitch();
+                    float dy = wrapDegrees(currentYaw - freeLookBaselineYaw);
+                    float dp = currentPitch - freeLookBaselinePitch;
+                    if (Math.abs(dy) > 1.0e-4f || Math.abs(dp) > 1.0e-4f) {
+                        freeLookCumYaw += dy;
+                        freeLookCumPitch += dp;
+                    }
+                    float[] view = freeLook.onMouse(freeLookCumYaw, freeLookCumPitch, this);
+                    if (view != null && view.length >= 2) {
+                        freeLookViewYaw = view[0];
+                        freeLookViewPitch = view[1];
+                    }
+                    resetPlayerView(freeLookBaselineYaw, freeLookBaselinePitch);
+                }
+            } else if (freeLookWasActive) {
+                freeLookWasActive = false;
+                resetPlayerView(freeLookBaselineYaw, freeLookBaselinePitch);
+                freeLookCumYaw = freeLookCumPitch = 0.0f;
+            }
+            if (rearActive) rearviewWasActive = true;
+            else if (rearviewWasActive) rearviewWasActive = false;
+            int desired = 0;
+            if (freeCamActive) desired = 1;
+            else if (rearActive) desired = 2;
+            else if (freeLookActive) desired = 3;
+            if (desired == 0) {
+                deactivateCameraState();
+                return;
+            }
+            Object entity = ensureCameraEntity();
+            if (entity == null) {
+                deactivateCameraState();
+                return;
+            }
+            cameraMode = desired;
+            double x, y, z, prevX, prevY, prevZ;
+            float camYaw, camPitch, prevYawValue, prevPitchValue;
+            if (desired == 1) {
+                double[] pos = freeCam.position();
+                x = pos[0]; y = pos[1]; z = pos[2];
+                prevX = freeCamPrevX; prevY = freeCamPrevY; prevZ = freeCamPrevZ;
+                camYaw = yaw(); camPitch = pitch();
+                prevYawValue = camYaw; prevPitchValue = camPitch;
+            } else if (desired == 2) {
+                double[] offset = rearview.cameraOffset(yaw());
+                x = playerX() + offset[0];
+                y = playerY() + offset[1];
+                z = playerZ() + offset[2];
+                prevX = x; prevY = y; prevZ = z;
+                camYaw = rearview.cameraYaw(yaw());
+                camPitch = rearview.cameraPitch(pitch());
+                prevYawValue = camYaw; prevPitchValue = camPitch;
+            } else {
+                x = playerX(); y = playerY(); z = playerZ();
+                prevX = x; prevY = y; prevZ = z;
+                camYaw = freeLookViewYaw; camPitch = freeLookViewPitch;
+                prevYawValue = camYaw; prevPitchValue = camPitch;
+            }
+            setCameraPose(entity, x, y, z, prevX, prevY, prevZ, camYaw, camPitch, prevYawValue, prevPitchValue);
+            if (!frame) return;
+            if (!cameraViewInstalled || currentRenderViewEntity() != entity) {
+                setRenderViewEntity(entity);
+                cameraViewInstalled = true;
+            }
+        } catch (Throwable t) {
+            warnOnce("camera features", t);
+            deactivateCameraState();
+        }
+    }
+
+    private void freezePlayerForFreeCam() {
+        setKey(fForwardKey, false);
+        setKey(fBackKey, false);
+        setKey(fLeftKey, false);
+        setKey(fRightKey, false);
+        setKey(fJumpKey, false);
+        setKey(fSneakKey, false);
+        setKey(fAttackKey, false);
+        setKey(fUseKey, false);
     }
 
     /** Applies the Cape module's texture override to the local NetworkPlayerInfo entry. */
@@ -4025,6 +4301,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
 
     @Override
     public void onWorldRender(Object renderer) {
+        updateCameraFeatures(true);
         if (worldGlFailed.get()) return;
         try {
             dev.aac.core.state.ModuleManager modules = RootState.get().modules();

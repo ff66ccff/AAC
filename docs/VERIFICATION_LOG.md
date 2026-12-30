@@ -494,6 +494,16 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 CB freecam / freelook / rearview 相机路径接入
+
+| 项 | 结果 |
+| --- | --- |
+| 根因 | `CbBridge` 未接入相机实体与 `renderViewEntity`，CB 上 freecam/freelook/rearview 无视觉变化 |
+| 映射 | 新增 `EntityOtherPlayerMP`、`renderViewEntity`、`prevPosX/Y/Z`、`prevRotationYaw/Pitch` 映射 |
+| 实现 | `CbBridge` 绑定相机构造器与姿态字段；`updateCameraFeatures` 处理 freecam 移动/冻结、freelook 鼠标累计与玩家旋转还原、rearview 偏移；worldRender 安装相机视图、tick 恢复 |
+| 测试 | 新增 `CbBridgeCameraTest`；全模块 Gradle 测试 PASS；`verify_cb_mapping.py` PASS（211 行 / 65 类 / 146 成员）；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 官方 CB 进世界验证 freecam/freelook/rearview 视角、输入与恢复；其余四端实机与最终视觉验收仍待用户手动完成 |
+
 ## 2026-12-30 CB cape 模块路径接入
 
 | 项 | 结果 |
