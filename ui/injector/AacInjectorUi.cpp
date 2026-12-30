@@ -1298,7 +1298,7 @@ static bool retryMode() {
 }
 
 static float currentRowW() {
-    return (int)g_clients.size() > kMaxVisibleRows ? 452.0f : 468.0f;
+    return kListW;
 }
 
 static float currentRowH() {
@@ -1818,7 +1818,7 @@ static void paintHeroBrand(gp::Graphics& g) {
     const float markSize = 60.0f;
     const float markY = 30.0f;
     const float wordSize = 46.0f;
-    const float wordY = markY + 8.0f;
+    const float wordY = markY - 1.3f;
     const float spacing = 1.2f;
     const float gap = 14.0f;
     float wordW = measureSpacedWidth(g, L"AAC", wordSize, true, spacing, true);
@@ -1839,7 +1839,7 @@ static void paintSectionHeader(gp::Graphics& g) {
     // Title + running count pill (center y=176).
     const float cy = 176.0f;
     const std::wstring title = L"选择客户端";
-    const float titleX = kListX - 2.0f;
+    const float titleX = kListX;
     drawText(g, title, titleX, cy - 11.0f, 200.0f, 22.0f, 16.0f, 0xFFF2F7FF, true);
     float tw = measureTextWidth(g, title, 16.0f, true);
     std::wstring count = std::to_wstring(g_clients.size());
@@ -1943,6 +1943,7 @@ static void paintClientList(gp::Graphics& g) {
     float rowW = currentRowW();
     float rowH = currentRowH();
     float step = currentRowStep();
+    bool hasScroll = (int)g_clients.size() > kMaxVisibleRows;
     int visible = (int)g_clients.size() - g_listScroll;
     if (visible > kMaxVisibleRows) visible = kMaxVisibleRows;
     const float pillW = 78.0f, pillH = 26.0f;
@@ -1977,11 +1978,11 @@ static void paintClientList(gp::Graphics& g) {
         if (maxNameW < 40.0f) maxNameW = 40.0f;
         std::wstring visibleName = ellipsizeMiddle(g, c.name, maxNameW, 15.0f, true);
         if (hovered && visibleName != c.name) g_paintTooltip = c.name;
-        float nameY = y + (rowH >= 59.0f ? 10.0f : 8.0f);
+        float nameY = y + (rowH >= 59.0f ? 9.0f : 8.0f);
         drawText(g, visibleName, textX, nameY, maxNameW, 20.0f, 15.0f, 0xFFF2F7FF, true);
         wchar_t sub[128];
         swprintf(sub, 128, L"PID %lu  \u00b7  运行中", (unsigned long)c.pid);
-        float metaY = y + (rowH >= 59.0f ? 34.0f : 32.0f);
+        float metaY = y + (rowH >= 59.0f ? 33.0f : 32.0f);
         drawText(g, sub, textX, metaY, pillX - 14.0f - textX, 16.0f, 12.0f, 0xFFAABCD4, false);
 
         // State pill. Selection and latest failed attempt are kept separate from
@@ -1996,9 +1997,9 @@ static void paintClientList(gp::Graphics& g) {
         drawStatusPill(g, pillX, pillY, pillW, pillH, pillText, style, showCheck, false);
     }
 
-    // Neutral slim scrollbar in the 16 px gutter when more than four clients exist.
-    if ((int)g_clients.size() > kMaxVisibleRows) {
-        float trackX = 488.0f, trackW = 4.0f;
+    // Neutral slim scrollbar aligned to the list's right padding when over four clients.
+    if (hasScroll) {
+        float trackX = kListX + kListW - 6.0f, trackW = 3.0f;
         float trackY = kListY + 1.0f;
         float trackH = currentListH() - 2.0f;
         fillRound(g, trackX, trackY, trackW, trackH, 2.0f, 0xFF1B293F);
@@ -2028,7 +2029,7 @@ static void paintStatusStrip(gp::Graphics& g) {
         bool hover = (g_hoverAction == HIT_STRIP_DETAIL);
         fillRound(g, x, y, w, h, 10.0f, 0xFF261722);
         strokeRound(g, x, y, w, h, 10.0f, 1.0f, hover ? 0xFF8A3A4D : 0xFF5A2633);
-        drawAlertBadge(g, x + 19.0f, y + h * 0.5f, 9.0f, 0xFF4A1D2A, 0xFFFB7185, 1.7f);
+        drawAlertBadge(g, x + 31.0f, y + h * 0.5f, 9.0f, 0xFF4A1D2A, 0xFFFB7185, 1.7f);
 
         DWORD tpid = g_attemptFailedPid;
         std::wstring tname = g_attemptFailedName;
@@ -2045,8 +2046,8 @@ static void paintStatusStrip(gp::Graphics& g) {
         int tagColor = priorValid ? 0xFF74EBD0 : 0xFFFB9BAB;
         float tagSize = 12.0f;
         float tagW = measureTextWidth(g, tag, tagSize, false);
-        float tagX = x + w - 15.0f - tagW;
-        float textX = x + 36.0f;
+        float tagX = x + w - 14.0f - tagW;
+        float textX = x + 60.0f;
 
         // Line 1 (y+8..y+24): target identity + right-aligned state tag.
         std::wstring suffix = L"  \u00b7  PID " + std::to_wstring((unsigned long)tpid);
@@ -2071,7 +2072,7 @@ static void paintStatusStrip(gp::Graphics& g) {
         std::wstring cause = g_attemptShortCause;
         if (cause.empty()) cause = g_statusText;
         if (cause.empty()) cause = L"注入失败，请重试";
-        float causeMaxW = x + w - 15.0f - causeX;
+        float causeMaxW = x + w - 14.0f - causeX;
         std::wstring visCause = ellipsizeEnd(g, cause, causeMaxW, 12.0f, false);
         drawText(g, visCause, causeX, y + 24.0f, causeMaxW, 16.0f, 12.0f, 0xFFFFD6DC, false);
         return;
@@ -2083,9 +2084,9 @@ static void paintStatusStrip(gp::Graphics& g) {
     if (g_statusKind == 1) {
         fillRound(g, x, y, w, h, 9.0f, 0xFF0E241D);
         strokeRound(g, x, y, w, h, 9.0f, 1.0f, 0xFF1F6E4F);
-        drawCheckIcon(g, x + 17.0f, cy, 12.0f, 1.9f, 0xFF74EBD0);
+        drawCheckIcon(g, x + 31.0f, cy, 12.0f, 1.9f, 0xFF74EBD0);
         drawText(g, L"注入成功 \u00b7 已切回游戏，按 Home 打开功能菜单",
-                 x + 30.0f, y, w - 44.0f - 78.0f, h, 12.0f, 0xFF74EBD0, true);
+                 x + 60.0f, y, w - 60.0f - 88.0f, h, 12.0f, 0xFF74EBD0, true);
         if (sel >= 0 && sel < (int)g_clients.size()) {
             std::wstring pid = L"PID " + std::to_wstring((unsigned long)g_clients[sel].pid);
             drawText(g, pid, x + w - 88.0f, y, 74.0f, h, 12.0f, 0xFF6FC9A2, false, 2);
@@ -2096,22 +2097,22 @@ static void paintStatusStrip(gp::Graphics& g) {
         if (sel >= 0 && sel < (int)g_clients.size()) {
             const ClientInfo& c = g_clients[sel];
             bool injected = (c.status == L"已注入");
-            drawCircle(g, x + 14.5f, cy, 2.8f, 0xFF67E8F9);
+            drawCircle(g, x + 31.0f, cy, 2.8f, 0xFF67E8F9);
             const std::wstring hint = injected ? L"已注入 \u00b7 可重新注入" : L"双击或按 Enter 注入";
             float hintW = measureTextWidth(g, hint, 12.0f, false);
-            float hintX = x + w - 13.0f - hintW;
-            drawText(g, hint, hintX - 4.0f, y + 8.0f, hintW + 8.0f, 16.0f, 12.0f, 0xFFAABCD4, false, 2);
-            float textX = x + 25.0f;
+            drawText(g, hint, x + w - 14.0f - hintW - 8.0f, y + 8.0f, hintW + 8.0f, 16.0f,
+                     12.0f, 0xFFAABCD4, false, 2);
+            float textX = x + 60.0f;
             std::wstring suffix = L" \u00b7 PID " + std::to_wstring((unsigned long)c.pid);
             float suffixW = measureTextWidth(g, suffix, 12.0f, false);
-            float maxNameW = hintX - 14.0f - textX - suffixW;
+            float maxNameW = (x + w - 14.0f - hintW - 8.0f) - 12.0f - textX - suffixW;
             if (maxNameW < 40.0f) maxNameW = 40.0f;
             std::wstring visName = ellipsizeMiddle(g, c.name, maxNameW, 13.0f, true);
             float visNameW = measureTextWidth(g, visName, 13.0f, true);
             drawText(g, visName, textX, y + 7.0f, maxNameW, 18.0f, 13.0f, 0xFFF2F7FF, true);
             drawText(g, suffix, textX + visNameW, y + 7.0f, suffixW + 6.0f, 18.0f, 12.0f, 0xFFAABCD4, false);
         } else {
-            drawText(g, L"请选择一个客户端", x + 16.0f, y, w - 32.0f, h, 12.0f, 0xFFAABCD4, false);
+            drawText(g, L"请选择一个客户端", x + 60.0f, y, w - 74.0f, h, 12.0f, 0xFFAABCD4, false);
         }
     }
 }
