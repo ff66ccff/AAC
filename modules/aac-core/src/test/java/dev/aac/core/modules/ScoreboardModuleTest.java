@@ -19,7 +19,7 @@ class ScoreboardModuleTest {
         assertEquals("scoreboard", module.id());
         assertEquals(Category.HUD, module.category());
         assertEquals("NORMAL", module.setting("mode").asModeName());
-        assertEquals(Arrays.asList("NORMAL", "CLEAN"),
+        assertEquals(Arrays.asList("NORMAL", "CLEAN", "CUSTOM"),
                 Arrays.asList(module.setting("mode").modes()));
         assertFalse(module.setting("strip_colors").asBool());
         assertEquals(1.0, module.setting("scale").asNumber(), 0.000001);

@@ -15,8 +15,18 @@ public final class VelocityModule extends AacModule {
     private final Setting vertical = add(Setting.number("vertical", 100.0, 0.0, 100.0, 5.0));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
     private final Setting mode = add(Setting.mode("mode", MODE_LEGIT, "LEGIT", "STATIC"));
+    private final Setting onlyWhileHurt = add(Setting.bool("only_while_hurt", false));
+    private final Setting minHurtTime = add(Setting.number("min_hurt_time", 0.0, 0.0, 10.0, 1.0));
+    private final Setting maxHurtTime = add(Setting.number("max_hurt_time", 10.0, 0.0, 10.0, 1.0));
+    private final Setting onlyWhileMoving = add(Setting.bool("only_while_moving", false));
+    private final Setting disableWhileBack = add(Setting.bool("disable_while_back", false));
+    private final Setting onlyWhileTargeting = add(Setting.bool("only_while_targeting", false));
+    private final Setting jumpChance = add(Setting.number("jump_chance", 0.0, 0.0, 100.0, 5.0));
+    private final Setting jumpCooldown = add(Setting.number("jump_cooldown", 10.0, 0.0, 40.0, 1.0)
+            .visibleWhen(() -> this.jumpChance.asNumber() > 0.0));
 
     private Rng rng = new Rng();
+    private long lastJumpTick = Long.MIN_VALUE;
 
     @Override
     public Category category() {
@@ -40,7 +50,37 @@ public final class VelocityModule extends AacModule {
         if (!isEnabled() || game == null || !game.inWorld()) {
             return false;
         }
-        return rng.chance(chance.asNumber() / 100.0);
+        if (disableWhileBack.asBool() && game.backKeyDown()) {
+            return false;
+        }
+        if (onlyWhileMoving.asBool() && !game.forwardKeyDown() && !game.isSprinting()) {
+            return false;
+        }
+        int hurt = game.playerHurtTime();
+        if (onlyWhileHurt.asBool() && hurt <= 0) {
+            return false;
+        }
+        if (hurt < minHurtTime.asInt() || hurt > maxHurtTime.asInt()) {
+            return false;
+        }
+        if (!rng.chance(chance.asNumber() / 100.0)) {
+            return false;
+        }
+        if (jumpChance.asNumber() > 0.0) {
+            long tick = game.tickCount();
+            if (lastJumpTick == Long.MIN_VALUE || tick - lastJumpTick >= jumpCooldown.asInt()) {
+                if (rng.chance(jumpChance.asNumber() / 100.0)) {
+                    game.jump();
+                    lastJumpTick = tick;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Returns true when knockback reduction should only happen while targeting an enemy. */
+    public boolean isOnlyWhileTargeting() {
+        return onlyWhileTargeting.asBool();
     }
 
     /** Returns scaled motion as {@code {x, z, y}} without changing the input values. */
@@ -64,8 +104,14 @@ public final class VelocityModule extends AacModule {
     }
 
     @Override
+    public void onDisable() {
+        lastJumpTick = Long.MIN_VALUE;
+    }
+
+    @Override
     public void onWorldLeave(GameApi game) {
         rng = new Rng(System.nanoTime());
+        lastJumpTick = Long.MIN_VALUE;
     }
 
     private static double clamp(double value, double min, double max) {

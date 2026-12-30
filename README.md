@@ -30,7 +30,7 @@ AAC 是面向 Java 版 Minecraft 的跨版本热注入层，以 ghost client 风
 
 M0 工程骨架已完成。源码注册 **99 个内置模块**（含 `duel_info` 和新增的 `no_click_delay`），分为六类：战斗 18 个、移动 16 个、渲染 25 个、物品栏 14 个、世界 8 个、HUD 18 个。按[源码接线表](docs/WIRING_STATUS.md)去重，86 个模块至少在一种客户端有游戏入口，13 个仍待接线。开发版启动时注册的模块以 [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 为准。
 
-简体中文和英文语言文件各有 **441 个 i18n 键**，两份文件的键完全一致，涵盖全部 99 个模块的名称和说明，以及设置等界面文本。键名约定和校验方法见[本地化指南](docs/LOCALIZATION.md)。
+简体中文和英文语言文件各有 **740 个 i18n 键**，两份文件的键完全一致，涵盖全部 99 个模块的名称和说明，以及设置等界面文本。键名约定和校验方法见[本地化指南](docs/LOCALIZATION.md)。
 
 下表汇总 Minecraft 1.8.9 的冷启动（`premain`）和 JDK Attach API 历史记录。Vanilla 和 Forge + OptiFine 沿用[历史实测记录](docs/VERIFICATION_LOG.md#四客户端注入实测历史)，未记录日期。2026-12-29 的两次热 attach 均在未带 `-javaagent` 启动的进程上完成，时间为 UTC+8。
 
@@ -51,10 +51,10 @@ M0 工程骨架已完成。源码注册 **99 个内置模块**（含 `duel_info`
 
 - **世界渲染**　Vanilla、Forge 和 Lunar 的 [Xray](docs/RENDER_HOOKS.md) 已通过 `CoreBridge` 接入 `renderBlockCancel` 白名单判定。开关或设置变化后尚不会自动重建区块。Chams 在 [VanillaBridge](modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 的 `renderEntity` 入口着色，在 `renderEntityReturn` 正常返回时恢复 GL 状态。两者均待进世界实测。
 - **[ESP 与世界标记](docs/RENDER_HOOKS.md)**　上述三端已实现 Item/Storage ESP 的 2D 框、标签和连线。`renderWorldPass` 入口通过 `worldRender` 回调接入 `WorldGl`，绘制 Item/Storage ESP、Hitboxes 的 3D 包围框和 Trajectories 的预测轨迹。Bed Plates 在覆盖层投影 2D 床标签。已有 Hook 目标和投影等单测，实际画面、深度和坐标偏移待进世界验证。
-- **AntiBot**　启用后，`VanillaBridge.espTargets()` 会过滤判定为机器人的玩家。该过滤只作用于 ESP 目标列表，CB 未接入。
+- **AntiBot**　启用后，`VanillaBridge.espTargets()` 与 `CbBridge` ESP 都会过滤判定为机器人的玩家（CB 已接入 ticksExisted/玩家列表 ping/盔甲/UUID/onGround 事实）；实际过滤结果待实测。
 - **[网络包 Hook](docs/NETWORK_HOOKS.md)**　单参数 `sendPacket(Packet)` 先发出 `packetSend` 通知，再调用 `packetCancel`。Blink 和 FakeLag 共用最多容纳 512 个出站包的队列，成功入队后取消原发送，满足释放条件后按入队顺序重发。`packetReceive` 仅通知入站聊天处理。联机时序和重连行为待验证。
 - **[聊天命令](docs/COMMAND_HOOKS.md)**　Vanilla/OptiFine 和 Forge 的 OBF/SRG 入口支持 `.help`、`.toggle`、`.modules`、`.profile` 和 `.lang`。CB 日志确认聊天发送方法已插桩，本地命令拦截与普通聊天放行待实测。Lunar 暂无对应的 NAMED 入口。
-- **CheatBreaker**　桥接按构建查找世界、界面、游戏设置和五个动作键，盔甲与药水已接入 HUD。`keys=true/true` 只确认找到攻击键和前进键字段。实体列表内容和[准星目标信息](docs/CB_TARGET_FIELDS.md)仍需进世界核对。CB 缺少通用网络包与世界渲染回调，也未提供物品、容器及方块标记所需的数据。
+- **CheatBreaker**　桥接按构建查找世界、界面、游戏设置和五个动作键，盔甲、药水、聊天、背包动作、AntiBot、通用网络 Hook、方块/实体/世界渲染 Hook 与 Item/Storage/Projectiles/Scoreboard 数据源均已接入（174 行映射）；实体列表内容和[准星目标信息](docs/CB_TARGET_FIELDS.md)及实际画面/联机时序仍需进世界核对。
 
 [核心微基准](docs/BENCHMARKS.md)覆盖模块 tick、HUD 格式化和 ESP 方框投影，游戏帧时间仍需单独测量。[反作弊静态审计](docs/ANTICHEAT_CHECKLIST.md)已完成，统计线程名已改为 `Common-Cleaner`。[JAR 扫描记录](docs/ANTI_DETECTION_AUDIT.md#7-agent-jar-扫描结果2026-12-29)中剩余 7 条配置和诊断属性键命中，严格扫描返回 1。静态审计无法验证实际反作弊表现。Panic 全关、视角平滑和点击间隔抖动已实现。`aac.nolog` 可关闭文件日志，周期统计仍写入标准输出。
 
@@ -337,7 +337,7 @@ AAC (Aether Assist Client) is a modular enhancement layer for Minecraft: Java Ed
 
 The M0 foundation is complete. The source registers **99 built-in modules**, including `duel_info` and the new `no_click_delay`, across six categories (18 Combat, 16 Movement, 25 Render, 14 Inventory, 8 World, and 18 HUD). The [wiring review](docs/WIRING_STATUS.md) found game entry points for 86 modules on at least one client. The remaining 13 still need integration. See [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) for the development build registry.
 
-Each locale has **441 i18n keys**, including names and descriptions for all 99 modules and the remaining interface settings and text.
+Each locale has **740 i18n keys**, including names and descriptions for all 99 modules and the remaining interface settings and text.
 
 Four Minecraft 1.8.9 setups have historical records for cold start (`premain`) and JDK Attach API tests. Vanilla and Forge + OptiFine are covered by [undated historical records](docs/VERIFICATION_LOG.md#四客户端注入实测历史). Two hot-attach tests passed on December 29, 2026 (UTC+8).
 

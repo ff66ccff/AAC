@@ -11,7 +11,7 @@
 
 ## 旧档案和按键
 
-当前 `Modules.ids()` 列出 **99 个唯一模块 ID**。[英文](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json)和[简体中文](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)语言文件各有 **441 个顶层翻译键**，两份文件的键名集合一致。
+当前 `Modules.ids()` 列出 **99 个唯一模块 ID**。[英文](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json)和[简体中文](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)语言文件各有 **740 个顶层翻译键**，两份文件的键名集合一致。
 
 `profiles/<name>.json` 仍使用 `name` 和 `moduleState`。加载旧档案时，AAC 忽略未知的模块和设置 ID，按下表处理缺失项。
 
@@ -43,7 +43,7 @@
 当晚更新属性键和背包逻辑后，新版 JAR 仅复测了冷启动（`premain`），结果通过。两次测试均未进入世界，无法凭回调计数确认实际绘制效果。
 
 - **画面与目标信息**　CB 已能读取盔甲和药水数据。HUD、ClickGUI 和世界 3D 绘制效果，以及准星目标信息，仍需进入游戏世界验证。
-- **聊天**　聊天发送入口已插桩，尚未在游戏聊天栏验证本地命令的完整流程。CB 未接入 `packetSend`、`packetCancel` 和 `packetReceive` 回调。
+- **聊天**　聊天发送入口与 CB `chat()`/`sendChat()` 已接入，CB 已接入 `packetSend`、`packetCancel`、`packetReceive`、`chatReceive`；尚未在游戏聊天栏验证本地命令完整流程与实际显示。
 - **背包**　`auto_armor` 和 `armor_switch` 只处理玩家自己的物品栏，且依赖相关字段和方法成功绑定。每次检查最多执行一次 Shift + 左键单击。`refill` 尚未实现自动补货。
 
 ### CB 更新后的诊断

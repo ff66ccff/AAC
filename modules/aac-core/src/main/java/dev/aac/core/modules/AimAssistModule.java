@@ -47,6 +47,11 @@ public final class AimAssistModule extends AacModule {
     private final Setting reaction = add(Setting.number("reaction", 0.14, 0.0, 0.5, 0.01));
     private final Setting switchMargin = add(Setting.number("switch_margin", 1.0, 0, 10, 0.5));
     private final Setting stickyTicks = add(Setting.number("sticky_ticks", 8, 0, 100, 1));
+    private final Setting onlyWhileClicking = add(Setting.bool("only_while_clicking", false));
+    private final Setting throughWalls = add(Setting.bool("through_walls", false));
+    private final Setting aimInvisible = add(Setting.bool("aim_invisible", true));
+    private final Setting ignoreTeams = add(Setting.bool("ignore_teams", false));
+    private final Setting weaponOnly = add(Setting.bool("weapon_only", false));
 
     private final TargetSwitchModel switchModel = new TargetSwitchModel();
     private final AimSmoothingModel smoothingModel = new AimSmoothingModel();
@@ -122,9 +127,33 @@ public final class AimAssistModule extends AacModule {
         lastPitchError = 0.0;
     }
 
+    /** Returns true when target selection should ignore line-of-sight checks. */
+    public boolean aimsThroughWalls() {
+        return throughWalls.asBool();
+    }
+
+    /** Returns true when invisible targets remain eligible for aiming. */
+    public boolean aimsInvisible() {
+        return aimInvisible.asBool();
+    }
+
+    /** Returns true when teammates should be excluded from target selection. */
+    public boolean ignoresTeams() {
+        return ignoreTeams.asBool();
+    }
+
+    /** Returns true when aiming is restricted to weapon items. */
+    public boolean isWeaponOnly() {
+        return weaponOnly.asBool();
+    }
+
     @Override
     public void onTick(GameApi game) {
         if (!isEnabled()) return;
+        if (onlyWhileClicking.asBool() && !game.attackKeyDown()) {
+            path = null;
+            return;
+        }
         double[] target = game.inWorld() && provider != null ? provider.target(game) : null;
         if (target == null || target.length < 2 || Double.isNaN(target[0]) || Double.isNaN(target[1])) {
             clearTarget();

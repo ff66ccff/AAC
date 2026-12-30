@@ -64,6 +64,14 @@ int g_phase = 0;
 int g_timerTicks = 0;
 int g_statusKind = 0; // 0 info, 1 success, 2 error
 std::wstring g_statusText;
+bool g_attemptFailed = false;
+DWORD g_attemptFailedPid = 0;
+std::wstring g_attemptFailedName;
+std::wstring g_attemptShortCause;
+bool g_keyboardNav = false;
+float g_mouseX = -1.0f;
+float g_mouseY = -1.0f;
+std::wstring g_paintTooltip;
 volatile LONG g_injectStage = 0; // 0..5 updated from worker thread
 float g_visualProgress = 0.08f;
 int g_successOverlayTicks = 0;
@@ -72,6 +80,8 @@ std::wstring g_activeTargetName;
 float g_scale = 1.0f;
 ULONG_PTR g_gdiplusToken = 0;
 Gdiplus::FontFamily* g_fontFamily = nullptr;
+Gdiplus::FontFamily* g_fontFamilyLatin = nullptr;
+Gdiplus::FontFamily* g_fontFamilyLatinSemi = nullptr;
 
 std::wstring toLower(std::wstring s) {
     for (wchar_t& c : s) {
@@ -540,10 +550,31 @@ static void drawEllipseAura(gp::Graphics& g, float cx, float cy, float rx, float
     g.FillPath(&pgb, &path);
 }
 
+static bool hasCjk(wchar_t c) {
+    return (unsigned)c >= 0x2E80u;
+}
+
+static gp::Font makeUiFont(float size, bool bold, const std::wstring& text) {
+    bool cjk = false;
+    for (wchar_t c : text) {
+        if (hasCjk(c)) { cjk = true; break; }
+    }
+    if (!cjk && g_fontFamilyLatin != nullptr) {
+        if (bold) {
+            if (g_fontFamilyLatinSemi != nullptr) {
+                return gp::Font(g_fontFamilyLatinSemi, size, gp::FontStyleRegular, gp::UnitPixel);
+            }
+            return gp::Font(g_fontFamilyLatin, size, gp::FontStyleBold, gp::UnitPixel);
+        }
+        return gp::Font(g_fontFamilyLatin, size, gp::FontStyleRegular, gp::UnitPixel);
+    }
+    return gp::Font(g_fontFamily, size, bold ? gp::FontStyleBold : gp::FontStyleRegular, gp::UnitPixel);
+}
+
 static void drawText(gp::Graphics& g, const std::wstring& text, float x, float y, float w, float h,
                      float size, int argb, bool bold, int align) {
     if (text.empty() || w <= 0 || h <= 0) return;
-    gp::Font font(g_fontFamily, size, bold ? gp::FontStyleBold : gp::FontStyleRegular, gp::UnitPixel);
+    gp::Font font = makeUiFont(size, bold, text);
     gp::StringFormat fmt;
     fmt.SetAlignment(align == 1 ? gp::StringAlignmentCenter : (align == 2 ? gp::StringAlignmentFar : gp::StringAlignmentNear));
     fmt.SetLineAlignment(gp::StringAlignmentCenter);
@@ -561,7 +592,7 @@ static void drawText(gp::Graphics& g, const std::wstring& text, float x, float y
 static void drawTextWrapped(gp::Graphics& g, const std::wstring& text, float x, float y, float w, float h,
                             float size, int argb, bool bold, int align) {
     if (text.empty() || w <= 0 || h <= 0) return;
-    gp::Font font(g_fontFamily, size, bold ? gp::FontStyleBold : gp::FontStyleRegular, gp::UnitPixel);
+    gp::Font font = makeUiFont(size, bold, text);
     gp::StringFormat fmt;
     fmt.SetAlignment(align == 1 ? gp::StringAlignmentCenter : (align == 2 ? gp::StringAlignmentFar : gp::StringAlignmentNear));
     fmt.SetLineAlignment(gp::StringAlignmentCenter);
@@ -584,7 +615,7 @@ static void drawRing(gp::Graphics& g, float cx, float cy, float radius, float wi
 
 static float measureTextWidth(gp::Graphics& g, const std::wstring& text, float size, bool bold) {
     if (text.empty()) return 0.0f;
-    gp::Font font(g_fontFamily, size, bold ? gp::FontStyleBold : gp::FontStyleRegular, gp::UnitPixel);
+    gp::Font font = makeUiFont(size, bold, text);
     gp::RectF box(0.0f, 0.0f, 2400.0f, 200.0f);
     gp::RectF out(0.0f, 0.0f, 0.0f, 0.0f);
     gp::StringFormat fmt;
@@ -593,9 +624,101 @@ static float measureTextWidth(gp::Graphics& g, const std::wstring& text, float s
     return out.Width;
 }
 
-static float measureSpacedWidth(gp::Graphics& g, const std::wstring& text, float size, bool bold, float spacing) {
+// ----- Text layout helpers (middle/end ellipsis and token-safe wrapping) -----
+
+static std::wstring ellipsizeEnd(gp::Graphics& g, const std::wstring& text, float maxW, float size, bool bold) {
+    if (text.empty() || measureTextWidth(g, text, size, bold) <= maxW) return text;
+    const std::wstring ell = L"\u2026";
+    if (maxW <= 0.0f) return L"";
+    if (measureTextWidth(g, ell, size, bold) > maxW) return L"";
+    std::wstring best = ell;
+    for (size_t keep = 1; keep <= text.size(); keep++) {
+        std::wstring cand = text.substr(0, keep) + ell;
+        if (measureTextWidth(g, cand, size, bold) <= maxW) best = cand;
+        else break;
+    }
+    return best;
+}
+
+static std::wstring ellipsizeMiddle(gp::Graphics& g, const std::wstring& text, float maxW, float size, bool bold) {
+    if (text.empty() || measureTextWidth(g, text, size, bold) <= maxW) return text;
+    const std::wstring ell = L"\u2026";
+    if (maxW <= 0.0f) return L"";
+    if (measureTextWidth(g, ell, size, bold) > maxW) return L"";
+    std::wstring best = ell;
+    for (size_t keep = 1; keep < text.size(); keep++) {
+        size_t left = (keep + 1) / 2;
+        size_t right = keep - left;
+        std::wstring cand = text.substr(0, left) + ell + text.substr(text.size() - right);
+        if (measureTextWidth(g, cand, size, bold) <= maxW) best = cand;
+        else break;
+    }
+    return best;
+}
+
+static bool asciiWordChar(wchar_t c) {
+    return c > 0x20 && c < 0x7F;
+}
+
+// Greedy line wrapping that keeps ASCII tokens (aac-agent.jar, PIDs, paths) intact where possible.
+static std::vector<std::wstring> wrapTextLines(gp::Graphics& g, const std::wstring& text, float maxW,
+                                               float size, bool bold, int maxLines) {
+    std::vector<std::wstring> lines;
+    std::wstring cur;
+    auto flush = [&]() {
+        while (!cur.empty() && cur.back() == L' ') cur.pop_back();
+        if (!cur.empty()) { lines.push_back(cur); cur.clear(); }
+    };
+    auto addToken = [&](const std::wstring& tok) {
+        if (tok.empty()) return;
+        if (measureTextWidth(g, cur + tok, size, bold) <= maxW) {
+            cur += tok;
+            return;
+        }
+        if (!cur.empty()) {
+            flush();
+        }
+        if (measureTextWidth(g, tok, size, bold) <= maxW) {
+            cur = tok;
+            return;
+        }
+        // A single token wider than the line: fall back to per-character splitting.
+        for (wchar_t ch : tok) {
+            std::wstring one(1, ch);
+            if (!cur.empty() && measureTextWidth(g, cur + one, size, bold) > maxW) flush();
+            cur += one;
+        }
+    };
+    for (size_t i = 0; i < text.size();) {
+        wchar_t c = text[i];
+        if (c == L' ') { ++i; addToken(L" "); continue; }
+        if (asciiWordChar(c)) {
+            size_t j = i;
+            while (j < text.size() && asciiWordChar(text[j]) && text[j] != L' ') ++j;
+            addToken(text.substr(i, j - i));
+            i = j;
+        } else {
+            addToken(std::wstring(1, c));
+            ++i;
+        }
+    }
+    flush();
+    if (lines.empty()) lines.push_back(L"");
+    if ((int)lines.size() > maxLines) {
+        std::wstring tail = lines[maxLines - 1];
+        for (size_t i = (size_t)maxLines; i < lines.size(); i++) tail += lines[i];
+        lines.resize(maxLines);
+        lines[maxLines - 1] = ellipsizeEnd(g, tail, maxW, size, bold);
+    }
+    return lines;
+}
+
+static float measureSpacedWidth(gp::Graphics& g, const std::wstring& text, float size, bool bold, float spacing,
+                                bool forceCjk = false) {
     if (text.empty()) return 0.0f;
-    gp::Font font(g_fontFamily, size, bold ? gp::FontStyleBold : gp::FontStyleRegular, gp::UnitPixel);
+    gp::Font font = forceCjk
+        ? gp::Font(g_fontFamily, size, bold ? gp::FontStyleBold : gp::FontStyleRegular, gp::UnitPixel)
+        : makeUiFont(size, bold, text);
     gp::StringFormat measureFmt(gp::StringFormat::GenericTypographic());
     measureFmt.SetFormatFlags(gp::StringFormatFlagsNoWrap | gp::StringFormatFlagsMeasureTrailingSpaces);
     float total = 0.0f;
@@ -611,9 +734,11 @@ static float measureSpacedWidth(gp::Graphics& g, const std::wstring& text, float
 
 // Draws a single-line text with manual letter spacing starting at x; returns the total width.
 static float drawSpacedTextAt(gp::Graphics& g, const std::wstring& text, float x, float y, float h,
-                              float size, int argb, bool bold, float spacing) {
+                              float size, int argb, bool bold, float spacing, bool forceCjk = false) {
     if (text.empty()) return 0.0f;
-    gp::Font font(g_fontFamily, size, bold ? gp::FontStyleBold : gp::FontStyleRegular, gp::UnitPixel);
+    gp::Font font = forceCjk
+        ? gp::Font(g_fontFamily, size, bold ? gp::FontStyleBold : gp::FontStyleRegular, gp::UnitPixel)
+        : makeUiFont(size, bold, text);
     gp::StringFormat fmt(gp::StringFormat::GenericTypographic());
     fmt.SetFormatFlags(gp::StringFormatFlagsNoWrap);
     fmt.SetLineAlignment(gp::StringAlignmentCenter);
@@ -642,9 +767,9 @@ static float drawSpacedTextAt(gp::Graphics& g, const std::wstring& text, float x
 
 // Draws a single-line text with manual letter spacing, horizontally centered on cx.
 static void drawSpacedText(gp::Graphics& g, const std::wstring& text, float cx, float y, float h,
-                           float size, int argb, bool bold, float spacing) {
-    float total = measureSpacedWidth(g, text, size, bold, spacing);
-    drawSpacedTextAt(g, text, cx - total * 0.5f, y, h, size, argb, bold, spacing);
+                           float size, int argb, bool bold, float spacing, bool forceCjk = false) {
+    float total = measureSpacedWidth(g, text, size, bold, spacing, forceCjk);
+    drawSpacedTextAt(g, text, cx - total * 0.5f, y, h, size, argb, bold, spacing, forceCjk);
 }
 
 // ----- Brand mark from reference/branding/logo-mark.svg & logo.svg -----
@@ -653,11 +778,11 @@ static void drawAacLogoMark(gp::Graphics& g, float x, float y, float size, bool 
     float s = size / 64.0f;
     if (withOuterGlow) {
         float pulse = clampf(glowBoost, 0.0f, 1.0f);
-        int a1 = (int)((0.20f + pulse * 0.18f) * 255.0f);
-        drawRadialAura(g, x + size * 0.5f, y + size * 0.5f, size * 1.42f,
+        int a1 = (int)((0.10f + pulse * 0.08f) * 255.0f);
+        drawRadialAura(g, x + size * 0.5f, y + size * 0.5f, size * 1.38f,
                        (a1 << 24) | 0x0067E8F9, 0x00070A14);
-        int a2 = (int)((0.12f + pulse * 0.14f) * 255.0f);
-        drawRadialAura(g, x + size * 0.62f, y + size * 0.64f, size * 1.12f,
+        int a2 = (int)((0.06f + pulse * 0.06f) * 255.0f);
+        drawRadialAura(g, x + size * 0.62f, y + size * 0.64f, size * 1.10f,
                        (a2 << 24) | 0x00A78BFA, 0x00070A14);
     }
 
@@ -832,9 +957,9 @@ static void drawSparkle(gp::Graphics& g, float cx, float cy, float r, int argb) 
 // ----- Scene: midnight sky, aurora, stars, layered mountains and pine silhouettes -----
 
 static void drawAuroraBeam(gp::Graphics& g, float x1, float y1, float x2, float y2, float width, int argbCenter) {
-    const float kW[4] = { 3.5f, 2.1f, 1.35f, 0.60f };
-    const float kA[4] = { 0.09f, 0.20f, 0.42f, 0.78f };
-    int baseA = (argbCenter >> 24) & 255;
+    const float kW[4] = { 4.8f, 3.0f, 1.75f, 0.68f };
+    const float kA[4] = { 0.05f, 0.12f, 0.28f, 0.58f };
+    int baseA = (int)(((argbCenter >> 24) & 255) * 0.68f);
     for (int i = 0; i < 4; i++) {
         int a = (int)(baseA * kA[i] + 0.5f);
         int transparent = withAlpha(argbCenter, 0);
@@ -853,9 +978,9 @@ static void drawAuroraBeam(gp::Graphics& g, float x1, float y1, float x2, float 
 
 static void drawAuroraRibbon(gp::Graphics& g, float x0, float y0, float c1x, float c1y,
                              float c2x, float c2y, float x1, float y1, float width, int argbCenter) {
-    const float kW[3] = { 1.9f, 1.25f, 0.6f };
-    const float kA[3] = { 0.30f, 0.52f, 0.85f };
-    int baseA = (argbCenter >> 24) & 255;
+    const float kW[3] = { 2.3f, 1.5f, 0.7f };
+    const float kA[3] = { 0.20f, 0.36f, 0.64f };
+    int baseA = (int)(((argbCenter >> 24) & 255) * 0.85f);
     for (int layer = 0; layer < 3; layer++) {
         gp::GraphicsPath path;
         path.AddBezier(x0, y0, c1x, c1y, c2x, c2y, x1, y1);
@@ -914,21 +1039,21 @@ static void paintScene(gp::Graphics& g, float base, float fadeStart, float fadeE
     // Sky gradient.
     {
         gp::LinearGradientBrush sky(gp::PointF(0.0f, 0.0f), gp::PointF(0.0f, base + 8.0f),
-                                    col(0xFF07112A), col(0xFF081422));
+                                    col(0xFF0A1022), col(0xFF0B1020));
         sky.SetWrapMode(gp::WrapModeTileFlipXY);
-        gp::Color sc[4] = { col(0xFF071027), col(0xFF0B1E38), col(0xFF0E2438), col(0xFF081322) };
+        gp::Color sc[4] = { col(0xFF0A1022), col(0xFF0D1C33), col(0xFF10182A), col(0xFF0B1020) };
         gp::REAL sp[4] = { 0.0f, 0.40f, 0.72f, 1.0f };
         sky.SetInterpolationColors(sc, sp, 4);
         g.FillRectangle(&sky, 0.0f, 0.0f, 520.0f, base + 8.0f);
     }
 
-    // Wide atmospheric glows: emerald left, cyan center, violet right.
-    drawEllipseAura(g, 58.0f, 112.0f * s, 195.0f, 160.0f * s, 0x701CBE9E, 0x001CBE9E);
-    drawEllipseAura(g, 152.0f, 36.0f * s, 150.0f, 112.0f * s, 0x4A38BDF8, 0x0038BDF8);
-    drawEllipseAura(g, 436.0f, 104.0f * s, 190.0f, 150.0f * s, 0x708B5CF6, 0x008B5CF6);
-    drawEllipseAura(g, 372.0f, 22.0f * s, 150.0f, 100.0f * s, 0x443B82F6, 0x003B82F6);
-    drawEllipseAura(g, 262.0f, 146.0f * s, 205.0f, 125.0f * s, 0x3A2DD4BF, 0x002DD4BF);
-    drawEllipseAura(g, 250.0f, 52.0f * s, 170.0f, 96.0f * s, 0x1F93C5FD, 0x0093C5FD);
+    // Wide atmospheric glows: emerald left, cyan center, violet right (softened).
+    drawEllipseAura(g, 58.0f, 112.0f * s, 195.0f, 160.0f * s, 0x581CBE9E, 0x001CBE9E);
+    drawEllipseAura(g, 152.0f, 36.0f * s, 150.0f, 112.0f * s, 0x3A38BDF8, 0x0038BDF8);
+    drawEllipseAura(g, 436.0f, 104.0f * s, 190.0f, 150.0f * s, 0x588B5CF6, 0x008B5CF6);
+    drawEllipseAura(g, 372.0f, 22.0f * s, 150.0f, 100.0f * s, 0x343B82F6, 0x003B82F6);
+    drawEllipseAura(g, 262.0f, 146.0f * s, 205.0f, 125.0f * s, 0x2E2DD4BF, 0x002DD4BF);
+    drawEllipseAura(g, 250.0f, 52.0f * s, 170.0f, 96.0f * s, 0x1893C5FD, 0x0093C5FD);
 
     // Sweeping aurora ribbons.
     drawAuroraRibbon(g, 8.0f, 128.0f * s, 120.0f, 24.0f * s, 300.0f, 96.0f * s, 512.0f, 12.0f * s,
@@ -969,7 +1094,7 @@ static void paintScene(gp::Graphics& g, float base, float fadeStart, float fadeE
         float x = hash01(i * 7 + 1) * 520.0f;
         float y = hash01(i * 7 + 3) * base * 0.66f;
         float r = 0.55f + hash01(i * 7 + 5) * 1.05f;
-        int a = 38 + (int)(hash01(i * 7 + 9) * 128.0f);
+        int a = (int)((38 + hash01(i * 7 + 9) * 128.0f) * 0.82f);
         int pick = i % 5;
         int c = pick == 0 ? 0xA5F3FC : (pick == 1 ? 0xDDD6FE : 0xDCEBFF);
         drawCircle(g, x, y, r, withAlpha(c, a));
@@ -1024,15 +1149,14 @@ static void paintScene(gp::Graphics& g, float base, float fadeStart, float fadeE
     };
     auto drawLayer = [&](const ScenePt* ridge, int n, float bottomNorm,
                          float x0, int c0, float x1, int c1,
-                         float hx0, int hc0, float hx1, int hc1, float hiW) {
+                         float, int, float, int, float) {
+        (void)bottomNorm;
         std::vector<gp::PointF> top = toPoints(ridge, n);
         std::vector<gp::PointF> poly = top;
         poly.push_back(S(ridge[n - 1].x, bottomNorm));
         poly.push_back(S(ridge[0].x, bottomNorm));
         fillPolyXGradient(g, poly.data(), (int)poly.size(), x0, c0, x1, c1);
-        if ((hc0 >> 24) != 0 || (hc1 >> 24) != 0) {
-            strokePolyXGradient(g, top.data(), (int)top.size(), false, hx0, hc0, hx1, hc1, hiW);
-        }
+        // Ridge highlights are intentionally omitted: keep the mountain silhouettes soft.
     };
 
     const int nFarL = (int)(sizeof(kFarLeft) / sizeof(kFarLeft[0]));
@@ -1042,69 +1166,69 @@ static void paintScene(gp::Graphics& g, float base, float fadeStart, float fadeE
     const int nNearL = (int)(sizeof(kNearLeft) / sizeof(kNearLeft[0]));
     const int nNearR = (int)(sizeof(kNearRight) / sizeof(kNearRight[0]));
 
-    drawLayer(kFarLeft, nFarL, 205.0f, 0.0f, 0xD02E6E8C, 292.0f, 0x24243F66,
-              0.0f, 0xA867E8F9, 290.0f, 0x0067E8F9, 1.05f);
-    drawLayer(kFarRight, nFarR, 205.0f, 520.0f, 0xD24A3F94, 252.0f, 0x24192345,
-              258.0f, 0x00A78BFA, 520.0f, 0xC8A78BFA, 1.05f);
-    drawLayer(kMidLeft, nMidL, 205.0f, 0.0f, 0xE81B4B66, 286.0f, 0x00102236,
-              0.0f, 0x8867E8F9, 286.0f, 0x0067E8F9, 0.9f);
-    drawLayer(kMidRight, nMidR, 205.0f, 520.0f, 0xE8362F70, 268.0f, 0x0013142C,
-              268.0f, 0x00A78BFA, 520.0f, 0x96A78BFA, 0.9f);
+    drawLayer(kFarLeft, nFarL, 205.0f, 0.0f, 0xC4245A75, 292.0f, 0x201B3354,
+              0.0f, 0, 290.0f, 0, 1.05f);
+    drawLayer(kFarRight, nFarR, 205.0f, 520.0f, 0xC63E357C, 252.0f, 0x20171E38,
+              258.0f, 0, 520.0f, 0, 1.05f);
+    drawLayer(kMidLeft, nMidL, 205.0f, 0.0f, 0xD6173F56, 286.0f, 0x00102236,
+              0.0f, 0, 286.0f, 0, 0.9f);
+    drawLayer(kMidRight, nMidR, 205.0f, 520.0f, 0xD62C2660, 268.0f, 0x0013142C,
+              268.0f, 0, 520.0f, 0, 0.9f);
 
-    // Back row of pines for depth.
-    for (int i = 0; i < 30; i++) {
-        float x = -2.0f + i * 8.8f + hash01(i * 5 + 2) * 3.0f;
-        if (x > 286.0f) break;
+    // Sparse back row of pines for depth (kept quiet behind the subtitle).
+    for (int i = 0; i < 8; i++) {
+        float x = -2.0f + i * 17.0f + hash01(i * 5 + 2) * 4.0f;
+        if (x > 140.0f) break;
         float baseN = ridgeYAt(kMidLeft, nMidL, x) + 2.0f;
-        float h = 11.0f + hash01(i * 5 + 4) * 12.0f;
+        float h = 10.0f + hash01(i * 5 + 4) * 10.0f;
         gp::PointF bp = S(x, baseN);
-        drawPine(g, bp.X, bp.Y + 2.0f * s, h * s, 0xCC102A3F);
+        drawPine(g, bp.X, bp.Y + 2.0f * s, h * s, 0x99102A3F);
     }
-    for (int i = 0; i < 30; i++) {
-        float x = 522.0f - i * 8.8f - hash01(i * 5 + 32) * 3.0f;
-        if (x < 254.0f) break;
+    for (int i = 0; i < 8; i++) {
+        float x = 522.0f - i * 17.0f - hash01(i * 5 + 32) * 4.0f;
+        if (x < 390.0f) break;
         float baseN = ridgeYAt(kMidRight, nMidR, x) + 2.0f;
-        float h = 11.0f + hash01(i * 5 + 36) * 12.0f;
+        float h = 10.0f + hash01(i * 5 + 36) * 10.0f;
         gp::PointF bp = S(x, baseN);
-        drawPine(g, bp.X, bp.Y + 2.0f * s, h * s, 0xCC1E2146);
+        drawPine(g, bp.X, bp.Y + 2.0f * s, h * s, 0x991E2146);
     }
 
     // Near silhouettes.
     drawLayer(kNearLeft, nNearL, 205.0f, 0.0f, 0xFF0B1728, 286.0f, 0xFF0A101D,
-              0.0f, 0x5567E8F9, 286.0f, 0x0067E8F9, 0.8f);
+              0.0f, 0, 286.0f, 0, 0.8f);
     drawLayer(kNearRight, nNearR, 205.0f, 520.0f, 0xFF14152B, 266.0f, 0xFF0A101D,
-              266.0f, 0x00A78BFA, 520.0f, 0x66A78BFA, 0.8f);
+              266.0f, 0, 520.0f, 0, 0.8f);
 
-    // Dense foreground pine forest framing the left and right edges.
-    for (int i = 0; i < 44; i++) {
-        float x = -8.0f + i * 6.5f + hash01(i * 9 + 3) * 3.0f;
-        if (x > 282.0f) break;
+    // Foreground pine forest framing the left and right edges (softened, fewer shapes).
+    for (int i = 0; i < 16; i++) {
+        float x = -8.0f + i * 10.2f + hash01(i * 9 + 3) * 4.0f;
+        if (x > 170.0f) break;
         float baseN = ridgeYAt(kNearLeft, nNearL, x) + 3.0f + hash01(i * 9 + 5) * 2.0f;
         float edge = 1.0f - clampf((x - 150.0f) / 150.0f, 0.0f, 1.0f) * 0.35f;
-        float h = (17.0f + hash01(i * 9 + 7) * 18.0f) * edge;
+        float h = (15.0f + hash01(i * 9 + 7) * 15.0f) * edge;
         gp::PointF bp = S(x, baseN);
-        drawPine(g, bp.X, bp.Y + 3.0f * s, h * s, 0xFF050B16);
+        drawPine(g, bp.X, bp.Y + 3.0f * s, h * s, 0xF2050B16);
     }
-    for (int i = 0; i < 44; i++) {
-        float x = 528.0f - i * 6.5f - hash01(i * 9 + 43) * 3.0f;
-        if (x < 238.0f) break;
+    for (int i = 0; i < 16; i++) {
+        float x = 528.0f - i * 10.2f - hash01(i * 9 + 43) * 4.0f;
+        if (x < 350.0f) break;
         float baseN = ridgeYAt(kNearRight, nNearR, x) + 3.0f + hash01(i * 9 + 45) * 2.0f;
         float edge = 1.0f - clampf((372.0f - x) / 150.0f, 0.0f, 1.0f) * 0.35f;
-        float h = (17.0f + hash01(i * 9 + 47) * 18.0f) * edge;
+        float h = (15.0f + hash01(i * 9 + 47) * 15.0f) * edge;
         gp::PointF bp = S(x, baseN);
-        drawPine(g, bp.X, bp.Y + 3.0f * s, h * s, 0xFF050B16);
+        drawPine(g, bp.X, bp.Y + 3.0f * s, h * s, 0xF2050B16);
     }
 
     // Fade the landscape into the midnight card body.
     {
         gp::LinearGradientBrush fade(gp::PointF(0.0f, fadeStart), gp::PointF(0.0f, fadeEnd),
-                                     col(0x00070A14), col(0xFF070A14));
+                                     col(0x00090E1B), col(0xFF090E1B));
         fade.SetWrapMode(gp::WrapModeTileFlipXY);
-        gp::Color fc[3] = { col(0x00070A14), col(0x99070A14), col(0xFF070A14) };
+        gp::Color fc[3] = { col(0x00090E1B), col(0x99090E1B), col(0xFF090E1B) };
         gp::REAL fp[3] = { 0.0f, 0.58f, 1.0f };
         fade.SetInterpolationColors(fc, fp, 3);
         g.FillRectangle(&fade, 0.0f, fadeStart, 520.0f, fadeEnd - fadeStart + 1.0f);
-        gp::SolidBrush body(col(0xFF070A14));
+        gp::SolidBrush body(col(0xFF090E1B));
         g.FillRectangle(&body, 0.0f, fadeEnd, 520.0f, 578.0f - fadeEnd + 2.0f);
     }
 }
@@ -1112,21 +1236,22 @@ static void paintScene(gp::Graphics& g, float base, float fadeStart, float fadeE
 // ----- Geometry constants -----
 
 static const float kWinW = 520.0f, kWinH = 578.0f, kWinR = 18.0f;
-static const float kCtrlY = 12.0f, kCtrlSize = 28.0f;
+static const float kCtrlY = 6.0f, kCtrlSize = 32.0f;
 static const float kCloseX = kWinW - 12.0f - kCtrlSize;
 static const float kMinX = kCloseX - kCtrlSize - 4.0f;
 static const float kHeroDragBottom = 160.0f;
 
-static const float kHeaderY = 163.0f, kHeaderH = 30.0f;
-static const float kRefreshX = 386.0f, kRefreshY = 163.0f, kRefreshW = 108.0f, kRefreshH = 30.0f;
+static const float kRefreshX = 396.0f, kRefreshY = 160.0f, kRefreshW = 98.0f, kRefreshH = 32.0f;
 
-static const float kListX = 26.0f, kListY = 200.0f, kListW = 468.0f;
+static const float kListX = 26.0f, kListY = 196.0f, kListW = 468.0f;
 static const float kRowH = 60.0f, kRowGap = 8.0f, kRowStep = kRowH + kRowGap;
 static const int kMaxVisibleRows = 4;
 static const float kListH = kMaxVisibleRows * kRowH + (kMaxVisibleRows - 1) * kRowGap; // 264
 
-static const float kStripX = 26.0f, kStripY = 472.0f, kStripW = 468.0f, kStripH = 28.0f;
+static const float kStripX = 26.0f, kStripY = 468.0f, kStripW = 468.0f, kStripH = 32.0f;
+static const float kRetryStripY = 452.0f, kRetryStripH = 48.0f;
 static const float kBtnX = 26.0f, kBtnY = 508.0f, kBtnW = 468.0f, kBtnH = 48.0f;
+static const float kBtnR = 12.0f;
 
 enum HitAction {
     HIT_NONE = 0,
@@ -1136,7 +1261,8 @@ enum HitAction {
     HIT_INJECT = 4,
     HIT_ROW = 5,
     HIT_HEADER = 6,
-    HIT_DISMISS = 7
+    HIT_DISMISS = 7,
+    HIT_STRIP_DETAIL = 8
 };
 
 static bool inRect(float x, float y, float rx, float ry, float rw, float rh) {
@@ -1147,8 +1273,32 @@ static bool overlayActive() {
     return g_busy || g_successOverlayTicks > 0 || g_errorOverlay;
 }
 
+static bool retryMode() {
+    return !overlayActive() && g_statusKind == 2;
+}
+
 static float currentRowW() {
     return (int)g_clients.size() > kMaxVisibleRows ? 452.0f : 468.0f;
+}
+
+static float currentRowH() {
+    return retryMode() ? 56.0f : kRowH;
+}
+
+static float currentRowStep() {
+    return currentRowH() + kRowGap;
+}
+
+static float currentListH() {
+    return kMaxVisibleRows * currentRowH() + (kMaxVisibleRows - 1) * kRowGap;
+}
+
+static float currentStripY() {
+    return retryMode() ? kRetryStripY : kStripY;
+}
+
+static float currentStripH() {
+    return retryMode() ? kRetryStripH : kStripH;
 }
 
 static int rowAt(float lx, float ly) {
@@ -1157,9 +1307,11 @@ static int rowAt(float lx, float ly) {
     if (lx < kListX || lx > kListX + rowW) return -1;
     int visible = (int)g_clients.size() - g_listScroll;
     if (visible > kMaxVisibleRows) visible = kMaxVisibleRows;
+    float rh = currentRowH();
+    float step = currentRowStep();
     for (int i = 0; i < visible; i++) {
-        float y = kListY + i * kRowStep;
-        if (ly >= y && ly <= y + kRowH) return g_listScroll + i;
+        float y = kListY + i * step;
+        if (ly >= y && ly <= y + rh) return g_listScroll + i;
     }
     return -1;
 }
@@ -1179,6 +1331,7 @@ static int actionAt(float lx, float ly) {
     }
     if (inRect(lx, ly, kRefreshX, kRefreshY, kRefreshW, kRefreshH)) return HIT_REFRESH;
     if (inRect(lx, ly, kBtnX, kBtnY, kBtnW, kBtnH)) return HIT_INJECT;
+    if (retryMode() && inRect(lx, ly, kStripX, currentStripY(), kStripW, currentStripH())) return HIT_STRIP_DETAIL;
     if (rowAt(lx, ly) >= 0) return HIT_ROW;
     if (ly < kHeroDragBottom) return HIT_HEADER;
     return HIT_NONE;
@@ -1233,6 +1386,32 @@ static std::wstring formatUiError(const std::wstring& raw) {
         return L"注入超时，请确认已进入世界后重试（或以管理员身份运行）";
     }
     return clean;
+}
+
+static std::wstring formatShortCause(const std::wstring& raw) {
+    std::wstring clean = sanitizeStatus(raw);
+    if (clean.find(L"错误码 5") != std::wstring::npos ||
+        clean.find(L"拒绝访问") != std::wstring::npos ||
+        clean.find(L"无法打开目标进程") != std::wstring::npos) {
+        return L"权限不足，请右键以管理员身份运行本注入器";
+    }
+    if (clean.find(L"aac_inject.dll") != std::wstring::npos) {
+        return L"缺少 aac_inject.dll，请与本程序放在同一目录";
+    }
+    if (clean.find(L"aac-agent.jar") != std::wstring::npos) {
+        return L"未找到 aac-agent.jar，请放到程序目录或先完成构建";
+    }
+    if (clean.find(L"注入超时") != std::wstring::npos) {
+        return L"注入超时，请确认已进入世界后重试";
+    }
+    return clean;
+}
+
+static bool clientInjectedByPid(DWORD pid) {
+    for (const ClientInfo& c : g_clients) {
+        if (c.pid == pid) return c.status == L"已注入";
+    }
+    return false;
 }
 
 static std::wstring stageLabel(LONG stage) {
@@ -1333,6 +1512,10 @@ static void startInject(HWND hwnd) {
     g_busy = true;
     g_successOverlayTicks = 0;
     g_errorOverlay = false;
+    g_attemptFailed = false;
+    g_attemptFailedPid = 0;
+    g_attemptFailedName.clear();
+    g_attemptShortCause.clear();
     g_phase = 0;
     g_visualProgress = 0.10f;
     InterlockedExchange(&g_injectStage, 0);
@@ -1351,6 +1534,10 @@ static void startInject(HWND hwnd) {
         g_busy = false;
         g_statusKind = 2;
         g_statusText = L"无法启动注入线程，请重试";
+        g_attemptFailed = true;
+        g_attemptFailedPid = pid;
+        g_attemptFailedName = g_activeTargetName;
+        g_attemptShortCause = g_statusText;
         g_errorOverlay = true;
     } else {
         CloseHandle(thread);
@@ -1421,11 +1608,9 @@ static void drawClientBadge(gp::Graphics& g, float cx, float cy, float s,
                             const std::wstring& name, bool selected) {
     BadgeStyle st = badgeStyleFor(name);
 
-    // Soft ground shadow + per-client ambient glow.
-    drawEllipseAura(g, cx, cy + s * 1.06f, s * 1.05f, s * 0.34f, 0x66000000, 0x00000000);
-    drawEllipseAura(g, cx, cy, s * 1.25f, s * 1.25f,
-                    selected ? withAlpha(st.accent, 46) : withAlpha(st.accent, 26),
-                    withAlpha(st.accent, 0));
+    // Soft ground shadow only; keep outer glow off rows.
+    drawEllipseAura(g, cx, cy + s * 1.06f, s * 1.02f, s * 0.30f, 0x55000000, 0x00000000);
+    (void)selected;
 
     float topY = cy - s * 0.92f;
     float shoulderY = cy - s * 0.40f;
@@ -1528,12 +1713,12 @@ static void drawClientBadge(gp::Graphics& g, float cx, float cy, float s,
 }
 
 static void drawEmptyStackIcon(gp::Graphics& g, float cx, float cy) {
-    drawEllipseAura(g, cx, cy, 82.0f, 58.0f, 0x2867E8F9, 0x0067E8F9);
+    drawEllipseAura(g, cx, cy, 56.0f, 42.0f, 0x1467E8F9, 0x0067E8F9);
     struct Plane { float yOff, w, h; int fill, line; float lw; };
     const Plane planes[3] = {
-        { 18.0f, 56.0f, 26.0f, (int)0x1815304A, (int)0xAA2A7797, 1.25f },
-        { 4.0f, 48.0f, 22.0f, (int)0x30152E45, (int)0xCC3499B8, 1.4f },
-        { -12.0f, 40.0f, 18.0f, (int)0xCC152C3E, (int)0xFF67E8F9, 1.7f }
+        { 11.0f, 46.0f, 21.0f, (int)0x10182A40, (int)0x55338BA8, 1.2f },
+        { 0.0f, 48.0f, 22.0f, (int)0x24182A40, (int)0xAA3AA5C0, 1.4f },
+        { -11.0f, 48.0f, 22.0f, (int)0xE6153345, (int)0xFF67E8F9, 1.7f }
     };
     for (int i = 0; i < 3; i++) {
         const Plane& p = planes[i];
@@ -1543,7 +1728,7 @@ static void drawEmptyStackIcon(gp::Graphics& g, float cx, float cy) {
             gp::PointF(cx, y + p.h * 0.5f), gp::PointF(cx - p.w * 0.5f, y)
         };
         if (i == 2) {
-            gp::LinearGradientBrush br(pts[3], pts[1], col(0xFF1A3A4C), col(0xFF112232));
+            gp::LinearGradientBrush br(pts[3], pts[1], col(0xFF173C4C), col(0xFF0F2132));
             g.FillPolygon(&br, pts, 4);
         } else {
             gp::SolidBrush br(col(p.fill));
@@ -1554,21 +1739,22 @@ static void drawEmptyStackIcon(gp::Graphics& g, float cx, float cy) {
         g.DrawPolygon(&pen, pts, 4);
     }
     // Small inner facet on the top plane.
+    float ty = cy - 11.0f;
     gp::PointF inner[4] = {
-        gp::PointF(cx, cy - 18.5f), gp::PointF(cx + 11.0f, cy - 12.0f),
-        gp::PointF(cx, cy - 5.5f), gp::PointF(cx - 11.0f, cy - 12.0f)
+        gp::PointF(cx, ty - 5.6f), gp::PointF(cx + 11.0f, ty),
+        gp::PointF(cx, ty + 5.6f), gp::PointF(cx - 11.0f, ty)
     };
     gp::Pen ip(col(0xAA9FF3FF), 1.0f);
     g.DrawPolygon(&ip, inner, 4);
-    drawCircle(g, cx, cy - 12.0f, 1.7f, 0xFFB6F5FF);
+    drawCircle(g, cx, ty, 1.8f, 0xFFB6F5FF);
 }
 
 // ----- Component painting -----
 
 static void paintBase(gp::Graphics& g) {
     fillRoundTriGradient(g, 0.0f, 0.0f, kWinW, kWinH, 0.0f,
-                         0xFF081327, 0xFF080F1D, 0xFF070A14,
-                         0.0f, 0.0f, 0.0f, kWinH, 0.42f);
+                         0xFF0B1020, 0xFF090F1C, 0xFF080C17,
+                         0.0f, 0.0f, 0.0f, kWinH, 0.5f);
 }
 
 static void paintTopBar(gp::Graphics& g) {
@@ -1587,150 +1773,141 @@ static void paintTopBar(gp::Graphics& g) {
     float minOff = minPress ? 1.0f : 0.0f;
     float closeOff = closePress ? 1.0f : 0.0f;
 
-    gp::Pen minPen(col(minHover ? 0xFFFFFFFF : 0xFFD3E1F3), 1.55f);
+    float minCx = kMinX + kCtrlSize * 0.5f;
+    float minCy = kCtrlY + kCtrlSize * 0.5f + minOff;
+    gp::Pen minPen(col(minHover ? 0xFFFFFFFF : 0xFFD3E1F3), 1.6f);
     minPen.SetStartCap(gp::LineCapRound);
     minPen.SetEndCap(gp::LineCapRound);
-    g.DrawLine(&minPen, kMinX + 9.0f, kCtrlY + 14.5f + minOff, kMinX + 19.0f, kCtrlY + 14.5f + minOff);
+    g.DrawLine(&minPen, minCx - 5.5f, minCy, minCx + 5.5f, minCy);
 
-    gp::Pen closePen(col(closeHover ? 0xFFFFFFFF : 0xFFD3E1F3), 1.55f);
+    float closeCx = kCloseX + kCtrlSize * 0.5f;
+    float closeCy = kCtrlY + kCtrlSize * 0.5f + closeOff;
+    gp::Pen closePen(col(closeHover ? 0xFFFFFFFF : 0xFFD3E1F3), 1.6f);
     closePen.SetStartCap(gp::LineCapRound);
     closePen.SetEndCap(gp::LineCapRound);
-    g.DrawLine(&closePen, kCloseX + 9.5f, kCtrlY + 9.5f + closeOff, kCloseX + 18.5f, kCtrlY + 18.5f + closeOff);
-    g.DrawLine(&closePen, kCloseX + 18.5f, kCtrlY + 9.5f + closeOff, kCloseX + 9.5f, kCtrlY + 18.5f + closeOff);
+    g.DrawLine(&closePen, closeCx - 4.6f, closeCy - 4.6f, closeCx + 4.6f, closeCy + 4.6f);
+    g.DrawLine(&closePen, closeCx + 4.6f, closeCy - 4.6f, closeCx - 4.6f, closeCy + 4.6f);
 }
 
 static void paintHeroBrand(gp::Graphics& g) {
     const float markSize = 60.0f;
     const float markY = 30.0f;
-    const float wordSize = 42.0f;
+    const float wordSize = 46.0f;
+    const float wordY = markY + 8.0f;
     const float spacing = 1.2f;
     const float gap = 14.0f;
-    float wordW = measureSpacedWidth(g, L"AAC", wordSize, true, spacing);
+    float wordW = measureSpacedWidth(g, L"AAC", wordSize, true, spacing, true);
     float total = markSize + gap + wordW;
     float startX = kWinW * 0.5f - total * 0.5f;
     float markX = startX;
     float wordX = startX + markSize + gap;
 
-    drawAacLogoMark(g, markX, markY, markSize, true, 0.55f);
+    drawAacLogoMark(g, markX, markY, markSize, true, 0.35f);
+    drawSpacedTextAt(g, L"AAC", wordX, wordY, markSize, wordSize, 0xFFF8FBFF, true, spacing, true);
 
-    // Wordmark with a soft dark drop shadow.
-    drawSpacedTextAt(g, L"AAC", wordX, markY + 1.8f, markSize, wordSize, 0x66000000, true, spacing);
-    drawSpacedTextAt(g, L"AAC", wordX, markY, markSize, wordSize, 0xFFF8FBFF, true, spacing);
-
-    // Subtitle.
+    // Subtitle centered at y=123 (13 px, slight tracking to match the mockup width).
     const std::wstring sub = L"Aether Assist Client  \u00b7  Minecraft 1.8.9";
-    drawText(g, sub, 30.0f, 99.0f, kWinW - 60.0f, 17.0f, 10.6f, 0x99000000, false, 1);
-    drawText(g, sub, 30.0f, 98.0f, kWinW - 60.0f, 17.0f, 10.6f, 0xFFD6E2F2, false, 1);
+    drawSpacedText(g, sub, kWinW * 0.5f, 113.5f, 16.0f, 13.0f, 0xFFD8E6F8, false, 0.33f);
 }
 
 static void paintSectionHeader(gp::Graphics& g) {
-    // Title + running count pill.
+    // Title + running count pill (center y=176).
+    const float cy = 176.0f;
     const std::wstring title = L"选择客户端";
-    float cy = kHeaderY + kHeaderH * 0.5f;
-    drawText(g, title, kListX + 1.0f, kHeaderY, 160.0f, kHeaderH, 15.5f, 0xFFF5F9FF, true);
-    float tw = measureTextWidth(g, title, 15.5f, true);
+    const float titleX = kListX - 2.0f;
+    drawText(g, title, titleX, cy - 11.0f, 200.0f, 22.0f, 16.0f, 0xFFF2F7FF, true);
+    float tw = measureTextWidth(g, title, 16.0f, true);
     std::wstring count = std::to_wstring(g_clients.size());
-    float cw = measureTextWidth(g, count, 9.6f, true);
-    float pillW = clampf(cw + 17.0f, 25.0f, 44.0f);
-    float pillX = kListX + 1.0f + tw + 8.0f;
+    float cw = measureTextWidth(g, count, 11.0f, true);
+    float pillW = 26.0f;
+    if (cw + 14.0f > pillW) pillW = cw + 14.0f;
     float pillH = 20.0f;
+    float pillX = titleX + tw + 7.0f;
     float pillY = cy - pillH * 0.5f;
-    fillRound(g, pillX, pillY, pillW, pillH, 10.0f, 0xFF16233A);
+    fillRound(g, pillX, pillY, pillW, pillH, 10.0f, 0xFF1A2940);
     strokeRound(g, pillX, pillY, pillW, pillH, 10.0f, 1.0f, 0xFF2B3C58);
-    drawText(g, count, pillX, pillY, pillW, pillH, 9.6f, 0xFFD8E4F6, true, 1);
+    drawText(g, count, pillX, pillY, pillW, pillH, 11.0f, 0xFFD3E2F8, true, 1);
 
-    // Refresh control (icon + label + F5 keycap).
+    // Refresh control (14 px icon + 12 px label + 11 px F5 keycap, right aligned to x=494).
     bool hover = (g_hoverAction == HIT_REFRESH);
     bool press = (g_pressedAction == HIT_REFRESH && hover);
     float yoff = press ? 1.0f : 0.0f;
     if (hover) {
-        fillRound(g, kRefreshX, kRefreshY, kRefreshW, kRefreshH, 9.0f,
+        fillRound(g, kRefreshX, kRefreshY, kRefreshW, kRefreshH, 8.0f,
                   press ? 0xFF111C2F : 0xFF16243B);
-        strokeRound(g, kRefreshX, kRefreshY, kRefreshW, kRefreshH, 9.0f, 1.0f,
-                    press ? 0x5534D399 : 0x6667E8F9);
+        strokeRound(g, kRefreshX, kRefreshY, kRefreshW, kRefreshH, 8.0f, 1.0f, 0xFF354961);
     }
+    float keyW = 32.0f, keyH = 20.0f;
+    float keyX = kRefreshX + kRefreshW - keyW;
+    float keyY = cy - keyH * 0.5f;
+    const std::wstring refreshLabel = L"刷新";
+    float labelW = measureTextWidth(g, refreshLabel, 12.0f, false);
+    float labelX = keyX - 10.0f - labelW;
+    float iconCx = labelX - 9.0f - 7.0f;
     float rcy = cy + yoff;
-    drawRefreshIcon(g, kRefreshX + 14.0f, rcy, 5.0f, hover ? 0xFF67E8F9 : 0xFFA9BBD4, 1.45f);
-    drawText(g, L"刷新", kRefreshX + 25.0f, kRefreshY + yoff, 38.0f, kRefreshH, 10.2f,
-             hover ? 0xFFFFFFFF : 0xFFC7D5E8, false);
-    float keyX = kRefreshX + kRefreshW - 32.0f;
-    float keyY = rcy - 9.0f;
-    fillRound(g, keyX, keyY, 26.0f, 18.0f, 5.0f, 0xFF0C1526);
-    strokeRound(g, keyX, keyY, 26.0f, 18.0f, 5.0f, 1.0f, hover ? 0x80506E8C : 0xFF2D3D58);
-    drawText(g, L"F5", keyX, keyY, 26.0f, 18.0f, 8.0f, hover ? 0xFFB9CCE4 : 0xFF8DA2BF, false, 1);
+    drawRefreshIcon(g, iconCx, rcy, 7.0f, hover ? 0xFF67E8F9 : 0xFFAABCD4, 1.5f);
+    drawText(g, refreshLabel, labelX, cy - 8.0f + yoff, labelW + 6.0f, 16.0f, 12.0f,
+             hover ? 0xFFFFFFFF : 0xFFD3E2F8, false);
+    fillRound(g, keyX, keyY + yoff, keyW, keyH, 5.0f, 0xFF10182A);
+    strokeRound(g, keyX, keyY + yoff, keyW, keyH, 5.0f, 1.0f, hover ? 0xFF506E8C : 0xFF354761);
+    drawText(g, L"F5", keyX, keyY + yoff, keyW, keyH, 11.0f, hover ? 0xFFE6F1FF : 0xFFC6D8EF, true, 1);
 }
 
 static void drawStatusPill(gp::Graphics& g, float x, float y, float w, float h,
                            const std::wstring& text, int style, bool showCheck, bool emphasize) {
+    (void)emphasize;
     float cy = y + h * 0.5f;
-    int contentColor = 0xFF8EA2BF;
+    int contentColor = 0xFFAABCD4;
     if (style == 1) {
-        // Selected (teal highlight).
-        fillRoundGradient(g, x, y, w, h, h * 0.5f, 0xFF103B3C, 0xFF123049, false);
-        strokeRound(g, x, y, w, h, h * 0.5f, 1.25f, 0xFF379C97);
-        contentColor = 0xFF93F6D4;
-        if (emphasize) strokeRound(g, x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f, h * 0.5f + 2.0f, 3.0f, 0x1467E8F9);
+        // Selected (quiet flat teal pill).
+        fillRound(g, x, y, w, h, h * 0.5f, 0xFF153C45);
+        contentColor = 0xFF74EBD0;
     } else if (style == 2) {
-        // Injected (emerald success).
-        fillRound(g, x, y, w, h, h * 0.5f, 0xFF0C2A20);
-        strokeRound(g, x, y, w, h, h * 0.5f, 1.15f, emphasize ? 0xFF34D399 : 0xFF1F7254);
-        contentColor = 0xFF7AEBC0;
-        if (emphasize) strokeRound(g, x - 2.0f, y - 2.0f, w + 4.0f, h + 4.0f, h * 0.5f + 2.0f, 3.0f, 0x1E34D399);
+        // Injected (quiet flat emerald pill).
+        fillRound(g, x, y, w, h, h * 0.5f, 0xFF102B23);
+        contentColor = 0xFF74EBD0;
     } else {
-        fillRound(g, x, y, w, h, h * 0.5f, 0xB3141D2E);
-        strokeRound(g, x, y, w, h, h * 0.5f, 1.0f, 0xFF2A3A56);
-        contentColor = 0xFF93A7C4;
+        fillRound(g, x, y, w, h, h * 0.5f, 0xFF172237);
+        contentColor = 0xFFAABCD4;
     }
 
-    float tsize = 9.8f;
+    float tsize = 12.0f;
     bool bold = style != 0;
     float tw = measureTextWidth(g, text, tsize, bold);
-    float iconW = 11.0f;
+    float iconW = 12.0f;
     float gap = 5.0f;
     float group = iconW + gap + tw;
     float startX = x + (w - group) * 0.5f;
     float icx = startX + iconW * 0.5f;
     if (showCheck) {
-        drawCheckIcon(g, icx, cy, 10.5f, 1.9f, contentColor);
+        drawCheckIcon(g, icx, cy, 11.0f, 1.9f, contentColor);
     } else {
-        gp::Pen ring(col(0xFF6A7E9E), 1.4f);
+        gp::Pen ring(col(contentColor), 1.4f);
         g.DrawEllipse(&ring, icx - 5.0f, cy - 5.0f, 10.0f, 10.0f);
-        drawCircle(g, icx, cy, 1.6f, 0x556A7E9E);
+        drawCircle(g, icx, cy, 1.5f, withAlpha(contentColor, 120));
     }
     drawText(g, text, startX + iconW + gap - 1.0f, y, tw + 8.0f, h, tsize, contentColor, bold);
 }
 
 static int pillStyleFor(bool selected, bool injected) {
-    if (selected) return injected ? 2 : 1;
     if (injected) return 2;
+    if (selected) return 1;
     return 0;
 }
 
 static void paintEmptyState(gp::Graphics& g) {
     float x = kListX, y = kListY, w = kListW, h = kListH;
-    fillRoundGradient(g, x, y, w, h, 16.0f, 0xB80B1322, 0x990A101C, true);
-    strokeRound(g, x, y, w, h, 16.0f, 1.0f, 0xFF22304A);
-    strokeRound(g, x + 1.0f, y + 1.0f, w - 2.0f, h - 2.0f, 15.0f, 1.0f, 0x08FFFFFF);
+    fillRound(g, x, y, w, h, 12.0f, 0xFF10182A);
+    strokeRound(g, x, y, w, h, 12.0f, 1.0f, 0xFF26344C);
 
     const float cx = x + w * 0.5f;
-    drawEmptyStackIcon(g, cx, y + 72.0f);
-    drawText(g, L"未检测到游戏客户端", x + 24.0f, y + 116.0f, w - 48.0f, 26.0f,
-             15.0f, 0xFFF1F5FB, true, 1);
-    drawText(g, L"请先启动 Minecraft / Lunar / CheatBreaker", x + 24.0f, y + 145.0f, w - 48.0f, 18.0f,
-             9.9f, 0xFF93A6C2, false, 1);
-    drawText(g, L"进入世界后将自动出现在此列表", x + 24.0f, y + 163.0f, w - 48.0f, 18.0f,
-             9.9f, 0xFF93A6C2, false, 1);
-
-    const std::wstring hint = L"每 1.5 秒自动刷新  \u00b7  也可按 F5";
-    float tw = measureTextWidth(g, hint, 8.8f, false);
-    float chipW = tw + 48.0f;
-    float chipH = 26.0f;
-    float chipX = cx - chipW * 0.5f;
-    float chipY = y + 197.0f;
-    fillRound(g, chipX, chipY, chipW, chipH, 13.0f, 0xCC0F1A2C);
-    strokeRound(g, chipX, chipY, chipW, chipH, 13.0f, 1.0f, 0xFF2A3C58);
-    drawRefreshIcon(g, chipX + 18.0f, chipY + chipH * 0.5f, 4.3f, 0xFF67E8F9, 1.3f);
-    drawText(g, hint, chipX + 30.0f, chipY, chipW - 38.0f, chipH, 8.8f, 0xFF94A8C4, false);
+    drawEmptyStackIcon(g, cx, y + 90.0f);
+    drawText(g, L"未检测到游戏客户端", x + 24.0f, y + 134.0f, w - 48.0f, 24.0f,
+             17.0f, 0xFFF2F7FF, true, 1);
+    drawText(g, L"请先启动 Minecraft / Lunar / CheatBreaker", x + 24.0f, y + 170.0f, w - 48.0f, 18.0f,
+             13.0f, 0xFFC2D1E5, false, 1);
+    drawText(g, L"进入世界后将自动出现在此列表", x + 24.0f, y + 192.0f, w - 48.0f, 18.0f,
+             13.0f, 0xFFC2D1E5, false, 1);
 }
 
 static void paintClientList(gp::Graphics& g) {
@@ -1739,193 +1916,228 @@ static void paintClientList(gp::Graphics& g) {
         return;
     }
     float rowW = currentRowW();
+    float rowH = currentRowH();
+    float step = currentRowStep();
     int visible = (int)g_clients.size() - g_listScroll;
     if (visible > kMaxVisibleRows) visible = kMaxVisibleRows;
-    const float pillW = 84.0f, pillH = 28.0f;
+    const float pillW = 78.0f, pillH = 26.0f;
 
     for (int i = 0; i < visible; i++) {
         int idx = g_listScroll + i;
         const ClientInfo& c = g_clients[idx];
-        float y = kListY + i * kRowStep;
+        float y = kListY + i * step;
         bool selected = ((int)c.pid == g_selectedPid);
         bool hovered = (g_hoverRow == idx && !overlayActive());
 
         if (selected) {
-            // Outer glow layers + gradient rim + tinted glass fill + accent rail.
-            strokeRound(g, kListX - 3.0f, y - 3.0f, rowW + 6.0f, kRowH + 6.0f, 17.0f, 6.0f, 0x0F34D399);
-            strokeRound(g, kListX - 1.5f, y - 1.5f, rowW + 3.0f, kRowH + 3.0f, 15.5f, 3.0f, 0x2467E8F9);
-            fillRoundTriGradient(g, kListX, y, rowW, kRowH, 14.0f,
-                                 0xFF143048, 0xFF0E1C32, 0xFF1A1738,
-                                 kListX, y, kListX + rowW, y + kRowH);
-            // Subtle top sheen clipped to the row.
-            {
-                gp::GraphicsPath clipPath;
-                addRound(clipPath, kListX, y, rowW, kRowH, 14.0f);
-                gp::GraphicsState st = g.Save();
-                g.SetClip(&clipPath, gp::CombineModeIntersect);
-                gp::LinearGradientBrush sheen(gp::PointF(kListX, y), gp::PointF(kListX, y + kRowH * 0.55f),
-                                              col(0x18FFFFFF), col(0x00FFFFFF));
-                g.FillRectangle(&sheen, kListX, y, rowW, kRowH * 0.55f);
-                g.Restore(st);
+            // Quiet selection: flat fill + one 1 px teal rim, no rail/halo.
+            fillRound(g, kListX, y, rowW, rowH, 12.0f, 0xFF142839);
+            strokeRound(g, kListX, y, rowW, rowH, 12.0f, 1.0f, 0xFF55D8D2);
+            if (g_keyboardNav) {
+                strokeRound(g, kListX + 2.0f, y + 2.0f, rowW - 4.0f, rowH - 4.0f, 10.0f, 2.0f, 0xFF67E8F9);
             }
-            strokeRoundTriGradient(g, kListX, y, rowW, kRowH, 14.0f, 1.45f,
-                                   0xFF34D399, 0xFF67E8F9, 0xFFA78BFA);
-            fillRoundTriGradient(g, kListX + 3.2f, y + 12.0f, 3.2f, kRowH - 24.0f, 1.6f,
-                                 0xFF34D399, 0xFF67E8F9, 0xFFA78BFA,
-                                 kListX + 4.8f, y + 12.0f, kListX + 4.8f, y + kRowH - 12.0f, 0.5f);
         } else {
-            fillRoundGradient(g, kListX, y, rowW, kRowH, 14.0f,
-                              hovered ? 0xFF17263C : 0xFF0E1524,
-                              hovered ? 0xFF0F1B2E : 0xFF0B111E, true);
-            strokeRound(g, kListX, y, rowW, kRowH, 14.0f, hovered ? 1.25f : 1.0f,
-                        hovered ? 0xFF4C7DA6 : 0xFF1D2A42);
-            if (hovered) {
-                strokeRound(g, kListX + 1.0f, y + 1.0f, rowW - 2.0f, kRowH - 2.0f, 13.0f, 1.0f, 0x0EFFFFFF);
-            }
+            fillRound(g, kListX, y, rowW, rowH, 12.0f, hovered ? 0xFF172338 : 0xFF10182A);
+            strokeRound(g, kListX, y, rowW, rowH, 12.0f, 1.0f, hovered ? 0xFF354961 : 0xFF26344C);
         }
 
-        // Isometric client cube badge.
-        drawClientBadge(g, kListX + 42.0f, y + kRowH * 0.5f, 18.0f, c.name, selected);
-        if (hovered && !selected) {
-            drawEllipseAura(g, kListX + 42.0f, y + kRowH * 0.5f, 30.0f, 30.0f, 0x16FFFFFF, 0x00FFFFFF);
-        }
+        // Isometric client cube badge (30 px wide, centered at x=57).
+        drawClientBadge(g, kListX + 31.0f, y + rowH * 0.5f, 17.5f, c.name, selected);
 
         // Name + PID / running state.
-        float textX = kListX + 72.0f;
-        float textW = rowW - 72.0f - pillW - 26.0f;
-        drawText(g, c.name, textX, y + 10.0f, textW, 20.0f, 14.2f,
-                 selected ? 0xFFF8FBFF : 0xFFE4ECF8, true);
+        float pillX = kListX + rowW - pillW - 14.0f;
+        float pillY = y + (rowH - pillH) * 0.5f;
+        float textX = kListX + 60.0f; // glyph origin lands at x=88
+        float maxNameW = pillX - 14.0f - textX;
+        if (maxNameW < 40.0f) maxNameW = 40.0f;
+        std::wstring visibleName = ellipsizeMiddle(g, c.name, maxNameW, 15.0f, true);
+        if (hovered && visibleName != c.name) g_paintTooltip = c.name;
+        float nameY = y + (rowH >= 59.0f ? 10.0f : 8.0f);
+        drawText(g, visibleName, textX, nameY, maxNameW, 20.0f, 15.0f, 0xFFF2F7FF, true);
         wchar_t sub[128];
         swprintf(sub, 128, L"PID %lu  \u00b7  运行中", (unsigned long)c.pid);
-        drawText(g, sub, textX, y + 31.0f, textW, 16.0f, 9.6f,
-                 selected ? 0xFFA5BDD9 : 0xFF8599B6, false);
+        float metaY = y + (rowH >= 59.0f ? 34.0f : 32.0f);
+        drawText(g, sub, textX, metaY, pillX - 14.0f - textX, 16.0f, 12.0f, 0xFFAABCD4, false);
 
-        // State pill.
+        // State pill. Selection and latest failed attempt are kept separate from
+        // the scanned injection state, so a failed retry never reads as success.
         bool injected = (c.status == L"已注入");
         std::wstring pillText;
         bool showCheck = true;
-        if (selected && !injected) pillText = L"已选择";
-        else if (injected) pillText = L"已注入";
+        if (injected) pillText = L"已注入";
+        else if (selected) pillText = L"已选择";
         else { pillText = L"未注入"; showCheck = false; }
         int style = pillStyleFor(selected, injected);
-        float px = kListX + rowW - pillW - 14.0f;
-        float py = y + (kRowH - pillH) * 0.5f;
-        drawStatusPill(g, px, py, pillW, pillH, pillText, style, showCheck, selected);
+        drawStatusPill(g, pillX, pillY, pillW, pillH, pillText, style, showCheck, false);
     }
 
-    // Slim scrollbar when more than four clients exist.
+    // Neutral slim scrollbar in the 16 px gutter when more than four clients exist.
     if ((int)g_clients.size() > kMaxVisibleRows) {
-        float trackX = 486.0f, trackY = kListY + 2.0f, trackW = 4.0f, trackH = kListH - 4.0f;
-        fillRound(g, trackX, trackY, trackW, trackH, 2.0f, 0xFF15213A);
+        float trackX = 488.0f, trackW = 4.0f;
+        float trackY = kListY + 1.0f;
+        float trackH = currentListH() - 2.0f;
+        fillRound(g, trackX, trackY, trackW, trackH, 2.0f, 0xFF1B293F);
         int total = (int)g_clients.size();
         float thumbH = trackH * (float)kMaxVisibleRows / (float)total;
         if (thumbH < 34.0f) thumbH = 34.0f;
         int maxScroll = total - kMaxVisibleRows;
         float ratio = maxScroll > 0 ? (float)g_listScroll / (float)maxScroll : 0.0f;
         float thumbY = trackY + (trackH - thumbH) * ratio;
-        fillRoundTriGradient(g, trackX, thumbY, trackW, thumbH, 2.0f,
-                             0xFF4FD8C2, 0xFF67E8F9, 0xFFA78BFA,
-                             trackX, thumbY, trackX, thumbY + thumbH, 0.5f);
+        fillRound(g, trackX, thumbY, trackW, thumbH, 2.0f, 0xFF748DAF);
     }
 }
 
 static void paintStatusStrip(gp::Graphics& g) {
-    const float x = kStripX, y = kStripY, w = kStripW, h = kStripH;
-    const float cy = y + h * 0.5f;
     int sel = selectedIndex();
 
+    // Empty state: show the single refresh cadence hint, no duplicate waiting strip.
+    if (g_clients.empty()) {
+        const std::wstring hint = L"每 1.5 秒自动刷新  \u00b7  也可按 F5";
+        drawText(g, hint, kStripX, kStripY + 8.0f, kStripW, 16.0f, 13.0f, 0xFFAABCD4, false, 1);
+        return;
+    }
+
+    if (g_statusKind == 2) {
+        // Inline retry/error strip: 48 px at y=452, two 16 px lines with 8 px padding.
+        const float x = kStripX, y = kRetryStripY, w = kStripW, h = kRetryStripH;
+        bool hover = (g_hoverAction == HIT_STRIP_DETAIL);
+        fillRound(g, x, y, w, h, 10.0f, 0xFF261722);
+        strokeRound(g, x, y, w, h, 10.0f, 1.0f, hover ? 0xFF8A3A4D : 0xFF5A2633);
+        drawAlertBadge(g, x + 19.0f, y + h * 0.5f, 9.0f, 0xFF4A1D2A, 0xFFFB7185, 1.7f);
+
+        DWORD tpid = g_attemptFailedPid;
+        std::wstring tname = g_attemptFailedName;
+        if (tname.empty()) {
+            if (sel >= 0 && sel < (int)g_clients.size()) {
+                tname = g_clients[sel].name;
+                tpid = g_clients[sel].pid;
+            } else {
+                tname = L"未知目标";
+            }
+        }
+        bool priorValid = (tpid != 0) && clientInjectedByPid(tpid);
+        std::wstring tag = priorValid ? L"先前已注入仍有效" : L"本次注入失败";
+        int tagColor = priorValid ? 0xFF74EBD0 : 0xFFFB9BAB;
+        float tagSize = 12.0f;
+        float tagW = measureTextWidth(g, tag, tagSize, false);
+        float tagX = x + w - 15.0f - tagW;
+        float textX = x + 36.0f;
+
+        // Line 1 (y+8..y+24): target identity + right-aligned state tag.
+        std::wstring suffix = L"  \u00b7  PID " + std::to_wstring((unsigned long)tpid);
+        float suffixW = measureTextWidth(g, suffix, 12.0f, false);
+        float nameMaxW = tagX - 12.0f - textX - suffixW;
+        if (nameMaxW < 40.0f) nameMaxW = 40.0f;
+        std::wstring visName = ellipsizeMiddle(g, tname, nameMaxW, 13.0f, true);
+        if (hover && visName != tname) g_paintTooltip = tname;
+        float visNameW = measureTextWidth(g, visName, 13.0f, true);
+        drawText(g, visName, textX, y + 8.0f, nameMaxW, 16.0f, 13.0f, 0xFFFFD6DC, true);
+        drawText(g, suffix, textX + visNameW, y + 8.0f, suffixW + 6.0f, 16.0f, 12.0f, 0xFFE6B9C2, false);
+        drawText(g, tag, tagX, y + 8.0f, tagW + 6.0f, 16.0f, tagSize, tagColor, false);
+
+        // Line 2 (y+24..y+40): short cause, keeping aac-agent.jar as one unit.
+        std::wstring prefix = priorValid ? L"本次重试失败：" : L"";
+        float prefixW = measureTextWidth(g, prefix, 12.0f, false);
+        float causeX = textX;
+        if (!prefix.empty()) {
+            drawText(g, prefix, causeX, y + 24.0f, prefixW + 6.0f, 16.0f, 12.0f, 0xFFFB9BAB, false);
+            causeX += prefixW;
+        }
+        std::wstring cause = g_attemptShortCause;
+        if (cause.empty()) cause = g_statusText;
+        if (cause.empty()) cause = L"注入失败，请重试";
+        float causeMaxW = x + w - 15.0f - causeX;
+        std::wstring visCause = ellipsizeEnd(g, cause, causeMaxW, 12.0f, false);
+        drawText(g, visCause, causeX, y + 24.0f, causeMaxW, 16.0f, 12.0f, 0xFFFFD6DC, false);
+        return;
+    }
+
+    const float x = kStripX, y = kStripY, w = kStripW, h = kStripH;
+    const float cy = y + h * 0.5f;
+
     if (g_statusKind == 1) {
-        fillRound(g, x, y, w, h, 9.0f, 0xCC0B241C);
+        fillRound(g, x, y, w, h, 9.0f, 0xFF0E241D);
         strokeRound(g, x, y, w, h, 9.0f, 1.0f, 0xFF1F6E4F);
-        drawCircle(g, x + 16.0f, cy, 8.0f, 0x2634D399);
-        drawCheckIcon(g, x + 16.0f, cy, 8.8f, 1.8f, 0xFF34D399);
+        drawCheckIcon(g, x + 17.0f, cy, 12.0f, 1.9f, 0xFF74EBD0);
         drawText(g, L"注入成功 \u00b7 已切回游戏，按 Home 打开功能菜单",
-                 x + 30.0f, y, w - 44.0f - 78.0f, h, 9.5f, 0xFF86EFC2, true);
+                 x + 30.0f, y, w - 44.0f - 78.0f, h, 12.0f, 0xFF74EBD0, true);
         if (sel >= 0 && sel < (int)g_clients.size()) {
             std::wstring pid = L"PID " + std::to_wstring((unsigned long)g_clients[sel].pid);
-            drawText(g, pid, x + w - 86.0f, y, 74.0f, h, 8.9f, 0xFF6FC9A2, false, 2);
+            drawText(g, pid, x + w - 88.0f, y, 74.0f, h, 12.0f, 0xFF6FC9A2, false, 2);
         }
-    } else if (g_statusKind == 2) {
-        fillRound(g, x, y, w, h, 9.0f, 0xCC28121B);
-        strokeRound(g, x, y, w, h, 9.0f, 1.0f, 0xFF7A2A3C);
-        drawAlertBadge(g, x + 16.0f, cy, 7.6f, 0xFF5C1B28, 0xFFFCA5A5, 1.35f);
-        drawText(g, g_statusText.empty() ? L"注入失败，请重试" : g_statusText,
-                 x + 30.0f, y, w - 42.0f, h, 9.3f, 0xFFFDB0B8, false);
     } else {
-        fillRound(g, x, y, w, h, 9.0f, 0xA60E1626);
-        strokeRound(g, x, y, w, h, 9.0f, 1.0f, 0xFF1F2C44);
+        fillRound(g, x, y, w, h, 9.0f, 0xFF10182A);
+        strokeRound(g, x, y, w, h, 9.0f, 1.0f, 0xFF26344C);
         if (sel >= 0 && sel < (int)g_clients.size()) {
             const ClientInfo& c = g_clients[sel];
-            drawCircle(g, x + 15.0f, cy, 5.4f, 0x2A67E8F9);
-            drawCircle(g, x + 15.0f, cy, 2.8f, 0xFF67E8F9);
-            float maxNameW = w - 15.0f - 26.0f - 14.0f - 104.0f;
-            float nameW = measureTextWidth(g, c.name, 9.7f, true);
-            float drawNameW = nameW < maxNameW ? nameW : maxNameW;
-            drawText(g, c.name, x + 25.0f, y, maxNameW, h, 9.7f, 0xFFE4EDF9, true);
-            std::wstring pid = L"  \u00b7  PID " + std::to_wstring((unsigned long)c.pid);
-            drawText(g, pid, x + 25.0f + drawNameW, y, 106.0f, h, 9.2f, 0xFF90A5C3, false);
             bool injected = (c.status == L"已注入");
-            drawText(g, injected ? L"已注入 \u00b7 可重新注入" : L"双击或按 Enter 注入",
-                     x + w - 16.0f - 136.0f, y, 136.0f, h, 8.8f, 0xFF7F93B0, false, 2);
+            drawCircle(g, x + 14.5f, cy, 2.8f, 0xFF67E8F9);
+            const std::wstring hint = injected ? L"已注入 \u00b7 可重新注入" : L"双击或按 Enter 注入";
+            float hintW = measureTextWidth(g, hint, 12.0f, false);
+            float hintX = x + w - 13.0f - hintW;
+            drawText(g, hint, hintX - 4.0f, y + 8.0f, hintW + 8.0f, 16.0f, 12.0f, 0xFFAABCD4, false, 2);
+            float textX = x + 25.0f;
+            std::wstring suffix = L" \u00b7 PID " + std::to_wstring((unsigned long)c.pid);
+            float suffixW = measureTextWidth(g, suffix, 12.0f, false);
+            float maxNameW = hintX - 14.0f - textX - suffixW;
+            if (maxNameW < 40.0f) maxNameW = 40.0f;
+            std::wstring visName = ellipsizeMiddle(g, c.name, maxNameW, 13.0f, true);
+            float visNameW = measureTextWidth(g, visName, 13.0f, true);
+            drawText(g, visName, textX, y + 7.0f, maxNameW, 18.0f, 13.0f, 0xFFF2F7FF, true);
+            drawText(g, suffix, textX + visNameW, y + 7.0f, suffixW + 6.0f, 18.0f, 12.0f, 0xFFAABCD4, false);
         } else {
-            drawCircle(g, x + 15.0f, cy, 2.8f, 0xFF5F7394);
-            drawText(g, L"等待检测到游戏客户端", x + 25.0f, y, w - 180.0f, h, 9.6f, 0xFF93A7C4, false);
-            drawText(g, L"每 1.5 秒自动刷新", x + w - 16.0f - 140.0f, y, 140.0f, h, 8.8f, 0xFF7387A5, false, 2);
+            drawText(g, L"请选择一个客户端", x + 16.0f, y, w - 32.0f, h, 12.0f, 0xFFAABCD4, false);
         }
     }
 }
 
-static void paintCta(gp::Graphics& g, const std::wstring& label, bool enabled, bool hover, bool press,
-                     bool withBolt) {
-    const float x = kBtnX, y = kBtnY, w = kBtnW, h = kBtnH, r = 14.0f;
-    float yoff = (enabled && press) ? 1.2f : 0.0f;
+static void paintCta(gp::Graphics& g, const std::wstring& label, bool enabled, bool hover, bool press) {
+    const float x = kBtnX, y = kBtnY, w = kBtnW, h = kBtnH, r = kBtnR;
+    float yoff = (enabled && press) ? 1.0f : 0.0f;
     if (enabled) {
-        if (hover && !press) {
-            strokeRound(g, x - 3.0f, y - 3.0f, w + 6.0f, h + 6.0f, r + 3.0f, 6.0f, 0x1E67E8F9);
-            strokeRound(g, x - 1.5f, y - 1.5f, w + 3.0f, h + 3.0f, r + 1.5f, 3.0f, 0x3367E8F9);
-        }
-        int c1 = press ? 0xFF27B789 : (hover ? 0xFF54E5B2 : 0xFF34D399);
-        int c2 = press ? 0xFF4CD0E4 : (hover ? 0xFF8AEFFF : 0xFF67E8F9);
-        int c3 = press ? 0xFF8E75E6 : (hover ? 0xFFBCA8FF : 0xFFA78BFA);
+        int c1 = press ? 0xFF2BC08C : (hover ? 0xFF4BE5B0 : 0xFF34D399);
+        int c2 = press ? 0xFF55D6E8 : (hover ? 0xFF8AEEFF : 0xFF67E8F9);
+        int c3 = press ? 0xFF9478E6 : (hover ? 0xFFB9A6FF : 0xFFA78BFA);
         fillRoundTriGradient(g, x, y + yoff, w, h, r, c1, c2, c3, x, y + yoff, x + w, y + yoff, 0.5f);
-        // Glossy top highlight clipped to the button.
-        {
-            gp::GraphicsPath clipPath;
-            addRound(clipPath, x, y + yoff, w, h, r);
-            gp::GraphicsState st = g.Save();
-            g.SetClip(&clipPath, gp::CombineModeIntersect);
-            gp::LinearGradientBrush gloss(gp::PointF(x, y + yoff), gp::PointF(x, y + yoff + h * 0.55f),
-                                          col(press ? 0x14FFFFFF : 0x3DFFFFFF), col(0x00FFFFFF));
-            g.FillRectangle(&gloss, x, y + yoff, w, h * 0.55f);
-            g.Restore(st);
-        }
-        strokeRound(g, x + 0.7f, y + yoff + 0.7f, w - 1.4f, h - 1.4f, r - 0.7f, 1.0f,
-                    hover ? 0x66FFFFFF : 0x38FFFFFF);
-        strokeRound(g, x, y + yoff, w, h, r, 1.0f, 0x24061B2A);
+        strokeRound(g, x + 0.5f, y + yoff + 0.5f, w - 1.0f, h - 1.0f, r - 0.5f, 1.0f,
+                    hover ? 0x55FFFFFF : 0x30FFFFFF);
     } else {
-        fillRound(g, x, y, w, h, r, 0xFF0F1728);
-        strokeRound(g, x, y, w, h, r, 1.0f, 0xFF24324B);
+        fillRound(g, x, y, w, h, r, 0xFF121C2D);
+        strokeRound(g, x, y, w, h, r, 1.0f, 0xFF26344C);
     }
 
-    int ink = enabled ? 0xFF06131F : 0xFF5C6F8E;
-    float tsize = 13.4f;
+    int ink = enabled ? 0xFF071729 : 0xFF8B9FB9;
+    float tsize = 15.0f;
     float tw = measureTextWidth(g, label, tsize, true);
-    float boltW = withBolt ? 13.0f : 0.0f;
-    float boltGap = withBolt ? 8.0f : 0.0f;
-    float arrowW = 17.0f;
-    float arrowGap = 8.0f;
-    float total = boltW + boltGap + tw + arrowGap + arrowW;
+    float arrowW = enabled ? 15.0f : 0.0f;
+    float arrowGap = enabled ? 12.0f : 0.0f;
+    float total = tw + arrowGap + arrowW;
     float startX = x + (w - total) * 0.5f;
     float cy = y + h * 0.5f + yoff;
-    if (withBolt) {
-        drawBoltIcon(g, startX + boltW * 0.5f, cy, 15.0f, ink);
+    drawText(g, label, startX, y + yoff + 1.2f, tw + 8.0f, h, tsize, ink, true);
+    if (enabled) {
+        drawArrowRight(g, startX + tw + arrowGap + arrowW * 0.5f, cy, arrowW, 2.0f, ink);
     }
-    drawText(g, label, startX + boltW + boltGap - 1.0f, y + yoff, tw + 10.0f, h, tsize, ink, true);
-    drawArrowRight(g, startX + total - arrowW * 0.5f, cy, 15.0f, 2.0f, ink);
+}
+
+static void paintTooltip(gp::Graphics& g) {
+    if (g_paintTooltip.empty()) return;
+    float tw = measureTextWidth(g, g_paintTooltip, 12.0f, false);
+    float boxW = tw + 20.0f, boxH = 24.0f;
+    float x = g_mouseX + 12.0f;
+    float y = g_mouseY + 16.0f;
+    if (x + boxW > kWinW - 8.0f) x = kWinW - 8.0f - boxW;
+    if (x < 8.0f) x = 8.0f;
+    if (y + boxH > kWinH - 8.0f) y = g_mouseY - boxH - 10.0f;
+    if (y < 8.0f) y = 8.0f;
+    fillRound(g, x, y, boxW, boxH, 6.0f, 0xF00B1220);
+    strokeRound(g, x, y, boxW, boxH, 6.0f, 1.0f, 0xFF354961);
+    drawText(g, g_paintTooltip, x + 10.0f, y, boxW - 20.0f, boxH, 12.0f, 0xFFF2F7FF, false);
 }
 
 static void paintMainView(gp::Graphics& g) {
-    paintScene(g, 200.0f, 128.0f, 190.0f);
+    g_paintTooltip.clear();
+    paintScene(g, 178.0f, 104.0f, 162.0f);
     paintHeroBrand(g);
     paintSectionHeader(g);
     paintClientList(g);
@@ -1940,48 +2152,19 @@ static void paintMainView(gp::Graphics& g) {
     else if (g_clients[sel].status == L"已注入") label = L"重新注入所选客户端";
     bool hover = canInject && g_hoverAction == HIT_INJECT;
     bool press = hover && g_pressedAction == HIT_INJECT;
-    paintCta(g, label, canInject, hover, press, true);
+    paintCta(g, label, canInject, hover, press);
+    paintTooltip(g);
 }
 
 // ----- Focused overlay states: injecting / success / error -----
 
-static void paintProgressBar(gp::Graphics& g, float x, float y, float w, float h, float progress) {
-    fillRound(g, x, y, w, h, h * 0.5f, 0xFF131D30);
-    strokeRound(g, x - 0.5f, y - 0.5f, w + 1.0f, h + 1.0f, (h + 1.0f) * 0.5f, 1.0f, 0xFF22314A);
-
-    float p = clampf(progress, 0.05f, 0.995f);
-    float fillW = w * p;
-    // Outer glow.
-    fillRoundTriGradient(g, x, y - 3.0f, fillW, h + 6.0f, (h + 6.0f) * 0.5f,
-                         0x3034D399, 0x3A67E8F9, 0x30A78BFA, x, y, x + w, y, 0.5f);
-    // Gradient core matching full-bar palette.
+static void paintProgressBar(gp::Graphics& g, float x, float y, float w, float h, int pct) {
+    fillRound(g, x, y, w, h, h * 0.5f, 0xFF23334B);
+    if (pct <= 0) return;
+    float fillW = pct >= 100 ? w : w * (float)pct / 100.0f;
+    if (fillW <= 0.5f) return;
     fillRoundTriGradient(g, x, y, fillW, h, h * 0.5f,
-                         0xFF34D399, 0xFF67E8F9, 0xFFA78BFA, x, y, x + w, y, 0.52f);
-
-    // Moving sheen inside the filled region.
-    {
-        gp::GraphicsPath clipPath;
-        addRound(clipPath, x, y, fillW, h, h * 0.5f);
-        gp::GraphicsState st = g.Save();
-        g.SetClip(&clipPath, gp::CombineModeIntersect);
-        float cycle = fmodf(g_phase * 0.022f, 1.35f) - 0.18f;
-        float sheenX = x + fillW * cycle;
-        float sheenW = 76.0f;
-        gp::LinearGradientBrush sh(gp::PointF(sheenX - sheenW * 0.5f, y), gp::PointF(sheenX + sheenW * 0.5f, y),
-                                   col(0x00FFFFFF), col(0x00FFFFFF));
-        gp::Color sc[3] = { col(0x00FFFFFF), col(0xB8FFFFFF), col(0x00FFFFFF) };
-        gp::REAL sp[3] = { 0.0f, 0.5f, 1.0f };
-        sh.SetWrapMode(gp::WrapModeTileFlipXY);
-        sh.SetInterpolationColors(sc, sp, 3);
-        g.FillRectangle(&sh, sheenX - sheenW * 0.5f, y, sheenW, h);
-        g.Restore(st);
-    }
-    // Luminous leading tip.
-    float tipX = x + fillW;
-    if (tipX > x + 2.0f && tipX < x + w - 1.0f) {
-        drawCircle(g, tipX, y + h * 0.5f, 6.0f, 0x38FFFFFF);
-        drawCircle(g, tipX, y + h * 0.5f, 2.2f, 0xFFFFFFFF);
-    }
+                         0xFF34D399, 0xFF67E8F9, 0xFFA78BFA, x, y, x + w, y, 0.5f);
 }
 
 static void drawOverlayBackdrop(gp::Graphics& g) {
@@ -1990,147 +2173,112 @@ static void drawOverlayBackdrop(gp::Graphics& g) {
 
 static void drawOverlayWordmark(gp::Graphics& g) {
     const float cx = kWinW * 0.5f;
-    drawSpacedTextAt(g, L"AAC", cx - measureSpacedWidth(g, L"AAC", 30.0f, true, 1.2f) * 0.5f,
-                     186.0f + 1.4f, 30.0f, 30.0f, 0x66000000, true, 1.2f);
-    drawSpacedText(g, L"AAC", cx, 186.0f, 30.0f, 30.0f, 0xFFF8FBFF, true, 1.2f);
+    drawSpacedText(g, L"AAC", cx, 218.3f, 30.0f, 25.0f, 0xFFF8FBFF, true, 1.2f, true);
     const std::wstring sub = L"Aether Assist Client  \u00b7  Minecraft 1.8.9";
-    drawText(g, sub, 30.0f, 220.0f, kWinW - 60.0f, 16.0f, 10.3f, 0xAA000000, false, 1);
-    drawText(g, sub, 30.0f, 219.0f, kWinW - 60.0f, 16.0f, 10.3f, 0xFFD0DEEE, false, 1);
+    drawSpacedText(g, sub, kWinW * 0.5f, 256.5f, 16.0f, 13.0f, 0xFFD8E6F8, false, 0.33f);
 }
 
 static void paintBusyOverlay(gp::Graphics& g) {
     const float cx = kWinW * 0.5f;
     float pulse = 0.5f + 0.5f * sinf((float)g_phase * 0.13f);
 
-    // Logo mark centered in the sky.
-    const float markSize = 80.0f;
-    drawAacLogoMark(g, cx - markSize * 0.5f, 100.0f, markSize, true, 0.5f + pulse * 0.5f);
+    // Logo mark centered in the sky (86 px medallion scale, center y=157).
+    const float markSize = 86.0f;
+    drawAacLogoMark(g, cx - markSize * 0.5f, 114.0f, markSize, true, 0.4f + pulse * 0.3f);
     drawOverlayWordmark(g);
 
-    // Headline + target.
-    drawText(g, L"正在注入…", 40.0f, 336.0f, kWinW - 80.0f, 30.0f, 22.0f, 0xFFF8FBFF, true, 1);
+    // Headline + target (identity appears once).
+    drawText(g, L"正在注入…", 40.0f, 353.0f, kWinW - 80.0f, 30.0f, 22.0f, 0xFFF2F7FF, true, 1);
     if (!g_activeTargetName.empty()) {
         std::wstring target = g_activeTargetName + L"  \u00b7  PID " + std::to_wstring((unsigned long)g_activeTargetPid);
-        drawText(g, target, 50.0f, 370.0f, kWinW - 100.0f, 18.0f, 10.2f, 0xFF9AB0CE, false, 1);
+        drawText(g, target, 50.0f, 392.0f, kWinW - 100.0f, 20.0f, 14.0f, 0xFFC4D5EA, false, 1);
     }
 
-    // Progress block.
+    // One progress meaning: fill width follows the printed percentage.
     const float barX = 70.0f, barW = 380.0f;
-    float progress = clampf(g_visualProgress, 0.05f, 0.995f);
+    float progress = clampf(g_visualProgress, 0.0f, 1.0f);
     int pct = (int)(progress * 100.0f + 0.5f);
-    if (pct > 99) pct = 99;
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
 
-    // Row: target name + phase label + percentage.
-    float rowY = 418.0f, rowH = 20.0f;
-    float pctW = 54.0f;
-    drawText(g, std::to_wstring(pct) + L"%", barX + barW - pctW, rowY, pctW, rowH, 11.4f, 0xFF9EE8F5, true, 2);
+    // Stage on the left, fixed-width percentage on the right (12 px gap, 56 px reserve).
+    drawText(g, stageLabel(g_injectStage), barX - 3.5f, 440.0f, barW - 56.0f - 12.0f, 18.0f,
+             13.0f, 0xFFC5D6EB, false);
+    drawText(g, std::to_wstring(pct) + L"%", barX + barW - 56.0f + 4.0f, 439.0f, 56.0f, 20.0f,
+             16.0f, 0xFF67E8F9, true, 2);
+    paintProgressBar(g, barX, 467.0f, barW, 6.0f, pct);
 
-    std::wstring leftName = g_activeTargetName.empty() ? L"AAC Injector" : g_activeTargetName;
-    float maxNameW = 170.0f;
-    drawText(g, leftName, barX, rowY, maxNameW, rowH, 10.2f, 0xFFEAF2FD, true);
-    float nw = measureTextWidth(g, leftName, 10.2f, true);
-    if (nw > maxNameW) nw = maxNameW;
-    float phaseX = barX + nw + 10.0f;
-    float phaseW = barX + barW - pctW - 10.0f - phaseX;
-    if (phaseW > 40.0f) {
-        drawText(g, stageLabel(g_injectStage), phaseX, rowY, phaseW, rowH, 9.8f, 0xFF8FA5C4, false);
-    }
-
-    paintProgressBar(g, barX, 448.0f, barW, 6.0f, progress);
-
-    // Six stage pips.
-    {
-        const int stages = 6;
-        const float pipW = 22.0f, pipGap = 6.0f, pipH = 3.0f;
-        float total = stages * pipW + (stages - 1) * pipGap;
-        float px = cx - total * 0.5f, py = 466.0f;
-        LONG stage = g_injectStage;
-        if (stage < 0) stage = 0;
-        if (stage > 5) stage = 5;
-        for (int i = 0; i < stages; i++) {
-            float x = px + i * (pipW + pipGap);
-            if (i < stage) {
-                fillRound(g, x, py, pipW, pipH, pipH * 0.5f, 0xFF34D399);
-            } else if (i == stage) {
-                float glow = 0.5f + 0.5f * sinf((float)g_phase * 0.2f);
-                fillRound(g, x - 2.0f, py - 2.0f, pipW + 4.0f, pipH + 4.0f, (pipH + 4.0f) * 0.5f,
-                          withAlpha(0x67E8F9, (int)(34 + glow * 42)));
-                fillRound(g, x, py, pipW, pipH, pipH * 0.5f, 0xFF67E8F9);
-            } else {
-                fillRound(g, x, py, pipW, pipH, pipH * 0.5f, 0xFF1B2740);
-            }
-        }
-    }
-
-    drawText(g, L"请勿关闭游戏或本窗口  \u00b7  AAC Injector", 40.0f, 512.0f, kWinW - 80.0f, 18.0f,
-             9.0f, 0xFF6F83A1, false, 1);
+    drawText(g, L"请勿关闭游戏或本窗口  \u00b7  AAC Injector", 40.0f, 511.0f, kWinW - 80.0f, 16.0f,
+             12.0f, 0xFFAABCD4, false, 1);
 }
 
 static void paintSuccessOverlay(gp::Graphics& g) {
     const float cx = kWinW * 0.5f;
     float pulse = 0.5f + 0.5f * sinf((float)g_phase * 0.16f);
 
-    // Green glow behind the check ring.
-    drawEllipseAura(g, cx, 144.0f, 132.0f, 126.0f, 0x3C34D399, 0x0034D399);
-    drawEllipseAura(g, cx + 28.0f, 164.0f, 90.0f, 82.0f, 0x18A78BFA, 0x00A78BFA);
-
-    drawRing(g, cx, 144.0f, 52.0f + pulse * 2.0f, 1.2f, withAlpha(0x34D399, 40));
-    drawCircle(g, cx, 144.0f, 45.0f, 0x2034D399);
-    drawCircle(g, cx, 144.0f, 41.0f, 0xFF0D2A22);
-    drawRing(g, cx, 144.0f, 41.0f, 2.2f, 0xFF34D399);
-    drawRing(g, cx, 144.0f, 37.0f, 1.0f, 0x2EFFFFFF);
-    drawCheckIcon(g, cx, 144.0f, 31.0f, 4.0f, 0xFF5EEAD4);
+    // 86 px medallion at center y=157 with a single rim and <= 8% halo.
+    int haloA = 0x0C + (int)(pulse * 0x08);
+    drawEllipseAura(g, cx, 157.0f, 64.0f, 64.0f, withAlpha(0x34D399, haloA), 0x0034D399);
+    drawCircle(g, cx, 157.0f, 43.0f, 0xFF0B1927);
+    drawCircle(g, cx, 157.0f, 34.0f, 0xFF11333A);
+    drawRing(g, cx, 157.0f, 42.2f, 2.0f, 0xFF6AF2CE);
+    drawCheckIcon(g, cx, 157.0f, 34.0f, 4.6f, 0xFF6AF2CE);
 
     drawOverlayWordmark(g);
 
-    drawText(g, L"注入成功", 40.0f, 328.0f, kWinW - 80.0f, 32.0f, 22.0f, 0xFFF8FBFF, true, 1);
+    drawText(g, L"注入成功", 40.0f, 353.0f, kWinW - 80.0f, 30.0f, 22.0f, 0xFFF2F7FF, true, 1);
     if (!g_activeTargetName.empty()) {
         std::wstring tag = g_activeTargetName + L"  \u00b7  PID " + std::to_wstring((unsigned long)g_activeTargetPid);
-        drawText(g, tag, 50.0f, 366.0f, kWinW - 100.0f, 18.0f, 10.2f, 0xFFA6B9D4, false, 1);
+        drawText(g, tag, 50.0f, 392.0f, kWinW - 100.0f, 20.0f, 14.0f, 0xFFC4D5EA, false, 1);
     }
-    drawText(g, L"已切回游戏窗口 \u00b7 按 Home 键打开功能菜单", 40.0f, 392.0f, kWinW - 80.0f, 18.0f,
-             10.0f, 0xFF86EFC2, false, 1);
-    drawText(g, L"点击任意位置或按 Esc 返回客户端列表", 40.0f, 424.0f, kWinW - 80.0f, 16.0f,
-             8.8f, 0xFF7084A2, false, 1);
+    drawText(g, L"已切回游戏窗口 \u00b7 按 Home 键打开功能菜单", 30.0f, 427.0f, kWinW - 60.0f, 18.0f,
+             13.0f, 0xFF74EBD0, false, 1);
+    drawText(g, L"点击任意位置或按 Esc 返回客户端列表", 30.0f, 468.0f, kWinW - 60.0f, 16.0f,
+             12.0f, 0xFFAABCD4, false, 1);
 
     bool hover = (g_hoverAction == HIT_DISMISS);
     bool press = (g_pressedAction == HIT_DISMISS && hover);
-    paintCta(g, L"完成", true, hover, press, false);
+    paintCta(g, L"完成", true, hover, press);
 }
 
 static void paintErrorOverlay(gp::Graphics& g) {
     const float cx = kWinW * 0.5f;
+    float pulse = 0.5f + 0.5f * sinf((float)g_phase * 0.14f);
 
-    // Subtle rose cast + ring.
-    drawEllipseAura(g, cx, 144.0f, 136.0f, 128.0f, 0x34FB7185, 0x00FB7185);
-    drawRing(g, cx, 144.0f, 51.0f, 1.2f, 0x30FB7185);
-    drawCircle(g, cx, 144.0f, 45.0f, 0x26FB7185);
-    drawCircle(g, cx, 144.0f, 41.0f, 0xFF30161F);
-    drawRing(g, cx, 144.0f, 41.0f, 2.2f, 0xFFFB7185);
-    drawRing(g, cx, 144.0f, 37.0f, 1.0f, 0x26FFFFFF);
+    // Same medallion template as success, with red exclamation and <= 8% halo.
+    int haloA = 0x0C + (int)(pulse * 0x08);
+    drawEllipseAura(g, cx, 157.0f, 64.0f, 64.0f, withAlpha(0xFB7185, haloA), 0x00FB7185);
+    drawCircle(g, cx, 157.0f, 43.0f, 0xFF1B1118);
+    drawCircle(g, cx, 157.0f, 34.0f, 0xFF2B1723);
+    drawRing(g, cx, 157.0f, 42.2f, 2.0f, 0xFFFB7185);
     {
-        gp::Pen ex(col(0xFFFFE4E6), 4.2f);
+        gp::Pen ex(col(0xFFFF9BAC), 4.4f);
         ex.SetStartCap(gp::LineCapRound);
         ex.SetEndCap(gp::LineCapRound);
-        g.DrawLine(&ex, cx, 144.0f - 17.0f, cx, 144.0f + 3.0f);
-        drawCircle(g, cx, 144.0f + 15.5f, 2.9f, 0xFFFFE4E6);
+        g.DrawLine(&ex, cx, 157.0f - 15.5f, cx, 157.0f + 3.5f);
+        drawCircle(g, cx, 157.0f + 15.0f, 2.9f, 0xFFFF9BAC);
     }
 
     drawOverlayWordmark(g);
 
-    drawText(g, L"注入失败", 40.0f, 320.0f, kWinW - 80.0f, 30.0f, 22.0f, 0xFFF8FBFF, true, 1);
-    std::wstring msg = g_statusText.empty() ? L"注入失败，请重试" : g_statusText;
-    drawTextWrapped(g, msg, 62.0f, 352.0f, kWinW - 124.0f, 74.0f, 10.3f, 0xFFD3DDEC, false, 1);
+    drawText(g, L"注入失败", 40.0f, 353.0f, kWinW - 80.0f, 30.0f, 22.0f, 0xFFF2F7FF, true, 1);
     if (!g_activeTargetName.empty()) {
         std::wstring tag = g_activeTargetName + L"  \u00b7  PID " + std::to_wstring((unsigned long)g_activeTargetPid);
-        drawText(g, tag, 50.0f, 432.0f, kWinW - 100.0f, 18.0f, 9.8f, 0xFF93A7C4, false, 1);
+        drawText(g, tag, 50.0f, 392.0f, kWinW - 100.0f, 20.0f, 14.0f, 0xFFC4D5EA, false, 1);
     }
-    drawText(g, L"按 Esc / Enter 或点击下方按钮返回列表", 40.0f, 456.0f, kWinW - 80.0f, 16.0f,
-             8.8f, 0xFF7084A2, false, 1);
+    std::wstring msg = g_statusText.empty() ? L"注入失败，请重试" : g_statusText;
+    std::vector<std::wstring> lines = wrapTextLines(g, msg, 420.0f, 13.0f, false, 2);
+    float startY = 422.0f + (2.0f - (float)lines.size()) * 9.0f;
+    for (size_t i = 0; i < lines.size(); i++) {
+        drawText(g, lines[i], 50.0f, startY + (float)i * 18.0f, 420.0f, 18.0f,
+                 13.0f, 0xFFFFD6DC, false, 1);
+    }
+    drawText(g, L"按 Esc / Enter 或点击下方按钮返回列表", 30.0f, 468.0f, kWinW - 60.0f, 16.0f,
+             12.0f, 0xFFAABCD4, false, 1);
 
     bool hover = (g_hoverAction == HIT_DISMISS);
     bool press = (g_pressedAction == HIT_DISMISS && hover);
-    paintCta(g, L"返回列表", true, hover, press, false);
+    paintCta(g, L"返回列表", true, hover, press);
 }
 
 static void paintOverlay(gp::Graphics& g) {
@@ -2155,7 +2303,7 @@ static void paintWindow(HWND hwnd, HDC hdc) {
         g.SetTextRenderingHint(gp::TextRenderingHintAntiAliasGridFit);
         g.SetPixelOffsetMode(gp::PixelOffsetModeHalf);
 
-        gp::SolidBrush bg(col(0xFF070A14));
+        gp::SolidBrush bg(col(0xFF090E1B));
         g.FillRectangle(&bg, 0, 0, W, H);
         g.ScaleTransform(g_scale, g_scale);
 
@@ -2173,9 +2321,9 @@ static void paintWindow(HWND hwnd, HDC hdc) {
         }
         paintTopBar(g);
 
-        // Outer AAC gradient rim + fine inner highlight.
+        // Muted outer rim (keeps the full-width gradient reserved for the CTA).
         strokeRoundTriGradient(g, 0.5f, 0.5f, kWinW - 1.0f, kWinH - 1.0f, kWinR - 0.5f, 1.0f,
-                               0x9967E8F9, 0xFF26344E, 0x88A78BFA);
+                               0xB33C858B, 0xFF2B3E58, 0xB36B5A9E);
         strokeRound(g, 1.5f, 1.5f, kWinW - 3.0f, kWinH - 3.0f, kWinR - 1.0f, 1.0f, 0x0DFFFFFF);
         g.Restore(clipState);
     }
@@ -2190,11 +2338,15 @@ static void paintWindow(HWND hwnd, HDC hdc) {
 static void onMouseMove(HWND hwnd, LPARAM lparam) {
     float lx = (float)(short)LOWORD(lparam) / g_scale;
     float ly = (float)(short)HIWORD(lparam) / g_scale;
+    g_mouseX = lx;
+    g_mouseY = ly;
     int action = actionAt(lx, ly);
     int row = rowAt(lx, ly);
     if (action != g_hoverAction || row != g_hoverRow) {
         g_hoverAction = action;
         g_hoverRow = row;
+        InvalidateRect(hwnd, nullptr, FALSE);
+    } else if (row >= 0 || action == HIT_STRIP_DETAIL) {
         InvalidateRect(hwnd, nullptr, FALSE);
     }
     TRACKMOUSEEVENT tme;
@@ -2208,6 +2360,8 @@ static void onMouseMove(HWND hwnd, LPARAM lparam) {
 static void onMouseDown(HWND hwnd, LPARAM lparam) {
     float lx = (float)(short)LOWORD(lparam) / g_scale;
     float ly = (float)(short)HIWORD(lparam) / g_scale;
+    g_mouseX = lx;
+    g_mouseY = ly;
     int action = actionAt(lx, ly);
 
     if (action == HIT_DISMISS) {
@@ -2221,7 +2375,10 @@ static void onMouseDown(HWND hwnd, LPARAM lparam) {
         return;
     }
 
-    if (action == HIT_CLOSE || action == HIT_MIN || action == HIT_REFRESH || action == HIT_INJECT) {
+    if (action != HIT_HEADER) g_keyboardNav = false;
+
+    if (action == HIT_CLOSE || action == HIT_MIN || action == HIT_REFRESH || action == HIT_INJECT ||
+        action == HIT_STRIP_DETAIL) {
         if (action == HIT_INJECT && (overlayActive() || selectedIndex() < 0)) return;
         g_pressedAction = action;
         SetCapture(hwnd);
@@ -2233,6 +2390,10 @@ static void onMouseDown(HWND hwnd, LPARAM lparam) {
             if (!g_busy) {
                 g_statusKind = 0;
                 g_statusText = infoStatusText();
+                g_attemptFailed = false;
+                g_attemptFailedPid = 0;
+                g_attemptFailedName.clear();
+                g_attemptShortCause.clear();
             }
             InvalidateRect(hwnd, nullptr, FALSE);
         }
@@ -2249,6 +2410,8 @@ static void onMouseUp(HWND hwnd, LPARAM lparam) {
     ReleaseCapture();
     float lx = (float)(short)LOWORD(lparam) / g_scale;
     float ly = (float)(short)HIWORD(lparam) / g_scale;
+    g_mouseX = lx;
+    g_mouseY = ly;
     int action = actionAt(lx, ly);
     InvalidateRect(hwnd, nullptr, FALSE);
     if (action != pressed) return;
@@ -2262,10 +2425,25 @@ static void onMouseUp(HWND hwnd, LPARAM lparam) {
             scanClients(true);
             g_statusKind = 0;
             g_statusText = infoStatusText();
+            g_attemptFailed = false;
+            g_attemptFailedPid = 0;
+            g_attemptFailedName.clear();
+            g_attemptShortCause.clear();
             InvalidateRect(hwnd, nullptr, FALSE);
         }
     } else if (action == HIT_INJECT) {
         startInject(hwnd);
+    } else if (action == HIT_STRIP_DETAIL) {
+        if (!overlayActive() && g_statusKind == 2) {
+            if (g_attemptFailedPid != 0) {
+                g_activeTargetPid = g_attemptFailedPid;
+                g_activeTargetName = g_attemptFailedName;
+            }
+            g_errorOverlay = true;
+            g_hoverAction = HIT_NONE;
+            g_hoverRow = -1;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
     } else if (action == HIT_DISMISS) {
         dismissOverlay(hwnd);
     }
@@ -2293,9 +2471,12 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
             onMouseMove(hwnd, lparam);
             return 0;
         case WM_MOUSELEAVE:
-            if (g_hoverRow != -1 || g_hoverAction != 0) {
+            if (g_hoverRow != -1 || g_hoverAction != 0 || g_mouseX >= 0.0f) {
                 g_hoverRow = -1;
                 g_hoverAction = 0;
+                g_mouseX = -1.0f;
+                g_mouseY = -1.0f;
+                g_paintTooltip.clear();
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             return 0;
@@ -2318,6 +2499,7 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
             int row = rowAt(lx, ly);
             if (row >= 0 && row < (int)g_clients.size()) {
                 g_selectedPid = (int)g_clients[row].pid;
+                g_keyboardNav = false;
                 startInject(hwnd);
             }
             return 0;
@@ -2343,6 +2525,10 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
                     scanClients(true);
                     g_statusKind = 0;
                     g_statusText = infoStatusText();
+                    g_attemptFailed = false;
+                    g_attemptFailedPid = 0;
+                    g_attemptFailedName.clear();
+                    g_attemptShortCause.clear();
                     InvalidateRect(hwnd, nullptr, FALSE);
                 }
             } else if (wparam == VK_RETURN) {
@@ -2359,10 +2545,13 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
                     else if (wparam == VK_DOWN && idx + 1 < (int)g_clients.size()) idx++;
                     g_selectedPid = (int)g_clients[idx].pid;
                     ensureSelectedVisible();
-                    if (g_statusKind != 0) {
-                        g_statusKind = 0;
-                        g_statusText = infoStatusText();
-                    }
+                    g_keyboardNav = true;
+                    g_statusKind = 0;
+                    g_statusText = infoStatusText();
+                    g_attemptFailed = false;
+                    g_attemptFailedPid = 0;
+                    g_attemptFailedName.clear();
+                    g_attemptShortCause.clear();
                     InvalidateRect(hwnd, nullptr, FALSE);
                 }
             }
@@ -2383,7 +2572,7 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
                 } else {
                     hand = (action == HIT_REFRESH ||
                             (action == HIT_INJECT && !g_clients.empty() && selectedIndex() >= 0) ||
-                            action == HIT_ROW);
+                            action == HIT_ROW || action == HIT_STRIP_DETAIL);
                 }
             }
             if (hand) {
@@ -2428,12 +2617,25 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
                 if (outcome->ok) {
                     g_statusKind = 1;
                     g_statusText = L"注入成功 \u00b7 回到游戏按 Home 打开功能菜单";
+                    g_attemptFailed = false;
+                    g_attemptFailedPid = 0;
+                    g_attemptFailedName.clear();
+                    g_attemptShortCause.clear();
                     g_visualProgress = 1.0f;
                     g_successOverlayTicks = kSuccessOverlayDuration;
                     g_errorOverlay = false;
                 } else {
                     g_statusKind = 2;
                     g_statusText = formatUiError(outcome->text);
+                    g_attemptFailed = true;
+                    g_attemptFailedPid = targetPid;
+                    g_attemptFailedName = g_activeTargetName;
+                    if (g_attemptFailedName.empty()) {
+                        for (const ClientInfo& c : g_clients) {
+                            if (c.pid == targetPid) { g_attemptFailedName = c.name; break; }
+                        }
+                    }
+                    g_attemptShortCause = formatShortCause(outcome->text);
                     g_successOverlayTicks = 0;
                     g_errorOverlay = true;
                 }
@@ -2523,6 +2725,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int show) {
         delete g_fontFamily;
         g_fontFamily = Gdiplus::FontFamily::GenericSansSerif()->Clone();
     }
+    g_fontFamilyLatin = new Gdiplus::FontFamily(L"Segoe UI");
+    if (!g_fontFamilyLatin->IsAvailable()) {
+        delete g_fontFamilyLatin;
+        g_fontFamilyLatin = nullptr;
+    }
+    g_fontFamilyLatinSemi = new Gdiplus::FontFamily(L"Segoe UI Semibold");
+    if (!g_fontFamilyLatinSemi->IsAvailable()) {
+        delete g_fontFamilyLatinSemi;
+        g_fontFamilyLatinSemi = nullptr;
+    }
 
     WNDCLASSEXW wc;
     memset(&wc, 0, sizeof(wc));
@@ -2545,6 +2757,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int show) {
             sx, sy, W, H, nullptr, nullptr, instance, nullptr);
     if (hwnd == nullptr) {
         delete g_fontFamily;
+        delete g_fontFamilyLatin;
+        delete g_fontFamilyLatinSemi;
         Gdiplus::GdiplusShutdown(g_gdiplusToken);
         return 1;
     }
@@ -2561,6 +2775,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int show) {
     }
     delete g_fontFamily;
     g_fontFamily = nullptr;
+    delete g_fontFamilyLatin;
+    g_fontFamilyLatin = nullptr;
+    delete g_fontFamilyLatinSemi;
+    g_fontFamilyLatinSemi = nullptr;
     Gdiplus::GdiplusShutdown(g_gdiplusToken);
     return 0;
 }

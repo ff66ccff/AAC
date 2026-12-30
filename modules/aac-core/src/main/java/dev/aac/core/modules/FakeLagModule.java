@@ -16,6 +16,11 @@ public final class FakeLagModule extends AacModule {
     private final Setting max = add(Setting.number("max", 600.0, 50.0, 1000.0, 50.0)
             .visibleWhen(() -> mode.asMode() == 1));
     private final Setting onlyWhileCombat = add(Setting.bool("only_while_combat", false));
+    private final Setting onlyWhileMoving = add(Setting.bool("only_while_moving", false));
+    private final Setting flushOnAttack = add(Setting.bool("flush_on_attack", false));
+    private final Setting flushOnDamage = add(Setting.bool("flush_on_damage", false));
+    private final Setting pulse = add(Setting.number("pulse", 0.0, 0.0, 1000.0, 50.0));
+    private final Setting maxPackets = add(Setting.number("max_packets", 0.0, 0.0, 500.0, 1.0));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
     private Rng rng = new Rng();
 
@@ -54,6 +59,25 @@ public final class FakeLagModule extends AacModule {
         if (onlyWhileCombat.asBool() && !inCombat) {
             return false;
         }
+        if (onlyWhileMoving.asBool() && !game.forwardKeyDown() && !game.backKeyDown()) {
+            return false;
+        }
+        if (flushOnAttack.asBool() && game.attackKeyDown()) {
+            return false;
+        }
+        if (flushOnDamage.asBool() && game.playerHurtTime() > 0) {
+            return false;
+        }
         return rng.chance(chance.asNumber() / 100.0D);
+    }
+
+    /** Returns the pulse interval in milliseconds, or 0 when pulsing is disabled. */
+    public int pulseMillis() {
+        return pulse.asInt();
+    }
+
+    /** Returns the packet cap, or 0 when no cap is configured. */
+    public int maxPackets() {
+        return maxPackets.asInt();
     }
 }

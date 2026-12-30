@@ -16,6 +16,12 @@ public final class CapeModule extends AacModule {
             "NONE", "CUSTOM", "MOJANG", "OPTIFINE"));
     private final Setting url = add(Setting.text("url", ""));
     private final Setting showElytra = add(Setting.bool("show_elytra", false));
+    private final Setting scale = add(Setting.number("scale", 1.0, 0.5, 2.0, 0.05));
+    private final Setting color = add(Setting.color("color", 0xFFFFFFFF));
+    private final Setting showSelf = add(Setting.bool("show_self", true));
+    private final Setting showOthers = add(Setting.bool("show_others", true));
+    private final Setting keepExisting = add(Setting.bool("keep_existing", true));
+    private final Setting sway = add(Setting.bool("sway", true));
 
     @Override
     public Category category() {
@@ -43,6 +49,14 @@ public final class CapeModule extends AacModule {
         return CapeModel.isEnabled(selectedCape(), elytra);
     }
 
+    /** Returns whether the cape should be rendered for a self or other entity. */
+    public boolean isVisibleFor(boolean elytra, boolean self) {
+        if (!isEnabled(elytra)) {
+            return false;
+        }
+        return self ? showSelf.asBool() : showOthers.asBool();
+    }
+
     /** Returns the texture URL for the current player name (used by OPTIFINE/player info). */
     public String textureUrlForPlayer(String playerName) {
         if (!isEnabled()) {
@@ -51,9 +65,39 @@ public final class CapeModule extends AacModule {
         return CapeModel.textureUrl(selectedCape(), url.asText(), playerName);
     }
 
+    /** Returns whether an existing cape from player info should be preserved. */
+    public boolean keepExistingCape(boolean hasExisting) {
+        return keepExisting.asBool() && CapeModel.keepExistingCape(selectedCape(), hasExisting);
+    }
+
     /** Returns the selected cape source. */
     public CapeModel.Cape capeType() {
         return selectedCape();
+    }
+
+    /** Returns the cape scale multiplier. */
+    public float scale() {
+        return (float) scale.asNumber();
+    }
+
+    /** Returns the cape ARGB tint color. */
+    public int color() {
+        return color.asColor();
+    }
+
+    /** Returns whether the cape renders in the local player's view. */
+    public boolean showSelf() {
+        return showSelf.asBool();
+    }
+
+    /** Returns whether the cape renders on other players. */
+    public boolean showOthers() {
+        return showOthers.asBool();
+    }
+
+    /** Returns whether cape sway physics is enabled. */
+    public boolean sway() {
+        return sway.asBool();
     }
 
     private CapeModel.Cape selectedCape() {

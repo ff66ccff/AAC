@@ -1,6 +1,6 @@
 # 已知问题
 
-`Modules.ids()` 列出 99 个唯一模块 ID；`en_us.json` 和 `zh_cn.json` 各有 441 个顶层键，键名集合一致。接线以当前源码为准，客户端实测以验证记录为准。
+`Modules.ids()` 列出 99 个唯一模块 ID；`en_us.json` 和 `zh_cn.json` 各有 740 个顶层键，键名集合一致。接线以当前源码为准，客户端实测以验证记录为准。
 
 ## 注入已有通过记录，游戏内验证仍待完成
 
@@ -16,7 +16,7 @@
 - **[Xray](RENDER_HOOKS.md)**：Vanilla、Forge、Lunar 与 CB 已有 `renderBlockCancel` 接线，按方块白名单决定是否跳过原渲染。切换开关或修改设置后尚不会自动重建区块；白名单过滤、被包围矿石的显示和关闭后的地形恢复均待进世界核对。
 - **Chams / HitColor**：`VanillaBridge` 与 CB 的 `renderEntity` 入口保存并应用单次可见着色，在 `renderEntityReturn` 正常返回时恢复颜色、纹理开关和多边形模式；异常退出依赖后续 tick/覆盖层兜底。仍需实测后续实体与 HUD 是否受影响。
 - **方块标记**：Block ESP、Search 和 Spawner Finder 已在 `OverlayRenderer` 中筛选方块并投影为 2D 屏幕标记；CB 已接入方块记录数据源。位置跟随与 CB 数据完整性待实测。
-- **3D 渲染**：Storage/Item ESP、Bed Plates、Trajectories、Hitboxes、Block Overlay、Projectiles 的世界空间绘制已通过 `renderWorldPass` + `WorldGl` 实现；**画面、深度关系、坐标偏移和 GL 状态恢复仍待进世界实测**。CB 的 Item/Storage/Projectiles 因缺少已验证映射仍不提供数据。
+- **3D 渲染**：Storage/Item ESP、Bed Plates、Trajectories、Hitboxes、Block Overlay、Projectiles 的世界空间绘制已通过 `renderWorldPass` + `WorldGl` 实现；**画面、深度关系、坐标偏移和 GL 状态恢复仍待进世界实测**。CB 已通过 174 行映射接入 Item/Storage/Projectiles/Scoreboard 数据源，但同样待进世界实测画面。
 - **AntiBot**：启用后 Vanilla 与 CB ESP 都会按已收集事实过滤玩家；CB 已接入 `ticksExisted` 与玩家列表 ping，缺失字段使用安全默认值。过滤结果待实测。
 - **相机与后期类模块**：`freecam`/`freelook`/`rearview` 已用临时相机实体切换 `renderViewEntity` 并恢复，但未拦截出站包；`clear_water` 依赖临时相机实体获得水下呼吸分支，雾密度最低为原版 0.01；`inventory_blur` 使用 framebuffer 降采样近似模糊，CB/无 FBO 时回退暗化；`cape` 依赖本地玩家 `NetworkPlayerInfo`（离线/本地世界可能为空）。以上均待进世界手测。
 
@@ -32,17 +32,8 @@
 - **聊天**：[聊天发送 Hook](CB_CHAT_HOOK.md) 已有目标类插桩记录；`CbBridge.chat()` 已通过 `EntityPlayerSP#addChatMessage` 输出，`sendChat()` 通过 `sendChatMessage` 发送，ChatSpammer 已接线。仍需从聊天栏端到端确认 `.help` 等本地命令是否被处理并拦截、普通消息是否正常发送。
 - **盔甲和药水**：[`CbBridge` 已接入 HUD 数据读取](CB_ARMOR_POTIONS.md#运行时实测补充已接入-cbbridge)，填入装备及剩余耐久、药水效果及剩余时间；进世界后的 HUD 显示和更新待实测。
 - **背包、护甲更换和 Refill**：`manageInventory()` 已绑定 CB 窗口点击方法；`auto_armor`/`armor_switch` 选择更优盔甲 shift-click，`refill` 已实现从主背包到快捷栏的补货，`inventory_manager` 已实现垃圾丢弃与整理；所有点击都校验屏幕/容器一致、光标为空与槽位身份。窗口槽映射、实际装备交换/冷却和物品安全仍需进世界验证。
-- **ChatFilter 入站过滤**：核心 `ChatFilterModule` 支持 `HIDE` 和 `CENSOR`；Vanilla/Forge/Lunar 与 CB 已接入 `chatReceive` 的 `HIDE` 取消判定。`CENSOR` 模式需要改写入站组件文本，当前取消型入口无法安全实现，仅支持 HIDE。CB 聊天输入、本地命令拦截和普通消息发送仍需端到端验证。
-- **网络与世界渲染**：CB 已接入网络 `packetSend/packetCancel/packetReceive/chatReceive`、`renderBlock`/`renderBlockPos`/`renderBlockCancel`、`renderEntity`/`renderEntityReturn`、`worldRender` Hook 及方块记录/Xray/Chams/3D 消费端。Item/Storage ESP、Projectiles、Scoreboard 因缺少 `EntityItem`、tile-entity、投射物、计分板等已验证映射仍为空。
-
-## CheatBreaker 1.8.9 的游戏内验证与接线缺口
-
-- **准星目标**：2026.11.0 的 [hitResult 字段](CB_TARGET_FIELDS.md#实现状态)已有静态映射，`CbBridge` 已接入字段绑定和读取。仍需进世界确认瞄准空气、方块和实体时的实际命中结果，以及目标名称、生命值和距离能否正确更新或清空。[实体列表](CB_WORLD_ENTITIES.md)及坐标也待核对。
-- **聊天**：[聊天发送 Hook](CB_CHAT_HOOK.md) 已有目标类插桩记录。仍需从聊天栏端到端确认 `.help` 等本地命令是否被处理并拦截、普通消息是否正常发送。`CbBridge.chat()` 仍为空，命令反馈不会经该方法显示。
-- **盔甲和药水**：[`CbBridge` 已接入 HUD 数据读取](CB_ARMOR_POTIONS.md#运行时实测补充已接入-cbbridge)，填入装备及剩余耐久、药水效果及剩余时间；进世界后的 HUD 显示和更新待实测。
-- **背包、护甲更换和 Refill**：`manageInventory()` 已绑定 CB 2026.11.0 的窗口点击方法；只在打开的是玩家自身容器时，从 36 格主背包/快捷栏中挑选更优的盔甲，并按 `auto_armor` 或 `armor_switch` 条件每 tick 至多 shift-click 一件。打开箱子等其他容器时会退出，不会对其执行点击。`refill` 虽被识别并传入方法，但当前没有补货动作；仅启用 Refill 不会触发背包管理。窗口槽映射、实际装备交换/冷却和物品安全仍需进世界验证。
-- **ChatFilter 入站过滤**：核心 `ChatFilterModule` 支持 `HIDE` 和 `CENSOR` 规则，但当前 `VanillaBridge` 没有 `chatReceive` 过滤实现；`packetReceive` 仅是入站聊天 Hook 通知，不改写或取消消息。因此 Vanilla/Forge 的入站消息当前不会应用这两种过滤，CB 也未接入。CB 聊天输入、本地命令拦截和普通消息发送仍需端到端验证。
-- **网络与世界渲染**：CB 的通用网络计划为空，方块和实体世界渲染 Hook 未接入，也未安装 Xray 的方块取消回调。
+- **ChatFilter 入站过滤**：核心 `ChatFilterModule` 支持 `HIDE` 和 `CENSOR`；Vanilla/Forge/Lunar 与 CB 已接入 `chatReceive`。CB 的 `CENSOR` 已通过 `S02PacketChat.chatComponent` 改写为 `ChatComponentText` 实现（失败回退取消/HIDE）；Vanilla/Forge/Lunar 当前仍仅支持 `HIDE` 取消。CB 聊天输入、本地命令拦截、普通消息发送与 CENSOR 显示仍需端到端验证。
+- **网络与世界渲染**：CB 已接入网络 `packetSend/packetCancel/packetReceive/chatReceive`、`renderBlock`/`renderBlockPos`/`renderBlockCancel`、`renderEntity`/`renderEntityReturn`、`worldRender` Hook，以及 `EntityItem`/`ItemStack`/注册表、`loadedTileEntityList`/容器 TileEntity、投射物类、`worldScoreboard`/Score/Objective 映射，支持 Item/Storage/Projectiles/Scoreboard 数据与方块记录/Xray/Chams/3D 消费端。Item 数量未追加到标签（`EspTarget` 无 count 字段）、尺寸用安全回退值、陷阱箱按普通箱分类；均待进世界实测。
 
 ## 其他版本、属性键和构建问题
 
@@ -65,11 +56,16 @@
 
 ## Item/Storage ESP Overlay（2026-12-30）
 
-`OverlayRenderer.itemStorageMarkers` 已接入 `item_esp` / `storage_esp` 的 2D 投影、标签与 tracer；`ItemEspModel.shouldShow` 现同时接受 `minecraft:diamond` 与 `diamond`（`ItemEspModel.key`）。**进世界画面实测未完成**；CB 的 Item/Storage 数据源因映射缺失当前为空。
+`OverlayRenderer.itemStorageMarkers` 已接入 `item_esp` / `storage_esp` 的 2D 投影、标签与 tracer；`ItemEspModel.shouldShow` 现同时接受 `minecraft:diamond` 与 `diamond`（`ItemEspModel.key`）。CB 已通过 174 行映射提供 Item/Storage/Projectiles/Scoreboard 数据源。**进世界画面实测未完成**。
 
 ## worldRender 3D 通道（2026-12-30）
 
 `renderWorldPass` hook 与 `WorldGl` 已实现 Storage/Item ESP 3D、Hitboxes、Trajectories、Block Overlay、Projectiles 的 3D 绘制及 BedPlates 投影标签，单测覆盖 HookPlan 目标与投影逻辑；CB 也已接入 `renderWorldPass`/`renderEntity`/`renderBlock` Hook。**进世界 GL 画面、区块重建后的 Xray、Chams/HitColor 实际着色、相机模块手感与 GL 状态恢复均未实机验证**，Offscreen/透视深度与坐标偏移需实机确认。
+
+## 模块参数扩充后的接线范围（2026-12-30）
+
+- 99 个注册模块 + `MisplaceModule` 的参数已按 RavenXD/LiquidBounce 扩充到 1032 次 `Setting.*` 调用、435 个不同 setting ID，均有中英文 `setting.<id>` 标签与单测/默认值保护。
+- Combat/Movement/Inventory/World/HUD 的核心判定参数（范围、延迟、概率、阈值、过滤、条件、冷却、目标/物品筛选等）多数已直接接入模块决策；部分 HUD/渲染的布局样式参数（anchor/offset/font_size/background/shadow、颜色模式、淡出/上限/描边等）当前以 accessor 暴露，需由 `VanillaBridge`/`OverlayRenderer`/`CbBridge` 后续消费；这些参数可在 ClickGUI 调整并保存，但实际渲染效果仍以已接线部分为准，需进世界逐项确认。
 
 ## UI 与功能收尾状态（2026-12-30）
 

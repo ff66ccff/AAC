@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /** Stores named chat macros and expands matching commands line by line. */
@@ -26,6 +27,7 @@ public final class MacroModel {
     private final List<Macro> macros = new ArrayList<Macro>();
     private final Map<String, Macro> byName = new HashMap<String, Macro>();
     private final List<Macro> readOnlyMacros = Collections.unmodifiableList(macros);
+    private boolean caseSensitive = true;
 
     /** Adds a macro, replacing an existing macro with the same name. */
     public void add(String name, String command, int keyCode) {
@@ -35,7 +37,7 @@ public final class MacroModel {
         }
 
         Macro macro = new Macro(name, command, keyCode);
-        Macro previous = byName.put(name, macro);
+        Macro previous = byName.put(key(name), macro);
         if (previous != null) {
             int index = macros.indexOf(previous);
             macros.set(index, macro);
@@ -43,9 +45,25 @@ public final class MacroModel {
         }
         if (macros.size() >= MAX_MACROS) {
             Macro oldest = macros.remove(0);
-            byName.remove(oldest.name);
+            byName.remove(key(oldest.name));
         }
         macros.add(macro);
+    }
+
+    /** Controls whether macro names are matched case-sensitively. */
+    public void setCaseSensitive(boolean value) {
+        if (caseSensitive == value) {
+            return;
+        }
+        caseSensitive = value;
+        byName.clear();
+        for (Macro macro : macros) {
+            byName.put(key(macro.name), macro);
+        }
+    }
+
+    public boolean caseSensitive() {
+        return caseSensitive;
     }
 
     /** Returns an unmodifiable view of the macros in insertion order. */
@@ -65,7 +83,7 @@ public final class MacroModel {
 
     /** Removes a macro by name and reports whether it was present. */
     public boolean remove(String name) {
-        Macro macro = name == null ? null : byName.remove(name);
+        Macro macro = name == null ? null : byName.remove(key(name));
         return macro != null && macros.remove(macro);
     }
 
@@ -100,6 +118,10 @@ public final class MacroModel {
         if (end == 1) {
             return null;
         }
-        return byName.get(line.substring(1, end));
+        return byName.get(key(line.substring(1, end)));
+    }
+
+    private String key(String name) {
+        return caseSensitive ? name : name.toLowerCase(Locale.ROOT);
     }
 }

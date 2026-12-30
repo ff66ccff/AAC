@@ -17,6 +17,17 @@ public final class AntiBotModule extends AacModule {
             .visibleWhen(() -> mode.asMode() == MODE_CUSTOM));
     private final Setting ticks = add(Setting.number("ticks", 20.0, 0.0, 200.0, 5.0)
             .visibleWhen(() -> mode.asMode() == MODE_CUSTOM));
+    private final Setting checkName = add(Setting.bool("check_name", true));
+    private final Setting checkPing = add(Setting.bool("check_ping", true)
+            .visibleWhen(() -> mode.asMode() != MODE_CUSTOM));
+    private final Setting checkTicks = add(Setting.bool("check_ticks", true)
+            .visibleWhen(() -> mode.asMode() != MODE_CUSTOM));
+    private final Setting minTicks = add(Setting.number("min_ticks", 10.0, 0.0, 200.0, 5.0)
+            .visibleWhen(() -> mode.asMode() != MODE_CUSTOM && checkTicks.asBool()));
+    private final Setting checkArmor = add(Setting.bool("check_armor", true)
+            .visibleWhen(() -> mode.asMode() == MODE_HYPIXEL_2));
+    private final Setting checkDuplicate = add(Setting.bool("check_duplicate", true)
+            .visibleWhen(() -> mode.asMode() == MODE_HYPIXEL_2));
 
     @Override
     public Category category() {
@@ -68,17 +79,21 @@ public final class AntiBotModule extends AacModule {
         if (!isEnabled() || game == null || !game.inWorld() || candidate == null) {
             return false;
         }
-        if (!candidate.nameIsValidFormat) {
+        if (checkName.asBool() && !candidate.nameIsValidFormat) {
             return true;
         }
         if (mode.asMode() == MODE_CUSTOM) {
             return candidate.ticksExisted < ticks.asInt()
                     || (onlyGround.asBool() && !candidate.movesErratically);
         }
-        if (!candidate.hasPing || candidate.ticksExisted < 10) {
+        if (checkPing.asBool() && !candidate.hasPing) {
+            return true;
+        }
+        if (checkTicks.asBool() && candidate.ticksExisted < minTicks.asInt()) {
             return true;
         }
         return mode.asMode() == MODE_HYPIXEL_2
-                && (!candidate.hasArmor || candidate.sameNameAsOtherWithDifferentUuid);
+                && ((checkArmor.asBool() && !candidate.hasArmor)
+                || (checkDuplicate.asBool() && candidate.sameNameAsOtherWithDifferentUuid));
     }
 }

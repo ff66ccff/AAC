@@ -37,6 +37,15 @@ public final class AutoClickerModule extends AacModule {
     private final Setting humanize = add(Setting.mode("humanize", HUMANIZE_HUMAN, "HUMAN", "LINEAR"));
     private final Setting burst = add(Setting.bool("burst", true)
             .visibleWhen(() -> this.humanize.asMode() == HUMANIZE_HUMAN));
+    private final Setting burstMin = add(Setting.number("burst_min", 3.0, 1.0, 10.0, 1.0)
+            .visibleWhen(() -> this.humanize.asMode() == HUMANIZE_HUMAN && this.burst.asBool()));
+    private final Setting burstMax = add(Setting.number("burst_max", 6.0, 1.0, 10.0, 1.0)
+            .visibleWhen(() -> this.humanize.asMode() == HUMANIZE_HUMAN && this.burst.asBool()));
+    private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
+    private final Setting blockHit = add(Setting.number("block_hit", 0.0, 0.0, 100.0, 5.0));
+    private final Setting clickOnDamage = add(Setting.bool("click_on_damage", false));
+    private final Setting breakBlocks = add(Setting.bool("break_blocks", true));
+    private final Setting weaponOnly = add(Setting.bool("weapon_only", false));
 
     private LongSupplier nanoClock = System::nanoTime;
     private Rng rng = new Rng();
@@ -100,6 +109,35 @@ public final class AutoClickerModule extends AacModule {
         burstIndex = 0;
     }
 
+    /** Returns true when the module keeps clicking while mining blocks. */
+    public boolean clicksWhileBreaking() {
+        return breakBlocks.asBool();
+    }
+
+    /** Returns true when clicks should be restricted to weapon items. */
+    public boolean isWeaponOnly() {
+        return weaponOnly.asBool();
+    }
+
+    @Override
+    public void onDamage(GameApi game) {
+        if (!isEnabled() || !clickOnDamage.asBool() || game == null || !game.inWorld()) {
+            return;
+        }
+        long now = nanoClock.getAsLong();
+        if (!rng.chance(chance.asNumber() / 100.0)) {
+            return;
+        }
+        game.leftClick();
+        clickCount++;
+        recordClick(now);
+        lastClickNanos = now;
+        nextIntervalNanos = drawHesitation();
+        if (blockHit.asNumber() > 0.0 && rng.chance(blockHit.asNumber() / 100.0)) {
+            game.rightClick();
+        }
+    }
+
     @Override
     public void onTick(GameApi game) {
         if (!isEnabled()) {
@@ -124,9 +162,14 @@ public final class AutoClickerModule extends AacModule {
         }
         int clicks = 0;
         while (now - lastClickNanos >= nextIntervalNanos && clicks < MAX_CLICKS_PER_TICK) {
-            game.leftClick();
-            clickCount++;
-            recordClick(now);
+            if (rng.chance(chance.asNumber() / 100.0)) {
+                game.leftClick();
+                clickCount++;
+                recordClick(now);
+                if (blockHit.asNumber() > 0.0 && rng.chance(blockHit.asNumber() / 100.0)) {
+                    game.rightClick();
+                }
+            }
             lastClickNanos += nextIntervalNanos;
             nextIntervalNanos = drawInterval();
             clicks++;
@@ -150,7 +193,9 @@ public final class AutoClickerModule extends AacModule {
         }
         if (burst.asBool()) {
             if (burstIndex >= burstDelays.length) {
-                burstDelays = ClickTiming.burst(rng, base, 0.0, rng.rangeInt(3, 6));
+                int low = Math.min(burstMin.asInt(), burstMax.asInt());
+                int high = Math.max(burstMin.asInt(), burstMax.asInt());
+                burstDelays = ClickTiming.burst(rng, base, 0.0, rng.rangeInt(low, high));
                 burstIndex = 0;
             }
             return applyJitter(burstDelays[burstIndex++], base, jit);

@@ -15,6 +15,13 @@ public final class MisplaceModule extends AacModule {
     private final Setting placeDelay = add(Setting.number("place_delay", 100.0, 0.0, 500.0, 10.0));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
     private final Setting autoBlock = add(Setting.bool("auto_block", true));
+    private final Setting minDistance = add(
+            Setting.number("min_distance", 0.0, 0.0, 8.0, 0.5));
+    private final Setting supportRequired = add(Setting.bool("support_required", true));
+    private final Setting onlyWhileSneaking = add(Setting.bool("only_while_sneaking", false));
+    private final Setting rotate = add(Setting.bool("rotate", true));
+    private final Setting swapBack = add(Setting.bool("swap_back", true));
+    private final Setting itemFilter = add(Setting.text("item_filter", ""));
 
     private Rng rng = new Rng();
     private long lastPlaceMillis = NO_PLACE;
@@ -46,11 +53,11 @@ public final class MisplaceModule extends AacModule {
         if (!holdingBlock || !clicked) {
             return false;
         }
-        if (Double.isNaN(targetDistance) || targetDistance <= 0.0
+        if (Double.isNaN(targetDistance) || targetDistance <= minDistance.asNumber()
                 || targetDistance > distance.asNumber()) {
             return false;
         }
-        if (!hasSupport) {
+        if (supportRequired.asBool() && !hasSupport) {
             return false;
         }
         if (nowMillis - lastPlaceMillis < placeDelay.asInt()) {
@@ -63,6 +70,26 @@ public final class MisplaceModule extends AacModule {
     /** Returns whether the bridge should automatically select a block. */
     public boolean autoBlock() {
         return autoBlock.asBool();
+    }
+
+    /** Returns whether the player must be sneaking for placement. */
+    public boolean onlyWhileSneaking() {
+        return onlyWhileSneaking.asBool();
+    }
+
+    /** Returns whether the bridge should rotate toward the placement target. */
+    public boolean rotate() {
+        return rotate.asBool();
+    }
+
+    /** Returns whether the previous held item should be restored afterwards. */
+    public boolean swapBack() {
+        return swapBack.asBool();
+    }
+
+    /** Returns the configured comma-separated item filter. */
+    public String itemFilter() {
+        return itemFilter.asText();
     }
 
     @Override

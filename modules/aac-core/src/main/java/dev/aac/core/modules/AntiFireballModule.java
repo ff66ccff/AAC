@@ -12,6 +12,11 @@ public final class AntiFireballModule extends AacModule {
     private final Setting range = add(Setting.number("range", 6.0, 2.0, 16.0, 0.5));
     private final Setting delay = add(Setting.number("delay", 1.0, 0.0, 10.0, 1.0));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
+    private final Setting minSpeed = add(Setting.number("min_speed", 0.0, 0.0, 10.0, 0.1));
+    private final Setting maxSpeed = add(Setting.number("max_speed", 0.0, 0.0, 20.0, 0.5));
+    private final Setting onlyWhileHolding = add(Setting.bool("only_while_holding", false));
+    private final Setting weaponOnly = add(Setting.bool("weapon_only", false));
+    private final Setting throughWalls = add(Setting.bool("through_walls", false));
 
     private Rng rng = new Rng();
     private boolean hasAttacked;
@@ -45,6 +50,15 @@ public final class AntiFireballModule extends AacModule {
         if (!(fireballSpeed > 0.0)) {
             return false;
         }
+        if (fireballSpeed < minSpeed.asNumber()) {
+            return false;
+        }
+        if (maxSpeed.asNumber() > 0.0 && fireballSpeed > maxSpeed.asNumber()) {
+            return false;
+        }
+        if (onlyWhileHolding.asBool() && !game.attackKeyDown()) {
+            return false;
+        }
         long tick = game.tickCount();
         if (hasAttacked && tick - lastAttackTick < delay.asInt()) {
             return false;
@@ -70,5 +84,15 @@ public final class AntiFireballModule extends AacModule {
     private void resetAttackState() {
         hasAttacked = false;
         lastAttackTick = 0L;
+    }
+
+    /** Returns true when anti-fireball should only run with a weapon in hand. */
+    public boolean isWeaponOnly() {
+        return weaponOnly.asBool();
+    }
+
+    /** Returns true when anti-fireball should ignore line-of-sight blockers. */
+    public boolean hitsThroughWalls() {
+        return throughWalls.asBool();
     }
 }

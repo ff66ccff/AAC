@@ -118,7 +118,7 @@ ESP 不在 `HudWidgetRegistry` 和 `HudVisibilityModel.allMappings()` 中，无�
 
 `ModuleManager` 分发攻击事件时调用 `onAttack(GameApi)`。`ReachDisplayModule` 记录距离和时间用的是另一个重载 `onAttack(double, long)`。当前游戏代码尚未调用这个重载，也未调用 `DuelInfoModule.begin` 和 `setHealth` 更新决斗信息，或调用 `FriendsModule.addFriend` 填充好友名单。因此，仅开启这三个模块不会自动产生相应数据。
 
-[简体中文](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)和[英文](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json)语言文件各有 441 个顶层翻译键，键名集合相同。两份文件都包含表中各模块的 `module.<模块 ID>.name` 和 `module.<模块 ID>.desc`，均未定义注册表生成的 `hud.widget.<控件 ID>`。键名约定和校验方法见[本地化指南](LOCALIZATION.md)。
+[简体中文](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)和[英文](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json)语言文件各有 740 个顶层翻译键，键名集合相同。两份文件都包含表中各模块的 `module.<模块 ID>.name` 和 `module.<模块 ID>.desc`，均未定义注册表生成的 `hud.widget.<控件 ID>`。键名约定和校验方法见[本地化指南](LOCALIZATION.md)。
 
 ## 雷达（`radar`）
 

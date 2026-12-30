@@ -15,10 +15,17 @@ public final class ChatSpammerModule extends AacModule {
     private final Setting mode = add(Setting.mode("mode", MODE_ORDER, "ORDER", "RANDOM"));
     private final Setting delay = add(Setting.number("delay", 2.0, 0.5, 10.0, 0.5));
     private final Setting lines = add(Setting.text("lines", "AAC"));
+    private final Setting prefix = add(Setting.text("prefix", ""));
+    private final Setting delayJitter = add(Setting.number("delay_jitter", 0.0, 0.0, 5.0, 0.5));
+    private final Setting randomizeCase = add(Setting.bool("randomize_case", false));
+    private final Setting onJoin = add(Setting.bool("on_join", false));
+    private final Setting onDeath = add(Setting.bool("on_death", false));
+    private final Setting startDelay = add(Setting.number("start_delay", 0.0, 0.0, 10.0, 0.5));
 
     private final Random random = new Random();
     private boolean clockStarted;
     private long lastSpamNanos;
+    private long nextIntervalNanos = -1L;
     private int lastLineIndex = -1;
 
     @Override
@@ -40,16 +47,18 @@ public final class ChatSpammerModule extends AacModule {
         if (!clockStarted) {
             clockStarted = true;
             lastSpamNanos = nanoTime;
+            nextIntervalNanos = computeInterval(true);
             return null;
         }
         if (!isReady(nanoTime) || messages.length == 0) {
             return null;
         }
 
-        lastSpamNanos += intervalNanos();
+        lastSpamNanos += activeInterval();
+        nextIntervalNanos = computeInterval(false);
         int index = nextLineIndex(messages.length);
         lastLineIndex = index;
-        return messages[index];
+        return formatMessage(messages[index]);
     }
 
     /** Returns whether another message can be emitted at the supplied time. */
@@ -58,7 +67,17 @@ public final class ChatSpammerModule extends AacModule {
             return false;
         }
         long elapsed = nanoTime - lastSpamNanos;
-        return elapsed >= intervalNanos();
+        return elapsed >= activeInterval();
+    }
+
+    /** Returns whether a message should be sent immediately when joining a world. */
+    public boolean sendOnJoin() {
+        return onJoin.asBool();
+    }
+
+    /** Returns whether a message should be sent on death. */
+    public boolean sendOnDeath() {
+        return onDeath.asBool();
     }
 
     @Override
@@ -79,11 +98,42 @@ public final class ChatSpammerModule extends AacModule {
     private void resetState() {
         clockStarted = false;
         lastSpamNanos = 0L;
+        nextIntervalNanos = -1L;
         lastLineIndex = -1;
     }
 
     private long intervalNanos() {
         return Math.round(delay.asNumber() * NANOS_PER_SECOND);
+    }
+
+    private long activeInterval() {
+        return nextIntervalNanos >= 0L ? nextIntervalNanos : intervalNanos();
+    }
+
+    private long computeInterval(boolean first) {
+        long base = intervalNanos();
+        if (first) {
+            base += Math.round(startDelay.asNumber() * NANOS_PER_SECOND);
+        }
+        if (delayJitter.asNumber() > 0.0) {
+            base += (long) (random.nextDouble() * delayJitter.asNumber() * NANOS_PER_SECOND);
+        }
+        return base;
+    }
+
+    private String formatMessage(String message) {
+        String result = message;
+        if (randomizeCase.asBool()) {
+            StringBuilder builder = new StringBuilder(result.length());
+            for (int i = 0; i < result.length(); i++) {
+                char c = result.charAt(i);
+                builder.append(random.nextBoolean() ? Character.toUpperCase(c)
+                        : Character.toLowerCase(c));
+            }
+            result = builder.toString();
+        }
+        String value = prefix.asText();
+        return value.isEmpty() ? result : value + result;
     }
 
     private String[] messageLines() {

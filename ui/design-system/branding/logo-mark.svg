@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="aac-mark-title">
+  <title id="aac-mark-title">AAC mark</title>
+  <defs>
+    <linearGradient id="aac-mark-facet" gradientUnits="userSpaceOnUse" x1="14" y1="47" x2="46" y2="17">
+      <stop stop-color="#34D399"/>
+      <stop offset=".52" stop-color="#67E8F9"/>
+      <stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="#0B1020" stroke="#67E8F9" stroke-opacity=".22"/>
+  <path d="M14 48 32 14 50 48M32 26 42.59 34 32 44 21.41 34Z" fill="none" stroke="url(#aac-mark-facet)" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

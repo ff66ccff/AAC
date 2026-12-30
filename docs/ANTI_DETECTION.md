@@ -16,7 +16,7 @@
 
 五个参考仓库的实现对照、风险等级、扫描前后对比和验收优先级见[反检测审计](ANTI_DETECTION_AUDIT.md)。[参考仓库审计](refs/ANTI_DETECTION_TECHNIQUES.md)记录了第三方源码依据，AAC 的分发键以下文第 3 节为准；公开配置键见[运行协议](PROTOCOL.md)。
 
-规模口径沿用[运行协议](PROTOCOL.md)：[`Modules.ids()`](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java)列出 **99** 个唯一模块 ID；[`en_us.json`](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 和 [`zh_cn.json`](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)各有 **441** 个顶层翻译键。
+规模口径沿用[运行协议](PROTOCOL.md)：[`Modules.ids()`](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java)列出 **99** 个唯一模块 ID；[`en_us.json`](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 和 [`zh_cn.json`](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)各有 **740** 个顶层翻译键。
 
 ## 1. 行为拟真模型
 

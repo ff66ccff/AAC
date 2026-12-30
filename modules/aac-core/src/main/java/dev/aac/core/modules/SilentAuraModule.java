@@ -15,6 +15,13 @@ public final class SilentAuraModule extends AacModule {
     private final Setting delay;
     private final Setting chance;
     private final Setting playersOnly;
+    private final Setting minHealth;
+    private final Setting maxHealth;
+    private final Setting onlyWhileClicking;
+    private final Setting rotation;
+    private final Setting swing;
+    private final Setting aimInvisible;
+    private final Setting throughWalls;
 
     private Rng rng = new Rng();
     private boolean hasAttacked;
@@ -28,6 +35,13 @@ public final class SilentAuraModule extends AacModule {
         delay = add(Setting.number("delay", 2.0, 0.0, 10.0, 1.0));
         chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
         playersOnly = add(Setting.bool("players_only", true));
+        minHealth = add(Setting.number("min_health", 0.0, 0.0, 20.0, 0.5));
+        maxHealth = add(Setting.number("max_health", 40.0, 0.0, 40.0, 0.5));
+        onlyWhileClicking = add(Setting.bool("only_while_clicking", false));
+        rotation = add(Setting.mode("rotation", 0, "SILENT", "VISIBLE"));
+        swing = add(Setting.bool("swing", false));
+        aimInvisible = add(Setting.bool("aim_invisible", true));
+        throughWalls = add(Setting.bool("through_walls", false));
     }
 
     @Override
@@ -57,6 +71,12 @@ public final class SilentAuraModule extends AacModule {
         if (playersOnly.asBool() && !isPlayer) {
             return false;
         }
+        if (onlyWhileClicking.asBool() && !game.attackKeyDown()) {
+            return false;
+        }
+        if (health < minHealth.asNumber() || health > maxHealth.asNumber()) {
+            return false;
+        }
 
         double maxRange = range.asNumber();
         Target candidate = new Target(name, x, y, z, health, isPlayer);
@@ -82,7 +102,27 @@ public final class SilentAuraModule extends AacModule {
         }
         lastAttackTick = tick;
         hasAttacked = true;
+        if (rotation.asMode() == 1) {
+            double horizontal = Math.sqrt(dx * dx + dz * dz);
+            float aimYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+            float aimPitch = (float) (-Math.toDegrees(Math.atan2(dy, horizontal)));
+            game.setYaw(aimYaw);
+            game.setPitch(aimPitch);
+        }
+        if (swing.asBool()) {
+            game.swing();
+        }
         return true;
+    }
+
+    /** Returns true when invisible targets remain eligible for attack selection. */
+    public boolean aimsInvisible() {
+        return aimInvisible.asBool();
+    }
+
+    /** Returns true when targeting should ignore line-of-sight blockers. */
+    public boolean hitsThroughWalls() {
+        return throughWalls.asBool();
     }
 
     @Override

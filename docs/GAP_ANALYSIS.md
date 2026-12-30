@@ -1,6 +1,6 @@
 # AAC 模块接线与功能缺口
 
-[Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()` 与 `ids()` 对应 **99 个唯一模块 ID**。[en_us.json](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 有 **441 个顶层键**。
+[Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 的 `createAll()` 与 `ids()` 对应 **99 个唯一模块 ID**。[en_us.json](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 有 **740 个顶层键**。
 
 按[接线状态](WIRING_STATUS.md)统计，**46 个模块已接线，53 个待接线（含仅有配置或模型的模块）**。`VanillaBridge` 接入 28 个，`OverlayRenderer` 接入 14 个（13 个 HUD 控件和单独绘制的 `tracers`）。5 个自驱动模块通过自身的 `onTick` 执行动作，其中 `aim_assist` 也由 `VanillaBridge` 接入，统计时只计一次。
 

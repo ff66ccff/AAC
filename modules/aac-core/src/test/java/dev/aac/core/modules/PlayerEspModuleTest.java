@@ -17,7 +17,7 @@ final class PlayerEspModuleTest {
     void registersRenderModuleWithExpectedDefaults() {
         assertEquals("player_esp", module.id());
         assertEquals(Category.RENDER, module.category());
-        assertEquals(6, module.settings().size());
+        assertEquals(13, module.settings().size());
         assertArrayEquals(new String[] {"BOX", "OUTLINE", "BOTH"}, module.setting("mode").modes());
         assertEquals("BOX", module.setting("mode").asModeName());
         assertEquals(Setting.Kind.COLOR, module.setting("color").kind());

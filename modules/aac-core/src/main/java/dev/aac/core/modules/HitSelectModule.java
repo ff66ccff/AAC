@@ -26,6 +26,12 @@ public final class HitSelectModule extends AacModule {
             .visibleWhen(() -> mode.asMode() == MODE_DYNAMIC));
     private final Setting onlyWhileHurt = add(Setting.bool("only_while_hurt", true)
             .visibleWhen(() -> mode.asMode() == MODE_DYNAMIC));
+    private final Setting onlyWhileJumping = add(Setting.bool("only_while_jumping", false)
+            .visibleWhen(() -> mode.asMode() == MODE_DYNAMIC));
+    private final Setting disableOnLowHealth = add(Setting.bool("disable_on_low_health", false));
+    private final Setting health = add(Setting.number("health", 6.0, 0.0, 20.0, 1.0)
+            .visibleWhen(() -> this.disableOnLowHealth.asBool()));
+    private final Setting fakeSwing = add(Setting.bool("fake_swing", false));
 
     private long hurtSinceTick = -1L;
 
@@ -74,6 +80,12 @@ public final class HitSelectModule extends AacModule {
         if (!game.inWorld()) {
             return true;
         }
+        if (disableOnLowHealth.asBool() && game.playerHealth() <= health.asNumber()) {
+            return true;
+        }
+        if (onlyWhileJumping.asBool() && !game.jumpKeyDown()) {
+            return true;
+        }
         long window = waitTicks.asInt();
         int hurt = game.playerHurtTime();
         if (onlyWhileHurt.asBool()) {
@@ -92,5 +104,10 @@ public final class HitSelectModule extends AacModule {
             return elapsed >= window;
         }
         return true;
+    }
+
+    /** Returns true when blocked attacks should emit a client-side swing animation. */
+    public boolean usesFakeSwing() {
+        return fakeSwing.asBool();
     }
 }

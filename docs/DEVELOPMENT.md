@@ -67,7 +67,7 @@ python tools/check_all.py
 | 6 | Java 源码静态检查 | 检查模块 ID 是否重复，按 `ModulesTest.SPEC` 核对 `createAll()`、`ids()` 的顺序和模块分类。core 源码中的非 ASCII 行只触发警告。 |
 | 7 | `scan_detection.py` 报告扫描和 Agent JAR 校验 | JAR 存在时，扫描以 JSON 报告模式运行，发现特征只作提示；同时校验 manifest 和关键类。JAR 不存在时两项均为 `SKIP`。 |
 
-`Modules.ids()` 列出 99 个互不重复的模块 ID。`en_us.json` 和 `zh_cn.json` 的键集合相同，各有 441 个顶层键。`check_docs.py` 默认跳过 `CHANGELOG.md` 和 `VERIFICATION_LOG.md`。要同时核对根目录 `README.md` 中的模块总数，可运行 `python tools/check_docs.py --readme`。测试类数量需用[运行单元测试](#运行单元测试)中的 Python 命令另行统计。
+`Modules.ids()` 列出 99 个互不重复的模块 ID。`en_us.json` 和 `zh_cn.json` 的键集合相同，各有 740 个顶层键。`check_docs.py` 默认跳过 `CHANGELOG.md` 和 `VERIFICATION_LOG.md`。要同时核对根目录 `README.md` 中的模块总数，可运行 `python tools/check_docs.py --readme`。测试类数量需用[运行单元测试](#运行单元测试)中的 Python 命令另行统计。
 
 `check_all.py` 先检查 tools Python 语法并运行 `test_tools.py`，再依次运行 `verify_profiles.py`、`check_i18n.py`、`check_links.py`、`check_docs.py`、Java 源码静态检查、`scan_detection.py` 报告扫描和 agent JAR 校验；JAR 不存在时扫描与校验显示 `SKIP`。默认跳过 Gradle，等同于 `python tools/check_all.py --skip-gradle`。要额外运行 `:aac-core:test`，使用 `python tools/check_all.py --run-gradle`。脚本优先使用环境变量 `GRADLE` 指定的可执行文件，未设置时在 `PATH` 中查找 `gradle`。两个选项互斥。该选项只运行 core 测试；要测试全部四个模块，请运行上面的 Gradle Wrapper 命令。
 
@@ -333,7 +333,7 @@ python tools/run_cb_1889.py --seconds 40 --jvm-arg=-javaagent:E:\AAC\modules\aac
 | `tools/verify_profiles.py` | 校验 `config/profiles/*.json` 中的模块 ID、设置 ID 和结构。 |
 | `tools/check_i18n.py` | 检查中英文资源覆盖、模块文案和设置翻译键。 |
 | `tools/check_links.py` | 检查根目录 `README.md` 和 `docs/*.md` 中的相对链接，列出目标缺失的链接及其行号。 |
-| `tools/check_docs.py` | 核对文档中的 99 个模块 ID 和 441 个英文语言顶层键。 |
+| `tools/check_docs.py` | 核对文档中的 99 个模块 ID 和 740 个英文语言顶层键。 |
 | `tools/verify_agent_jar.py` | 检查 agent JAR 的 manifest、关键类及测试源码是否误打包。 |
 | `tools/attach_agent.py` | 使用 JDK Attach API 将 agent 加载到已运行的 Java 客户端；适合复现热注入问题。 |
 | `tools/scan_detection.py` | 扫描 agent JAR 的类路径、字符串常量和 manifest；`--source` 可附加扫描 agent/game 源码，`--strict` 对明文属性键返回失败。 |

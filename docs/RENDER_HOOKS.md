@@ -146,7 +146,7 @@ Agent 已为 Vanilla/Forge 的 OBF、SRG、NAMED 目标注册 `renderBlock`、`r
 
 ## 2026-12-30：worldRender 3D 渲染通道
 
-- Hook：`HookPlan.worldRender1889` 新增 `EntityRenderer#renderWorldPass(IFJ)V`（OBF `bfk#a(IFJ)V`、SRG `func_175068_a(IFJ)V`、NAMED `renderWorldPass(IFJ)V`），参数槽 0（`this`）作为 Object 传入，hook 名 `worldRender`；CB 未接入。
+- Hook：`HookPlan.worldRender1889` 新增 `EntityRenderer#renderWorldPass(IFJ)V`（OBF `bfk#a(IFJ)V`、SRG `func_175068_a(IFJ)V`、NAMED `renderWorldPass(IFJ)V`），参数槽 0（`this`）作为 Object 传入，hook 名 `worldRender`；CB 已接入 `EntityRenderer#renderWorldPass(IFJ)V` 对应目标。
 - 分发：`Hooks.worldRender` → `GameRuntime.onHook("worldRender")` → `CoreBridge.worldRender` → `Adapter.onWorldRender`。
 - 绘制：`VanillaBridge.onWorldRender` 经新增 `WorldGl`（反射 GL11，保存/恢复 texture/blend/depth/lineWidth/pointSize，关闭深度测试以便透视）绘制相机相对坐标：
   - **Storage ESP 3D**：方块中心 ±0.5 的 AABB，`storage_esp` 的 BOX/OUTLINE/BOTH 决定填充/轮廓，颜色按 `StorageEspModel.tracerColor`；

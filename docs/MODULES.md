@@ -1,6 +1,6 @@
 # AAC 模块参考
 
-[Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 共注册 **99 个模块**，其中 Combat 18 个、Movement 16 个、Render 25 个、Inventory 14 个、World 8 个、HUD 18 个。下表按 `createAll()` 的分组和顺序排列，与 `ids()` 中的 99 个唯一 ID 一一对应。[en_us.json](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 共含 441 个顶层键，涵盖模块、设置和界面文案。
+[Modules.java](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 共注册 **99 个模块**，其中 Combat 18 个、Movement 16 个、Render 25 个、Inventory 14 个、World 8 个、HUD 18 个。下表按 `createAll()` 的分组和顺序排列，与 `ids()` 中的 99 个唯一 ID 一一对应。[en_us.json](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 共含 740 个顶层键，涵盖模块、设置和界面文案。
 
 `RootState.start()` 在模块管理器为空时调用 `Modules.register(manager)`。模块通过 `GameApi` 读取游戏状态或请求操作，测试可用 `FakeGame` 模拟这些交互。下表描述模块自身的逻辑，实际接入情况见[接线状态](WIRING_STATUS.md)。
 

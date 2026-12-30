@@ -1,6 +1,6 @@
 # 游戏内验证计划
 
-适用于 Minecraft 1.8.9 的 Vanilla、Forge（历史实测为 Forge + OptiFine）、Lunar Client（Genesis）和 CheatBreaker（CB，已知构建 2026.11.0）。当前仓库核对基线为 99 个唯一模块 ID，`en_us.json` 和 `zh_cn.json` 各 441 个顶层键。[实测记录](VERIFICATION_LOG.md)已有四端注入历史；2026-12-29 的 CB、Lunar 热 attach 记录覆盖注入、桥接、覆盖层初始化和回调计数，未核验该轮进世界后的 HUD、ClickGUI 或 3D 画面。除明确引用的历史结果外，下面各项的“期望”均待本轮手测。
+适用于 Minecraft 1.8.9 的 Vanilla、Forge（历史实测为 Forge + OptiFine）、Lunar Client（Genesis）和 CheatBreaker（CB，已知构建 2026.11.0）。当前仓库核对基线为 99 个唯一模块 ID，`en_us.json` 和 `zh_cn.json` 各 740 个顶层键。[实测记录](VERIFICATION_LOG.md)已有四端注入历史；2026-12-29 的 CB、Lunar 热 attach 记录覆盖注入、桥接、覆盖层初始化和回调计数，未核验该轮进世界后的 HUD、ClickGUI 或 3D 画面。除明确引用的历史结果外，下面各项的“期望”均待本轮手测。
 
 ## 通用准备
 
@@ -17,12 +17,12 @@
 | --- | --- | --- | --- |
 | NameProtect 在 ESP 名称和目标标签 | Vanilla、Forge、Lunar；准备可注入真实名的 QA 数据 | Player ESP 的名称标签、准星 `target_info` 在开启、换 `alias`、关闭时的变化 | Overlay 已处理投影名称标签和目标信息文本；真实名不会由游戏路径自动填充，原版聊天和 Tab 不在接线范围；ESP 方框本身不含名字 |
 | Friends 高亮 | Vanilla、Forge、Lunar；预置好友和非好友 | Nametags 与 Radar 的好友色，关闭 `highlight` 和模块后的回退色 | 已接到名称标签和 Radar 点；不要求 ESP 方框或 Tracers 变色；好友名单不会自动填充 |
-| ChatFilter 入站聊天显示 | Vanilla、Forge、Lunar；获准私有环境准备命中词与不命中消息 | `chat_filter` 开启时比较 `HIDE`、`CENSOR`、大小写设置和 `filter_own`；关闭后复测 | `chatReceive` 已接 `handleChat`，`HIDE` 匹配时会跳过原处理；`CENSOR` 目前不改写组件，仍显示原文。`filter_own=false` 会放行所有入站消息。CB 无此 hook |
+| ChatFilter 入站聊天显示 | Vanilla、Forge、Lunar；获准私有环境准备命中词与不命中消息 | `chat_filter` 开启时比较 `HIDE`、`CENSOR`、大小写设置和 `filter_own`；关闭后复测 | `chatReceive` 已接 `handleChat`，`HIDE` 匹配时会跳过原处理；CB 支持 HIDE/CENSOR 组件改写；Vanilla/Forge/Lunar 当前仍仅 HIDE（CENSOR 显示原文）。`filter_own=false` 会放行所有入站消息。CB 已接此 hook |
 | AntiBot 的 ESP 过滤 | VanillaBridge 路径；安排新进玩家、稳定对照玩家 | 开启 `anti_bot` 前后 Player ESP、Nametags、Tracers、Radar 的候选变化 | `VanillaBridge.espTargets()` 会过滤；CB 的实体列表未接入 AntiBot；无稳定 bot 样本记未验证 |
 | Blink / FakeLag 真实延迟与重发 | Vanilla、Forge、Lunar 私有测试服 | 服务端包时间或可核对序号：原发送取消、延迟到期后按 FIFO 重发一次、关闭模块后的释放 | 单参数 `sendPacket(Packet)`、客户端 tick 线程和最多 512 个队列项已实现；CB 没有通用 packet hook；回调次数不能代替服务端收包证据 |
 | CB hotbar 动作 | CB 1.8.9 构建 2026.11.0；无 Screen 进世界 | 自动切槽、右击使用、四 tick 使用冷却，以及 `auto_gap`、`auto_heal`、`throw_pot`、`auto_eat`、`auto_item`、`throw_debuff`、`auto_pearl`、`auto_tool`、`auto_weapon` 的实际效果 | `CbBridge.applyHotbar()` 已接执行路径；字段绑定、真实按键和世界效果仍需逐项手测 |
 | CB 护甲更换 / Refill | CB；预置更好护甲、低耐久护甲和低于阈值的快捷栏物品及背包候选 | 分别单独启用 `auto_armor`、`armor_switch`、`refill`；先在玩家自身容器状态观察，再打开箱子作安全对照，记录装备、背包和快捷栏变化 | `manageInventory()` 已有 `auto_armor`/`armor_switch` 的玩家容器护甲扫描和 shift-click 路径，实际绑定及更换仍待验证；其他容器不得被点击。`refill` 没有自动执行路径，预期不补货 |
-| Xray / Chams 进世界 | Vanilla、Forge、Lunar；CB 不适用 | Xray 的白名单、遮挡矿石、区块重建和关闭恢复；Chams 的颜色、模式、后续实体和 HUD 是否残留 | Xray cancel 和 Chams 单次可见 pass 已接入；Xray 不会自动重建区块，Chams 没有 `hidden_color` 第二遍，异常退出只做兜底清理 |
+| Xray / Chams 进世界 | Vanilla、Forge、Lunar 与 CB | Xray 的白名单、遮挡矿石、区块重建和关闭恢复；Chams 的颜色、模式、后续实体和 HUD 是否残留 | Xray cancel 和 Chams 单次可见 pass 已接入；Xray 不会自动重建区块，Chams 没有 `hidden_color` 第二遍，异常退出只做兜底清理 |
 | Block ESP 2D 投影进世界 | Vanilla、Forge、Lunar；准备已知方块、矿石和刷怪笼 | `OUTLINE`、`FILL`、`BOTH` 或 tracer 的屏幕位置随相机移动、距离和视口裁剪变化 | `Block ESP`、Search、Spawner Finder 只根据近期 `renderBlock` 记录投影屏幕 2D 标记；没有世界空间 3D 方框；CB 没有方块数据源 |
 
 P0 项目的具体操作、失败排查和证据要求见下文对应章节。已实现的接线、未完成的端到端行为和明确的未实现项必须分别填写，不能把 `patched`、回调计数或模块注册数写成游戏功能通过。
@@ -31,7 +31,7 @@ P0 项目的具体操作、失败排查和证据要求见下文对应章节。�
 
 ### Xray：白名单、cancel 和地形恢复
 
-- **前置：** Vanilla、Forge 或 Lunar；关闭其他渲染模块。做一面含石头和裸露钻石矿的测试墙，另放一块被完全包住的矿石；记录方块坐标、ID、初始画面和碰撞。CB 未接入 `aac.blockCancel`。
+- **前置：** Vanilla、Forge 或 Lunar；关闭其他渲染模块。做一面含石头和裸露钻石矿的测试墙，另放一块被完全包住的矿石；记录方块坐标、ID、初始画面和碰撞。CB 已接入 `aac.blockCancel`（实际效果待实测）。
 - **操作：** 先在关闭状态截图。打开 `xray`，设 `show_all=false`，手动重载区块（如客户端支持可用 F3+A，否则重进测试世界），回原位对照石头和裸露矿石。再设 `show_all=true` 后重建，随后将其改回 `false` 并关闭 Xray、重建区块，复核画面、同坐标方块及碰撞。包围矿石另记。
 - **期望：** `show_all=false` 时白名单外的测试石头不再写入渲染几何，白名单内的裸露矿石仍显示；`show_all=true` 时取消过滤，关闭并重建后恢复原有地形外观。取消的是 `renderBlock`，并不修改世界方块状态：ID、坐标、原有碰撞应始终不变。完全包住的矿石仍可能因原版邻面剔除而缺面。
 - **失败排查：** 核对 [Xray 接线](RENDER_HOOKS.md)、`agent.log` 中方块类改写和本轮 bridge 初始化。开关或设置改变**不会自动重建区块**；先排除旧网格，再核对方块 ID、`show_all` 和捕获的状态。只有通知 hook 命中，不能认定 cancel 生效。
@@ -57,7 +57,7 @@ P0 项目的具体操作、失败排查和证据要求见下文对应章节。�
 
 - **前置：** 使用 VanillaBridge 的私有 1.8.9 环境，准备两个可区分的测试玩家或测试替身，确认两者在关闭 `anti_bot` 时都出现在 Player ESP 或 Nametags 中。可用 `CUSTOM`、`only_ground=false` 和 `ticks` 阈值，安排一个新进世界的玩家与一个已停留足够久的对照玩家；保持两者位置、视野和距离可比。
 - **操作：** 开启 `anti_bot` 后让新玩家加入，记录阈值前后的两个标记；关闭模块重新做一轮。若开启 Radar，另记共享数据源的点位变化。
-- **期望：** 符合当前判定条件的玩家从 `espTargets()` 候选中滤掉，对照玩家保留；新玩家到达阈值或关闭过滤后应能显示。Radar、Tracers、Nametags 等共用该列表；此用例不验证攻击目标过滤或实体是否仍存在。CB 未接入。
+- **期望：** 符合当前判定条件的玩家从 `espTargets()` 候选中滤掉，对照玩家保留；新玩家到达阈值或关闭过滤后应能显示。Radar、Tracers、Nametags 等共用该列表；此用例不验证攻击目标过滤或实体是否仍存在。CB 已接入。
 - **失败排查：** 先看关闭过滤时两者是否都能投影，再核对模式、实体在客户端存在的 tick 和其他判定字段；没有可稳定复现的过滤样本就记未验证。
 
 ### NameProtect 与 Friends：别名和好友高亮
@@ -75,7 +75,7 @@ P0 项目的具体操作、失败排查和证据要求见下文对应章节。�
 
 | 项目 | 前置 | 操作 | 当前源码预期 | 失败排查 |
 | --- | --- | --- | --- | --- |
-| ChatFilter（`chat_filter`） | Vanilla、Forge 或 Lunar；准备含配置词、不同大小写及不含配置词的入站消息；确认 `words`、`case_sensitive`、`mode` 和 `filter_own` 设置。 | 模块关闭时记基线；开启后用 `HIDE` 测命中/未命中、大小写和 `filter_own` 开关，再用 `CENSOR` 对照；最后关闭模块复测。 | `HIDE` 且 `filter_own=true` 时，匹配消息应被跳过，不匹配消息正常显示；`filter_own=false` 时全部放行。`CENSOR` 当前不改写消息，仍显示原文。记录各客户端实际显示；CB 不适用。 | 核对 `chatReceive` 目标改写、`VanillaBridge.filterReceivedChat()` 的组件读取和模块设置；区分消息未到达、Hook 放行/拦截与 UI 实际显示。入站包可能因线程切换进入 `handleChat` 两次。 |
+| ChatFilter（`chat_filter`） | Vanilla、Forge 或 Lunar；准备含配置词、不同大小写及不含配置词的入站消息；确认 `words`、`case_sensitive`、`mode` 和 `filter_own` 设置。 | 模块关闭时记基线；开启后用 `HIDE` 测命中/未命中、大小写和 `filter_own` 开关，再用 `CENSOR` 对照；最后关闭模块复测。 | `HIDE` 且 `filter_own=true` 时，匹配消息应被跳过，不匹配消息正常显示；`filter_own=false` 时全部放行。`CENSOR` 在 Vanilla/Forge/Lunar 当前仍显示原文，CB 已通过组件改写实现，记录各客户端实际显示。 | 核对 `chatReceive` 目标改写、`VanillaBridge.filterReceivedChat()` 的组件读取和模块设置；区分消息未到达、Hook 放行/拦截与 UI 实际显示。入站包可能因线程切换进入 `handleChat` 两次。 |
 
 ## Blink / FakeLag：出站取消与重发
 
@@ -141,7 +141,7 @@ python tools\attach_agent.py --pid 12345 --jar .\modules\aac-agent\build\libs\aa
 | FPS 基线 | 固定客户端、画质、分辨率、视距、站位、朝向、FPS 上限和场景。 | 模块关闭、单开、再关闭各测多轮，同样时长（例如每轮 60 秒）。 | 记录 FPS 区间及可取得的中位数、最低值或卡顿，只有可复现的差异才写入结果。 | 排除后台负载、区块重建、垂直同步和场景变化；性能数据不代表功能通过。 |
 
 - **已接线待实机：** Item/Storage ESP 的 2D Overlay（`OverlayRenderer.itemStorageMarkers`）、3D 世界通道（`renderWorldPass` → `WorldGl`：Storage/Item ESP 3D、Hitboxes、Trajectories）与 BedPlates 投影标签（`OverlayRenderer.bedMarkers`）均已实现，进世界画面尚未实测；Block ESP / Search / Spawner Finder 目前只走屏幕 2D。注册、设置、纯逻辑模型或世界渲染回调存在，不等于已经有绘制结果。见 [渲染 Hook 记录](RENDER_HOOKS.md)。
-- **局部未实现：** Xray 自动重建区块、Chams 遮挡色双通道、NameProtect 原版聊天/Tab 接线与真实名自动填充、Friends 名单自动填充、ChatFilter 的 CENSOR 组件改写和 CB Refill 动作。CB `auto_armor`/`armor_switch` 已有源码动作路径，但实际槽位绑定和游戏内更换结果仍待验证；CB 没有 `chatReceive` hook。Reach Display 的实际命中距离和 Duel Info 的对决数据也尚无游戏侧供数。CB 未接通用网络及上述世界渲染 hook；不从其他客户端的结果外推。
+- **局部未实现：** Xray 自动重建区块、Chams 遮挡色双通道、NameProtect 原版聊天/Tab 接线与真实名自动填充、Friends 名单自动填充、ChatFilter 的 CENSOR 组件改写和 CB Refill 动作。CB `auto_armor`/`armor_switch` 已有源码动作路径，但实际槽位绑定和游戏内更换结果仍待验证；CB 已接 `chatReceive`（含 CENSOR 组件改写）。Reach Display 的实际命中距离和 Duel Info 的对决数据也尚无游戏侧供数。CB 已接通用网络及上述世界渲染 hook；不从其他客户端的结果外推。
 - 1.7.10、Fabric 和其它未列客户端或版本不纳入本轮计划。
 
 ## 验证记录模板

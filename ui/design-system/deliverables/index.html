@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>AAC Design System · Aether Assist Client</title>
+  <link rel="icon" href="BRAND_ASSETS/logo-mark.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body id="overview">
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v16m-6-6 6 6 6-6"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V4m-6 6 6-6 6 6"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9M10 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0m8 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0m-6 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><path d="M5 3.5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2v-10q0-2 2-2M12 18v3m-4 0h8"/></symbol>
+    <symbol id="i-pointer" viewBox="0 0 24 24"><path d="m4 3 6 17 2-7 7-2z M13 14l7 7"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 10a8.3 8.3 0 1 1 1.5 7M4 4v6h6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><path d="M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2M6 9h.4m3.6 0h.4m3.6 0h.4m3.6 0h.4M8 14h8"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M14 2 4.5 13h7l-1 9L20 10h-7z"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M12 2 22 7.5v10L12 23 2 17.5v-10zM2 7.5 12 13l10-5.5M12 13v10M7 5l10 5.5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></symbol>
+    <symbol id="i-world" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M16 12a4 10 0 1 1-8 0 4 10 0 1 1 8 0M2 12h20"/></symbol>
+    <symbol id="i-hud" viewBox="0 0 24 24"><path d="M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M3 9h18M10 9v12"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6Q9 3 2 4v15q7-1 10 2 3-3 10-2V4q-7-1-10 2v15"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><path d="M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2M4 16q-1 0-1-2V5q0-2 2-2h9q2 0 2 1"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 8v5m0 3v.1M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0"/></symbol>
+    <symbol id="i-swatch" viewBox="0 0 24 24"><path d="M3 3h6v15a3 3 0 0 1-6 0zM9 10l6-6 5 5L9 20M6 21h15v-6h-7M6 17v.2"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><path d="M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M4 10a8 8 0 0 1 14-4l2 3m0-5v5h-5M20 14a8 8 0 0 1-14 4l-2-3m0 5v-5h5"/></symbol>
+    <symbol id="i-focus" viewBox="0 0 24 24"><path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></symbol>
+    <symbol id="i-motion" viewBox="0 0 24 24"><path d="M3 7h8M2 12h6m-5 5h8M21 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0"/></symbol>
+  </defs>
+</svg>
+<a class="skip" href="#components">Skip to components</a>
+<header class="bar">
+  <div class="wrap top">
+    <a class="brand" href="#overview"><img src="BRAND_ASSETS/logo-mark.svg" width="40" height="40" alt="">AAC</a>
+    <nav id="nav" aria-label="Page">
+      <a href="#overview" aria-current="location">Overview</a>
+      <a href="#components">Components</a>
+      <a href="#tokens">Tokens</a>
+      <a href="#screens">Screens</a>
+      <a href="#guidelines">Guidelines</a>
+    </nav>
+    <a class="btn assets" href="BRAND_ASSETS/preview.html">Brand assets <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+    <button class="menu" aria-label="Navigation" aria-expanded="false" aria-controls="nav"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
+  </div>
+</header>
+<main class="wrap">
+  <div class="hero">
+    <div class="hero-copy">
+      <div class="eyebrow"><span></span>Aether Assist Client</div>
+      <h1><span>AAC</span> Design System</h1>
+      <p>Compact controls, clear hierarchy, and consistent feedback across the desktop loader and overlay.</p>
+      <div class="row"><a class="btn primary" href="#components">Explore components <svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></a>
+      <a class="btn" href="#tokens"><svg class="icon" aria-hidden="true"><use href="#i-swatch"/></svg> Design tokens</a></div>
+    </div>
+    <div class="emblem"><img src="BRAND_ASSETS/logo.svg" alt="AAC angular A and diamond" width="168" height="168"></div>
+  </div>
+  <section id="components">
+    <div class="section-title">
+      <h2><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>Component gallery</h2>
+      <button id="reset" class="quiet"><svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg>Reset all</button>
+    </div>
+    <div class="gallery">
+      <article class="card controls">
+        <h3><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Input controls</h3>
+        <div class="control"><span>Enabled</span><button role="switch" aria-label="Enabled" aria-checked="true"></button></div>
+        <div class="control"><span>Mode</span><div class="segments" role="group" aria-label="Mode">
+          <button aria-pressed="true">Single</button><button aria-pressed="false">Multi</button>
+        </div></div>
+        <div class="control"><label for="range">Range</label><input id="range" type="range" min="0" max="5" step=".05" value="3.2" data-digits="2"><output for="range"></output></div>
+        <div class="control"><label for="chance">Chance</label><input id="chance" type="range" min="0" max="100" value="83" data-unit="%"><output for="chance"></output></div>
+        <div class="control"><span>Only while holding</span><button role="switch" aria-label="Only while holding" aria-checked="false"></button></div>
+        <div class="control"><span>Keybind</span><button class="key" aria-label="Change keybind, currently T"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg><span>T</span></button></div>
+      </article>
+      <article class="card clients">
+        <h3><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg>Client list <small>5</small><button class="quiet" id="refresh" aria-label="Refresh client list" title="Refresh client list"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg></button></h3>
+        <div class="list" role="group" aria-label="Select a sample client"></div>
+        <button class="btn primary" id="connect"><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>Connect client <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+      </article>
+      <article class="card actions">
+        <h3><svg class="icon" aria-hidden="true"><use href="#i-pointer"/></svg>Buttons &amp; status</h3>
+        <div class="buttons">
+          <button class="btn primary" data-action="primary">Primary action <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+          <button class="btn" data-action="secondary">Secondary action</button>
+          <button class="btn" disabled><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Disabled</button>
+        </div>
+        <div class="badges">
+          <h4>Status pills</h4>
+          <div class="row">
+            <span class="pill green">Active</span><span class="pill gray">Idle</span>
+            <span class="pill yellow">Pending</span><span class="pill red">Error</span>
+          </div>
+        </div>
+      </article>
+      <article class="card module">
+        <h3><svg class="icon" aria-hidden="true"><use href="#i-hud"/></svg>Overlay settings</h3>
+        <div class="overlay">
+          <label class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input type="search" aria-label="Search modules" placeholder="Search modules…" autocomplete="off"></label>
+          <div class="rail" role="group" aria-label="Categories"></div>
+          <div class="settings">
+            <div class="module-head">
+              <h4 id="category"></h4>
+              <div class="row"><strong id="mod-name"></strong><span class="pill green" id="mod-state"></span></div>
+              <div class="planes" aria-hidden="true"><b></b><b></b><b></b></div>
+            </div>
+            <div class="control"><span id="option"></span><button id="mod-switch" role="switch" aria-checked="true" aria-labelledby="option"></button></div>
+            <div class="control"><label for="distance">Distance</label><input type="range" id="distance" min="0" max="100" value="48"><output for="distance"></output></div>
+            <div class="control"><span>Color</span><button id="color" aria-label="Cycle accent color"><span></span><i></i></button></div>
+          </div>
+          <div class="no-results" hidden><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>No matches<button class="quiet">Clear search</button></div>
+        </div>
+      </article>
+      <article class="card feedback">
+        <h3><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>Feedback</h3>
+        <div class="segments" role="group" aria-label="Feedback state">
+          <button aria-pressed="true">Loading</button><button aria-pressed="false">Empty</button>
+          <button aria-pressed="false">Success</button><button aria-pressed="false">Error</button>
+        </div>
+        <div id="state" aria-live="polite"></div>
+        <button class="btn" id="toast-demo"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>Show toast</button>
+      </article>
+    </div>
+  </section>
+  <section id="tokens">
+    <div class="section-title">
+      <h2><svg class="icon" aria-hidden="true"><use href="#i-swatch"/></svg>Design tokens</h2>
+      <span class="hint"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Select a token to copy its CSS variable</span>
+    </div>
+    <div class="card tokens">
+      <div class="segments" role="group" aria-label="Token family">
+        <button aria-pressed="true">Colors</button><button aria-pressed="false">Typography</button>
+        <button aria-pressed="false">Geometry</button><button aria-pressed="false">Effects</button>
+      </div>
+      <div id="token-library"></div>
+    </div>
+  </section>
+  <section id="screens">
+    <div class="section-title">
+      <h2><svg class="icon" aria-hidden="true"><use href="#i-monitor"/></svg>Screen compositions</h2>
+      <span class="hint">Select an image to inspect the original</span>
+    </div>
+    <div class="screens">
+      <figure class="card" id="loader">
+        <h3>Desktop loader<select aria-label="Loader screen"></select></h3>
+        <a target="_blank" rel="noopener"><img alt=""></a>
+        <figcaption></figcaption>
+      </figure>
+      <figure class="card" id="overlay-screen">
+        <h3>Overlay menu<select aria-label="Overlay screen"></select></h3>
+        <a target="_blank" rel="noopener"><img alt=""></a>
+        <figcaption></figcaption>
+      </figure>
+    </div>
+  </section>
+  <section id="guidelines">
+    <div class="section-title"><h2><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>Motion &amp; accessibility</h2></div>
+    <div class="notes">
+      <article class="card"><h3><svg class="icon" aria-hidden="true"><use href="#i-motion"/></svg>Motion</h3><p>Brighten borders over 140 ms on hover. Press moves an action down 1 px for 80 ms. Switches travel in 160 ms. Reduced motion removes travel, shimmer, and smooth scrolling.</p></article>
+      <article class="card"><h3><svg class="icon" aria-hidden="true"><use href="#i-focus"/></svg>Focus &amp; contrast</h3><p>Keep a 2 px cyan ring around keyboard focus. Pair color with text or shape. Aim for 4.5:1 for normal text and 3:1 for large type and essential control edges.</p></article>
+      <article class="card"><h3><svg class="icon" aria-hidden="true"><use href="#i-monitor"/></svg>Scale &amp; density</h3><p>Lay out the loader at 520 × 578 logical pixels. Check 100%, 125%, and 150% scaling. On small overlays, keep settings scrollable and key actions in view.</p></article>
+    </div>
+  </section>
+</main>
+<footer class="wrap"><a class="brand" href="#overview"><img src="BRAND_ASSETS/logo-mark.svg" width="32" height="32" alt="">AAC</a><span>Aether Assist Client</span><a class="quiet" href="#overview">Back to top <svg class="icon" aria-hidden="true"><use href="#i-up"/></svg></a></footer>
+<div id="toast" role="status" aria-atomic="true"></div>
+</body>
+</html>

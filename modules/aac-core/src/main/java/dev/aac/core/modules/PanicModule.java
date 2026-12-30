@@ -9,6 +9,13 @@ import dev.aac.core.state.Setting;
 public final class PanicModule extends AacModule {
     private final Setting mode = add(Setting.mode("mode", 0, "TOGGLE", "HOLD"));
     private final Setting fade = add(Setting.bool("fade", true));
+    private final Setting fadeSeconds = add(
+            Setting.number("fade_seconds", 0.3, 0.0, 2.0, 0.1));
+    private final Setting hideModules = add(Setting.bool("hide_modules", true));
+    private final Setting restoreModules = add(Setting.bool("restore_modules", false));
+    private final Setting emergencyKeys = add(Setting.key("emergency_keys", -1));
+    private final Setting notify = add(Setting.bool("notify", false));
+    private final Setting closeScreen = add(Setting.bool("close_screen", true));
     private boolean triggered;
 
     @Override
@@ -31,12 +38,40 @@ public final class PanicModule extends AacModule {
             shouldTrigger = keyPressed && !keyWasPressed;
         }
         triggered = shouldTrigger;
+        if (shouldTrigger && notify.asBool() && game != null) {
+            game.notify("Panic triggered");
+        }
         return shouldTrigger;
     }
 
     /** Returns the fade setting. */
     public boolean fade() {
         return fade.asBool();
+    }
+
+    /** Returns the fade duration in seconds. */
+    public double fadeSeconds() {
+        return fadeSeconds.asNumber();
+    }
+
+    /** Returns whether module list entries should be hidden after panic. */
+    public boolean hideModules() {
+        return hideModules.asBool();
+    }
+
+    /** Returns whether previously enabled modules should be restored after panic. */
+    public boolean restoreModules() {
+        return restoreModules.asBool();
+    }
+
+    /** Returns the torture/emergency key code, or -1 when unset. */
+    public int emergencyKey() {
+        return emergencyKeys.asKey();
+    }
+
+    /** Returns whether the current screen should be closed on panic. */
+    public boolean closeScreen() {
+        return closeScreen.asBool();
     }
 
     boolean wasTriggered() {

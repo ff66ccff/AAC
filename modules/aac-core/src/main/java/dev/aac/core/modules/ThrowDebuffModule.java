@@ -10,12 +10,17 @@ import java.util.Locale;
 
 /** Decides when to throw a debuff potion at a nearby enemy. */
 public final class ThrowDebuffModule extends AacModule {
-    private static final String[] DEBUFFS = {"poison", "slowness", "weakness", "harming", "wither"};
-
     private final Setting mode = add(Setting.mode("mode", 0, "LEGIT", "STATIC"));
     private final Setting delay = add(Setting.number("delay", 4, 0, 20, 1));
     private final Setting health = add(Setting.number("health", 16.0, 1.0, 20.0, 0.5));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
+    private final Setting range = add(Setting.number("range", 12.0, 1.0, 30.0, 1.0));
+    private final Setting minRange = add(Setting.number("min_range", 0.0, 0.0, 10.0, 0.5));
+    private final Setting potionTypes = add(
+            Setting.text("potion_types", "poison,slowness,weakness,harming,wither"));
+    private final Setting onlyWhenHolding = add(Setting.bool("only_when_holding", false));
+    private final Setting swapToHotbar = add(Setting.bool("swap_to_hotbar", true));
+    private final Setting allowInventory = add(Setting.bool("allow_inventory", true));
     private Rng rng = new Rng();
     private long lastThrowTick = -1L;
 
@@ -40,7 +45,8 @@ public final class ThrowDebuffModule extends AacModule {
     public boolean shouldThrow(String potionName, double enemyDistance, double ownHealth,
                                boolean enemyHasDebuff, GameApi game) {
         if (!isEnabled() || game == null || !game.inWorld() || enemyHasDebuff
-                || enemyDistance <= 0.0 || enemyDistance > 12.0 || ownHealth < health.asNumber()
+                || enemyDistance <= minRange.asNumber()
+                || enemyDistance > range.asNumber() || ownHealth < health.asNumber()
                 || potionName == null) {
             return false;
         }
@@ -55,10 +61,31 @@ public final class ThrowDebuffModule extends AacModule {
         return true;
     }
 
-    private static boolean isDebuff(String potionName) {
+    /** Returns the configured comma-separated potion keyword allowlist. */
+    public String potionTypes() {
+        return potionTypes.asText();
+    }
+
+    /** Returns whether the module should only act while holding a debuff potion. */
+    public boolean onlyWhenHolding() {
+        return onlyWhenHolding.asBool();
+    }
+
+    /** Returns whether a debuff potion should be swapped into the hotbar. */
+    public boolean swapToHotbar() {
+        return swapToHotbar.asBool();
+    }
+
+    /** Returns whether debuff potions may be taken from the main inventory. */
+    public boolean allowInventory() {
+        return allowInventory.asBool();
+    }
+
+    private boolean isDebuff(String potionName) {
         String name = potionName.toLowerCase(Locale.ROOT);
-        for (String debuff : DEBUFFS) {
-            if (name.contains(debuff)) {
+        String configured = potionTypes.asText();
+        for (String debuff : configured.toLowerCase(Locale.ROOT).split("[,\\s]+")) {
+            if (!debuff.isEmpty() && name.contains(debuff)) {
                 return true;
             }
         }

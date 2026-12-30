@@ -16,6 +16,14 @@ public final class BlockOverlayModule extends AacModule {
     private final Setting color = add(Setting.color("color", 0xFF00FFFF));
     private final Setting width = add(Setting.number("width", 2.0, 0.5, 5.0, 0.5));
     private final Setting opacity = add(Setting.number("opacity", 0.35, 0.05, 1.0, 0.05));
+    private final Setting separateOutline = add(Setting.bool("separate_outline", false));
+    private final Setting outlineColorSetting = add(Setting.color("outline_color", 0xFF00FFFF)
+            .visibleWhen(() -> separateOutline.asBool()));
+    private final Setting sideOnly = add(Setting.bool("side_only", false));
+    private final Setting throughWalls = add(Setting.bool("through_walls", true));
+    private final Setting smooth = add(Setting.bool("smooth", false));
+    private final Setting smoothTime = add(Setting.number("smooth_time", 150.0, 0.0, 1000.0, 50.0)
+            .visibleWhen(() -> smooth.asBool()));
 
     @Override
     public Category category() {
@@ -39,7 +47,7 @@ public final class BlockOverlayModule extends AacModule {
 
     /** Returns the configured outline color. */
     public int outlineColor() {
-        return color.asColor();
+        return separateOutline.asBool() ? outlineColorSetting.asColor() : color.asColor();
     }
 
     /** Returns the configured fill color with opacity applied. */
@@ -50,5 +58,25 @@ public final class BlockOverlayModule extends AacModule {
     /** Returns the configured outline width. */
     public float lineWidth() {
         return (float) width.asNumber();
+    }
+
+    /** Returns whether only the targeted block face is highlighted. */
+    public boolean sideOnly() {
+        return sideOnly.asBool();
+    }
+
+    /** Returns whether the overlay ignores occlusion. */
+    public boolean throughWalls() {
+        return throughWalls.asBool();
+    }
+
+    /** Returns whether smooth position transitions are enabled. */
+    public boolean smooth() {
+        return smooth.asBool();
+    }
+
+    /** Returns the smooth transition duration in milliseconds. */
+    public long smoothTimeMs() {
+        return Math.round(smoothTime.asNumber());
     }
 }

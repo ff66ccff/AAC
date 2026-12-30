@@ -30,7 +30,7 @@
 | Reach/交互 | 实际命中距离 vs 准星目标距离 | `ReachDisplay` 数据源仍缺游戏侧供数；`AimAssist` 不改命中距离 | 未覆盖（见 KNOWN_ISSUES） |
 | 包时序/战斗 | 取消/延迟重发造成包顺序异常、双发/重复包 | Blink/FakeLag 共用 512 队列、FIFO、切连接/世界清空、到期 tick 重发；`packetSend` 通知先于 cancel | 已缓解（单测 + 模拟；进世界服务端证据未做） |
 | 背包动作 | `windowClick` 频率与顺序 | CB `manageInventory` 每 tick 至多一次 mode 1，仅自身容器；Vanilla 背包动作可用 | 已缓解（CB 部分待 `cbprobe` 实机） |
-| 聊天/命令 | 本地命令是否发包、入站过滤 | `aac.chat` Function 本地消费；ChatFilter `HIDE`/`CENSOR` 边界 | 已缓解（CENSOR 不改写已记录） |
+| 聊天/命令 | 本地命令是否发包、入站过滤 | `aac.chat` Function 本地消费；ChatFilter `HIDE`/`CENSOR` 边界 | 已缓解（CB 已支持 CENSOR；Vanilla 仅 HIDE） |
 | 类/环境指纹 | 额外类、Agent/Instrumentation/manifest、`aac.*` 属性、日志文件、线程名 | 内联分发只用 JDK 类；属性键 7 条保留（`scan_detection.py` 报告 7）；`-Daac.nolog=true` 静默两套日志；`StatsThread` 线程名已由 `AAC-Stats` 改为 `Common-Cleaner`（本轮） | 已缓解 + 接受风险（7 条配置键） |
 | 注入痕迹 | bootstrap 追加告警、DLL 模块、JVMTI retransform、`aac_inject.log`、`aac_inject.cfg` | 原生注入必需代价：JVM 会打印 `Sharing is only supported for boot loader classes...`；`aac_inject.dll`/`Injector.exe` 常驻、构建目录日志与配置；Attach/premain 路径同样可被类扫描发现 | 接受风险（记录于 `NATIVE_INJECTION.md` §关键实现细节 6） |
 | 进程/外部 | 外部注入器进程、命令行 | `native_inject.py` / `Injector.exe` 为独立进程，运行后退出 | 接受风险 |

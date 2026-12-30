@@ -19,6 +19,10 @@ public final class TimerModule extends AacModule {
     private final Setting max = add(Setting.number("max", 1.1, 0.5, 2.0, 0.05)
             .visibleWhen(() -> mode.asMode() == MODE_LEGIT));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
+    private final Setting onlyWhileMoving = add(Setting.bool("only_while_moving", false));
+    private final Setting onlyWhileCombat = add(Setting.bool("only_while_combat", false));
+    private final Setting pulseTicks = add(Setting.number("pulse_ticks", 0.0, 0.0, 20.0, 1.0));
+    private final Setting pauseOnUse = add(Setting.bool("pause_on_use", false));
 
     private Rng rng = new Rng();
 
@@ -42,6 +46,19 @@ public final class TimerModule extends AacModule {
     /** Returns the current timer speed multiplier. */
     public float speedMultiplier(GameApi game) {
         if (!isEnabled() || game == null || !game.inWorld()) {
+            return 1.0f;
+        }
+        if (pauseOnUse.asBool() && game.useKeyDown()) {
+            return 1.0f;
+        }
+        if (onlyWhileMoving.asBool() && !game.forwardKeyDown() && !game.backKeyDown()) {
+            return 1.0f;
+        }
+        if (onlyWhileCombat.asBool() && !game.attackKeyDown() && game.playerHurtTime() <= 0) {
+            return 1.0f;
+        }
+        int pulse = pulseTicks.asInt();
+        if (pulse > 0 && (game.tickCount() / pulse) % 2L != 0L) {
             return 1.0f;
         }
         if (!rng.chance(chance.asNumber() / 100.0)) {

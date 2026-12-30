@@ -12,6 +12,13 @@ public final class ChestStealerModule extends AacModule {
     private final Setting delay = add(Setting.number("delay", 2.0, 0.0, 20.0, 1.0));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
     private final Setting onlyValuable = add(Setting.bool("only_valuable", false));
+    private final Setting minValue = add(Setting.number("min_value", 1.0, 0.0, 100.0, 1.0));
+    private final Setting itemFilter = add(Setting.text("item_filter", ""));
+    private final Setting onlyChests = add(Setting.bool("only_chests", true));
+    private final Setting enderChest = add(Setting.bool("ender_chest", false));
+    private final Setting autoClose = add(Setting.bool("auto_close", true));
+    private final Setting containerRange = add(
+            Setting.number("container_range", 4.5, 1.0, 8.0, 0.5));
 
     private Rng rng = new Rng();
     private long lastTakeTick = Long.MIN_VALUE;
@@ -44,11 +51,12 @@ public final class ChestStealerModule extends AacModule {
         if (first < 0) {
             first += length;
         }
+        int minimum = Math.max(1, minValue.asInt());
         int selected = -1;
         for (int offset = 0; offset < length; offset++) {
             int slot = (first + offset) % length;
             int value = itemValues[slot];
-            if (value > 0 && (!onlyValuable.asBool() || value >= 10)) {
+            if (value > 0 && value >= minimum && (!onlyValuable.asBool() || value >= 10)) {
                 selected = slot;
                 break;
             }
@@ -62,6 +70,31 @@ public final class ChestStealerModule extends AacModule {
 
         lastTakeTick = game.tickCount();
         return selected;
+    }
+
+    /** Returns the configured comma-separated item name filter. */
+    public String itemFilter() {
+        return itemFilter.asText();
+    }
+
+    /** Returns whether only standard chests should be opened. */
+    public boolean onlyChests() {
+        return onlyChests.asBool();
+    }
+
+    /** Returns whether ender chests are supported. */
+    public boolean enderChest() {
+        return enderChest.asBool();
+    }
+
+    /** Returns whether the container screen should be closed after looting. */
+    public boolean autoClose() {
+        return autoClose.asBool();
+    }
+
+    /** Returns the maximum container interaction range in blocks. */
+    public double containerRange() {
+        return containerRange.asNumber();
     }
 
     @Override

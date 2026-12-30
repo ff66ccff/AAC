@@ -21,10 +21,18 @@ public final class BacktrackModule extends AacModule {
     private final Setting max = add(Setting.number("max", 150.0, 0.0, 500.0, 10.0)
             .visibleWhen(() -> mode.asMode() == MODE_LEGIT));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
+    private final Setting vertical = add(Setting.bool("vertical", true));
+    private final Setting interpolate = add(Setting.bool("interpolate", false));
+    private final Setting pauseOnDamage = add(Setting.bool("pause_on_damage", false));
+    private final Setting pauseTicks = add(Setting.number("pause_ticks", 4.0, 0.0, 20.0, 1.0)
+            .visibleWhen(() -> this.pauseOnDamage.asBool()));
+    private final Setting onlyWhileTargeting = add(Setting.bool("only_while_targeting", false));
+    private final Setting weaponOnly = add(Setting.bool("weapon_only", false));
 
     private final Sample[] history = new Sample[HISTORY_SIZE];
     private int nextIndex;
     private int size;
+    private int pausedTicksRemaining;
     private Rng rng = new Rng();
 
     @Override
@@ -74,6 +82,9 @@ public final class BacktrackModule extends AacModule {
             return null;
         }
         Sample latest = sampleAt(size - 1);
+        if (pausedTicksRemaining > 0) {
+            return latest.position();
+        }
         if (!rng.chance(chance.asNumber() / 100.0D)) {
             return latest.position();
         }
@@ -84,15 +95,57 @@ public final class BacktrackModule extends AacModule {
         if (targetTime < oldest.nanoTime) {
             return latest.position();
         }
-        Sample selected = oldest;
+        int selectedIndex = 0;
         for (int i = 1; i < size; i++) {
             Sample current = sampleAt(i);
             if (current.nanoTime > targetTime) {
                 break;
             }
-            selected = current;
+            selectedIndex = i;
         }
-        return selected.position();
+        double[] position;
+        if (interpolate.asBool() && selectedIndex + 1 < size) {
+            Sample from = sampleAt(selectedIndex);
+            Sample to = sampleAt(selectedIndex + 1);
+            long span = to.nanoTime - from.nanoTime;
+            double fraction = span > 0L ? (double) (targetTime - from.nanoTime) / (double) span : 0.0;
+            fraction = Math.max(0.0, Math.min(1.0, fraction));
+            position = new double[] {
+                    from.x + (to.x - from.x) * fraction,
+                    from.y + (to.y - from.y) * fraction,
+                    from.z + (to.z - from.z) * fraction
+            };
+        } else {
+            position = sampleAt(selectedIndex).position();
+        }
+        if (!vertical.asBool()) {
+            position[1] = latest.y;
+        }
+        return position;
+    }
+
+    @Override
+    public void onDamage(GameApi game) {
+        if (isEnabled() && pauseOnDamage.asBool()) {
+            pausedTicksRemaining = pauseTicks.asInt();
+        }
+    }
+
+    @Override
+    public void onTick(GameApi game) {
+        if (pausedTicksRemaining > 0) {
+            pausedTicksRemaining--;
+        }
+    }
+
+    /** Returns true when backtrack only applies while targeting an entity. */
+    public boolean isOnlyWhileTargeting() {
+        return onlyWhileTargeting.asBool();
+    }
+
+    /** Returns true when backtrack only applies while holding a weapon. */
+    public boolean isWeaponOnly() {
+        return weaponOnly.asBool();
     }
 
     @Override
@@ -125,6 +178,7 @@ public final class BacktrackModule extends AacModule {
         }
         nextIndex = 0;
         size = 0;
+        pausedTicksRemaining = 0;
     }
 
     private static final class Sample {

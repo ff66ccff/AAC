@@ -59,7 +59,7 @@ A：在 Minecraft 1.8.9 Vanilla/OptiFine 或 Forge 的聊天栏输入 `.toggle s
 
 **Q：CB 聊天命令现在可用吗？**
 
-A：CB 的 `chatSend` 目标已列入 agent hook，且最新热 attach 日志记录了目标类改写；但聊天栏命令处理、普通消息发送和反馈都没有端到端实测。`CbBridge.chat(String)` 仍为空方法，不能据此期待 AAC 反馈显示。CB 没有通用入站聊天 hook。详见[CB 聊天 Hook 记录](CB_CHAT_HOOK.md)。
+A：CB 的 `chatSend` 目标已列入 agent hook并完成插桩；`CbBridge.chat()` 已通过 `EntityPlayerSP#addChatMessage` 输出、`sendChat()` 通过 `sendChatMessage` 发送，ChatSpammer 已接线，并已接入 `chatReceive` 入站 Hook。聊天栏命令拦截、普通消息发送和反馈仍需端到端实测。详见[CB 聊天 Hook 记录](CB_CHAT_HOOK.md)。
 
 **Q：为什么 ClickGUI 打不开？**  
 A：GUI 只在主菜单，或已经进入世界且当前没有其他 GUI 界面时处理输入；在设置、背包等其他界面中不会打开，已打开时也会关闭。
@@ -105,7 +105,7 @@ A：当前 CB 源码的 `manageInventory()` 已有 `auto_armor` 和 `armor_switc
 
 **Q：ChatFilter 会过滤收到的聊天吗？**
 
-A：Vanilla、Forge 和 Lunar 已在 `handleChat(S02PacketChat)` 入口接入 `chatReceive` 判定，并由 `VanillaBridge` 读取消息文本。当前只有 `HIDE` 模式会拦截匹配消息；`CENSOR` 尚不能改写聊天组件，所以匹配消息仍按原样显示。`filter_own=false` 时桥接会放行所有入站消息，因为该入口无法可靠区分本地回显和他人消息。CB 没有 `chatReceive` hook。各客户端实际显示仍需进世界验证，详见[网络 Hook 记录](NETWORK_HOOKS.md)。
+A：Vanilla、Forge 和 Lunar 已在 `handleChat(S02PacketChat)` 入口接入 `chatReceive` 判定，并由 `VanillaBridge` 读取消息文本。Vanilla/Forge/Lunar 当前只有 `HIDE` 模式会拦截匹配消息；CB 的 `CENSOR` 通过覆写聊天组件实现。`filter_own=false` 时桥接会放行所有入站消息，因为该入口无法可靠区分本地回显和他人消息。各客户端实际显示仍需进世界验证，详见[网络 Hook 记录](NETWORK_HOOKS.md)。
 
 **Q：CB 已接入哪些快捷栏（hotbar）动作？**
 
@@ -154,7 +154,7 @@ A：据[已知问题](KNOWN_ISSUES.md#其他版本属性键和构建问题)，`H
 
 **Q：当前有多少模块和语言键？**
 
-A：`Modules.ids()` 列出 99 个唯一模块 ID。用 Python 解析源码中的 [en_us.json](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 和 [zh_cn.json](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)，两份文件各有 441 个顶层键，键名一致。模块注册数不代表各客户端已验证的模块数。
+A：`Modules.ids()` 列出 99 个唯一模块 ID。用 Python 解析源码中的 [en_us.json](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 和 [zh_cn.json](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)，两份文件各有 740 个顶层键，键名一致。模块注册数不代表各客户端已验证的模块数。
 
 **Q：如何运行档案、语言和汇总检查？**
 

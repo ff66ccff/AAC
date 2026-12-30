@@ -1,10 +1,16 @@
 package dev.aac.core.modules.hud;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
 /** Builds a single target indicator line from display settings and target values. */
 public final class TargetIndicatorModel {
     private boolean showHealth = true;
     private boolean showDistance = true;
     private boolean showDirection = true;
+    private boolean showName = true;
+    private int decimals = 1;
     private double scale = 1.0;
 
     public void setShowHealth(boolean value) {
@@ -17,6 +23,15 @@ public final class TargetIndicatorModel {
 
     public void setShowDirection(boolean value) {
         showDirection = value;
+    }
+
+    public void setShowName(boolean value) {
+        showName = value;
+    }
+
+    /** Sets decimal places used for health and distance values, clamped to 0..3. */
+    public void setDecimals(int value) {
+        decimals = Math.max(0, Math.min(3, value));
     }
 
     /** Sets the display scale, clamped to the supported range. */
@@ -44,6 +59,14 @@ public final class TargetIndicatorModel {
         return showDirection;
     }
 
+    public boolean showName() {
+        return showName;
+    }
+
+    public int decimals() {
+        return decimals;
+    }
+
     public double scale() {
         return scale;
     }
@@ -52,17 +75,36 @@ public final class TargetIndicatorModel {
     public Indicator build(String name, double health, double distance, double angleDeg) {
         String visibleName = name == null || name.trim().length() == 0 ? "Unknown" : name;
         double normalizedAngle = normalizeAngle(angleDeg);
-        String line = visibleName;
+        List<String> parts = new ArrayList<String>(4);
+        if (showName) {
+            parts.add(visibleName);
+        }
         if (showHealth) {
-            line += " " + HudFormats.formatHealth(health) + "hp";
+            parts.add(format(health) + "hp");
         }
         if (showDistance) {
-            line += " " + HudFormats.formatDistance(distance);
+            parts.add(format(distance) + "m");
         }
         if (showDirection) {
-            line += " [" + Math.round(normalizedAngle) + "\u00B0]";
+            parts.add("[" + Math.round(normalizedAngle) + "\u00B0]");
         }
+        String line = join(parts);
         return new Indicator(visibleName, health, distance, normalizedAngle, line);
+    }
+
+    private String format(double value) {
+        return String.format(Locale.ROOT, "%." + decimals + "f", Double.valueOf(value));
+    }
+
+    private static String join(List<String> parts) {
+        StringBuilder result = new StringBuilder();
+        for (int i = 0; i < parts.size(); i++) {
+            if (i > 0) {
+                result.append(' ');
+            }
+            result.append(parts.get(i));
+        }
+        return result.toString();
     }
 
     private static double normalizeAngle(double angleDeg) {

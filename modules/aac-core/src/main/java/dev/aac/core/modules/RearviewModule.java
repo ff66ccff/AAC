@@ -14,6 +14,13 @@ public final class RearviewModule extends AacModule {
     private final Setting distance = add(Setting.number("distance", 4.0, 1.0, 16.0, 0.5));
     private final Setting fovSetting = add(Setting.number("fov", 70.0, 30.0, 110.0, 5.0));
     private final Setting invert = add(Setting.bool("invert", false));
+    private final Setting height = add(Setting.number("height", 0.0, -4.0, 4.0, 0.5));
+    private final Setting pitchOffset = add(Setting.number("pitch_offset", 0.0, -45.0, 45.0, 5.0));
+    private final Setting smooth = add(Setting.bool("smooth", false));
+    private final Setting smoothSpeed = add(Setting.number("smooth_speed", 0.5, 0.05, 1.0, 0.05)
+            .visibleWhen(() -> smooth.asBool()));
+    private final Setting disableOnDamage = add(Setting.bool("disable_on_damage", false));
+    private final Setting showHand = add(Setting.bool("show_hand", false));
     private boolean active;
 
     @Override
@@ -48,7 +55,7 @@ public final class RearviewModule extends AacModule {
         double direction = invert.asBool() ? -1.0 : 1.0;
         double yawRadians = Math.toRadians(yawDegrees);
         double scale = distance.asNumber() * direction;
-        return new double[] {-Math.sin(yawRadians) * scale, 0.0,
+        return new double[] {-Math.sin(yawRadians) * scale, height.asNumber(),
                 Math.cos(yawRadians) * scale};
     }
 
@@ -67,7 +74,53 @@ public final class RearviewModule extends AacModule {
 
     /** Returns the camera pitch used for the rear-facing view. */
     public float cameraPitch(float playerPitch) {
-        return playerPitch;
+        float pitch = playerPitch + (float) pitchOffset.asNumber();
+        return pitch < -90.0f ? -90.0f : (pitch > 90.0f ? 90.0f : pitch);
+    }
+
+    /** Returns whether smooth camera transitions are enabled. */
+    public boolean smooth() {
+        return smooth.asBool();
+    }
+
+    /** Returns the smoothing speed in [0.05, 1.0]. */
+    public float smoothSpeed() {
+        return (float) smoothSpeed.asNumber();
+    }
+
+    /** Advances a camera scalar toward a target using optional smoothing. */
+    public float smoothValue(float current, float target) {
+        if (!smooth.asBool()) {
+            return target;
+        }
+        return current + (target - current) * (float) smoothSpeed.asNumber();
+    }
+
+    /** Returns whether the local player's hand is rendered in rear view. */
+    public boolean showHand() {
+        return showHand.asBool();
+    }
+
+    /** Returns whether rear view is disabled on damage. */
+    public boolean disableOnDamage() {
+        return disableOnDamage.asBool();
+    }
+
+    /** Returns the configured vertical camera offset. */
+    public double height() {
+        return height.asNumber();
+    }
+
+    /** Returns the configured pitch offset in degrees. */
+    public float pitchOffset() {
+        return (float) pitchOffset.asNumber();
+    }
+
+    @Override
+    public void onDamage(GameApi game) {
+        if (isEnabled() && active && disableOnDamage.asBool()) {
+            setEnabled(false);
+        }
     }
 
     @Override

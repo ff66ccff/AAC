@@ -22,6 +22,11 @@ public final class BlinkModule extends AacModule {
     private final Setting max = add(Setting.number("max", 1500, 500, 5000, 100)
             .visibleWhen(() -> mode.asMode() == MODE_LEGIT));
     private final Setting maxPackets = add(Setting.number("max_packets", 50, 1, 200, 1));
+    private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
+    private final Setting onlyWhileCombat = add(Setting.bool("only_while_combat", false));
+    private final Setting onlyWhileMoving = add(Setting.bool("only_while_moving", false));
+    private final Setting flushOnAttack = add(Setting.bool("flush_on_attack", false));
+    private final Setting autoDisable = add(Setting.number("auto_disable", 0.0, 0.0, 200.0, 1.0));
 
     private final BlinkModel model = new BlinkModel();
     private Rng rng = new Rng();
@@ -45,6 +50,20 @@ public final class BlinkModule extends AacModule {
 
     /** Updates the queue limits and records the packet timestamp in nanoseconds. */
     public void onPacket(long nanoTime) {
+        onPacket(nanoTime, false, false);
+    }
+
+    /** Records a packet while taking combat and movement context into account. */
+    public void onPacket(long nanoTime, boolean inCombat, boolean moving) {
+        if (onlyWhileCombat.asBool() && !inCombat) {
+            return;
+        }
+        if (onlyWhileMoving.asBool() && !moving) {
+            return;
+        }
+        if (chance.asNumber() < 100.0 && !rng.chance(chance.asNumber() / 100.0)) {
+            return;
+        }
         model.setWindowMillis(windowMillis());
         model.setMaxPackets(maxPackets.asInt());
         model.onPacket(nanoTime);
@@ -55,6 +74,11 @@ public final class BlinkModule extends AacModule {
         return model.due(nanoTime);
     }
 
+    /** Returns whether an attack event should flush the queue before queueing. */
+    public boolean shouldFlush(boolean attacked) {
+        return isEnabled() && flushOnAttack.asBool() && attacked;
+    }
+
     /** Returns whether any packets are waiting for release. */
     public boolean active() {
         return model.isFlushing();
@@ -63,6 +87,11 @@ public final class BlinkModule extends AacModule {
     /** Returns the number of queued packets. */
     public int pending() {
         return model.pending();
+    }
+
+    /** Returns the configured auto-disable delay in ticks, or 0 when disabled. */
+    public int autoDisableTicks() {
+        return autoDisable.asInt();
     }
 
     @Override

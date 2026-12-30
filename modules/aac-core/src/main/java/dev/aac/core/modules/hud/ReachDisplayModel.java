@@ -9,6 +9,8 @@ public final class ReachDisplayModel {
     private double distance;
     private long lastAttackNanos;
     private boolean showSeconds = true;
+    private boolean showLabel = true;
+    private int decimals = 2;
     private double fadeSeconds = 2.0;
 
     /** Records the distance and time of the latest attack. */
@@ -29,14 +31,15 @@ public final class ReachDisplayModel {
     /** Builds the current reach line at the supplied time. */
     public String line(long nanoTime) {
         if (distance <= 0.0) {
-            return "Reach --";
+            return showLabel ? "Reach --" : "--";
         }
-        String result = String.format(Locale.ROOT, "Reach %.2f", Double.valueOf(distance));
+        String result = String.format(Locale.ROOT, "%." + decimals + "f",
+                Double.valueOf(distance));
         if (showSeconds && lastAttackNanos > 0L) {
             double elapsed = (double) (nanoTime - lastAttackNanos) / NANOS_PER_SECOND;
             result += String.format(Locale.ROOT, " %.2fs", Double.valueOf(elapsed));
         }
-        return result;
+        return showLabel ? "Reach " + result : result;
     }
 
     /** Clears the current attack measurement. */
@@ -51,6 +54,24 @@ public final class ReachDisplayModel {
 
     public boolean showSeconds() {
         return showSeconds;
+    }
+
+    /** Controls whether the Reach label is included. */
+    public void setShowLabel(boolean value) {
+        showLabel = value;
+    }
+
+    public boolean showLabel() {
+        return showLabel;
+    }
+
+    /** Sets decimal places used for the distance, clamped to 0..4. */
+    public void setDecimals(int value) {
+        decimals = Math.max(0, Math.min(4, value));
+    }
+
+    public int decimals() {
+        return decimals;
     }
 
     /** Sets the fade duration in seconds, clamped to zero for invalid values. */

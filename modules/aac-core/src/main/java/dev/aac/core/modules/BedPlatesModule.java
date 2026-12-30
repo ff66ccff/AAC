@@ -12,6 +12,14 @@ public final class BedPlatesModule extends AacModule {
     private final Setting mode = add(Setting.mode("mode", MODE_DETAILED, "SIMPLE", "DETAILED"));
     private final Setting distance = add(Setting.number("distance", 64.0, 8.0, 128.0, 8.0));
     private final Setting text = add(Setting.bool("text", true));
+    private final Setting scale = add(Setting.number("scale", 1.0, 0.5, 2.0, 0.05));
+    private final Setting background = add(Setting.bool("background", true));
+    private final Setting opacity = add(Setting.number("opacity", 0.5, 0.0, 1.0, 0.05)
+            .visibleWhen(() -> background.asBool()));
+    private final Setting color = add(Setting.color("color", 0xFF55FFFF));
+    private final Setting showDistance = add(Setting.bool("show_distance", true));
+    private final Setting maxCount = add(Setting.number("max_count", 8.0, 1.0, 64.0, 1.0));
+    private final Setting outline = add(Setting.bool("outline", false));
 
     @Override
     public Category category() {
@@ -40,5 +48,40 @@ public final class BedPlatesModule extends AacModule {
     /** Returns whether plate text should be rendered. */
     public boolean showText() {
         return text.asBool();
+    }
+
+    /** Returns the plate scale multiplier. */
+    public float scale() {
+        return (float) scale.asNumber();
+    }
+
+    /** Returns whether a background panel is requested. */
+    public boolean background() {
+        return background.asBool();
+    }
+
+    /** Returns the background opacity in [0, 1]. */
+    public float backgroundOpacity() {
+        return (float) opacity.asNumber();
+    }
+
+    /** Returns the configured plate ARGB color. */
+    public int color() {
+        return color.asColor();
+    }
+
+    /** Returns whether distance labels are shown on plates. */
+    public boolean showDistance() {
+        return showDistance.asBool();
+    }
+
+    /** Returns the maximum number of rendered bed plates. */
+    public int maxCount() {
+        return maxCount.asInt();
+    }
+
+    /** Returns whether plate outlines are drawn. */
+    public boolean outline() {
+        return outline.asBool();
     }
 }

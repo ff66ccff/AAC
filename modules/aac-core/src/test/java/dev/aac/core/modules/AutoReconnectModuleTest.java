@@ -18,7 +18,7 @@ class AutoReconnectModuleTest {
     void registersWorldModuleAndSettings() {
         assertEquals("auto_reconnect", module.id());
         assertEquals(Category.WORLD, module.category());
-        assertEquals(4, module.settings().size());
+        assertEquals(10, module.settings().size());
         Setting mode = module.setting("mode");
         assertArrayEquals(new String[] {"LEGIT", "FAST"}, mode.modes());
         assertEquals("LEGIT", mode.asModeName());

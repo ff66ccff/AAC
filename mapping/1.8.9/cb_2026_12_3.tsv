@@ -141,3 +141,35 @@ getUnlocalizedName	method	IlIIIlIllIlIlIIlIIllllIlI	IlIllIlIIllIIIllllllIIlIl	()
 ticksExisted	field	IllIllIIllllIllIIlIllllIl	IlIIlIIIllIIIlIllIIllIIlI	I	IlIIIlIllIlllllIlIllIIlIl	IllIllIIllllIIlIIlllIIlll	I	confirmed	Entity age counter incremented by World.updateEntityWithOptionalForce
 playerInfoMap	field	IlIllIIIIIIlIIIIIIIIlllIl	IlIIIIlIIlIlIlIllllIlIllI	Ljava/util/Map;	IlIIIllIIlllIIIIIIIllIllI	IllIIlIIlIllIlIllIlIIlIIl	Ljava/util/Map;	confirmed	NetHandlerPlayClient Map<UUID, NetworkPlayerInfo>
 getResponseTime	method	IlIIIIIIIIIlIlllIIlllIIll	IlIIllIIIIlIlIllIlIIlIlll	()I	IlIlIlIlllIIIllIIIIIIlllI	IllIIlIIlIllIlIllIlIIlIIl	()I	confirmed	NetworkPlayerInfo ping/responseTime getter
+EntityItem	class		IllIlIlIlllllIIlIlllIIlIl			IllllllllIIIlllIlIllllllI		confirmed	extends Entity; EntityItem class (old/new shape+super)
+RegistryNamespaced	class		IlIIIIlIllIlIlIlIIlIIIIII			IlllIllIllIIIIlIlllllIIII		confirmed	extends RegistrySimple; referenced by Item.itemRegistry
+TileEntity	class		IllllIIIIllIIlIIIlIIIlIII			IlIlIIIIlIIllIlIIlIlIIlIl		confirmed	tile entity base; referenced by World tile lists
+TileEntityChest	class		IlllIIlIIlIIllIlIIIlIlIlI			IllllllIIIIIIlIlIlIIIllIl		confirmed	extends TileEntityLockable; 17 fields/32 methods
+TileEntityEnderChest	class		IlIlIlllIIlIIlllIlllIllll			IlIIIlIIlllIlIlIIIIllIlII		confirmed	extends TileEntity; 7-9 fields/7 methods
+TileEntityFurnace	class		IllllIlIlllIIIlIllIllIlII			IlIIllIlllIlIlIIIIIllIlll		confirmed	extends TileEntityLockable; 9 fields/34 methods
+TileEntityHopper	class		IlllIllIlIIllIllIlIIIIlIl			IlIlllIlIlIIIlIlIIIllIIlI		confirmed	extends TileEntityLockable; 7-10 fields/48 methods
+TileEntityDispenser	class		IllIllIIllIIIlIIIlIlIlIll			IllllIIlIIIIlIIIIIIIllllI		confirmed	extends TileEntityLockable; 4-7 fields/25 methods
+TileEntityDropper	class		IllIllllIIllIIIIIIIlllllI			IllIllIIllllIlIIlIlIIlllI		confirmed	extends TileEntityDispenser; 2-3 fields/3 methods
+TileEntityBrewingStand	class		IllIIIlIlIIIlIlIIIIIlllII			IlIIIIllIIIIllllIIlllllIl		confirmed	extends TileEntityLockable; 11-13 fields/31 methods
+TileEntityBeacon	class		IlIIIIIIlIIllIIIIlIIIIIII			IlIlIIlllIlIlIIIIlIIIlIlI		confirmed	extends TileEntityLockable; 14-13 fields/33 methods
+EntityArrow	class		IlIlIIIlllIIllllIIlIlllII			IlIlIIIIlllIlIIllllIIlIlI		confirmed	extends Entity; 16/14 fields, 21 methods, shoot 2148B
+EntityThrowable	class		IllIIlIllIllIllllIllIIlIl			IllIlIlllIIIIIIIlllllIlll		confirmed	extends Entity; 13/14 fields, 15 methods
+EntityEnderPearl	class		IlIIIIIIlIlIllllIlIlllIlI			IlIIllllIIIlllIlllIlIlllI		confirmed	extends EntityThrowable; onUpdate 35B, impact 327B
+EntitySnowball	class		IlIIlIIIlIllIlIlllIllllIl			IllIlIIIlIllllIlllIllIIll		confirmed	extends EntityThrowable; onImpact 96B (snowball variant)
+EntityEgg	class		IlIIlIIlIlIIllllllIIIIIlI			IllllIIIllIIllllIIlIlIIIl		confirmed	extends EntityThrowable; onImpact 245B (egg variant)
+Scoreboard	class		IlIlIllIllIllIIIlIIllIllI			IlIIIIIlIllIIIIIIIllIIlIl		confirmed	referenced by World.worldScoreboard; 38 methods
+ScoreObjective	class		IllIIllIlIllllIIlllllIlII			IlIlIIlIlIlIlIlllIlIlllIl		confirmed	ctor (Scoreboard,String,Criteria); referenced by Scoreboard
+Score	class		IlIIlllIllIIlIlIlIIIIlIII			IlIlIIlIIIlIIIIlllIlIIIll		confirmed	ctor (Scoreboard,ScoreObjective,String); referenced by Scoreboard
+getEntityItem	method	IllIlIlIlllllIIlIlllIIlIl	IlIIlIlIlIIlIIIIlIlIIIlll	()LIllllIIlIlIIIIIIIIIIIIIlI;	IllllllllIIIlllIlIllllllI	IlIIllIlIIIIllllllllIIIII	()LIllllIIlIIIIIIlIlIllIllIl;	confirmed	EntityItem item stack getter; 87-byte method
+getItem	method	IllllIIlIlIIIIIIIIIIIIIlI	IlllIlIlIllIIIlIIllllIIll	()LIllIllllIIIllIIllllllIlIl;	IllllIIlIIIIIIlIlIllIllIl	IlIIIllllIIlIlIllIllllIII	()LIlIIlIIIlIIIlIllllIIIIllI;	confirmed	ItemStack Item getter; 5-byte method
+itemRegistry	field	IllIllllIIIllIIllllllIlIl	IlIlIlIIlIIllIIIlllIIlIII	LIlIIIIlIllIlIlIlIIlIIIIII;	IlIIlIIIlIIIlIllllIIIIllI	IlIIIIIIIlIIIlIlIIIlIIllI	LIlllIllIllIIIIlIlllllIIII;	confirmed	static Item.itemRegistry RegistryNamespaced field
+getNameForObject	method	IlIIIIlIllIlIlIlIIlIIIIII	IllIIIIllIIlIIIllIIllIlll	(Ljava/lang/Object;)Ljava/lang/Object;	IlllIllIllIIIIlIlllllIIII	IllllIllIIIlIlIIllllIIllI	(Ljava/lang/Object;)Ljava/lang/Object;	confirmed	RegistryNamespaced reverse map lookup; 11 bytes map.get
+tileEntityPos	field	IllllIIIIllIIlIIIlIIIlIII	IlIlIlIIlIIllIIIlllIIlIII	LIlllIIIIllIIllIIIIllllllI;	IlIlIIIIlIIllIlIIlIlIIlIl	IlllIIllIIIIIIIIlIIIIllll	LIllllIIlIllIllllIlllIlIlI;	confirmed	TileEntity BlockPos field returned by getPos
+loadedTileEntityList	field	IlIlIIIIIlIllIIlllIIIIlll	IlIIlIlIIllIIlllIIllIlIII	Ljava/util/List;	IlIlllllllIIIIIIlIIllIlll	IlllIlIlIIllIlllIlIlllIIl	Ljava/util/List;	confirmed	World.<init> field order matches vanilla loadedTileEntityList
+worldScoreboard	field	IlIlIIIIIlIllIIlllIIIIlll	IllIIlIIllIIlIlIIllIlIIll	LIlIlIllIllIllIIIlIIllIllI;	IlIlllllllIIIIIIlIIllIlll	IlIIIllllIIllllllIIlIIlII	LIlIIIIIlIllIIIIIIIllIIlIl;	confirmed	World.<init> field order matches vanilla worldScoreboard
+getObjectiveInDisplaySlot	method	IlIlIllIllIllIIIlIIllIllI	IlIIIlIllIlIlIlIlIIIIIIll	(I)LIllIIllIlIllllIIlllllIlII;	IlIIIIIlIllIIIIIIIllIIlIl	IlIIIllllIIlIlIllIllllIII	(I)LIlIlIIlIlIlIlIlllIlIlllIl;	confirmed	Scoreboard display slot objective; 7-byte method
+getSortedScores	method	IlIlIllIllIllIIIlIIllIllI	IllIIIIllIIlIIIllIIllIlll	(LIllIIllIlIllllIIlllllIlII;)Ljava/util/Collection;	IlIIIIIlIllIIIIIIIllIIlIl	IlIIIIIIIIllllllIIlIllIll	(LIlIlIIlIlIlIlIlllIlIlllIl;)Ljava/util/Collection;	confirmed	Scoreboard objective score collection; 78-byte method
+getObjectiveDisplayName	method	IllIIllIlIllllIIlllllIlII	IlIIIlIllIlIlIlIlIIIIIIll	()Ljava/lang/String;	IlIlIIlIlIlIlIlllIlIlllIl	IllIIlllIllllllIIIllIlIll	()Ljava/lang/String;	confirmed	ScoreObjective displayName getter; 5-byte method
+getScorePlayerName	method	IlIIlllIllIIlIlIlIIIIlIII	IlIIIlIllIlIlIlIlIIIIIIll	()Ljava/lang/String;	IlIlIIlIIIlIIIIlllIlIIIll	IlIllIllIlIIlIIIIIlIllIll	()Ljava/lang/String;	confirmed	Score player name getter; 5-byte method
+getScorePoints	method	IlIIlllIllIIlIlIlIIIIlIII	IlIIllllIIIIIlIIIIllIIIll	()I	IlIlIIlIIIlIIIIlllIlIIIll	IlIIIIIIIIllllllIIlIllIll	()I	confirmed	Score points getter; 5-byte method
+ChatComponentTextStringCtor	method	IlIIlllIIIlllIlIIllllIllI	<init>	(Ljava/lang/String;)V	IlllIllIlIIIIIIllllIlIIIl	<init>	(Ljava/lang/String;)V	confirmed	literal component constructor used by chat filter CENSOR rewrite

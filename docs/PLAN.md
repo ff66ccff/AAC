@@ -91,6 +91,6 @@
 ## 2026-12-30 收尾批次二更新
 
 - 原 13 项待接线模块已全部补齐入口（含 `hit_color` 既有 Chams 接线）；`WIRING_STATUS.md`、`KNOWN_ISSUES.md`、`FEATURE_MATRIX.md`、`STATUS.md`、`VERIFICATION_LOG.md`、`CHANGELOG.md` 已同步。
-- CB 映射扩展至 142 行（38 类 / 104 成员），补齐聊天、Refill/InventoryManager、AntiBot、网络与方块/实体/世界渲染 Hook；Item/Storage/Projectiles/Scoreboard 仍受映射缺失限制。
+- CB 映射扩展至 174 行（57 类 / 117 成员），补齐聊天、Refill/InventoryManager、AntiBot、网络与方块/实体/世界渲染 Hook；Item/Storage/Projectiles/Scoreboard 与 CB CENSOR 已接入，仍待实机验证。
 - UI：Injector 按 Astra 概念重构并经真实 GUI/CLI 验证；ClickGUI 采用 Astra 隔离目录重构版；`dist/AacInjector/` 已重新打包。
 - 仍需人工完成 M5：CB 官方启动器、Lunar Home、Vanilla/Forge 实机进世界回归，以及 3D/ESP/Xray/Chams/相机/披风/水体/模糊/CB 联机时序实测。

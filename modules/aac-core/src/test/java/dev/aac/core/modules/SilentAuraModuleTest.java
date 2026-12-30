@@ -29,7 +29,7 @@ class SilentAuraModuleTest {
     void registersCombatSettingsWithExpectedDefaultsAndBounds() {
         assertEquals("silent_aura", module.id());
         assertEquals(Category.COMBAT, module.category());
-        assertEquals(6, module.settings().size());
+        assertEquals(13, module.settings().size());
         assertArrayEquals(new String[] {"LEGIT", "STATIC"}, module.setting("mode").modes());
         assertEquals("LEGIT", module.setting("mode").asModeName());
         assertNumber("range", 4.5, 3, 6, 0.1);
@@ -37,6 +37,10 @@ class SilentAuraModuleTest {
         assertNumber("delay", 2, 0, 10, 1);
         assertNumber("chance", 100, 0, 100, 5);
         assertTrue(module.setting("players_only").asBool());
+        assertArrayEquals(new String[] {"SILENT", "VISIBLE"}, module.setting("rotation").modes());
+        assertEquals("SILENT", module.setting("rotation").asModeName());
+        assertTrue(module.aimsInvisible());
+        assertTrue(!module.hitsThroughWalls());
     }
 
     private void assertNumber(String id, double value, double min, double max, double step) {

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="160" viewBox="0 0 720 160" role="img" aria-labelledby="t d"><title id="t">AAC — Aether Assist Client</title><desc id="d">AAC angular A and diamond mark with wordmark.</desc>
+<defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#34D399"/><stop offset=".52" stop-color="#67E8F9"/><stop offset="1" stop-color="#A78BFA"/></linearGradient><linearGradient id="s" x2="1" y2="1"><stop stop-color="#17243A"/><stop offset=".52" stop-color="#0B1020"/><stop offset="1" stop-color="#16132A"/></linearGradient></defs>
+<rect x="8" y="8" width="144" height="144" rx="36" fill="url(#s)" stroke="#67E8F9" stroke-opacity=".28"/>
+<path d="M40 117 80 42 120 117M80 68l23.53 17L80 106 56.47 85Z" fill="none" stroke="url(#g)" stroke-width="6.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="186" y="82" fill="#F2F7FF" font-family="Segoe UI,Microsoft YaHei UI,system-ui,sans-serif" font-size="64" font-weight="700" letter-spacing="-2">AAC</text>
+<text x="191" y="118" fill="#AFC2D9" font-family="Segoe UI,Microsoft YaHei UI,system-ui,sans-serif" font-size="24" font-weight="500">Aether Assist Client</text></svg>

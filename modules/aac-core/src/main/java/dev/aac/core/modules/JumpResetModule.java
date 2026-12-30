@@ -14,6 +14,10 @@ public final class JumpResetModule extends AacModule {
     private final Setting delay = add(Setting.number("delay", 2.0, 0.0, 10.0, 1.0));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
     private final Setting onlyWhileMoving = add(Setting.bool("only_while_moving", true));
+    private final Setting onlyWhileHurt = add(Setting.bool("only_while_hurt", false));
+    private final Setting onlyWhileSprinting = add(Setting.bool("only_while_sprinting", false));
+    private final Setting onlyWhileTargeting = add(Setting.bool("only_while_targeting", false));
+    private final Setting weaponOnly = add(Setting.bool("weapon_only", false));
 
     private Rng rng = new Rng();
     private long lastJumpTick = -1L;
@@ -43,6 +47,12 @@ public final class JumpResetModule extends AacModule {
         if (onlyWhileMoving.asBool() && !forwardPressed) {
             return false;
         }
+        if (onlyWhileSprinting.asBool() && !game.isSprinting()) {
+            return false;
+        }
+        if (onlyWhileHurt.asBool() && game.playerHurtTime() <= 0) {
+            return false;
+        }
         if (lastJumpTick >= 0L && game.tickCount() - lastJumpTick < delay.asInt()) {
             return false;
         }
@@ -61,5 +71,15 @@ public final class JumpResetModule extends AacModule {
     @Override
     public void onWorldLeave(GameApi game) {
         lastJumpTick = -1L;
+    }
+
+    /** Returns true when jump reset only applies while targeting an entity. */
+    public boolean isOnlyWhileTargeting() {
+        return onlyWhileTargeting.asBool();
+    }
+
+    /** Returns true when jump reset only applies while holding a weapon. */
+    public boolean isWeaponOnly() {
+        return weaponOnly.asBool();
     }
 }

@@ -19,7 +19,7 @@ Vape V4 和 Drip Lite 列中的 ✓ 表示参考资料列出了该功能，— �
 “已接线”只说明至少一种客户端有调用或绘制入口。部分设置和数据源仍有缺口，例如坐标控件尚未显示 FPS。各项实测范围见[验证记录](VERIFICATION_LOG.md)。
 
 - **渲染**　Vanilla、Forge、Lunar 与 CB 已接入 `worldRender` 3D 通道及 `renderBlock`/`renderEntity` 相关 Hook。Vanilla/Forge/Lunar 的 Item/Storage ESP 具备 2D 覆盖层与 3D 包围框；Hitboxes、Trajectories、Block Overlay、Projectiles 走 3D 绘制，Bed Plates 投影标签。已有[渲染单测记录](RENDER_HOOKS.md)，画面、深度、坐标偏移与 GL 状态恢复待进世界实测。
-- **CheatBreaker**　[2026.12.3 重映射](CB_REMAP_2026_12_3.md)已扩展到 142 行（38 类/104 成员）并通过映射校验。CB 已接入聊天输出/发送、Refill/InventoryManager、AntiBot 事实、网络 Hook、方块/实体/世界渲染 Hook、Xray/Chams/HitColor 与方块记录；Item/Storage/Projectiles/Scoreboard 仍缺已证据化映射。运行画面与联机行为待手测。
+- **CheatBreaker**　[2026.12.3 重映射](CB_REMAP_2026_12_3.md)已扩展到 174 行（57 类/117 成员）并通过映射校验。CB 已接入聊天输出/发送、Refill/InventoryManager、AntiBot 事实、网络 Hook、方块/实体/世界渲染 Hook、Xray/Chams/HitColor、方块记录，以及 Item/Storage/Projectiles/Scoreboard 数据源与 CENSOR 改写映射。运行画面与联机行为待手测。
 - **客户端回归**　[原生热注入](NATIVE_INJECTION.md)已在最小 JVM 和 CB 离线脚本进程验证。Lunar Home、CB 官方启动器实机回归及 Vanilla/Forge 新代码回归仍待完成。
 
 ## 功能列表
@@ -69,13 +69,13 @@ Vape V4 和 Drip Lite 列中的 ✓ 表示参考资料列出了该功能，— �
 | Render | Storage ESP | ✓ | — | ✓ | ✅ 已接线（modules/storage_esp；2D 覆盖层与 3D 包围框，待进世界实测） |
 | Render | ESP Box | ✓ | — | ✓ | ✅ 模型（modules/aac-core/src/main/java/dev/aac/core/modules/render/BoxOutlineModel.java） |
 | Render | Anti-Debuff | ✓ | — | ✓ | ✅ 已接线（modules/anti_debuff；药水 HUD 过滤） |
-| Render | Arrows | ✓ | — | ✓ | ✅ 已接线（modules/projectiles；2D/3D 投射物标记，CB 缺投射物映射，待进世界实测） |
+| Render | Arrows | ✓ | — | ✓ | ✅ 已接线（modules/projectiles；2D/3D 投射物标记，Vanilla/CB 均已接线，待进世界实测） |
 | Render | Chams | ✓ | ✓ | ✓ | ✅ 已接线（modules/chams；可见部分单次着色，待进世界实测） |
 | Render | Fullbright | ✓ | — | ✓ | ✅ 已接线（modules/fullbright） |
 | Render | X-Ray | ✓ | — | ✓ | ✅ 已接线（modules/xray；方块过滤，设置变化后尚未自动重建区块） |
 | Render | Item ESP | ✓ | — | ✓ | ✅ 已接线（modules/item_esp；2D 覆盖层与 3D 包围框，待进世界实测） |
 | Render | Cape | ✓ | — | ✓ | ✅ 已接线（modules/cape；`NetworkPlayerInfo.locationCape` 纹理覆写，离线/无 playerInfo 跳过） |
-| Render | Projectiles | ✓ | — | ✓ | ✅ 已接线（modules/projectiles；2D/3D 投射物拖尾/框，CB 待映射） |
+| Render | Projectiles | ✓ | — | ✓ | ✅ 已接线（modules/projectiles；2D/3D 投射物拖尾/框，Vanilla/CB 均已接线） |
 | Render | Spawner Finder | ✓ | — | ✓ | ✅ 已接线（modules/spawner_finder；2D 方块标记） |
 | Render | Trajectories | ✓ | ✓ | ✓ | ✅ 已接线（modules/trajectories；3D 预测折线或采样点，待进世界实测） |
 | Render | Bed Plates | — | ✓ | ✓ | ✅ 已接线（modules/bed_plates；2D 床标签投影，待进世界实测） |
@@ -85,7 +85,7 @@ Vape V4 和 Drip Lite 列中的 ✓ 表示参考资料列出了该功能，— �
 | Render | Rearview | ✓ | — | ✓ | ✅ 已接线（modules/rearview；临时相机实体后视，待进世界实测） |
 | Render | Text GUI | ✓ | — | ✓ | ✅ 已接线（modules/text_gui） |
 | Legit / HUD | Watermark | ✓ | — | ✓ | ✅ 已接线（modules/watermark） |
-| Legit / HUD | Scoreboard | ✓ | — | ✓ | ✅ 已接线（modules/scoreboard；侧边栏读取与 HUD 绘制，CB 待映射） |
+| Legit / HUD | Scoreboard | ✓ | — | ✓ | ✅ 已接线（modules/scoreboard；Vanilla/CB 侧边栏读取与 HUD 绘制） |
 | Render | Target Info | ✓ | — | ✓ | ✅ 模型（modules/aac-core/src/main/java/dev/aac/core/modules/hud/TargetInfoModel.java） |
 | World / Utility | Auto Tool | ✓ | — | ✓ | ✅ 已接线（modules/auto_tool） |
 | World / Utility | Chest Stealer | — | ✓ | ✓ | ✅ 已接线（modules/chest_stealer） |
@@ -131,7 +131,7 @@ Vape V4 和 Drip Lite 列中的 ✓ 表示参考资料列出了该功能，— �
 | Legit / HUD | Friends | ✓ | — | ✓ | ✅ 已接线（modules/friends；名单显示与雷达、名称标签高亮） |
 | Legit / HUD | Profiles | ✓ | — | ✓ | ✅ 核心逻辑（RootState 与 ProfileStore 配置档案功能） |
 | Legit / HUD | Name Protect | ✓ | — | ✓ | ✅ 已接线（modules/name_protect；HUD 和名称标签，缺本地真名输入） |
-| Legit / HUD | Chat Filter | — | — | ✓ | ✅ 已接线（modules/chat_filter；Vanilla/CB 入站 HIDE 取消，CENSOR 改写受限） |
+| Legit / HUD | Chat Filter | — | — | ✓ | ✅ 已接线（modules/chat_filter；Vanilla HIDE 取消；CB 支持 HIDE 与 CENSOR 组件改写） |
 | Legit / HUD | Duel Info | ✓ | — | ✓ | ✅ 已接线（modules/duel_info；`DuelInfoModel`；待接入决斗数据） |
 
 参考资料（2026 年 12 月查阅）　[Vape V4 features](https://www.vape.gg/features) · [Drip Lite products](https://neverlack.in/products)。

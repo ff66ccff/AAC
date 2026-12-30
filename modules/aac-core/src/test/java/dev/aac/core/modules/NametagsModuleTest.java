@@ -19,7 +19,7 @@ final class NametagsModuleTest {
     void exposesIdentityAndDefaultSettings() {
         assertEquals("nametags", module.id());
         assertEquals(Category.RENDER, module.category());
-        assertEquals(6, module.settings().size());
+        assertEquals(12, module.settings().size());
         Setting mode = module.setting("mode");
         assertArrayEquals(new String[] {"DEFAULT", "MINIMAL"}, mode.modes());
         assertEquals("DEFAULT", mode.asModeName());

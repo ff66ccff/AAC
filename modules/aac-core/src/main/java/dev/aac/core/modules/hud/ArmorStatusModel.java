@@ -13,6 +13,9 @@ public final class ArmorStatusModel {
     private static final int RED = 0xFFEB5757;
 
     private final Map<Slot, Piece> pieces = new EnumMap<Slot, Piece>(Slot.class);
+    private boolean showLabels = true;
+    private boolean showPercentSign = true;
+    private boolean showDurability;
 
     /** Armor slots in display order. */
     public enum Slot { HELMET, CHESTPLATE, LEGGINGS, BOOTS }
@@ -51,6 +54,33 @@ public final class ArmorStatusModel {
         pieces.clear();
     }
 
+    /** Controls whether each line starts with the piece name. */
+    public void setShowLabels(boolean value) {
+        showLabels = value;
+    }
+
+    public boolean showLabels() {
+        return showLabels;
+    }
+
+    /** Controls whether percent values include the trailing percent sign. */
+    public void setShowPercentSign(boolean value) {
+        showPercentSign = value;
+    }
+
+    public boolean showPercentSign() {
+        return showPercentSign;
+    }
+
+    /** Controls whether remaining/max durability is appended. */
+    public void setShowDurability(boolean value) {
+        showDurability = value;
+    }
+
+    public boolean showDurability() {
+        return showDurability;
+    }
+
     /** Returns remaining durability, or zero when the slot is empty. */
     public int durability(Slot slot) {
         Piece piece = slot == null ? null : pieces.get(slot);
@@ -87,22 +117,40 @@ public final class ArmorStatusModel {
             if (piece == null) {
                 continue;
             }
-            StringBuilder line = new StringBuilder(displayName(piece));
+            List<String> parts = new ArrayList<String>(4);
+            if (showLabels) {
+                parts.add(displayName(piece));
+            }
             int value = percent(slot);
             if (showPercent) {
-                line.append(' ').append(value).append('%');
+                parts.add(value + (showPercentSign ? "%" : ""));
+            }
+            if (showDurability) {
+                parts.add(piece.durability + "/" + piece.maxDurability);
             }
             if (showBars) {
                 int filled = (value + 5) / 10;
-                line.append(" [");
+                StringBuilder bar = new StringBuilder("[");
                 for (int i = 0; i < 10; i++) {
-                    line.append(i < filled ? '=' : '-');
+                    bar.append(i < filled ? '=' : '-');
                 }
-                line.append(']');
+                bar.append(']');
+                parts.add(bar.toString());
             }
-            result.add(line.toString());
+            result.add(join(parts));
         }
         return result;
+    }
+
+    private static String join(List<String> parts) {
+        StringBuilder result = new StringBuilder();
+        for (int i = 0; i < parts.size(); i++) {
+            if (i > 0) {
+                result.append(' ');
+            }
+            result.append(parts.get(i));
+        }
+        return result.toString();
     }
 
     private static String displayName(Piece piece) {

@@ -11,9 +11,17 @@ public final class AutoReconnectModule extends AacModule {
     private final Setting delay = add(Setting.number("delay", 2000.0, 500.0, 10000.0, 500.0));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
     private final Setting onlyKicked = add(Setting.bool("only_kicked", true));
+    private final Setting maxAttempts = add(Setting.number("max_attempts", 0.0, 0.0, 100.0, 1.0));
+    private final Setting delayJitter = add(
+            Setting.number("delay_jitter", 0.0, 0.0, 5000.0, 100.0));
+    private final Setting onlyTimeout = add(Setting.bool("only_timeout", false));
+    private final Setting notifyOnRetry = add(Setting.bool("notify", false));
+    private final Setting playSound = add(Setting.bool("play_sound", false));
+    private final Setting onJoinCommand = add(Setting.text("on_join_command", ""));
     private Rng rng = new Rng();
     private boolean hasAttempted;
     private long lastAttemptNanos;
+    private int attempts;
 
     @Override
     public Category category() {
@@ -46,13 +54,21 @@ public final class AutoReconnectModule extends AacModule {
         if (!isEnabled() || !disconnected || (onlyKicked.asBool() && !kicked)) {
             return false;
         }
+        int limit = maxAttempts.asInt();
+        if (limit > 0 && attempts >= limit) {
+            return false;
+        }
         long delayNanos = (long) (delay.asNumber() * 1_000_000.0);
+        if (delayJitter.asNumber() > 0.0) {
+            delayNanos += (long) (rng.nextDouble() * delayJitter.asNumber() * 1_000_000.0);
+        }
         if (hasAttempted && nanoTime - lastAttemptNanos < delayNanos) {
             return false;
         }
         boolean firstAttempt = !hasAttempted;
         hasAttempted = true;
         lastAttemptNanos = nanoTime;
+        attempts++;
         return firstAttempt || rng.chance(chance.asNumber() / 100.0);
     }
 
@@ -60,5 +76,38 @@ public final class AutoReconnectModule extends AacModule {
     public void onReconnected() {
         hasAttempted = false;
         lastAttemptNanos = 0L;
+        attempts = 0;
+    }
+
+    /** Returns the configured reconnect mode. */
+    public String mode() {
+        return mode.asModeName();
+    }
+
+    /** Returns whether only timeout disconnects should trigger reconnecting. */
+    public boolean onlyTimeout() {
+        return onlyTimeout.asBool();
+    }
+
+    /** Returns whether a status notification should be shown on reconnect attempts. */
+    public boolean notifyOnRetry() {
+        return notifyOnRetry.asBool();
+    }
+
+    /** Returns whether a sound should be played on reconnect attempts. */
+    public boolean playSound() {
+        return playSound.asBool();
+    }
+
+    /** Returns the command to run after a successful reconnect. */
+    public String onJoinCommand() {
+        return onJoinCommand.asText();
+    }
+
+    @Override
+    protected void onDisable() {
+        hasAttempted = false;
+        lastAttemptNanos = 0L;
+        attempts = 0;
     }
 }

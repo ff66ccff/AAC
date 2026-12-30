@@ -382,9 +382,22 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 命令/项 | 结果 |
 | --- | --- |
 | `gradle -q :aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` | **PASS**（exit 0；仅既有 javac source/target 8 过时警告） |
-| `python tools/verify_cb_mapping.py` | **PASS**：142 mapping rows（38 classes, 104 members）old/new CB verified |
+| `python tools/verify_cb_mapping.py` | **PASS**：174 mapping rows（57 classes, 117 members）old/new CB verified |
 | `python tools/check_all.py` | **PASS**（Python 语法、test_tools 30 tests、profiles、CB mapping、i18n 441 keys/99 modules、links/docs、Java 静态检查、scan_detection PASS-INFO、agent JAR 校验） |
 | `python tools/native_inject.py --package` | **PASS**：`dist/AacInjector/` 更新为 `AacInjector.exe` 937,669 bytes、`aac_inject.dll` 748,685 bytes、`aac-agent.jar` 2,667,804 bytes、`使用说明.txt` 2,815 bytes |
 | Injector GUI/CLI | 真实 `--list-out`（header + 5 dummy clients 与空列表）、`--inject` SmokeSleep 成功、缺失 jar/超时/错误状态、100%/125%/150% DPI 截图通过；截图 `E:\personal\Temp\opencode\aac_astra_impl_*.png` |
 | ClickGUI 预览 | Astra 隔离重写版 Java2D 预览多分辨率 `oob=0`、`collisions=0`；预览 `E:\personal\Temp\opencode\aac-ui-astra\clickgui\preview\*.png` |
 | 进世界实机 | **未做**：官方 CB/Lunar Home/Vanilla/Forge 交互进世界与画面/相机/联机时序仍待人工验证 |
+
+
+## 2026-12-30 模块参数扩充与最终复验
+
+| 项目 | 结果 |
+| --- | --- |
+| 模块 setting 统计 | 99 注册模块 + Misplace：**1032** 次 `Setting.*` 调用、**435** 个不同 setting ID；每模块最少 5（freelook）、最多 16（text_gui） |
+| i18n | `en_us.json` 740 keys / `zh_cn.json` 740 keys；`check_i18n.py`：setting ids 435，missing 0，PASS |
+| Gradle | `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` exit 0 |
+| CB mapping | `verify_cb_mapping.py` PASS：174 mapping rows（57 classes / 117 members） |
+| 综合检查 | `python tools/check_all.py` PASS（含 test_tools 30 tests、check_docs 0 issues、check_links、Java ASCII、scan_detection PASS-INFO、verify_agent_jar） |
+| Injector | Astra REVIEW.md P0/P1 精修后实际 GUI 截图 `aac_astra_refined_*.png`（100%/125%/150%）；CLI `--list-out` / `--inject` 通过与 `dist/AacInjector/` 打包通过 |
+| 实机 | **仍待人工**：官方 CB/Lunar Home/Vanilla/Forge 进世界回归、参数实际渲染/操作效果与联机时序手测 |

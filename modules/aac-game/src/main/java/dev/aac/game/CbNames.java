@@ -133,6 +133,39 @@ final class CbNames {
     final String fieldPlayerInfoMap;
     final String methodGetResponseTime;
 
+    // Item, storage, projectile and scoreboard mappings.
+    final String entityItemClass;
+    final String registryNamespacedClass;
+    final String tileEntityClass;
+    final String tileEntityChestClass;
+    final String tileEntityEnderChestClass;
+    final String tileEntityFurnaceClass;
+    final String tileEntityHopperClass;
+    final String tileEntityDispenserClass;
+    final String tileEntityDropperClass;
+    final String tileEntityBrewingStandClass;
+    final String tileEntityBeaconClass;
+    final String entityArrowClass;
+    final String entityThrowableClass;
+    final String entityEnderPearlClass;
+    final String entitySnowballClass;
+    final String entityEggClass;
+    final String scoreboardClass;
+    final String scoreObjectiveClass;
+    final String scoreClass;
+    final String methodGetEntityItem;
+    final String methodGetItem;
+    final String fieldItemRegistry;
+    final String methodRegistryName;
+    final String fieldTileEntityPos;
+    final String fieldLoadedTileEntities;
+    final String fieldWorldScoreboard;
+    final String methodGetObjectiveInDisplaySlot;
+    final String methodGetSortedScores;
+    final String methodObjectiveDisplayName;
+    final String methodScorePlayerName;
+    final String methodScorePoints;
+
     // Chat display support (mapping rows IChatComponent, ChatComponentText and addChatMessage).
     static final String CHAT_COMPONENT_2026_11_0 = "IllIlIlIlllIIllllllIlllII";
     static final String CHAT_COMPONENT_2026_12_3 = "IllIllllIIlIllIlllIIIIIII";
@@ -261,6 +294,37 @@ final class CbNames {
         this.fieldTicksExisted = v[116];
         this.fieldPlayerInfoMap = v[117];
         this.methodGetResponseTime = v[118];
+        this.entityItemClass = v[119];
+        this.registryNamespacedClass = v[120];
+        this.tileEntityClass = v[121];
+        this.tileEntityChestClass = v[122];
+        this.tileEntityEnderChestClass = v[123];
+        this.tileEntityFurnaceClass = v[124];
+        this.tileEntityHopperClass = v[125];
+        this.tileEntityDispenserClass = v[126];
+        this.tileEntityDropperClass = v[127];
+        this.tileEntityBrewingStandClass = v[128];
+        this.tileEntityBeaconClass = v[129];
+        this.entityArrowClass = v[130];
+        this.entityThrowableClass = v[131];
+        this.entityEnderPearlClass = v[132];
+        this.entitySnowballClass = v[133];
+        this.entityEggClass = v[134];
+        this.scoreboardClass = v[135];
+        this.scoreObjectiveClass = v[136];
+        this.scoreClass = v[137];
+        this.methodGetEntityItem = v[138];
+        this.methodGetItem = v[139];
+        this.fieldItemRegistry = v[140];
+        this.methodRegistryName = v[141];
+        this.fieldTileEntityPos = v[142];
+        this.fieldLoadedTileEntities = v[143];
+        this.fieldWorldScoreboard = v[144];
+        this.methodGetObjectiveInDisplaySlot = v[145];
+        this.methodGetSortedScores = v[146];
+        this.methodObjectiveDisplayName = v[147];
+        this.methodScorePlayerName = v[148];
+        this.methodScorePoints = v[149];
     }
 
     static CbNames forMinecraftClass(String className) {
@@ -408,6 +472,37 @@ final class CbNames {
             "IlIIlIIIllIIIlIllIIllIIlI", // fieldTicksExisted
             "IlIIIIlIIlIlIlIllllIlIllI", // fieldPlayerInfoMap
             "IlIIllIIIIlIlIllIlIIlIlll", // methodGetResponseTime
+            "IllIlIlIlllllIIlIlllIIlIl", // entityItemClass
+            "IlIIIIlIllIlIlIlIIlIIIIII", // registryNamespacedClass
+            "IllllIIIIllIIlIIIlIIIlIII", // tileEntityClass
+            "IlllIIlIIlIIllIlIIIlIlIlI", // tileEntityChestClass
+            "IlIlIlllIIlIIlllIlllIllll", // tileEntityEnderChestClass
+            "IllllIlIlllIIIlIllIllIlII", // tileEntityFurnaceClass
+            "IlllIllIlIIllIllIlIIIIlIl", // tileEntityHopperClass
+            "IllIllIIllIIIlIIIlIlIlIll", // tileEntityDispenserClass
+            "IllIllllIIllIIIIIIIlllllI", // tileEntityDropperClass
+            "IllIIIlIlIIIlIlIIIIIlllII", // tileEntityBrewingStandClass
+            "IlIIIIIIlIIllIIIIlIIIIIII", // tileEntityBeaconClass
+            "IlIlIIIlllIIllllIIlIlllII", // entityArrowClass
+            "IllIIlIllIllIllllIllIIlIl", // entityThrowableClass
+            "IlIIIIIIlIlIllllIlIlllIlI", // entityEnderPearlClass
+            "IlIIlIIIlIllIlIlllIllllIl", // entitySnowballClass
+            "IlIIlIIlIlIIllllllIIIIIlI", // entityEggClass
+            "IlIlIllIllIllIIIlIIllIllI", // scoreboardClass
+            "IllIIllIlIllllIIlllllIlII", // scoreObjectiveClass
+            "IlIIlllIllIIlIlIlIIIIlIII", // scoreClass
+            "IlIIlIlIlIIlIIIIlIlIIIlll", // methodGetEntityItem
+            "IlllIlIlIllIIIlIIllllIIll", // methodGetItem
+            "IlIlIlIIlIIllIIIlllIIlIII", // fieldItemRegistry
+            "IllIIIIllIIlIIIllIIllIlll", // methodRegistryName
+            "IlIlIlIIlIIllIIIlllIIlIII", // fieldTileEntityPos
+            "IlIIlIlIIllIIlllIIllIlIII", // fieldLoadedTileEntities
+            "IllIIlIIllIIlIlIIllIlIIll", // fieldWorldScoreboard
+            "IlIIIlIllIlIlIlIlIIIIIIll", // methodGetObjectiveInDisplaySlot
+            "IllIIIIllIIlIIIllIIllIlll", // methodGetSortedScores
+            "IlIIIlIllIlIlIlIlIIIIIIll", // methodObjectiveDisplayName
+            "IlIIIlIllIlIlIlIlIIIIIIll", // methodScorePlayerName
+            "IlIIllllIIIIIlIIIIllIIIll", // methodScorePoints
     });
 
     /** CheatBreaker 1.8.9 build 2026.12.3. */
@@ -531,5 +626,36 @@ final class CbNames {
             "IllIllIIllllIIlIIlllIIlll", // fieldTicksExisted
             "IllIIlIIlIllIlIllIlIIlIIl", // fieldPlayerInfoMap
             "IllIIlIIlIllIlIllIlIIlIIl", // methodGetResponseTime
+            "IllllllllIIIlllIlIllllllI", // entityItemClass
+            "IlllIllIllIIIIlIlllllIIII", // registryNamespacedClass
+            "IlIlIIIIlIIllIlIIlIlIIlIl", // tileEntityClass
+            "IllllllIIIIIIlIlIlIIIllIl", // tileEntityChestClass
+            "IlIIIlIIlllIlIlIIIIllIlII", // tileEntityEnderChestClass
+            "IlIIllIlllIlIlIIIIIllIlll", // tileEntityFurnaceClass
+            "IlIlllIlIlIIIlIlIIIllIIlI", // tileEntityHopperClass
+            "IllllIIlIIIIlIIIIIIIllllI", // tileEntityDispenserClass
+            "IllIllIIllllIlIIlIlIIlllI", // tileEntityDropperClass
+            "IlIIIIllIIIIllllIIlllllIl", // tileEntityBrewingStandClass
+            "IlIlIIlllIlIlIIIIlIIIlIlI", // tileEntityBeaconClass
+            "IlIlIIIIlllIlIIllllIIlIlI", // entityArrowClass
+            "IllIlIlllIIIIIIIlllllIlll", // entityThrowableClass
+            "IlIIllllIIIlllIlllIlIlllI", // entityEnderPearlClass
+            "IllIlIIIlIllllIlllIllIIll", // entitySnowballClass
+            "IllllIIIllIIllllIIlIlIIIl", // entityEggClass
+            "IlIIIIIlIllIIIIIIIllIIlIl", // scoreboardClass
+            "IlIlIIlIlIlIlIlllIlIlllIl", // scoreObjectiveClass
+            "IlIlIIlIIIlIIIIlllIlIIIll", // scoreClass
+            "IlIIllIlIIIIllllllllIIIII", // methodGetEntityItem
+            "IlIIIllllIIlIlIllIllllIII", // methodGetItem
+            "IlIIIIIIIlIIIlIlIIIlIIllI", // fieldItemRegistry
+            "IllllIllIIIlIlIIllllIIllI", // methodRegistryName
+            "IlllIIllIIIIIIIIlIIIIllll", // fieldTileEntityPos
+            "IlllIlIlIIllIlllIlIlllIIl", // fieldLoadedTileEntities
+            "IlIIIllllIIllllllIIlIIlII", // fieldWorldScoreboard
+            "IlIIIllllIIlIlIllIllllIII", // methodGetObjectiveInDisplaySlot
+            "IlIIIIIIIIllllllIIlIllIll", // methodGetSortedScores
+            "IllIIlllIllllllIIIllIlIll", // methodObjectiveDisplayName
+            "IlIllIllIlIIlIIIIIlIllIll", // methodScorePlayerName
+            "IlIIIIIIIIllllllIIlIllIll", // methodScorePoints
     });
 }

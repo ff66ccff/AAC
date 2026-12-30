@@ -13,6 +13,12 @@ public final class SprintResetModule extends AacModule {
     private final Setting mode = add(Setting.mode("mode", MODE_LEGIT, "LEGIT", "STATIC"));
     private final Setting delay = add(Setting.number("delay", 1.0, 0.0, 5.0, 1.0));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
+    private final Setting onlyWhileForward = add(Setting.bool("only_while_forward", true));
+    private final Setting disableOnLowHealth = add(Setting.bool("disable_on_low_health", false));
+    private final Setting health = add(Setting.number("health", 6.0, 0.0, 20.0, 1.0)
+            .visibleWhen(() -> this.disableOnLowHealth.asBool()));
+    private final Setting onlyWhileTargeting = add(Setting.bool("only_while_targeting", false));
+    private final Setting weaponOnly = add(Setting.bool("weapon_only", false));
 
     private Rng rng = new Rng();
     private long lastResetTick = -1L;
@@ -39,7 +45,10 @@ public final class SprintResetModule extends AacModule {
         if (!isEnabled() || game == null || !game.inWorld()) {
             return false;
         }
-        if (!sprinting || !forwardPressed || !attacking) {
+        if (!sprinting || !attacking || (onlyWhileForward.asBool() && !forwardPressed)) {
+            return false;
+        }
+        if (disableOnLowHealth.asBool() && game.playerHealth() <= health.asNumber()) {
             return false;
         }
         if (lastResetTick >= 0L && game.tickCount() - lastResetTick < delay.asInt()) {
@@ -60,5 +69,15 @@ public final class SprintResetModule extends AacModule {
     @Override
     public void onWorldLeave(GameApi game) {
         lastResetTick = -1L;
+    }
+
+    /** Returns true when sprint reset only applies while targeting an entity. */
+    public boolean isOnlyWhileTargeting() {
+        return onlyWhileTargeting.asBool();
+    }
+
+    /** Returns true when sprint reset only applies while holding a weapon. */
+    public boolean isWeaponOnly() {
+        return weaponOnly.asBool();
     }
 }

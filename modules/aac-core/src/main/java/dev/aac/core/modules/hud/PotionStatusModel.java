@@ -10,6 +10,9 @@ import java.util.Map;
 /** Tracks potion effects and builds plain HUD lines. */
 public final class PotionStatusModel {
     private final Map<String, Effect> effects = new HashMap<String, Effect>();
+    private boolean showAmplifier = true;
+    private boolean sortByDuration;
+    private int maxEffects = 16;
 
     /** A potion effect with its remaining duration in game ticks. */
     public static final class Effect {
@@ -61,19 +64,63 @@ public final class PotionStatusModel {
         effects.clear();
     }
 
+    /** Controls whether amplifier levels are included in effect lines. */
+    public void setShowAmplifier(boolean value) {
+        showAmplifier = value;
+    }
+
+    public boolean showAmplifier() {
+        return showAmplifier;
+    }
+
+    /** Selects whether lines are ordered by remaining duration instead of name. */
+    public void setSortByDuration(boolean value) {
+        sortByDuration = value;
+    }
+
+    public boolean sortByDuration() {
+        return sortByDuration;
+    }
+
+    /** Sets the maximum number of effect lines emitted, clamped to 1..64. */
+    public void setMaxEffects(int value) {
+        maxEffects = Math.max(1, Math.min(64, value));
+    }
+
+    public int maxEffects() {
+        return maxEffects;
+    }
+
     /** Builds effect lines in alphabetical name order. */
     public List<String> lines(boolean showDuration) {
+        return lines(showDuration, true);
+    }
+
+    /** Builds effect lines, optionally omitting ambient effects. */
+    public List<String> lines(boolean showDuration, boolean includeAmbient) {
         List<Effect> ordered = new ArrayList<Effect>(effects.values());
         Collections.sort(ordered, new Comparator<Effect>() {
             @Override
             public int compare(Effect first, Effect second) {
+                if (sortByDuration) {
+                    int byDuration = Integer.compare(first.durationTicks, second.durationTicks);
+                    if (byDuration != 0) {
+                        return byDuration;
+                    }
+                }
                 return first.name.compareTo(second.name);
             }
         });
         List<String> result = new ArrayList<String>();
         for (Effect effect : ordered) {
+            if (result.size() >= maxEffects) {
+                break;
+            }
+            if (effect.ambient && !includeAmbient) {
+                continue;
+            }
             StringBuilder line = new StringBuilder(effect.name);
-            if (effect.amplifier >= 0) {
+            if (showAmplifier && effect.amplifier >= 0) {
                 line.append(' ').append(amplifierName(effect.amplifier + 1));
             }
             if (showDuration) {

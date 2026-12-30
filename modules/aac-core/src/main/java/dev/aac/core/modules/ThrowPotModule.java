@@ -12,6 +12,14 @@ public final class ThrowPotModule extends AacModule {
     private final Setting health = add(Setting.number("health", 14.0, 1.0, 20.0, 0.5));
     private final Setting delay = add(Setting.number("delay", 2.0, 0.0, 10.0, 1.0));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
+    private final Setting minHealth = add(Setting.number("min_health", 0.0, 0.0, 20.0, 0.5));
+    private final Setting minPotions = add(Setting.number("min_potions", 1.0, 1.0, 8.0, 1.0));
+    private final Setting onlyWhenHurt = add(Setting.bool("only_when_hurt", false));
+    private final Setting potionFilter = add(
+            Setting.text("potion_filter", "healing,regeneration,instant_health"));
+    private final Setting allowInventory = add(Setting.bool("allow_inventory", true));
+    private final Setting swapMode = add(Setting.mode("swap_mode", 0, "HOTBAR", "OFFHAND"));
+
     private Rng rng = new Rng();
     private boolean rngPinned;
     private long lastUseTick = -1L;
@@ -32,8 +40,11 @@ public final class ThrowPotModule extends AacModule {
 
     /** Returns whether a potion can be thrown under the current settings. */
     public boolean shouldThrow(float playerHealth, int slotHealingPotions, GameApi game) {
-        if (!isEnabled() || game == null || !game.inWorld() || playerHealth <= 0.0f
-                || playerHealth > health.asNumber() || slotHealingPotions <= 0
+        if (!isEnabled() || game == null || !game.inWorld()
+                || playerHealth <= minHealth.asNumber()
+                || playerHealth > health.asNumber()
+                || slotHealingPotions < minPotions.asInt()
+                || (onlyWhenHurt.asBool() && game.playerHurtTime() <= 0)
                 || coolingDown(game)) {
             return false;
         }
@@ -49,6 +60,21 @@ public final class ThrowPotModule extends AacModule {
         if (game != null) {
             lastUseTick = game.tickCount();
         }
+    }
+
+    /** Returns the configured comma-separated potion name filter. */
+    public String potionFilter() {
+        return potionFilter.asText();
+    }
+
+    /** Returns whether potions may also be taken from the main inventory. */
+    public boolean allowInventory() {
+        return allowInventory.asBool();
+    }
+
+    /** Returns the configured swap destination. */
+    public String swapMode() {
+        return swapMode.asModeName();
     }
 
     private boolean coolingDown(GameApi game) {

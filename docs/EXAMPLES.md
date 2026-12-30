@@ -116,7 +116,7 @@ foreach ($name in 'balanced', 'my-balanced') {
 
 ## 6. 校验仓库预设、语言文件和工具
 
-当前 [`Modules.ids()`](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 登记了 99 个模块 ID，简体中文和英文语言文件各有 441 个顶层键，键名集合相同。在仓库根目录运行一次综合检查即可。
+当前 [`Modules.ids()`](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 登记了 99 个模块 ID，简体中文和英文语言文件各有 740 个顶层键，键名集合相同。在仓库根目录运行一次综合检查即可。
 
 ```sh
 python tools/check_all.py

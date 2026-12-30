@@ -39,7 +39,7 @@
 | `auto_armor` | `manageInventory()` 扫描主背包 36 格的护甲候选并调用 `shouldEquip()`；满足条件时调用 CB controller 的 `windowClick(windowId, slot, 0, 1, player)`，请求一次 mode 1（shift-click）窗口槽动作。要求反射成员绑定有效且当前 openContainer 与 playerContainer 是同一对象；每 tick 至多调用一次。 | 源码调用路径已接；实际点击是否成功装备、旧装备如何处理均待实机验证。 |
 | `armor_switch` | 与 `auto_armor` 共用候选扫描和窗口点击路径，依据 `shouldSwitch()` 判断是否请求 mode 1 窗口槽点击；受相同玩家容器及反射绑定限制。 | 源码调用路径已接；实际切换结果待实机验证。 |
 | `refill` | 模块会被读取并传入 `manageInventory()`，但方法没有调用 refill 决策/触发逻辑；且该方法在 `auto_armor` 与 `armor_switch` 都未启用时直接返回。 | 未接入自动补货；单独启用不会补货。 |
-| 世界渲染和网络 | CB 未接入方块、实体、`worldRender` 和通用网络回调，缺少方块、物品和容器快照。 | Xray、Chams、Item/Storage ESP、Bed Plates、Hitboxes 和 Trajectories 等绘制路径不适用于 CB。 |
+| 世界渲染和网络 | CB 已接入方块/实体/`worldRender` 与通用网络 Hook，并通过 174 行映射提供方块、物品、容器、投射物和计分板数据。 | Xray、Chams、Item/Storage ESP、Bed Plates、Hitboxes 和 Trajectories 等绘制路径已具备 CB 入口，实际画面与联机时序待进世界验证。 |
 
 ## 其他动作与目标/聊天边界
 
@@ -62,5 +62,5 @@
 | safe_walk、疾跑与 anti_afk | 在世界内逐项验证支撑判断、潜行释放、疾跑条件、视角旋转、挥手和跳跃。 |
 | 盔甲与药水 | 穿脱装备、施加和清除药水效果，核对 HUD 槽位、名称、耐久、等级和倒计时。 |
 | 聊天 hook | 输入本地命令和普通聊天，核对 hook 命中、命令处理、聊天包路径及反馈显示。 |
-| xray/chams/packet | 当前 CB 未接；对应 hook 接线后再验证实际行为。 |
+| xray/chams/packet | 已接入 CB 映射、Hook 与消费端；离线单测通过，实际画面/联机时序待进世界验证。 |
 | HUD / ClickGUI | 热 attach 记录未验证进世界后的首帧和画面显示，需按实机画面确认。 |

@@ -48,7 +48,7 @@ Select-String -LiteralPath $tables -CaseSensitive -Pattern $patterns |
 
 `VanillaBridge.filterReceivedChat` 已将 `chat_filter` 的启用状态、`filterOwn()`、`matches()` 和 `apply()` 接到 `aac.chatReceive`。桥接层通过 `NameResolver` 读取 `S02PacketChat.getChatComponent()`，必要时回退到 `chatComponent` 字段，再从聊天组件读取 `getUnformattedText()` 或 `getFormattedText()`。
 
-当前只有 `HIDE` 模式可以取消入站包：匹配词语且 `apply(text)` 结果为空时返回 `true`。`CENSOR` 需要修改组件内容，而入口取消 hook 只能放行或丢弃原包，因此暂时保持原消息显示。`filter_own=false` 时整个入站过滤判定放行，因为该网络入口无法可靠区分本地玩家回显和其他玩家消息。接线覆盖 Vanilla、Forge 和 NAMED/Lunar 路径；CB 的 `network1889(CB)` 仍为空，未接聊天过滤。
+`HIDE` 模式在匹配时取消入站包：`apply(text)` 结果为空时返回 `true`。CB 的 `CENSOR` 通过覆写 `S02PacketChat.chatComponent` 字段为新的 `ChatComponentText` 实现（安全写入失败时回退取消/HIDE）；Vanilla/Forge/Lunar 的取消型入口仍仅支持 `HIDE`。`filter_own=false` 时整个入站过滤判定放行，因为该入口无法可靠区分本地玩家回显和其他玩家消息。接线覆盖 Vanilla、Forge、NAMED/Lunar 与 CB。
 
 运行时应发布对象，不能用字符串启动参数代替。以下示例只统计方法进入次数。每个属性只容纳一个监听器，由安装方保存引用并在卸载时移除自己的实例。
 

@@ -16,7 +16,7 @@ final class WeatherChangerModuleTest {
     void defaultsToClearWithOverrideSelected() {
         assertEquals("weather_changer", module.id());
         assertEquals(Category.WORLD, module.category());
-        assertEquals(2, module.settings().size());
+        assertEquals(9, module.settings().size());
         assertArrayEquals(new String[] {"CLEAR", "RAIN", "THUNDER"}, module.setting("mode").modes());
         assertEquals("CLEAR", module.setting("mode").asModeName());
         assertTrue(module.setting("override").asBool());

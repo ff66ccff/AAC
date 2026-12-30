@@ -4,6 +4,8 @@
 
 ## 汇总
 
+2026-12-30 参数扩充后：99 个注册模块 + `MisplaceModule` 共 1032 次 `Setting.*` 调用、435 个不同 setting ID（原 136）；部分 HUD/渲染布局样式参数以 accessor 形式提供，bridge 手测接线见各组报告与 `KNOWN_ISSUES.md`。
+
 | 项目 | 数量 | 口径 |
 | --- | ---: | --- |
 | 已注册模块 | 99 | `Modules.ids()` 的列表长度与不同 ID 数均为 99；`createAll()` 也创建 99 个模块，`MisplaceModule` 类未加入注册列表。 |
@@ -140,7 +142,7 @@ Vanilla、Forge 和 Lunar 的 `renderWorldPass` 入口通过 `worldRender` 回�
 
 ## CheatBreaker（CbBridge）能力表
 
-[CB 2026.12.3 重映射](CB_REMAP_2026_12_3.md)保留 2026.11.0 兼容表。`CbNames` 按运行时类名选表，`HookPlan` 包含两套 tick、主循环和聊天发送目标。2026.12.3 的离线冷启动和[原生热注入](NATIVE_INJECTION.md)有初始化记录。官方启动器回归及下列功能的游戏内手测仍待完成。
+[CB 2026.12.3 重映射](CB_REMAP_2026_12_3.md)保留 2026.11.0 兼容表；当前映射共 174 行（57 类 / 117 成员）。`CbNames` 按运行时类名选表，`HookPlan` 包含两套 tick、主循环和聊天发送目标。2026.12.3 的离线冷启动和[原生热注入](NATIVE_INJECTION.md)有初始化记录。官方启动器回归及下列功能的游戏内手测仍待完成。
 
 | 能力 | 当前源码行为 |
 | --- | --- |
@@ -150,10 +152,10 @@ Vanilla、Forge 和 Lunar 的 `renderWorldPass` 入口通过 `worldRender` 回�
 | CB 专用模块路径 | `tick()` 在 `RootState.tick()` 后显式处理 `safe_walk`、`no_slow`、`anti_afk`，并由 `applyHotbar` 处理 `auto_gap`、`auto_heal`、`throw_pot`、`auto_eat`、`auto_item`、`throw_debuff`、`auto_pearl`、`auto_tool`、`auto_weapon`；消耗品按热栏物品和玩家状态选槽并按住使用键，工具/武器路径可切槽。`manageInventory(...)` 先确认当前打开的是玩家自身容器，再按盔甲评分和模块条件每 tick 至多执行一次盔甲槽 shift-click；`auto_armor`、`armor_switch` 因此有动作路径，缺少反射绑定时会放弃操作。`refill` 已实现从主背包向快捷栏的补货 shift-click，并修复了仅启用 `refill` 时被门控拦下的问题；`inventory_manager` 已实现按 `shouldDrop`/排序模型丢弃垃圾与整理，所有窗口点击都校验当前屏幕/容器一致、光标为空与槽位身份。RootState 自驱动模块也可调用 CB 的 GameApi。 |
 | 点击 | `leftClick()` 调用左击方法并分发攻击事件，`rightClick()` 设置 4 tick 使用冷却。CB 没有复用 VanillaBridge 的攻击距离、延迟和挖掘、放置门控。 |
 | HUD 数据 | 读取四个护甲槽、活动药水效果、准星目标数据；不正的药水时长被过滤。 |
-| ESP 数据 | 尝试遍历世界实体，跳过自身，读取坐标和名称，按 `livingBaseClass` 继承链估计玩家标记，可能包含非玩家生物；尺寸固定为 0.6×1.8、生命值固定为 20，没有 VanillaBridge 的 AntiBot 事实采样。 |
-| Overlay 与世界渲染 | `clientRender` 驱动覆盖层，可读取实体列表。CB 缺少物品、容器快照及方块记录，不能提供 Item/Storage ESP 和 Bed Plates 等 2D 标记。未接入世界方块、实体和 `worldRender` 回调，Chams、Xray 和上述 3D 绘制均未接入。 |
-| 聊天与网络 | `CbBridge.chat()`/`sendChat()` 已通过 CB 的 `EntityPlayerSP#addChatMessage` 与 `sendChatMessage` 输出/发送，ChatSpammer 已接线；`NetworkManager.sendPacket` 与 `NetHandlerPlayClient.handleChat` 已有 CB 映射与 Hook，支持 `packetSend/packetCancel/packetReceive/chatReceive`，Blink/FakeLag 队列与 ChatFilter HIDE 取消已接入。CENSOR 改写仍受取消型入口限制。 |
-| 世界渲染与方块 | CB 已接入 `renderWorldPass`、`RenderManager.doRenderEntity`、`BlockRendererDispatcher.renderBlock` Hook，支持方块记录（Block ESP/Search/Spawner/Bed Plates 数据源）、Xray 方块取消、Chams/HitColor 着色、WorldGl 3D（Block Overlay/Hitboxes/Trajectories）。Item/Storage ESP、Projectiles、Scoreboard 因缺少 `EntityItem`/tile-entity/投射物/计分板已验证映射仍为空。 |
+| ESP 数据 | 遍历世界实体读取玩家/生物标记，并读取已映射的 `EntityItem`/注册表名、`loadedTileEntityList` 容器、投射物实体类与 `worldScoreboard`/Score/Objective，覆盖 Item/Storage/Projectiles/Scoreboard 数据；启用 AntiBot 时收集 `ticksExisted`、玩家列表响应时间 ping、盔甲/UUID/onGround 过滤。尺寸使用安全回退值，Item 标签暂不追加数量。 |
+| Overlay 与世界渲染 | `clientRender` 驱动覆盖层；CB 已接入 `worldRender`、`renderBlock*`、`renderEntity*` Hook 与方块记录/物品/容器/投射物/计分板数据源，Chams/HitColor、Xray、Block Overlay/Hitboxes/Trajectories/Player/Block/Item/Storage/Projectiles/Bed Plates 等路径具备 CB 数据入口（实际画面待实测）。 |
+| 聊天与网络 | `CbBridge.chat()`/`sendChat()` 已通过 CB 的 `EntityPlayerSP#addChatMessage` 与 `sendChatMessage` 输出/发送，ChatSpammer 已接线；`NetworkManager.sendPacket` 与 `NetHandlerPlayClient.handleChat` 已有 CB 映射与 Hook，支持 `packetSend/packetCancel/packetReceive/chatReceive`，Blink/FakeLag 队列与 ChatFilter 已接入；CB 的 `CENSOR` 通过覆写 `S02PacketChat.chatComponent` 为 `ChatComponentText` 实现（失败回退 HIDE/取消），`HIDE` 保持不变。Vanilla/Forge/Lunar 仍仅支持 HIDE。 |
+| 世界渲染与方块 | CB 已接入 `renderWorldPass`、`RenderManager.doRenderEntity`、`BlockRendererDispatcher.renderBlock` Hook，支持方块记录（Block ESP/Search/Spawner/Bed Plates 数据源）、Xray 方块取消、Chams/HitColor 着色、WorldGl 3D（Block Overlay/Hitboxes/Trajectories）。Item/Storage/Projectiles/Scoreboard 已通过 174 行映射接入数据源（Item 暂不显示数量、尺寸为安全回退值、陷阱箱按普通箱）。 |
 
 ## 原 13 项接线结果与剩余限制
 
@@ -161,8 +163,8 @@ Vanilla、Forge 和 Lunar 的 `renderWorldPass` 入口通过 `worldRender` 回�
 
 | ID | 当前入口与限制 |
 | --- | --- |
-| `projectiles` | Vanilla/Forge/Lunar：`World.loadedEntityList` 扫描箭头/雪球/蛋/末影珍珠，2D 投影与 3D 包围框/追踪线；CB 缺投射物实体映射。 |
-| `scoreboard` | Vanilla/Forge/Lunar：读取侧边栏 objective/scores 并按模块设置绘制 HUD；CB 缺计分板映射。 |
+| `projectiles` | Vanilla/Forge/Lunar 与 CB：扫描箭头/雪球/蛋/末影珍珠，2D 投影与 3D 包围框/追踪线。 |
+| `scoreboard` | Vanilla/Forge/Lunar 与 CB：读取 `worldScoreboard`/侧边栏 objective/scores 并按模块设置绘制 HUD。 |
 | `macros` | 键位轮询触发宏命令，聊天发送支持宏展开；客户端需在无界面/无 ClickGUI 时触发。 |
 | `auto_totem` | 玩家容器窗口中拾取图腾并放入副手槽 45；1.8.9 原版 `ContainerPlayer` 只有 45 槽且无副手时安全跳过。CB 已接窗口动作。 |
 | `inventory_manager` | Vanilla 与 CB 均按 `shouldDrop` 丢弃垃圾并按 `InventorySortModel` 整理；带冷却与安全窗口点击校验。 |

@@ -30,6 +30,7 @@ import dev.aac.core.modules.NoSlowModule;
 import dev.aac.core.modules.ProjectilesModule;
 import dev.aac.core.modules.RefillModule;
 import dev.aac.core.modules.SafeWalkModule;
+import dev.aac.core.modules.ScoreboardModule;
 import dev.aac.core.modules.StorageEspModule;
 import dev.aac.core.modules.ThrowDebuffModule;
 import dev.aac.core.modules.ThrowPotModule;
@@ -120,6 +121,16 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private Field fAttackKey, fUseKey, fForwardKey, fJumpKey, fSneakKey;
     // World tracked-entity list, declared on World.
     private Field fWorldEntities;
+
+    // Item, storage, projectile and scoreboard bindings.
+    private boolean espBound;
+    private Class<?> entityItemType, arrowType, snowballType, eggType, enderPearlType;
+    private Class<?> tileChestType, tileEnderChestType, tileFurnaceType, tileHopperType;
+    private Class<?> tileDispenserType, tileDropperType, tileBrewingStandType, tileBeaconType;
+    private Field fLoadedTileEntities, fTileEntityPos, fWorldScoreboard, fItemRegistry;
+    private Method mGetEntityItem, mGetItem, mRegistryName;
+    private Method mGetObjectiveInDisplaySlot, mGetSortedScores, mObjectiveDisplayName;
+    private Method mScorePlayerName, mScorePoints;
 
     // Network, chat packet, block state and exact entity age bindings.
     private Field fNetManager, fPlayerInfoMap, fChatComponent, fTicksExisted;
@@ -229,6 +240,63 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         bindActions();
         bindKeys();
         bindHooks();
+        bindEsp();
+    }
+
+    private void bindEsp() {
+        if (espBound) return;
+        espBound = true;
+        try {
+            entityItemType = classFor(n.entityItemClass);
+            if (entityItemType != null) {
+                mGetEntityItem = methodWith(entityItemType, n.methodGetEntityItem, null);
+            }
+            arrowType = classFor(n.entityArrowClass);
+            snowballType = classFor(n.entitySnowballClass);
+            eggType = classFor(n.entityEggClass);
+            enderPearlType = classFor(n.entityEnderPearlClass);
+            tileChestType = classFor(n.tileEntityChestClass);
+            tileEnderChestType = classFor(n.tileEntityEnderChestClass);
+            tileFurnaceType = classFor(n.tileEntityFurnaceClass);
+            tileHopperType = classFor(n.tileEntityHopperClass);
+            tileDispenserType = classFor(n.tileEntityDispenserClass);
+            tileDropperType = classFor(n.tileEntityDropperClass);
+            tileBrewingStandType = classFor(n.tileEntityBrewingStandClass);
+            tileBeaconType = classFor(n.tileEntityBeaconClass);
+            Class<?> tileEntity = classFor(n.tileEntityClass);
+            if (tileEntity != null) fTileEntityPos = field(tileEntity, n.fieldTileEntityPos);
+            if (fWorld != null) {
+                fLoadedTileEntities = field(fWorld.getType(), n.fieldLoadedTileEntities);
+                fWorldScoreboard = field(fWorld.getType(), n.fieldWorldScoreboard);
+            }
+            mGetItem = methodWith(classFor(n.itemStackClass), n.methodGetItem, null);
+            if (fItem != null) {
+                fItemRegistry = field(fItem.getType(), n.fieldItemRegistry);
+                if (fItemRegistry != null && Modifier.isStatic(fItemRegistry.getModifiers())) {
+                    Object table = fItemRegistry.get(null);
+                    if (table != null) {
+                        mRegistryName = methodWith(table.getClass(), n.methodRegistryName, Object.class);
+                    }
+                }
+            }
+            Class<?> scoreboard = classFor(n.scoreboardClass);
+            Class<?> objective = classFor(n.scoreObjectiveClass);
+            Class<?> score = classFor(n.scoreClass);
+            if (scoreboard != null) {
+                mGetObjectiveInDisplaySlot = methodWith(scoreboard,
+                        n.methodGetObjectiveInDisplaySlot, int.class);
+                if (objective != null) {
+                    mGetSortedScores = methodWith(scoreboard, n.methodGetSortedScores, objective);
+                }
+            }
+            if (objective != null) mObjectiveDisplayName = method(objective, n.methodObjectiveDisplayName);
+            if (score != null) {
+                mScorePlayerName = method(score, n.methodScorePlayerName);
+                mScorePoints = method(score, n.methodScorePoints);
+            }
+        } catch (Throwable t) {
+            warnOnce("esp bindings", t);
+        }
     }
 
     private void bindHooks() {
@@ -342,6 +410,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     }
 
     private void bindInventory(Class<?> player, Class<?> stack) {
+        // ItemStack.getItem is mapped for the item registry path; the existing item field stays
+        // the primary accessor for hotbar and inventory operations.
         fInventory = field(player, n.fieldInventory);
         if (fInventory != null) {
             Class<?> inv = fInventory.getType();
@@ -1773,10 +1843,52 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             if (filter == null || !filter.filterOwn()) return false;
             String text = chatPacketText(packet);
             if (text == null || !filter.matches(text)) return false;
-            return filter.apply(text).isEmpty();
+            String rewritten = filter.apply(text);
+            if (rewritten == null) return false;
+            if (rewritten.isEmpty()) return true;
+            if (rewritten.equals(text)) return false;
+            if (rewriteChatPacket(packet, rewritten)) return false;
+            // If the verified component field cannot be written, hide instead of leaking text.
+            return true;
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    /**
+     * Rewrites the inbound chat packet component before handleChat prints it. The packet's
+     * chatComponent field is the same field getChatComponent returns, and ChatComponentText
+     * has a verified (String) constructor in both builds.
+     */
+    private boolean rewriteChatPacket(Object packet, String text) {
+        try {
+            Field componentField = fChatComponent;
+            if (componentField == null) {
+                componentField = field(packet.getClass(), n.fieldChatComponent);
+            }
+            if (componentField == null || !componentField.getDeclaringClass().isInstance(packet)) {
+                return false;
+            }
+            Constructor<?> ctor = chatTextConstructor();
+            if (ctor == null) return false;
+            componentField.set(packet, ctor.newInstance(text));
+            return true;
+        } catch (Throwable t) {
+            warnOnce("chat censor", t);
+            return false;
+        }
+    }
+
+    private Constructor<?> chatTextConstructor() throws NoSuchMethodException {
+        Constructor<?> ctor = ctChatText;
+        if (ctor == null) {
+            Class<?> type = classFor(n.chatTextClass());
+            if (type == null) return null;
+            ctor = type.getConstructor(String.class);
+            ctor.setAccessible(true);
+            ctChatText = ctor;
+        }
+        return ctor;
     }
 
     private String chatPacketText(Object packet) {
@@ -2643,6 +2755,246 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             // A changing world can interrupt iteration. Still filter completed snapshots.
         }
         return candidates == null ? out : filterBotTargets(antiBot, this, candidates);
+    }
+
+    @Override
+    public List<EspTarget> itemTargets() {
+        List<EspTarget> out = new ArrayList<EspTarget>();
+        Object self = player();
+        if (self == null) return out;
+        ensureWorld();
+        if (fWorldEntities == null) return out;
+        try {
+            Object raw = fWorldEntities.get(mcField(fWorld));
+            if (!(raw instanceof Iterable)) return out;
+            int inspected = 0;
+            for (Object entity : (Iterable<?>) raw) {
+                if (++inspected > 256) break;
+                if (entity == null || entity == self || !isEntityItem(entity)) continue;
+                double x = readDouble(fPosX, entity);
+                double y = readDouble(fPosY, entity);
+                double z = readDouble(fPosZ, entity);
+                Object stack = null;
+                if (mGetEntityItem != null) {
+                    try {
+                        stack = mGetEntityItem.invoke(entity);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                String label = null;
+                if (stack != null) {
+                    label = invokeString(stack, n.methodDisplayName);
+                }
+                if (label == null || label.trim().isEmpty()) label = "Item";
+                String itemId = itemRegistryId(stack);
+                if (itemId.isEmpty()) {
+                    itemId = dev.aac.core.modules.render.ItemEspModel.key(label);
+                }
+                out.add(new EspTarget(x, y, z, 0.25, 0.25, label, 0.0, false, 0.0, itemId));
+            }
+        } catch (Throwable ignored) {
+            return out;
+        }
+        return out;
+    }
+
+    private boolean isEntityItem(Object entity) {
+        return entityItemType != null && entityItemType.isInstance(entity);
+    }
+
+    private String itemRegistryId(Object stack) {
+        if (stack == null || fItemRegistry == null) return "";
+        try {
+            Object item = fItem == null ? null : fItem.get(stack);
+            if (item == null && mGetItem != null) item = mGetItem.invoke(stack);
+            if (item == null) return "";
+            Object table = fItemRegistry.get(null);
+            if (table == null) return "";
+            Method getter = mRegistryName;
+            if (getter == null || !getter.getDeclaringClass().isInstance(table)) {
+                getter = methodWith(table.getClass(), n.methodRegistryName, Object.class);
+                mRegistryName = getter;
+            }
+            if (getter == null) return "";
+            Object id = getter.invoke(table, item);
+            if (id == null) return "";
+            String name = id.toString();
+            return name.trim().isEmpty() ? ""
+                    : dev.aac.core.modules.render.ItemEspModel.key(name);
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    @Override
+    public List<EspTarget> storageTargets() {
+        List<EspTarget> out = new ArrayList<EspTarget>();
+        if (player() == null) return out;
+        try {
+            Object world = mcField(fWorld);
+            if (world == null) return out;
+            ensureWorldExtras(world);
+            if (fLoadedTileEntities == null) return out;
+            Object raw = fLoadedTileEntities.get(world);
+            if (!(raw instanceof Iterable)) return out;
+            int inspected = 0;
+            for (Object tile : (Iterable<?>) raw) {
+                if (++inspected > 256) break;
+                if (tile == null) continue;
+                String typeName = storageLabel(tile.getClass());
+                if (typeName == null) continue;
+                double[] pos = tilePosition(tile);
+                if (pos == null) continue;
+                String blockId = "minecraft:" + typeName.toLowerCase(Locale.ROOT).replace(' ', '_');
+                out.add(new EspTarget(pos[0] + 0.5, pos[1] + 0.5, pos[2] + 0.5,
+                        1.0, 1.0, typeName, 0.0, false, 0.0, blockId));
+            }
+        } catch (Throwable ignored) {
+            return out;
+        }
+        return out;
+    }
+
+    private void ensureWorldExtras(Object world) {
+        if (fLoadedTileEntities == null) {
+            fLoadedTileEntities = field(world.getClass(), n.fieldLoadedTileEntities);
+        }
+        if (fWorldScoreboard == null) {
+            fWorldScoreboard = field(world.getClass(), n.fieldWorldScoreboard);
+        }
+        if (fTileEntityPos == null) {
+            Class<?> tileEntity = classFor(n.tileEntityClass);
+            if (tileEntity != null) fTileEntityPos = field(tileEntity, n.fieldTileEntityPos);
+        }
+    }
+
+    private String storageLabel(Class<?> type) {
+        for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+            if (tileEnderChestType != null && c == tileEnderChestType) return "Ender Chest";
+            if (tileChestType != null && c == tileChestType) return "Chest";
+            if (tileFurnaceType != null && c == tileFurnaceType) return "Furnace";
+            if (tileHopperType != null && c == tileHopperType) return "Hopper";
+            if (tileDispenserType != null && c == tileDispenserType) return "Dispenser";
+            if (tileDropperType != null && c == tileDropperType) return "Dropper";
+            if (tileBrewingStandType != null && c == tileBrewingStandType) return "Brewing Stand";
+            if (tileBeaconType != null && c == tileBeaconType) return "Beacon";
+        }
+        return null;
+    }
+
+    private double[] tilePosition(Object tile) {
+        if (fTileEntityPos == null) return null;
+        try {
+            int[] xyz = blockPos(fTileEntityPos.get(tile));
+            return xyz == null ? null : new double[]{xyz[0], xyz[1], xyz[2]};
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    @Override
+    public List<EspTarget> projectileTargets() {
+        List<EspTarget> out = new ArrayList<EspTarget>();
+        Object self = player();
+        if (self == null) return out;
+        ensureWorld();
+        if (fWorldEntities == null) return out;
+        try {
+            Object raw = fWorldEntities.get(mcField(fWorld));
+            if (!(raw instanceof Iterable)) return out;
+            double eyeX = eyeX();
+            double eyeY = eyeY();
+            double eyeZ = eyeZ();
+            int inspected = 0;
+            for (Object entity : (Iterable<?>) raw) {
+                if (++inspected > 512) break;
+                if (entity == null || entity == self) continue;
+                String label = projectileLabel(entity.getClass());
+                if (label == null) continue;
+                double x = readDouble(fPosX, entity);
+                double y = readDouble(fPosY, entity);
+                double z = readDouble(fPosZ, entity);
+                double width = 0.5;
+                double height = 0.5;
+                double dx = x - eyeX;
+                double dy = y + height * 0.5 - eyeY;
+                double dz = z - eyeZ;
+                double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                out.add(new EspTarget(x, y, z, width, height, label, 0.0, false, distance, ""));
+            }
+        } catch (Throwable ignored) {
+            return out;
+        }
+        return out;
+    }
+
+    private String projectileLabel(Class<?> type) {
+        for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+            if (arrowType != null && c == arrowType) return "Arrow";
+            if (snowballType != null && c == snowballType) return "Snowball";
+            if (eggType != null && c == eggType) return "Egg";
+            if (enderPearlType != null && c == enderPearlType) return "Ender Pearl";
+        }
+        return null;
+    }
+
+    @Override
+    public List<String> scoreboardLines() {
+        List<String> out = new ArrayList<String>();
+        try {
+            ScoreboardModule module = enabled("scoreboard", ScoreboardModule.class);
+            if (module == null || !inWorld()) return out;
+            Object world = mcField(fWorld);
+            if (world == null) return out;
+            ensureWorldExtras(world);
+            if (fWorldScoreboard == null) return out;
+            Object scoreboard = fWorldScoreboard.get(world);
+            if (scoreboard == null || mGetObjectiveInDisplaySlot == null) return out;
+            Object objective = mGetObjectiveInDisplaySlot.invoke(scoreboard, Integer.valueOf(1));
+            if (objective == null) return out;
+            String title = null;
+            if (mObjectiveDisplayName != null) {
+                Object value = mObjectiveDisplayName.invoke(objective);
+                if (value instanceof String) title = (String) value;
+            }
+            if (title != null && !title.trim().isEmpty()) out.add(title);
+            if (mGetSortedScores == null || mScorePlayerName == null) return out;
+            Object raw = mGetSortedScores.invoke(scoreboard, objective);
+            if (!(raw instanceof Iterable)) return out;
+            List<ScoreLine> lines = new ArrayList<ScoreLine>();
+            for (Object score : (Iterable<?>) raw) {
+                if (score == null) continue;
+                Object name = mScorePlayerName.invoke(score);
+                if (!(name instanceof String)) continue;
+                int points = 0;
+                if (mScorePoints != null) {
+                    Object value = mScorePoints.invoke(score);
+                    if (value instanceof Number) points = ((Number) value).intValue();
+                }
+                lines.add(new ScoreLine((String) name, points));
+            }
+            Collections.sort(lines, new Comparator<ScoreLine>() {
+                @Override public int compare(ScoreLine left, ScoreLine right) {
+                    return Integer.compare(right.points, left.points);
+                }
+            });
+            for (ScoreLine line : lines) {
+                out.add(line.name + ": " + line.points);
+            }
+        } catch (Throwable ignored) {
+            return out;
+        }
+        return out;
+    }
+
+    private static final class ScoreLine {
+        final String name;
+        final int points;
+
+        ScoreLine(String name, int points) {
+            this.name = name;
+            this.points = points;
+        }
     }
 
     public double eyeX() { return playerX(); }

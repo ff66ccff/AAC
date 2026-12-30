@@ -98,7 +98,7 @@ AAC 把 Minecraft 1.8.9 的类名、方法签名和字段差异留在 agent、�
 | HUD | 18 |
 | **合计** | **99** |
 
-[英文](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json)与[简体中文](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)语言资源各有 **441 个顶层键**，两份文件的键名集合相同。
+[英文](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json)与[简体中文](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)语言资源各有 **740 个顶层键**，两份文件的键名集合相同。
 
 核心源码位于 `modules/aac-core/src/main/java/dev/aac/core/`。`modules/` 顶层包含模块和注册表，子目录按功能组织模型与算法。`ui/` 管理 ClickGUI 和 HUD 布局，`human/` 提供点击时序和旋转路径等计算，`util/` 提供格式与颜色工具。
 

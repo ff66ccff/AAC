@@ -1,6 +1,7 @@
 package dev.aac.core.modules;
 
 import dev.aac.core.game.GameApi;
+import dev.aac.core.human.Rng;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
 import dev.aac.core.state.Setting;
@@ -23,9 +24,17 @@ public final class SprintModule extends AacModule {
             .visibleWhen(() -> mode.asMode() == MODE_LEGIT));
     private final Setting onlyForward = add(Setting.bool("only_forward", true)
             .visibleWhen(() -> mode.asMode() == MODE_ALWAYS));
+    private final Setting pauseOnSneak = add(Setting.bool("pause_on_sneak", false));
+    private final Setting pauseOnUse = add(Setting.bool("pause_on_use", false));
+    private final Setting pauseOnAttack = add(Setting.bool("pause_on_attack", false));
+    private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
+    private final Setting requestDelay = add(Setting.number("request_delay", 0.0, 0.0, 10.0, 1.0));
 
+    private Rng rng = new Rng();
     private boolean lastWanted;
     private int requests;
+    private boolean hasRequestTick;
+    private long lastRequestTick;
 
     @Override
     public Category category() {
@@ -37,15 +46,25 @@ public final class SprintModule extends AacModule {
         return "sprint";
     }
 
+    /** Pins a deterministic random source for tests. */
+    public void setRngForTests(Rng source) {
+        if (source != null) {
+            rng = source;
+        }
+    }
+
     @Override
     protected void onDisable() {
         lastWanted = false;
+        hasRequestTick = false;
     }
 
     @Override
     public void onWorldLeave(GameApi game) {
         lastWanted = false;
         requests = 0;
+        hasRequestTick = false;
+        lastRequestTick = 0L;
     }
 
     @Override
@@ -60,16 +79,39 @@ public final class SprintModule extends AacModule {
         } else {
             want = forward || (keepOnSlow.asBool() && game.isSprinting());
         }
+        if (want && pauseOnSneak.asBool() && game.isSneaking()) {
+            want = false;
+        }
+        if (want && pauseOnUse.asBool() && game.useKeyDown()) {
+            want = false;
+        }
+        if (want && pauseOnAttack.asBool() && game.attackKeyDown()) {
+            want = false;
+        }
         lastWanted = want;
         if (!want || game.isSprinting()) {
             return;
         }
+        long tick = game.tickCount();
+        if (hasRequestTick && tick - lastRequestTick < requestDelay.asInt()) {
+            return;
+        }
+        if (chance.asNumber() < 100.0 && !rng.chance(chance.asNumber() / 100.0)) {
+            return;
+        }
         game.setSprinting(true);
         requests++;
+        lastRequestTick = tick;
+        hasRequestTick = true;
     }
 
     /** Returns how many {@code setSprinting(true)} requests were issued since the last world leave. */
     public int sprintRequests() {
         return requests;
+    }
+
+    /** Returns whether sprinting was wanted on the last tick. */
+    public boolean lastWanted() {
+        return lastWanted;
     }
 }

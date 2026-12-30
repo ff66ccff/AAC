@@ -24,9 +24,17 @@ public final class WTapModule extends AacModule {
     private final Setting delay = add(Setting.number("delay", 2.0, 1.0, 5.0, 1.0)
             .visibleWhen(() -> mode.asMode() == MODE_WTAP));
     private final Setting chance = add(Setting.number("chance", 0.8, 0.0, 1.0, 0.05));
+    private final Setting onlyWhileSprinting = add(Setting.bool("only_while_sprinting", true));
+    private final Setting onlyWhileForward = add(Setting.bool("only_while_forward", true));
+    private final Setting resetDelay = add(Setting.number("reset_delay", 0.0, 0.0, 5.0, 1.0));
+    private final Setting delayBetweenReset = add(Setting.number("delay_between_reset", 0.0, 0.0, 20.0, 1.0));
+    private final Setting playersOnly = add(Setting.bool("players_only", false));
+    private final Setting disableWhileChasing = add(Setting.bool("disable_while_chasing", false));
 
     private Rng rng = new Rng();
     private int pendingTicks;
+    private int preDelayTicks;
+    private long lastResetTick = Long.MIN_VALUE;
     private boolean resetApplied;
 
     @Override
@@ -63,7 +71,9 @@ public final class WTapModule extends AacModule {
 
     private void clear() {
         pendingTicks = 0;
+        preDelayTicks = 0;
         resetApplied = false;
+        lastResetTick = Long.MIN_VALUE;
     }
 
     @Override
@@ -71,14 +81,26 @@ public final class WTapModule extends AacModule {
         if (!isEnabled() || game == null || !game.inWorld()) {
             return;
         }
-        if (pendingTicks > 0 || !game.forwardKeyDown() || !game.isSprinting()) {
+        if (pendingTicks > 0 || preDelayTicks > 0) {
+            return;
+        }
+        if (onlyWhileForward.asBool() && !game.forwardKeyDown()) {
+            return;
+        }
+        if (onlyWhileSprinting.asBool() && !game.isSprinting()) {
+            return;
+        }
+        if (lastResetTick != Long.MIN_VALUE
+                && game.tickCount() - lastResetTick < delayBetweenReset.asInt()) {
             return;
         }
         if (!rng.chance(chance.asNumber())) {
             return;
         }
         pendingTicks = mode.asMode() == MODE_WTAP ? delay.asInt() : 1;
+        preDelayTicks = resetDelay.asInt();
         resetApplied = false;
+        lastResetTick = game.tickCount();
     }
 
     @Override
@@ -87,6 +109,10 @@ public final class WTapModule extends AacModule {
             return;
         }
         if (!resetApplied) {
+            if (preDelayTicks > 0) {
+                preDelayTicks--;
+                return;
+            }
             game.setSprinting(false);
             resetApplied = true;
         }
@@ -95,6 +121,16 @@ public final class WTapModule extends AacModule {
 
     /** Returns true while a sprint-reset window is pending. */
     public boolean isPending() {
-        return pendingTicks > 0;
+        return pendingTicks > 0 || preDelayTicks > 0;
+    }
+
+    /** Returns true when only players should trigger the tap. */
+    public boolean isPlayersOnly() {
+        return playersOnly.asBool();
+    }
+
+    /** Returns true when the tap should be suppressed while chasing a target. */
+    public boolean isDisabledWhileChasing() {
+        return disableWhileChasing.asBool();
     }
 }

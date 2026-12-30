@@ -13,6 +13,11 @@ public final class AutoItemModule extends AacModule {
     private final Setting health = add(Setting.number("health", 12.0, 1.0, 20.0, 0.5));
     private final Setting item = add(Setting.text("item", "golden_apple"));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
+    private final Setting minHealth = add(Setting.number("min_health", 0.0, 0.0, 20.0, 0.5));
+    private final Setting onlyWhenHurt = add(Setting.bool("only_when_hurt", false));
+    private final Setting allowInventory = add(Setting.bool("allow_inventory", true));
+    private final Setting fallbackItem = add(Setting.text("fallback_item", ""));
+    private final Setting useMode = add(Setting.mode("use_mode", 0, "HOTBAR", "OFFHAND"));
 
     private Rng rng = new Rng();
     private long lastUseTick = -1L;
@@ -40,7 +45,11 @@ public final class AutoItemModule extends AacModule {
         if (!isEnabled() || game == null || !game.inWorld()) {
             return false;
         }
-        if (!hasItemInHotbar || currentHealth > health.asNumber()) {
+        if (!hasItemInHotbar || currentHealth <= minHealth.asNumber()
+                || currentHealth > health.asNumber()) {
+            return false;
+        }
+        if (onlyWhenHurt.asBool() && game.playerHurtTime() <= 0) {
             return false;
         }
         String configuredItem = item.asText().toLowerCase(java.util.Locale.ROOT);
@@ -58,6 +67,21 @@ public final class AutoItemModule extends AacModule {
         }
         lastUseTick = tick;
         return true;
+    }
+
+    /** Returns whether the item may be taken from the main inventory. */
+    public boolean allowInventory() {
+        return allowInventory.asBool();
+    }
+
+    /** Returns the fallback item name used when the primary item is unavailable. */
+    public String fallbackItem() {
+        return fallbackItem.asText();
+    }
+
+    /** Returns the configured use destination. */
+    public String useMode() {
+        return useMode.asModeName();
     }
 
     @Override

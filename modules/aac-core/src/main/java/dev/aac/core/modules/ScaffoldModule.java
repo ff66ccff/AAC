@@ -20,6 +20,10 @@ public final class ScaffoldModule extends AacModule {
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
     private final Setting swing = add(Setting.bool("swing", true));
     private final Setting tower = add(Setting.bool("tower", true));
+    private final Setting onlyWhileMoving = add(Setting.bool("only_while_moving", false));
+    private final Setting allowAir = add(Setting.bool("allow_air", false));
+    private final Setting timer = add(Setting.number("timer", 1.0, 0.1, 2.0, 0.05));
+    private final Setting autoSwitch = add(Setting.bool("auto_switch", false));
 
     private Rng rng = new Rng();
     private boolean hasPlaceTick;
@@ -85,7 +89,13 @@ public final class ScaffoldModule extends AacModule {
 
     /** Returns whether a scaffold placement may be attempted on this tick. */
     public boolean shouldPlace(GameApi game) {
-        if (!isEnabled() || game == null || !game.inWorld() || !isOnGround(game)) {
+        if (!isEnabled() || game == null || !game.inWorld()) {
+            return false;
+        }
+        if (!allowAir.asBool() && !isOnGround(game)) {
+            return false;
+        }
+        if (onlyWhileMoving.asBool() && !game.forwardKeyDown() && !game.backKeyDown()) {
             return false;
         }
         if (!rng.chance(chance.asNumber() / 100.0)) {
@@ -98,6 +108,16 @@ public final class ScaffoldModule extends AacModule {
         lastPlaceTick = tick;
         hasPlaceTick = true;
         return true;
+    }
+
+    /** Returns the scaffold timer multiplier requested by the bridge. */
+    public float timerSpeed() {
+        return (float) timer.asNumber();
+    }
+
+    /** Returns whether the bridge should auto-select a block hotbar slot. */
+    public boolean autoSwitch() {
+        return autoSwitch.asBool();
     }
 
     @Override

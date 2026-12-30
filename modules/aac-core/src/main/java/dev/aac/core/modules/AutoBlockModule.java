@@ -12,6 +12,11 @@ public final class AutoBlockModule extends AacModule {
     private final Setting range = add(Setting.number("range", 3.5, 1.0, 6.0, 0.1));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
     private final Setting delay = add(Setting.number("delay", 1.0, 0.0, 10.0, 1.0));
+    private final Setting maxHurtTime = add(Setting.number("max_hurt_time", 10.0, 0.0, 10.0, 1.0));
+    private final Setting minRange = add(Setting.number("min_range", 0.0, 0.0, 3.0, 0.1));
+    private final Setting onlyWhileLeftClicking = add(Setting.bool("only_while_left_clicking", false));
+    private final Setting onlyWhileHurt = add(Setting.bool("only_while_hurt", false));
+    private final Setting playersOnly = add(Setting.bool("players_only", false));
 
     private Rng rng = new Rng();
     private long lastBlockTick = Long.MIN_VALUE;
@@ -43,6 +48,18 @@ public final class AutoBlockModule extends AacModule {
         if (!holdingSword || targetDistance <= 0.0D || targetDistance > range.asNumber()) {
             return false;
         }
+        if (targetDistance < minRange.asNumber()) {
+            return false;
+        }
+        if (onlyWhileLeftClicking.asBool() && !game.attackKeyDown()) {
+            return false;
+        }
+        if (onlyWhileHurt.asBool() && game.playerHurtTime() <= 0) {
+            return false;
+        }
+        if (game.playerHurtTime() > maxHurtTime.asInt()) {
+            return false;
+        }
         if (useKeyDown) {
             return false;
         }
@@ -56,6 +73,11 @@ public final class AutoBlockModule extends AacModule {
         }
         lastBlockTick = tick;
         return true;
+    }
+
+    /** Returns true when auto block should ignore non-player targets. */
+    public boolean isPlayersOnly() {
+        return playersOnly.asBool();
     }
 
     @Override

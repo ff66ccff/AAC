@@ -1,6 +1,7 @@
 package dev.aac.core.modules;
 
 import dev.aac.core.game.GameApi;
+import dev.aac.core.human.Rng;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
 import dev.aac.core.state.Setting;
@@ -10,6 +11,19 @@ public final class AutoToolModule extends AacModule {
     private final Setting mode = add(Setting.mode("mode", 0, "LEGIT", "ALWAYS"));
     private final Setting onlyWhileMining = add(Setting.bool("only_while_mining", true));
     private final Setting delay = add(Setting.number("delay", 1.0, 0.0, 5.0, 1.0));
+    private final Setting durabilityThreshold = add(
+            Setting.number("durability_threshold", 0.0, 0.0, 500.0, 5.0));
+    private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
+    private final Setting swapBack = add(Setting.bool("swap_back", false));
+    private final Setting checkInventory = add(Setting.bool("check_inventory", false));
+    private final Setting preferEfficiency = add(Setting.bool("prefer_efficiency", false));
+    private final Setting preferSilkTouch = add(Setting.bool("prefer_silk_touch", false));
+    private final Setting preferFortune = add(Setting.bool("prefer_fortune", false));
+    private final Setting toolTypes = add(
+            Setting.text("tool_types", "pickaxe,axe,shovel,shears,sword"));
+
+    private Rng rng = new Rng();
+    private boolean rngPinned;
     private long lastSwitchTick = Long.MIN_VALUE;
 
     @Override
@@ -22,17 +36,26 @@ public final class AutoToolModule extends AacModule {
         return "auto_tool";
     }
 
+    /** Pins a deterministic random source for tests. */
+    public void setRngForTests(Rng source) {
+        if (source != null) {
+            rng = source;
+            rngPinned = true;
+        }
+    }
+
     /** Returns the best durable slot meeting the required material tier. */
     public int bestSlot(int[] toolTiers, int[] toolDurabilities, int currentSlot,
                         int requiredTier) {
         if (!isEnabled() || toolTiers == null || toolDurabilities == null) {
             return currentSlot;
         }
+        int minimumDurability = Math.max(0, durabilityThreshold.asInt());
         int best = currentSlot;
         int bestDurability = Integer.MIN_VALUE;
         int count = Math.min(toolTiers.length, toolDurabilities.length);
         for (int slot = 0; slot < count; slot++) {
-            if (toolTiers[slot] < requiredTier || toolDurabilities[slot] <= 0) {
+            if (toolTiers[slot] < requiredTier || toolDurabilities[slot] <= minimumDurability) {
                 continue;
             }
             if (toolDurabilities[slot] > bestDurability) {
@@ -52,8 +75,48 @@ public final class AutoToolModule extends AacModule {
         if (lastSwitchTick != Long.MIN_VALUE && tick - lastSwitchTick < delay.asInt()) {
             return false;
         }
+        if (!rng.chance(chance.asNumber() / 100.0)) {
+            return false;
+        }
         lastSwitchTick = tick;
         return true;
+    }
+
+    /** Returns whether the module should switch back to the previous slot afterwards. */
+    public boolean swapBack() {
+        return swapBack.asBool();
+    }
+
+    /** Returns whether inventory slots (not only the hotbar) may be checked for tools. */
+    public boolean checkInventory() {
+        return checkInventory.asBool();
+    }
+
+    /** Returns whether efficiency enchantment should be preferred. */
+    public boolean preferEfficiency() {
+        return preferEfficiency.asBool();
+    }
+
+    /** Returns whether silk touch should be preferred. */
+    public boolean preferSilkTouch() {
+        return preferSilkTouch.asBool();
+    }
+
+    /** Returns whether fortune should be preferred. */
+    public boolean preferFortune() {
+        return preferFortune.asBool();
+    }
+
+    /** Returns the configured comma-separated allowed tool type names. */
+    public String toolTypes() {
+        return toolTypes.asText();
+    }
+
+    @Override
+    protected void onEnable() {
+        if (!rngPinned) {
+            rng = new Rng(System.nanoTime());
+        }
     }
 
     @Override

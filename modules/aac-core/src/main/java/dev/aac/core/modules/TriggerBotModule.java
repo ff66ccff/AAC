@@ -16,6 +16,11 @@ public final class TriggerBotModule extends AacModule {
     private final Setting delay;
     private final Setting onlyWhileHolding;
     private final Setting chance;
+    private final Setting onlyWhileSprinting;
+    private final Setting onlyWhileMoving;
+    private final Setting swing;
+    private final Setting weaponOnly;
+    private final Setting playersOnly;
 
     private Rng rng = new Rng();
     private boolean targetInRange;
@@ -30,6 +35,11 @@ public final class TriggerBotModule extends AacModule {
         delay = add(Setting.number("delay", 0.0, 0.0, 5.0, 1.0));
         onlyWhileHolding = add(Setting.bool("only_while_holding", false));
         chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
+        onlyWhileSprinting = add(Setting.bool("only_while_sprinting", false));
+        onlyWhileMoving = add(Setting.bool("only_while_moving", false));
+        swing = add(Setting.bool("swing", false));
+        weaponOnly = add(Setting.bool("weapon_only", false));
+        playersOnly = add(Setting.bool("players_only", false));
     }
 
     @Override
@@ -72,15 +82,34 @@ public final class TriggerBotModule extends AacModule {
         if (onlyWhileHolding.asBool() && !game.useKeyDown()) {
             return false;
         }
+        if (onlyWhileSprinting.asBool() && !game.isSprinting()) {
+            return false;
+        }
+        if (onlyWhileMoving.asBool() && !game.forwardKeyDown() && !game.isSprinting()) {
+            return false;
+        }
         if (hasAttacked && currentTick - lastAttackTick < delay.asInt()) {
             return false;
         }
         if (!rng.chance(chance.asNumber() / 100.0)) {
             return false;
         }
+        if (swing.asBool()) {
+            game.swing();
+        }
         lastAttackTick = currentTick;
         hasAttacked = true;
         return true;
+    }
+
+    /** Returns true when trigger bot should only attack while holding a weapon. */
+    public boolean isWeaponOnly() {
+        return weaponOnly.asBool();
+    }
+
+    /** Returns true when trigger bot should ignore non-player entities. */
+    public boolean isPlayersOnly() {
+        return playersOnly.asBool();
     }
 
     @Override

@@ -14,9 +14,13 @@ public final class RightClickerModule extends AacModule {
     private static final int MAX_CLICKS_PER_TICK = 2;
 
     private final Setting cps = add(Setting.number("cps", 10.0, 1.0, 20.0, 0.5));
+    private final Setting jitter = add(Setting.number("jitter", 20.0, 0.0, 50.0, 1.0));
     private final Setting onlyWhileUse = add(Setting.bool("only_while_use", true));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
     private final Setting delayTicks = add(Setting.number("delay_ticks", 0.0, 0.0, 5.0, 1.0));
+    private final Setting pauseOnAttack = add(Setting.bool("pause_on_attack", false));
+    private final Setting blocksOnly = add(Setting.bool("blocks_only", false));
+    private final Setting inventoryCps = add(Setting.number("inventory_cps", 10.0, 1.0, 20.0, 0.5));
 
     private LongSupplier nanoClock = System::nanoTime;
     private Rng rng = new Rng();
@@ -55,6 +59,10 @@ public final class RightClickerModule extends AacModule {
         if (onlyWhileUse.asBool() && !game.useKeyDown()) {
             return;
         }
+        if (pauseOnAttack.asBool() && game.attackKeyDown()) {
+            resetTiming();
+            return;
+        }
 
         long now = nanoClock.getAsLong();
         if (lastRight == 0L) {
@@ -76,7 +84,18 @@ public final class RightClickerModule extends AacModule {
 
     private long drawInterval() {
         double base = (double) NANOS_PER_SECOND / cps.asNumber();
-        return Math.max(1L, (long) (base * rng.range(0.8, 1.2)));
+        double fraction = jitter.asNumber() / 100.0;
+        return Math.max(1L, (long) (base * rng.range(1.0 - fraction, 1.0 + fraction)));
+    }
+
+    /** Returns true when right clicks should be restricted to usable blocks. */
+    public boolean isBlocksOnly() {
+        return blocksOnly.asBool();
+    }
+
+    /** Returns the CPS the bridge should use while a container screen is open. */
+    public double inventoryCps() {
+        return inventoryCps.asNumber();
     }
 
     @Override

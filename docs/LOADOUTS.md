@@ -1,6 +1,6 @@
 # 场景档案与模块推荐
 
-本文按仓库内五份 JSON 预设和 `Modules.ids()` 整理。当前共登记 **99 个模块 ID**，`en_us.json` 有 **441 个顶层本地化键**。场景建议中的模块 ID 均来自注册表；未列出的设置沿用模块默认值。开启模块数按各 JSON 中 `moduleState.enabled` 为 `true` 的条目统计。
+本文按仓库内五份 JSON 预设和 `Modules.ids()` 整理。当前共登记 **99 个模块 ID**，`en_us.json` 有 **740 个顶层本地化键**。场景建议中的模块 ID 均来自注册表；未列出的设置沿用模块默认值。开启模块数按各 JSON 中 `moduleState.enabled` 为 `true` 的条目统计。
 
 ## 预设档案定位
 

@@ -4,7 +4,7 @@
 
 ## 内置模块注册表
 
-`dev.aac.core.modules.Modules.createAll()` 按固定顺序创建 99 个内置模块。`ids()` 按相同顺序返回模块 ID，`register(ModuleManager)` 将这些模块注册到管理器。`en_us.json` 与 `zh_cn.json` 各有 441 个顶层本地化键，键名完全一致。下表按 `createAll()` 的注册顺序分组，`no_click_delay` 归入 HUD。
+`dev.aac.core.modules.Modules.createAll()` 按固定顺序创建 99 个内置模块。`ids()` 按相同顺序返回模块 ID，`register(ModuleManager)` 将这些模块注册到管理器。`en_us.json` 与 `zh_cn.json` 各有 740 个顶层本地化键，键名完全一致。下表按 `createAll()` 的注册顺序分组，`no_click_delay` 归入 HUD。
 
 | 分类 | 数量 | ID（注册顺序） |
 |---|---:|---|

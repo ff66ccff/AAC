@@ -19,7 +19,7 @@ class AutoRespawnModuleTest {
     void registersWorldModuleAndSettings() {
         assertEquals("auto_respawn", module.id());
         assertEquals(Category.WORLD, module.category());
-        assertEquals(3, module.settings().size());
+        assertEquals(9, module.settings().size());
         Setting mode = module.setting("mode");
         assertEquals(Setting.Kind.MODE, mode.kind());
         assertArrayEquals(new String[] {"LEGIT", "INSTANT"}, mode.modes());

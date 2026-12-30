@@ -1,13 +1,25 @@
 package dev.aac.core.modules;
 
 import dev.aac.core.game.GameApi;
+import dev.aac.core.human.Rng;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
 import dev.aac.core.state.Setting;
 
 /** Applies a configurable tick delay between jump requests. */
 public final class NoJumpDelayModule extends AacModule {
+    private static final int MODE_FIXED = 0;
+    private static final int MODE_RANDOM = 1;
+
     private final Setting delay = add(Setting.number("delay", 0.0, 0.0, 10.0, 1.0));
+    private final Setting mode = add(Setting.mode("mode", MODE_FIXED, "FIXED", "RANDOM"));
+    private final Setting maxDelay = add(Setting.number("max_delay", 0.0, 0.0, 10.0, 1.0)
+            .visibleWhen(() -> mode.asMode() == MODE_RANDOM));
+    private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
+    private final Setting onlyWhileForward = add(Setting.bool("only_while_forward", false));
+    private final Setting pauseOnSneak = add(Setting.bool("pause_on_sneak", false));
+
+    private Rng rng = new Rng();
     private long lastJumpTick = Long.MIN_VALUE;
 
     @Override
@@ -20,12 +32,34 @@ public final class NoJumpDelayModule extends AacModule {
         return "no_jump_delay";
     }
 
+    /** Pins a deterministic random source for tests. */
+    public void setRngForTests(Rng source) {
+        if (source != null) {
+            rng = source;
+        }
+    }
+
     /** Returns whether a jump request is allowed and records accepted requests. */
     public boolean canJump(GameApi game) {
         if (!isEnabled() || game == null || !game.inWorld() || !game.jumpKeyDown()) {
             return true;
         }
-        if (ticksSinceJump(game) < delay.asInt()) {
+        if (pauseOnSneak.asBool() && game.isSneaking()) {
+            return true;
+        }
+        if (onlyWhileForward.asBool() && !game.forwardKeyDown()) {
+            return true;
+        }
+        if (chance.asNumber() < 100.0 && !rng.chance(chance.asNumber() / 100.0)) {
+            return true;
+        }
+        int effectiveDelay = delay.asInt();
+        if (mode.asMode() == MODE_RANDOM) {
+            int low = Math.min(delay.asInt(), maxDelay.asInt());
+            int high = Math.max(delay.asInt(), maxDelay.asInt());
+            effectiveDelay = rng.rangeInt(low, high);
+        }
+        if (ticksSinceJump(game) < effectiveDelay) {
             return false;
         }
         lastJumpTick = game.tickCount();

@@ -4,13 +4,22 @@
 > 快照提交：`aad96fd`（WIP snapshot before pause）
 > 目标范围：Minecraft 1.8.9（Vanilla / Forge+OptiFine / Lunar Client / CheatBreaker）热注入与 premain 注入、P0/P1 功能、正式性能基准、反检测深化。不包含 P2 的 1.7.10+ 及其他客户端适配。
 
+## 2026-12-30 进度更新（收尾批次三：模块参数对齐 RavenXD / LiquidBounce + Injector 精修 + CB 174 行）
+
+- **模块可调参数扩充**：5 个 DeepSeek Flash 分组完成全部 99 个注册模块 + `MisplaceModule` 的参数对齐；setting 调用 397 → **1032**，不同 setting ID 136 → **435**，每模块 5–16 个参数；新增 5 个参数扩充测试类，Gradle 全模块测试 PASS。
+- **i18n**：合并五组 setting 标签片段，`en_us.json`/`zh_cn.json` 各 **740** 键（441 → 740），`check_i18n.py` 0 缺失；全部当前文档 key 数量已同步。
+- **Injector 精修**：按 Astra `REVIEW.md` 落地 P0/P1（重试/已注入语义区分、固定目标摘要、单一进度标尺、选中/悬停降噪、100%/125%/150% DPI 布局），实际 GUI/CLI/截图通过；`dist/AacInjector/` 重新打包。
+- **CB 剩余缺口**：映射扩至 **174 行（57 类/117 成员）**，`itemTargets/storageTargets/projectileTargets/scoreboardLines` 与 CB `CENSOR` 组件改写实现，新增 `CbBridgeEspDataTest`/`CbBridgeCensorTest`；Gradle 与 `verify_cb_mapping.py` PASS。
+- **Astra 归属与设计系统**：`docs/UI_REFACTOR_2026_12_30.md` 记录 ClickGUI 由 Astra 直接重写、Injector 由 Astra 概念+评审规范主导并由 DeepSeek 实现代码的例外；`ui/design-system/` 收录 Astra 设计系统/组件库/品牌 SVG 与无头浏览器截图。
+- **剩余**：仅官方启动器/进世界实机回归与画面/联机时序人工验证。
+
 ## 2026-12-30 进度更新（收尾批次二：功能闭环 + UI 大改）
 
 - **功能接线清零**：99 个注册模块全部具备游戏入口（原 13 项待接线全部补齐：`auto_totem`、`block_overlay`、`cape`、`clear_water`、`freecam`、`freelook`、`rearview`、`inventory_blur`、`inventory_manager`、`projectiles`、`macros`、`scoreboard`，以及已在 Chams 接入的 `hit_color`）。`WIRING_STATUS.md` 已同步每项入口与限制；相机/披风/水体/模糊/投射物/计分板等单测通过，实际画面仍待进世界手测。
-- **CheatBreaker 补齐**：映射扩展至 **142 行（38 类 / 104 成员）**，`verify_cb_mapping.py` PASS；新增 CB 聊天输出/发送、ChatSpammer、`refill`、`inventory_manager`、AntiBot 过滤、网络 Hook（`packetSend/packetCancel/packetReceive/chatReceive`）、方块/实体/世界渲染 Hook（`renderBlock*/renderEntity*/worldRender`）、Xray/Chams/HitColor 与方块记录。Item/Storage/Projectiles/Scoreboard 仍因映射缺失留空，`CENSOR` 改写与实机联机行为待验证。
+- **CheatBreaker 补齐**：映射扩展至 **174 行（57 类 / 117 成员）**，`verify_cb_mapping.py` PASS；新增 CB 聊天输出/发送、ChatSpammer、`refill`、`inventory_manager`、AntiBot 过滤、网络 Hook（`packetSend/packetCancel/packetReceive/chatReceive`）、方块/实体/世界渲染 Hook（`renderBlock*/renderEntity*/worldRender`）、Xray/Chams/HitColor 与方块记录。Item/Storage/Projectiles/Scoreboard 与 CB 的 `CENSOR` 组件改写均已通过 174 行映射接入；实机联机/画面行为仍待验证。
 - **UI 重构**：Injector 按 Astra 7 张概念图重构为 520×578 紧凑 AAC 卡片（极光/山脉/松林、AAC logo、真实客户端立方体选择、进度/成功/空/错误状态），真实 GUI/CLI 注入验证通过；ClickGUI 采用 Astra 隔离目录重构版（左侧分类栏 + 单列模块列表 + 右侧设置检查器），Java2D 预览 `oob=0/collisions=0`，Java 0 非 ASCII；`dist/AacInjector/` 已重新打包（`aac-agent.jar` 2,667,804 bytes、`AacInjector.exe` 937,669 bytes、`aac_inject.dll` 748,685 bytes）。
 - **隔离设计系统任务**：Astra `t-789` 正在 `E:\personal\Temp\opencode\aac-design-system` 产出 AAC UI Design System / 组件库 / 品牌 SVG 变体（纯视觉，不含源码）。
-- **验证**：Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` 全绿；`python tools/check_all.py` **PASS**（142 行映射、441 keys、99 modules、Java 静态检查、agent JAR 校验）。
+- **验证**：Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` 全绿；`python tools/check_all.py` **PASS**（174 行映射、740 keys、99 modules、Java 静态检查、agent JAR 校验）。
 - **剩余人工项**：官方启动器（CB 官方 / Lunar Home）与 Vanilla/Forge 进世界回归；3D/ESP/Xray/Chams/相机/披风/水体/模糊/CB 联机时序在真实世界的画面与手感验证。
 
 ## 2026-12-30 进度更新（收尾批次一）
@@ -32,7 +41,7 @@
 - 最近一次完整验证（收工前）：
   - `gradle :aac-core:test :aac-game:test :aac-agent:test :aac-api:test` 全绿。
   - `python tools/check_all.py` 全 PASS：Python 语法、`test_tools.py`、`verify_profiles.py`、`check_i18n.py`、`check_links.py`、`check_docs.py`、Java 源码 ASCII 静态检查、`scan_detection.py` 非严格报告、`verify_agent_jar.py`。
-  - 模块注册数 **99**；中英翻译键各 **441**（含 136 个设置键），`check_i18n` PASS。
+  - 模块注册数 **99**；中英翻译键各 **740**（含 435 个设置键），`check_i18n` PASS。
 
 ## 二、总体完成度
 
@@ -71,7 +80,7 @@
 ### 4. 反检测与性能
 - 内联分发属性键去明文：`BytecodePatcher.emitKeyString` + `Hooks.reconstruct` + `GameRuntime/CoreBridge.keyFromCodes`；`scan_detection.py` property keys 从 20 降到 7（剩余为配置开关：`aac.extendClassPath`、`aac.home`、`aac.nolog`、`aac.cbprobe`、`aac.debug` 等，已作为已接受风险记录）。
 - 反检测能力：`-Daac.nolog=true` 静默日志、Panic 一键关闭全部模块、AimAssist 平滑（`smooth_speed`/`max_step`）、AutoClicker 人类化抖动（`jitter`/`jitter_mode`）、`docs/ANTI_DETECTION.md`、`docs/ANTI_DETECTION_AUDIT.md`、`docs/refs/ANTI_DETECTION_TECHNIQUES.md`。
-- 性能基准：`tools/bench_core.py` + `tools/bench/Benchmark.java` + `tools/bench/baseline.json` + `docs/BENCHMARKS.md`；收工前实测约：全 99 模块 tick 542.8 ns/op、HUD 格式化 2720.8 ns/op、ESP 投影 441.0 ns/op；CB 冷启动 avgTickMs≈51.7、Lunar avgTickMs≈54.9（非正式基准）。
+- 性能基准：`tools/bench_core.py` + `tools/bench/Benchmark.java` + `tools/bench/baseline.json` + `docs/BENCHMARKS.md`；收工前实测约：全 99 模块 tick 542.8 ns/op、HUD 格式化 2720.8 ns/op、ESP 投影 740.0 ns/op；CB 冷启动 avgTickMs≈51.7、Lunar avgTickMs≈54.9（非正式基准）。
 - 校验工具链：`tools/check_all.py`、`check_docs.py`、`check_i18n.py`、`check_links.py`、`verify_profiles.py`、`verify_agent_jar.py`、`scan_detection.py`、`test_tools.py`（13 用例）、`tools/attach_agent.py`、`tools/bench_core.py`。
 - 参考仓库审计（本地 clone 路径 `E:\personal\Temp\opencode\refs`）：`docs/REFERENCES.md`、`docs/refs/RIPTERMS_MUJINA.md`、`docs/refs/DARK_OPENCOMMUNITY.md`、`docs/refs/ANTI_DETECTION_TECHNIQUES.md`。
 

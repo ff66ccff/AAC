@@ -71,7 +71,7 @@
 | MCP 成员 | OBF | SRG | 用途 |
 | --- | --- | --- | --- |
 | `thePlayer` | `h` | `field_71439_g` | 本地玩家 |
-| `theWorld` | `f` | `field_71441_e` | 世界与玩家列表 |
+| `theWorld` | `f` | `field_71740_e` | 世界与玩家列表 |
 | `currentScreen` | `m` | `field_71462_r` | 当前界面，渲染器也单独绑定 |
 | `gameSettings` | `t` | `field_71474_y` | 按键、亮度、视场角 |
 | `objectMouseOver` | `s` | `field_71476_x` | 准星命中结果 |

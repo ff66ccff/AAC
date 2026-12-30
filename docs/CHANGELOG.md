@@ -1,10 +1,18 @@
+## 2026-12-30 模块参数对齐 RavenXD / LiquidBounce（参数扩充）
+
+- **全模块参数扩充**：99 个注册模块 + 未注册 `MisplaceModule` 全部按 RavenXD / LiquidBounce 参考模块补足可调参数；setting 调用从约 397 提升到 **1032**，覆盖 **435 个不同 setting ID**（原 136），每个模块最少 5 个参数（`freelook`）、最多 16 个（`text_gui`）。
+- **分组实现**：Combat（18 模块：瞄准目标过滤/穿墙/隐身/队伍、点击器 block-hit/burst/chance、Velocity 跳跃/受伤窗口、Backtrack 插值/暂停、AntiBot 检查项、SilentAura rotation/health/click-only 等）；Movement（16：Sprint 暂停条件、Strafe 自适应/地面空中强度、FakeLag 包上限/脉冲、BlockIn 顺序/旋转、NoSlow 物品分类、SafeWalk/Blink/MLG 等）；Render（25：ESP 颜色模式/远色/淡出/上限/过滤/显示项、Chams/Xray/BlockOverlay/ClearWater/InventoryBlur/HitColor、FreeCam/FreeLook/Rearview、Nametags/Trajectories/Cape/Projectiles 等）；Inventory+World（23：护甲/工具/消耗品/Refill/InventoryManager/ChestStealer、ChatSpammer/FastPlace/FastBreak/Time/Weather/AutoRespawn/AutoReconnect/Panic 等）；HUD（18：各 HUD 控件 anchor/offset/scale/color/background/shadow/font 与 Potion/Armor/Target/TextGui/Scoreboard/ChatFilter/NameProtect/Friends/Macros/NoClickDelay 等）。
+- **i18n**：合并五组片段，`en_us.json` / `zh_cn.json` 各从 441 增至 **740** 个顶层键（新增 299 个 setting 标签，中英键集合一致）；`check_i18n.py` 0 缺失。
+- **测试**：新增 `CombatSettingsExpansionTest`、`MovementSettingsExtensionTest`、`RenderSettingsExpansionTest`、`InventoryWorldSettingsExpansionTest`、`HudSettingsExpansionTest` 等；Gradle 全模块测试 + `:aac-agent:shadowJar` PASS；`check_all.py` PASS。
+- **Injector 精修 / CB 174 行 / Design System**：已按 Astra `REVIEW.md` 完成 Injector P0/P1 精修并重新打包；CB 剩余 Item/Storage/Projectiles/Scoreboard 与 `CENSOR` 映射闭环（174 行）；Astra `t-789` 设计系统交付物复制到 `ui/design-system/`；归属记录见 `docs/UI_REFACTOR_2026_12_30.md`。
+
 ## 2026-12-30 功能闭环 + UI 大改（Astra 概念 + ClickGUI 重构）
 
 - **Injector UI 重构**：按 Astra 隔离目录产出的 7 张概念图将 `ui/injector/AacInjectorUi.cpp` 改为 520×578 紧凑 AAC 卡片：程序化极光/山脉/松林、AAC logo 与字标、真实客户端立方体选择行（CheatBreaker/Lunar/Minecraft/Forge/OptiFine）、滚动条、AAC 渐变主按钮、聚焦注入进度/成功/错误/空状态；保留真实进程识别、注入线程、焦点返回与 `--list-out`/`--inject` CLI 契约。`dist/AacInjector/` 重新打包（`AacInjector.exe` 937,669 bytes、`aac_inject.dll` 748,685 bytes、`aac-agent.jar` 2,667,804 bytes）。
 - **ClickGUI 重构**：采用 Astra 在 `E:\personal\Temp\opencode\aac-ui-astra` 隔离目录重写的 `ClickGuiView.java`：持久左侧分类栏 + 单列模块列表 + 右侧设置检查器、AAC 品牌头和矢量图标、分组设置控件、小屏紧凑布局；保留 `Host`/`render`/`HIT_*` 契约，Java2D 多分辨率预览 `oob=0/collisions=0`，Java 0 非 ASCII。
 - **原 13 项待接线模块全部补齐**：`projectiles`（2D/3D）、`scoreboard` HUD、`macros` 键位/聊天展开、`auto_totem`、`inventory_manager`、`block_overlay` 3D、`inventory_blur`（framebuffer 近似模糊/暗化回退）、`clear_water`（水下呼吸分支+色调）、`freecam`/`freelook`/`rearview`（临时相机实体与恢复）、`cape`（`NetworkPlayerInfo.locationCape` 纹理覆写）；`hit_color` 既有 Chams 接线保持。新增 `RemainingWiringTest`、`RenderCameraFeatureTest`、`RemainingFeatureMappingTest` 等测试。
-- **CheatBreaker 缺口补齐**：映射扩展至 142 行（38 类/104 成员）；新增 CB 聊天输出/发送、ChatSpammer、`refill`、`inventory_manager`、AntiBot（ticks/ping/armor/uuid/ground）过滤、网络 Hook（packetSend/packetCancel/packetReceive/chatReceive + Blink/FakeLag/ChatFilter HIDE）、方块/实体/世界渲染 Hook（Xray/Chams/HitColor/方块记录/WorldGl 3D）及对应测试。
-- **验证**：Gradle 全模块测试 + `:aac-agent:shadowJar` PASS；`verify_cb_mapping.py` 142 行 PASS；`python tools/check_all.py` PASS；Injector 真实 GUI/CLI/超时/缺失 jar/错误状态与多 DPI 截图通过。剩余项为官方启动器/进世界人工验证、CB Item/Storage/Projectiles/Scoreboard 映射缺失与 `CENSOR` 改写限制。
+- **CheatBreaker 缺口补齐**：映射扩展至 174 行（57 类/117 成员）；新增 CB 聊天输出/发送、ChatSpammer、`refill`、`inventory_manager`、AntiBot（ticks/ping/armor/uuid/ground）过滤、网络 Hook（packetSend/packetCancel/packetReceive/chatReceive + Blink/FakeLag/ChatFilter HIDE）、方块/实体/世界渲染 Hook（Xray/Chams/HitColor/方块记录/WorldGl 3D）及对应测试。
+- **验证**：Gradle 全模块测试 + `:aac-agent:shadowJar` PASS；`verify_cb_mapping.py` 174 行 PASS；`python tools/check_all.py` PASS；Injector 真实 GUI/CLI/超时/缺失 jar/错误状态与多 DPI 截图通过。剩余项为官方启动器/进世界人工验证、进世界人工验证与 CB 实机画面/联机时序。
 
 ## 2026-12-30 UI 参考资料升级（视频/图片 + AAC 品牌 Prompt）
 

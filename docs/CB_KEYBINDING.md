@@ -54,7 +54,7 @@ Minecraft（下称 MC）为 `IlIIIlIlIllIllIllIIllIlIl`，`runTick` 为 `IlIIlIl
 | --- | --- | --- |
 | `IllIlIlIlIllIlllIIIlIlIll` | 192 个字段，其中 21 个 KB、2 个 KB 数组。MC 初始化、点击分支和移动输入都读取该类型 | 主 GameSettings |
 | `IllIlIIlIlIllIIIlllIIIIII` | 107 个字段中 53 个为 `IlllllIlIIllIlIIIIIIIIIIl`，与 KB 类型不同。该类反汇编中未见 KB，MC 反汇编中也未见此候选类 | 排除为本访问链的 GS |
-| `IlIllIlIIIlIIllIlIIllllll` | 52 个字段，含 6 个独立 KB。构造器 441–442 把自身写入静态字段 `IllIllIllIIllllIIlIIIIIlI`，446–449 反向保存 MC，453–492 将 5 个绑定装入 `IlIlIllllIIIllIlIlIIlIllI`，默认码依次为 50、48、44、45、0 | 额外设置和键位的持有者，排除为主 GS |
+| `IlIllIlIIIlIIllIlIIllllll` | 52 个字段，含 6 个独立 KB。构造器 740–442 把自身写入静态字段 `IllIllIllIIllllIIlIIIIIlI`，446–449 反向保存 MC，453–492 将 5 个绑定装入 `IlIlIllllIIIllIlIlIIlIllI`，默认码依次为 50、48、44、45、0 | 额外设置和键位的持有者，排除为主 GS |
 
 最后一个候选类由 `IlIIIIIlIIlIlIIIIlllIlIIl(boolean, boolean)` 在 55–62 创建并保存。`IlIlIllIllIIIllIIIlIllIIl.a_()V` 在 0 读取其静态实例。构造器每次都会写入静态引用，仅凭此处无法证明全程只有一个实例。
 

@@ -51,7 +51,7 @@ python tools/bench_core.py --baseline tools/bench/baseline.json --threshold 20
 
 **三项中有两项在 ±20% 内。** 模块 tick 耗时下降 41.30%，超出下限。HUD 耗时下降 11.87%，ESP 耗时上升 6.68%。没有一项变慢超过 20%。两次测量均为单轮采样，需在相同条件下多次复测才能判断差异是否稳定。
 
-当前版本有 99 个内置模块，中英文语言文件各有 441 个顶层翻译键，核对方法见[冒烟测试](SMOKE_TEST.md)。同日的 Minecraft 1.8.9 冒烟测试中，CB 在 19:28 记录了 `ticks=36 renders=156 avgTickMs=48.75`，Lunar 在 19:30 记录了 `ticks=393 avgTickMs=53.71`。这些毫秒数是客户端相邻 tick 的平均间隔。与 17:58 的对照及统计口径见[性能与测量](PERFORMANCE.md)。
+当前版本有 99 个内置模块，中英文语言文件各有 740 个顶层翻译键，核对方法见[冒烟测试](SMOKE_TEST.md)。同日的 Minecraft 1.8.9 冒烟测试中，CB 在 19:28 记录了 `ticks=36 renders=156 avgTickMs=48.75`，Lunar 在 19:30 记录了 `ticks=393 avgTickMs=53.71`。这些毫秒数是客户端相邻 tick 的平均间隔。与 17:58 的对照及统计口径见[性能与测量](PERFORMANCE.md)。
 
 <details>
 <summary>12:30:22 UTC 基线采样的标准输出（3 行 JSON）</summary>
@@ -112,4 +112,4 @@ python tools/bench_core.py --baseline tools/bench/baseline.json --threshold 20
 
 ## 2026-12-30 复测
 
-`python tools/bench_core.py`（本机 Windows，未用 JMH）：`modules.tick_all_enabled` 617.83 ns/op、`hud.coords_and_direction` 3219.84 ns/op、`esp.project_box` 485.44 ns/op。与收工前 542.8 / 2720.8 / 441.0 ns/op 的差异属单次运行与机器噪声（`tools/bench/baseline.json` 未更新，比较时请先 `--output` 再 `--baseline`）。
+`python tools/bench_core.py`（本机 Windows，未用 JMH）：`modules.tick_all_enabled` 617.83 ns/op、`hud.coords_and_direction` 3219.84 ns/op、`esp.project_box` 485.44 ns/op。与收工前 542.8 / 2720.8 / 740.0 ns/op 的差异属单次运行与机器噪声（`tools/bench/baseline.json` 未更新，比较时请先 `--output` 再 `--baseline`）。

@@ -17,7 +17,7 @@ final class ProjectilesModuleTest {
     void registersRenderModuleWithExpectedDefaults() {
         assertEquals("projectiles", module.id());
         assertEquals(Category.RENDER, module.category());
-        assertEquals(6, module.settings().size());
+        assertEquals(12, module.settings().size());
         assertArrayEquals(new String[] {"BOX", "LINE", "BOTH"}, module.setting("mode").modes());
         assertEquals("BOX", module.setting("mode").asModeName());
         assertEquals(Setting.Kind.COLOR, module.setting("color").kind());

@@ -10,6 +10,15 @@ public final class SafeWalkModule extends AacModule {
     private final Setting mode = add(Setting.mode("mode", 0, "LEGIT", "STATIC"));
     private final Setting lookAhead = add(Setting.number("look_ahead", 0.5, 0.1, 1.5, 0.1));
     private final Setting sneak = add(Setting.bool("sneak", true));
+    private final Setting minPitch = add(Setting.number("min_pitch", -90.0, -90.0, 90.0, 5.0));
+    private final Setting onlyWhileSneaking = add(Setting.bool("only_while_sneaking", false));
+    private final Setting disableOnForward = add(Setting.bool("disable_on_forward", false));
+    private final Setting onlyWhileUsing = add(Setting.bool("only_while_using", false));
+    private final Setting keepSneakTicks = add(Setting.number("keep_sneak_ticks", 0.0, 0.0, 10.0, 1.0));
+    private final Setting blocksOnly = add(Setting.bool("blocks_only", false));
+
+    private boolean hasSneakTick;
+    private long lastSneakTick;
 
     @Override
     public Category category() {
@@ -27,6 +36,45 @@ public final class SafeWalkModule extends AacModule {
         if (!isEnabled() || game == null || !game.inWorld() || !sneak.asBool()) {
             return false;
         }
-        return SafeWalkModel.shouldSneak(onGround, x, y, z, yaw, lookAhead.asNumber(), check);
+        if (game.pitch() < minPitch.asNumber()) {
+            return false;
+        }
+        if (onlyWhileSneaking.asBool() && !game.isSneaking()) {
+            return false;
+        }
+        if (disableOnForward.asBool() && game.forwardKeyDown()) {
+            return false;
+        }
+        if (onlyWhileUsing.asBool() && !game.useKeyDown()) {
+            return false;
+        }
+        boolean edge = SafeWalkModel.shouldSneak(onGround, x, y, z, yaw, lookAhead.asNumber(), check);
+        if (edge) {
+            lastSneakTick = game.tickCount();
+            hasSneakTick = true;
+            return true;
+        }
+        int keep = keepSneakTicks.asInt();
+        if (keep > 0 && hasSneakTick && onGround && game.tickCount() - lastSneakTick < keep) {
+            return true;
+        }
+        return false;
+    }
+
+    /** Returns whether the bridge should only apply safe walk while holding blocks. */
+    public boolean blocksOnly() {
+        return blocksOnly.asBool();
+    }
+
+    @Override
+    protected void onDisable() {
+        hasSneakTick = false;
+        lastSneakTick = 0L;
+    }
+
+    @Override
+    public void onWorldLeave(GameApi game) {
+        hasSneakTick = false;
+        lastSneakTick = 0L;
     }
 }

@@ -13,6 +13,13 @@ public final class ArmorSwitchModule extends AacModule {
     private final Setting durabilityThreshold = add(
             Setting.number("durability_threshold", 50.0, 0.0, 100.0, 5.0));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
+    private final Setting onlyWhenLow = add(Setting.bool("only_while_low", false));
+    private final Setting minGain = add(
+            Setting.number("min_gain", 0.0, 0.0, 100.0, 5.0));
+    private final Setting preferProtection = add(Setting.bool("prefer_protection", false));
+    private final Setting equipBeforeDamage = add(Setting.bool("equip_before_damage", false));
+    private final Setting swapBack = add(Setting.bool("swap_back", false));
+    private final Setting onlyInventory = add(Setting.bool("only_inventory", true));
 
     private Rng rng = new Rng();
     private long lastSwitchTick = Long.MIN_VALUE;
@@ -40,7 +47,13 @@ public final class ArmorSwitchModule extends AacModule {
         if (!isEnabled() || game == null || !game.inWorld() || !hasCandidate) {
             return false;
         }
+        if (onlyWhenLow.asBool() && game.playerHealth() >= 10.0F) {
+            return false;
+        }
         if (candidateDurabilityPercent <= currentDurabilityPercent) {
+            return false;
+        }
+        if (candidateDurabilityPercent - currentDurabilityPercent < minGain.asInt()) {
             return false;
         }
 
@@ -54,6 +67,26 @@ public final class ArmorSwitchModule extends AacModule {
 
         lastSwitchTick = tick;
         return true;
+    }
+
+    /** Returns whether protection should be preferred over raw durability. */
+    public boolean preferProtection() {
+        return preferProtection.asBool();
+    }
+
+    /** Returns whether armor should be equipped before damage is taken. */
+    public boolean equipBeforeDamage() {
+        return equipBeforeDamage.asBool();
+    }
+
+    /** Returns whether the previous armor should be swapped back afterwards. */
+    public boolean swapBack() {
+        return swapBack.asBool();
+    }
+
+    /** Returns whether only inventory slots may be used as armor sources. */
+    public boolean onlyInventory() {
+        return onlyInventory.asBool();
     }
 
     @Override

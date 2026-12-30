@@ -2,7 +2,7 @@
 
 本文记录 Minecraft 1.8.9 客户端的兼容性。`premain` 指通过 `-javaagent` 冷启动，`attach` 指游戏启动后通过 `agentmain` 热注入。
 
-[`Modules.ids()`](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 包含 **99 个唯一模块 ID**，[`en_us.json`](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 包含 **441 个顶层翻译键**。HUD 注册表包含 **13 个控件**：`watermark`、`coords`、`arraylist`、`potions`、`armor`、`target_info`、`radar`、`keystrokes`、`clock`、`compass`、`reach_display`、`duel_info`、`friends`。这些数量说明代码与资源的规模，不代表每项功能都已在各客户端逐项验证。
+[`Modules.ids()`](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 包含 **99 个唯一模块 ID**，[`en_us.json`](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 包含 **740 个顶层翻译键**。HUD 注册表包含 **13 个控件**：`watermark`、`coords`、`arraylist`、`potions`、`armor`、`target_info`、`radar`、`keystrokes`、`clock`、`compass`、`reach_display`、`duel_info`、`friends`。这些数量说明代码与资源的规模，不代表每项功能都已在各客户端逐项验证。
 
 ## 1.8.9 客户端 × 功能矩阵
 
@@ -74,7 +74,7 @@ Vanilla、Forge 和 Lunar 分别使用 OBF、SRG 和 NAMED 映射。`VanillaBrid
 | [实体列表](CB_WORLD_ENTITIES.md) | 已绑定列表字段。 | 核对附近实体和坐标。 |
 | [准星目标](CB_TARGET_FIELDS.md) | `CbBridge` 已实现指定字段绑定，失败时扫描候选，并尝试读取目标名称、生命与距离。 | 进世界确认实际命中字段、目标切换和无目标时的清空行为。 |
 
-Vanilla 和 Forge + OptiFine 的[聊天命令](COMMAND_HOOKS.md)包括 `.help`、`.toggle`、`.modules`、`.profile`、`.lang`。CB 的[聊天发送 hook](CB_CHAT_HOOK.md)已有 `patched` 日志，`CbBridge.chat()` 仍为空。命令拦截、反馈和普通聊天放行待实测。CB 的独立聊天入口和主循环回调不覆盖通用网络包或世界渲染。
+Vanilla 和 Forge + OptiFine 的[聊天命令](COMMAND_HOOKS.md)包括 `.help`、`.toggle`、`.modules`、`.profile`、`.lang`。CB 的[聊天发送 hook](CB_CHAT_HOOK.md)已有 `patched` 日志，`CbBridge.chat()`/`sendChat()` 已接入输出与发送，且已接入通用网络、方块/实体/世界渲染 Hook。命令拦截、反馈和普通聊天放行仍待实测。
 
 ### 出站队列的适用条件
 

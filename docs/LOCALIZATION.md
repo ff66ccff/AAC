@@ -2,7 +2,7 @@
 
 AAC 的本地化由 `dev.aac.core.i18n.I18n` 统一加载和查询。当前支持的语言由 `Language` 枚举定义：`EN_US` 的资源 ID 是 `en_us`，`ZH_CN` 的资源 ID 是 `zh_cn`。对应文件位于 `modules/aac-core/src/main/resources/assets/aac/lang/<lang>.json`，运行时按 `/assets/aac/lang/<lang>.json` 从类路径读取。
 
-`en_us.json` 和 `zh_cn.json` 各有 **441 个顶层键**，键集合一致。`Modules.ids()` 列出 **99 个模块**，每个模块需要名称和说明两个键，共 **198 个必需的模块键**。检查脚本从模块源码中提取到 **136 个不同的设置 ID**，两种语言都提供了对应的 `setting.<id>` 翻译。
+`en_us.json` 和 `zh_cn.json` 各有 **740 个顶层键**，键集合一致。`Modules.ids()` 列出 **99 个模块**，每个模块需要名称和说明两个键，共 **198 个必需的模块键**。检查脚本从模块源码中提取到 **435 个不同的设置 ID**，两种语言都提供了对应的 `setting.<id>` 翻译。
 
 AimAssist 新增的两个设置键已补齐中英文翻译。
 

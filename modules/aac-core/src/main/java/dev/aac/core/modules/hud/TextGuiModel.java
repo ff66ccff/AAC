@@ -2,8 +2,10 @@ package dev.aac.core.modules.hud;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /** Builds the data needed to display enabled module names in a text HUD. */
@@ -11,6 +13,8 @@ public final class TextGuiModel {
     private boolean showCategory;
     private boolean showCount;
     private boolean reverse;
+    private String sortMode = "DEFAULT";
+    private boolean lowercase;
 
     /** Creates a text HUD model with the requested display options. */
     public TextGuiModel(boolean showCategory, boolean showCount, boolean reverse) {
@@ -29,6 +33,24 @@ public final class TextGuiModel {
 
     public void setReverse(boolean value) {
         reverse = value;
+    }
+
+    /** Selects DEFAULT, ALPHABETICAL or LENGTH ordering. */
+    public void setSortMode(String value) {
+        sortMode = value == null ? "DEFAULT" : value;
+    }
+
+    public String sortMode() {
+        return sortMode;
+    }
+
+    /** Controls whether entry names are rendered in lowercase. */
+    public void setLowercase(boolean value) {
+        lowercase = value;
+    }
+
+    public boolean lowercase() {
+        return lowercase;
     }
 
     /** Returns entries grouped by first category appearance while preserving group order. */
@@ -57,8 +79,36 @@ public final class TextGuiModel {
                 if (showCategory) {
                     entryName = "[" + module.category + "] " + entryName;
                 }
+                if (lowercase && entryName != null) {
+                    entryName = entryName.toLowerCase(Locale.ROOT);
+                }
                 result.add(new Entry(entryName, module.category, module.colorArgb));
             }
+        }
+
+        if ("ALPHABETICAL".equals(sortMode)) {
+            Collections.sort(result, new Comparator<Entry>() {
+                @Override
+                public int compare(Entry first, Entry second) {
+                    String a = first.name == null ? "" : first.name;
+                    String b = second.name == null ? "" : second.name;
+                    return String.CASE_INSENSITIVE_ORDER.compare(a, b);
+                }
+            });
+        } else if ("LENGTH".equals(sortMode)) {
+            Collections.sort(result, new Comparator<Entry>() {
+                @Override
+                public int compare(Entry first, Entry second) {
+                    int a = first.name == null ? 0 : first.name.length();
+                    int b = second.name == null ? 0 : second.name.length();
+                    if (a != b) {
+                        return Integer.compare(b, a);
+                    }
+                    return String.CASE_INSENSITIVE_ORDER.compare(
+                            first.name == null ? "" : first.name,
+                            second.name == null ? "" : second.name);
+                }
+            });
         }
 
         if (reverse) {
@@ -124,4 +174,3 @@ public final class TextGuiModel {
         int width(String text);
     }
 }
-

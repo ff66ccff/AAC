@@ -37,6 +37,11 @@ public final class LagRangeModule extends AacModule {
             }));
     private final Setting delay = add(Setting.number("delay", 50.0, 0.0, 300.0, 10.0));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
+    private final Setting sprintOnly = add(Setting.bool("sprint_only", false));
+    private final Setting movingOnly = add(Setting.bool("moving_only", false));
+    private final Setting throughWalls = add(Setting.bool("through_walls", false));
+    private final Setting weaponOnly = add(Setting.bool("weapon_only", false));
+    private final Setting onlyWhileTargeting = add(Setting.bool("only_while_targeting", false));
 
     private Rng rng = new Rng();
 
@@ -62,10 +67,36 @@ public final class LagRangeModule extends AacModule {
         if (!isEnabled() || game == null || !game.inWorld() || !(distance > 0.0)) {
             return false;
         }
+        if (sprintOnly.asBool() && !game.isSprinting()) {
+            return false;
+        }
+        if (movingOnly.asBool() && !game.forwardKeyDown() && !game.isSprinting()) {
+            return false;
+        }
         if (!rng.chance(chance.asNumber() / 100.0D)) {
             return false;
         }
         return distance <= effectiveRange();
+    }
+
+    /** Returns true when lag range should ignore line-of-sight blockers. */
+    public boolean reachesThroughWalls() {
+        return throughWalls.asBool();
+    }
+
+    /** Returns true when lag range is restricted to weapon items. */
+    public boolean isWeaponOnly() {
+        return weaponOnly.asBool();
+    }
+
+    /** Returns true when lag range only applies while targeting an entity. */
+    public boolean isOnlyWhileTargeting() {
+        return onlyWhileTargeting.asBool();
+    }
+
+    /** Returns the configured lag compensation delay in milliseconds for the bridge. */
+    public long delayMillis() {
+        return delay.asInt();
     }
 
     /** Returns the configured static range or a fresh legit range sample. */

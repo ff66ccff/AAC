@@ -19,7 +19,7 @@ class ThrowDebuffModuleTest {
     void registersInventoryModuleAndSettings() {
         assertEquals("throw_debuff", module.id());
         assertEquals(Category.INVENTORY, module.category());
-        assertEquals(4, module.settings().size());
+        assertEquals(10, module.settings().size());
         Setting mode = module.setting("mode");
         assertArrayEquals(new String[] {"LEGIT", "STATIC"}, mode.modes());
         assertEquals("LEGIT", mode.asModeName());

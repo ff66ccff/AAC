@@ -10,11 +10,22 @@ import dev.aac.core.state.Setting;
 public final class BlockInModule extends AacModule {
     private static final int MODE_SURROUND = 0;
     private static final int MODE_OP = 1;
+    private static final int ORDER_NORMAL = 0;
+    private static final int ORDER_RANDOM = 1;
+    private static final int ORDER_REVERSE = 2;
+    private static final int ROTATION_NONE = 0;
+    private static final int ROTATION_STATIC = 1;
+    private static final int ROTATION_SILENT = 2;
 
     private final Setting mode = add(Setting.mode("mode", MODE_SURROUND, "SURROUND", "OP"));
     private final Setting delay = add(Setting.number("delay", 0.0, 0.0, 5.0, 1.0));
     private final Setting blocks = add(Setting.number("blocks", 2.0, 1.0, 4.0, 1.0));
+    private final Setting order = add(Setting.mode("order", ORDER_NORMAL, "NORMAL", "RANDOM", "REVERSE"));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
+    private final Setting rotation = add(Setting.mode("rotation", ROTATION_NONE, "NONE", "STATIC", "SILENT"));
+    private final Setting swing = add(Setting.bool("swing", true));
+    private final Setting autoSwitch = add(Setting.bool("auto_switch", false));
+    private final Setting blockFilter = add(Setting.text("block_filter", ""));
 
     private Rng rng = new Rng();
     private boolean hasPlaceTick;
@@ -61,6 +72,37 @@ public final class BlockInModule extends AacModule {
         return result;
     }
 
+    /** Returns the configured surrounding offsets in the selected placement order. */
+    public int[] orderedOffsets() {
+        int[] base = offsetOffsets(blocks.asInt());
+        int pairs = base.length / 2;
+        int[][] ordered = new int[pairs][2];
+        for (int i = 0; i < pairs; i++) {
+            ordered[i][0] = base[i * 2];
+            ordered[i][1] = base[i * 2 + 1];
+        }
+        if (order.asMode() == ORDER_REVERSE) {
+            for (int i = 0; i < pairs / 2; i++) {
+                int[] tmp = ordered[i];
+                ordered[i] = ordered[pairs - 1 - i];
+                ordered[pairs - 1 - i] = tmp;
+            }
+        } else if (order.asMode() == ORDER_RANDOM) {
+            for (int i = pairs - 1; i > 0; i--) {
+                int j = rng.rangeInt(0, i);
+                int[] tmp = ordered[i];
+                ordered[i] = ordered[j];
+                ordered[j] = tmp;
+            }
+        }
+        int[] result = new int[pairs * 2];
+        for (int i = 0; i < pairs; i++) {
+            result[i * 2] = ordered[i][0];
+            result[i * 2 + 1] = ordered[i][1];
+        }
+        return result;
+    }
+
     /** Returns whether a block placement may be attempted on this tick. */
     public boolean shouldPlace(GameApi game) {
         if (!isEnabled() || game == null || !game.inWorld()) {
@@ -76,6 +118,26 @@ public final class BlockInModule extends AacModule {
         lastPlaceTick = tick;
         hasPlaceTick = true;
         return true;
+    }
+
+    /** Returns the selected bridge rotation mode name. */
+    public String rotationMode() {
+        return rotation.asModeName();
+    }
+
+    /** Returns whether the bridge should swing the hand after placing. */
+    public boolean swingEnabled() {
+        return swing.asBool();
+    }
+
+    /** Returns whether the bridge should auto-select a block slot. */
+    public boolean autoSwitch() {
+        return autoSwitch.asBool();
+    }
+
+    /** Returns the comma separated block filter, or an empty string for all blocks. */
+    public String blockFilter() {
+        return blockFilter.asText();
     }
 
     @Override

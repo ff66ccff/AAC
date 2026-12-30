@@ -22,7 +22,7 @@ class FriendsModuleTest {
     void registersHudIdentityAndDefaultSettings() {
         assertEquals("friends", module.id());
         assertEquals(Category.HUD, module.category());
-        assertEquals(4, module.settings().size());
+        assertEquals(13, module.settings().size());
         Setting mode = module.setting("mode");
         assertEquals(Setting.Kind.MODE, mode.kind());
         assertArrayEquals(new String[] {"ALERT", "COLOR", "BOTH"}, mode.modes());
