@@ -19,8 +19,10 @@ import dev.aac.core.state.Setting;
 public final class WTapModule extends AacModule {
     private static final int MODE_WTAP = 0;
     private static final int MODE_SPRINT_RESET = 1;
+    private static final int MODE_SILENT = 2;
 
-    private final Setting mode = add(Setting.mode("mode", MODE_SPRINT_RESET, "WTAP", "SPRINT_RESET"));
+    private final Setting mode = add(Setting.mode("mode", MODE_SPRINT_RESET,
+            "WTAP", "SPRINT_RESET", "SILENT"));
     private final Setting delay = add(Setting.number("delay", 2.0, 1.0, 5.0, 1.0)
             .visibleWhen(() -> mode.asMode() == MODE_WTAP));
     private final Setting chance = add(Setting.number("chance", 0.8, 0.0, 1.0, 0.05));
@@ -36,6 +38,7 @@ public final class WTapModule extends AacModule {
     private int preDelayTicks;
     private long lastResetTick = Long.MIN_VALUE;
     private boolean resetApplied;
+    private boolean silentReset;
 
     @Override
     public Category category() {
@@ -73,6 +76,7 @@ public final class WTapModule extends AacModule {
         pendingTicks = 0;
         preDelayTicks = 0;
         resetApplied = false;
+        silentReset = false;
         lastResetTick = Long.MIN_VALUE;
     }
 
@@ -100,6 +104,7 @@ public final class WTapModule extends AacModule {
         pendingTicks = mode.asMode() == MODE_WTAP ? delay.asInt() : 1;
         preDelayTicks = resetDelay.asInt();
         resetApplied = false;
+        silentReset = false;
         lastResetTick = game.tickCount();
     }
 
@@ -113,7 +118,11 @@ public final class WTapModule extends AacModule {
                 preDelayTicks--;
                 return;
             }
-            game.setSprinting(false);
+            if (mode.asMode() == MODE_SILENT) {
+                silentReset = true;
+            } else {
+                game.setSprinting(false);
+            }
             resetApplied = true;
         }
         pendingTicks--;
@@ -122,6 +131,18 @@ public final class WTapModule extends AacModule {
     /** Returns true while a sprint-reset window is pending. */
     public boolean isPending() {
         return pendingTicks > 0 || preDelayTicks > 0;
+    }
+
+    /** Consumes one pending silent packet reset for the game bridge. */
+    public boolean consumeSilentReset() {
+        if (!silentReset) return false;
+        silentReset = false;
+        return true;
+    }
+
+    /** Returns true when the selected mode is the packet-level silent reset. */
+    public boolean isSilentMode() {
+        return mode.asMode() == MODE_SILENT;
     }
 
     /** Returns true when only players should trigger the tap. */

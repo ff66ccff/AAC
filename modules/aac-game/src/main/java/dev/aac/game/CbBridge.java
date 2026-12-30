@@ -81,6 +81,7 @@ import dev.aac.core.modules.TrajectoriesModule;
 import dev.aac.core.modules.TriggerBotModule;
 import dev.aac.core.modules.VelocityModule;
 import dev.aac.core.modules.WeatherChangerModule;
+import dev.aac.core.modules.WTapModule;
 import dev.aac.core.modules.XrayModule;
 import dev.aac.core.modules.inventory.InventoryCleanerModel;
 import dev.aac.core.modules.inventory.InventorySortModel;
@@ -196,6 +197,9 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private Field fWorldEntities;
     // Optional combat, motion, weather and screen bindings (guarded when absent).
     private Field fMotionX, fMotionY, fMotionZ, fFallDistance, fHeight, fWidth, fInGameHasFocus;
+    private Field fServerSprintState;
+    private final WtapSilentPacket wtapSilent = new WtapSilentPacket();
+    private boolean wtapSilentBound;
     // Reach getMouseOver override helpers.
     private boolean rayBound;
     private Constructor<?> ctVec3, ctEntityHit;
@@ -742,6 +746,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             releaseSneak();
             releaseUse();
             return;
+        }
+        try {
+            applyWtapSilent();
+        } catch (Throwable t) {
+            warnOnce("w_tap silent", t);
         }
         try {
             applyScreenActions();
@@ -3853,7 +3862,30 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
 
     @Override
     public void onPacketSend(Object packet) {
-        if (packet != null) packets.record(packet.getClass().getName(), true);
+        if (packet == null) return;
+        wtapSilent.rewriteStartToStop(packet);
+        packets.record(packet.getClass().getName(), true);
+    }
+
+    /** Silent W-Tap: rewrite the single client START_SPRINTING action to STOP_SPRINTING. */
+    private void applyWtapSilent() {
+        WTapModule wtap = enabled("w_tap", WTapModule.class);
+        if (wtap == null || !inWorld()) {
+            wtapSilent.reset();
+            return;
+        }
+        if (!wtapSilentBound) {
+            wtapSilentBound = true;
+            wtapSilent.bind(classFor(n.entityActionPacketClass));
+        }
+        Object p = player();
+        if (p != null && fServerSprintState == null) {
+            fServerSprintState = field(p.getClass(), n.fieldServerSprintState);
+        }
+        if (wtap.consumeSilentReset()) {
+            if (!isSprinting() || !wtapSilent.arm(p, fServerSprintState)) wtapSilent.reset();
+        }
+        wtapSilent.tickResume(p, fServerSprintState);
     }
 
     @Override

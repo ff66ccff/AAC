@@ -5,6 +5,13 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 吸收 RavenXD WTap silent 发包重置
+
+- **核心**：`WTapModule.mode` 新增 `SILENT` 选项（复用现有 mode 设置，不新增 setting ID/i18n 键）；`onTick` 在复位点设置 `silentReset` 标志而不调用 `setSprinting(false)`，由桥接 `consumeSilentReset()` 消费，仍受 `chance`、`reset_delay`、`delay_between_reset` 与 sprint/forward 门控约束。
+- **包级隐蔽**：新增 `WtapSilentPacket`：清空 `EntityPlayerSP.serverSprintState` 让原版生成 START_SPRINTING，在 `NetworkManager.sendPacket` 钩子入口把该 C0B 包 action 重写为 STOP_SPRINTING，下一 tick 再清 `serverSprintState` 由原版自然发送 START_SPRINTING；客户端始终 `isSprinting=true`，不产生疾跑视觉抖动，服务端仍收到标准 STOP→START 序列。
+- **桥接**：`VanillaBridge` 与 `CbBridge` 在 `onPacketSend` 接入重写，并在 tick 中消费 `WTapModule` 静默请求；CB 映射新增 `C0BPacketEntityAction` 与 `EntityPlayerSP.serverSprintState` 两行并同步 `CbNames`。
+- **测试**：`WTapModuleTest` 新增 SILENT 不翻转客户端疾跑与 chance/reset_delay 门控用例；新增 `WtapSilentPacketTest` 与 `WtapSilentBridgeTest`（Vanilla/CB `onPacketSend` 拦截重写）；`RemainingFeatureMappingTest` 增加三命名空间解析校验。
+
 ## 2026-12-30 吸收 RavenXD Reach 真实射线扩展
 
 - **核心**：`ReachModule.rayReach` 复用 min/max/概率与 sprint/moving/weapon 门控采样扩展距离；保留 `canReach` 作为自动点击附加门控。

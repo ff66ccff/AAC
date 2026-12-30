@@ -127,6 +127,54 @@ class WTapModuleTest {
     }
 
     @Test
+    void silentModeRequestsPacketResetWithoutChangingClientSprint() {
+        WTapModule m = enabled(8L);
+        m.setting("chance").setNumber(1.0);
+        m.setting("mode").setMode("SILENT");
+        FakeGame g = new FakeGame();
+        g.sprinting = true;
+        g.forwardKey = true;
+        m.onAttack(g);
+        assertTrue(m.isPending());
+        m.onTick(g);
+        assertTrue(g.sprinting, "silent mode keeps client sprinting");
+        assertTrue(m.consumeSilentReset(), "one packet reset should be consumed");
+        assertFalse(m.consumeSilentReset());
+        assertFalse(m.isPending());
+        assertTrue(g.sprinting);
+        assertEquals(0, g.sprintSetCalls);
+    }
+
+    @Test
+    void silentModeHonorsChanceAndResetDelay() {
+        WTapModule m = enabled(9L);
+        m.setting("mode").setMode("SILENT");
+        m.setting("reset_delay").setNumber(2.0);
+        m.setting("chance").setNumber(0.0);
+        FakeGame g = new FakeGame();
+        g.sprinting = true;
+        g.forwardKey = true;
+        m.onAttack(g);
+        assertFalse(m.isPending());
+        m.onTick(g);
+        assertFalse(m.consumeSilentReset());
+
+        m.setting("chance").setNumber(1.0);
+        m.onAttack(g);
+        assertTrue(m.isPending());
+        m.onTick(g);
+        assertTrue(g.sprinting);
+        assertFalse(m.consumeSilentReset(), "reset_delay holds the packet reset");
+        m.onTick(g);
+        assertTrue(g.sprinting);
+        assertFalse(m.consumeSilentReset(), "second reset_delay tick still holds");
+        m.onTick(g);
+        assertTrue(m.consumeSilentReset());
+        assertTrue(g.sprinting);
+        assertEquals(0, g.sprintSetCalls);
+    }
+
+    @Test
     void setSprintingFalseCalledOnlyOncePerTap() {
         WTapModule m = enabled(7L);
         m.setting("chance").setNumber(1.0);

@@ -46,6 +46,20 @@ final class RemainingFeatureMappingTest {
     }
 
     @Test
+    void silentWtapPacketAndSprintStateResolveInAllNamespaces() {
+        NameResolver[] resolvers = {
+                new NameResolver(NameResolver.Mode.NAMED, null),
+                new NameResolver(NameResolver.Mode.OBF, Mappings.forObf("1.8.9")),
+                new NameResolver(NameResolver.Mode.SRG, Mappings.forSrg("1.8.9"))
+        };
+        for (NameResolver names : resolvers) {
+            requireFields(names, "net/minecraft/client/entity/EntityPlayerSP", "serverSprintState");
+            assertNotNull(names.className("net/minecraft/network/play/client/C0BPacketEntityAction"),
+                    names.mode() + " C0BPacketEntityAction");
+        }
+    }
+
+    @Test
     void clearWaterCapeAndBlurMembersResolveInAllNamespaces() {
         NameResolver[] resolvers = {
                 new NameResolver(NameResolver.Mode.NAMED, null),

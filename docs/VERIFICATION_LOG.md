@@ -494,6 +494,15 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 RavenXD WTap silent 发包重置
+
+| 项 | 结果 |
+| --- | --- |
+| 实现 | `WTapModule` SILENT 模式；`WtapSilentPacket` 重写 START→STOP 并协调 `serverSprintState`；Vanilla/CB `onPacketSend` 接入 |
+| 映射 | CB 映射新增 `C0BPacketEntityAction`、`serverSprintState`；`verify_cb_mapping.py` PASS（216 行 / 66 类 / 150 成员） |
+| 测试 | `WTapModuleTest` SILENT 门控、`WtapSilentPacketTest`、`WtapSilentBridgeTest`、`RemainingFeatureMappingTest`；全模块 Gradle PASS；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 四端进世界测试 SILENT W-Tap 击退手感与发包顺序（STOP→START 各一 tick、客户端无 FOV/疾跑闪烁） |
+
 ## 2026-12-30 RavenXD Reach 真实射线扩展
 
 | 项 | 结果 |

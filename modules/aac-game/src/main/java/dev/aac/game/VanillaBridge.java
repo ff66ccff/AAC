@@ -49,6 +49,7 @@ import dev.aac.core.modules.SilentAuraModule;
 import dev.aac.core.modules.render.SilentAuraModel;
 import dev.aac.core.modules.StrafeModule;
 import dev.aac.core.modules.ThrowDebuffModule;
+import dev.aac.core.modules.WTapModule;
 import dev.aac.core.modules.inventory.InventoryCleanerModel;
 import dev.aac.core.modules.render.ChamsModel;
 import dev.aac.core.state.AacModule;
@@ -219,6 +220,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private Field fPosX, fPosY, fPosZ, fYaw, fPitch, fHurtTime, fHealth, fOnGround, fFallDistance;
     private Field fMotionX, fMotionY, fMotionZ;
     private Field fPrevPosX, fPrevPosY, fPrevPosZ, fPrevRotationYaw, fPrevRotationPitch;
+    private Field fServerSprintState;
+    private final WtapSilentPacket wtapSilent = new WtapSilentPacket();
+    private boolean wtapSilentBound;
     private Method mIsSprinting, mSetSprinting, mGetHealth;
 
     // Chat helpers, bound on first use.
@@ -836,6 +840,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             return;
         }
         RootState.get().tick();
+        applyWtapSilent();
         applyScreenActions();
         applyTriggerBot();
         applySilentAura();
@@ -1148,7 +1153,28 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
 
     @Override
     public void onPacketSend(Object packet) {
-        if (packet != null) packets.record(packet.getClass().getName(), true);
+        if (packet == null) return;
+        wtapSilent.rewriteStartToStop(packet);
+        packets.record(packet.getClass().getName(), true);
+    }
+
+    /** Silent W-Tap: rewrite the single client START_SPRINTING action to STOP_SPRINTING. */
+    private void applyWtapSilent() {
+        WTapModule wtap = enabled(RootState.get().modules().get("w_tap"), WTapModule.class);
+        if (wtap == null || !inWorld()) {
+            wtapSilent.reset();
+            return;
+        }
+        if (!wtapSilentBound) {
+            wtapSilentBound = true;
+            wtapSilent.bind(runtimeClass("net/minecraft/network/play/client/C0BPacketEntityAction"));
+        }
+        Object p = player();
+        if (p != null) ensurePlayer(p);
+        if (wtap.consumeSilentReset()) {
+            if (!isSprinting() || !wtapSilent.arm(p, fServerSprintState)) wtapSilent.reset();
+        }
+        wtapSilent.tickResume(p, fServerSprintState);
     }
 
     @Override
@@ -5142,6 +5168,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         mIsSprinting = pm(ENTITY, "isSprinting", "()Z");
         mSetSprinting = pm(ENTITY, "setSprinting", "(Z)V");
         mGetHealth = pm(LIVING, "getHealth", "()F");
+        fServerSprintState = pf("net/minecraft/client/entity/EntityPlayerSP", "serverSprintState");
     }
 
     private Field pf(String mcpOwner, String mcpField) {

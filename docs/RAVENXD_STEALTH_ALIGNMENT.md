@@ -14,7 +14,7 @@ AAC 已有较完整的人性化基础设施（`AimNoise`、`ClickTiming`、`Rota
 | P0 | KillAura / SilentAura | RavenXD KillAura 1482 行：静默旋转、瞄准点选择、命中概率/延迟、自动格挡、目标过滤、发包顺序、随机化 | AAC `SilentAuraModule` 仅 range/fov/delay/chance/rotation/swing/aimInvisible/throughWalls；无 sensitivity 量化、无多模式、无自动格挡/目标过滤整合 | 差距大，隐蔽性不足 |
 | P1 | AutoClicker 长周期节奏 | RavenXD 增加 0.7-2.2s 慢速阶段（80% 概率、1.1-1.25x 慢化）与 50-90ms 额外延迟（75% 概率），并随机 min/max CPS | 已加入 HUMAN+burst 模式的 0.7-2.2s 慢速相位与 50-90ms 额外延迟段；保留 LINEAR 模式的确定性 | 已对齐长周期波形 |
 | P1 | Velocity | RavenXD 17 种模式（Normal/Standard/Jump/AAC5/AACZero/Buffer/Cancel/Reverse/Intave/Matrix/...），支持包级取消、buffer、jump、reverse、boost | 已补 CANCEL/REVERSE/JUMP 模式与 Vanilla `only_while_targeting` 门控；仍缺包级 Buffer/AACZero/Intave/Matrix 等 | 部分对齐 |
-| P1 | WTap | RavenXD 支持 `silent` 模式（拦截 `C0BPacketEntityAction.START_SPRINTING`）与复位延迟、之间延迟、chance | AAC 只调用 `setSprinting(false)` 复位；无 silent 包级处理 | packet 隐蔽性缺口 |
+| P1 | WTap | RavenXD 支持 `silent` 模式（拦截 `C0BPacketEntityAction.START_SPRINTING`）与复位延迟、之间延迟、chance | 已新增 `SILENT` 模式（复用 mode 设置，保持 435 setting ID 不变）；`WtapSilentPacket` 在 `NetworkManager.sendPacket` 入口将客户端首个 START_SPRINTING 重写为 STOP_SPRINTING，并清/恢复 `EntityPlayerSP.serverSprintState` 让下一 tick 自然重发 START_SPRINTING；客户端保持疾跑不闪烁；复位延迟/between-reset/概率门控沿用既有逻辑；CB 映射新增 `C0BPacketEntityAction` 与 `serverSprintState` | 已对齐 silent 包级重置；仍缺 `players_only`/`disable_while_chasing` 目标过滤接线 |
 | P1 | NoSlow | RavenXD VANILLA/NCP/INTERACT 模式 + bow/edibles/potions/sword 分类 + slow 百分比 | AAC 仅按分类判断 `shouldKeepSprinting` 并写 `setSprinting(true)`；`slow_amount` 未在桥接使用；无 NCP/INTERACT 模式 | 部分对齐 |
 | P1 | Timer | RavenXD 有 disableChatMenu、disableOnTeleport、resetOnInput、strafeOnly、随机 multiplier | AAC 有 LEGIT/STATIC、pulse/chance/onlyMoving/onlyCombat/pauseOnUse，但缺 chat/menu/teleport 保护 | 部分对齐，需补 stealth guard |
 | P2 | Scaffold / BlockIn | RavenXD Scaffold 1301 行：rotation/tower/autoSwap/onlyMoving/放置校验/发包细节；BlockIn 也有顺序/rotation/filter | AAC 简化实现：只校验目标偏移后右键；`delay`/`tower`/`only_while_moving`/`auto_switch`/`block_filter`/`swing` 等在 CB/Vanilla 桥接中未完整使用 | 明显简化，隐蔽性与稳定性不足 |
@@ -30,7 +30,7 @@ AAC 已有较完整的人性化基础设施（`AimNoise`、`ClickTiming`、`Rota
 - `AutoClickerModule`（AAC）：已有 CPS/jitter/Gaussian/burst/hesitation/chance/blockHit/clickOnDamage/breakBlocks/weaponOnly；缺少 RavenXD 慢速相位与 50-90ms 额外停顿。
 - `ReachModule`（AAC）：只有 `canReach` 判定；`through_walls`/`weapon_only` 等条件只被 bridge 用于门控自动点击。RavenXD 是真正扩展射线并随机 min/max 距离。
 - `VelocityModule`（AAC）：仅缩放 motion，不支持包级模式；CB/Vanilla 目前基于 hurtTime 增长触发。本次修复 Vanilla `only_while_targeting` 缺失检查。
-- `WTapModule`：AAC 有 chance/delay/reset_delay/delay_between_reset/playersOnly/disableWhileChasing；无 RavenXD 的 `silent` 包拦截。
+- `WTapModule`：已有 chance/delay/reset_delay/delay_between_reset/playersOnly/disableWhileChasing；本轮以 `SILENT` 模式补齐 RavenXD 静默 sprint 包重写，`players_only`/`disable_while_chasing` 仍未接入桥接目标判断。
 - `HitSelectModule`/`JumpResetModule`/`AutoBlockModule`：有基础门控与概率，但 RavenXD 的 packet 级重置/组合计数/自动格挡状态机更完善，需按隐蔽性逐个补包级行为。
 
 ### Movement
@@ -52,7 +52,7 @@ AAC 已有较完整的人性化基础设施（`AimNoise`、`ClickTiming`、`Rota
 1. **旋转层**：给 `GameApi` 增加 `mouseSensitivity()`，在 `AimAssistModule` 输出 yaw/pitch 前调用 `RotationUtil.fixSensitivity`（带可配置 jitter），同时复用到 SilentAura 的可见/静默旋转。
 2. **Reach 真实化**：为 Vanilla/Forge/Lunar/CB 增加 `EntityRenderer.getMouseOver` / 射线覆盖钩子，按 RavenXD 的随机 `min..max` 与条件门控扩展瞄准目标；保留当前 `canReach` 作为附加门控。
 3. **自动点击节奏**：给 `AutoClickerModule` 增加 RavenXD 风格的慢速相位和 occasionally extra pause（保持现有 burst/jitter 兼容）。
-4. **Velocity / WTap / NoSlow 包级隐蔽**：给 `VelocityModule` 增加至少 Cancel/Buffer/Jump/Reverse 类策略；给 WTap 增加 silent sprint 包抑制；给 NoSlow 增加 NCP/INTERACT 模式与 `slow_amount` 实际写入。
+4. **Velocity / WTap / NoSlow 包级隐蔽**：给 `VelocityModule` 增加至少 Cancel/Buffer/Jump/Reverse 类策略；WTap silent sprint 包重写已补齐；给 NoSlow 增加 NCP/INTERACT 模式与 `slow_amount` 实际写入。
 5. **设置接通审计**：以 `docs/RAVENXD_STEALTH_ALIGNMENT.md` 为清单，逐个消除“有 setting 但桥接未使用”的路径（Scaffold/FastPlace/FastBreak/MLG/AntiAFK/Backtrack 等）。
 6. **缺失模块**：评估 `Disabler`、`AntiCheat`、`GhostHand`、`InvMove`、`Criticals`、`NoRotate` 是否纳入；其中 Disabler/AntiCheat 与具体服务端/反作弊版本强相关，需单独按版本实现并避免影响已有模块。
 
