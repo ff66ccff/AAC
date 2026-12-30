@@ -62,8 +62,9 @@ public final class ClickGuiView {
             List<AacModule> all = state.modules().all();
             String query = gui.search() == null ? "" : gui.search().trim().toLowerCase(Locale.ROOT);
             float pulse = motionPulse(now);
+            boolean caretVisible = ((now / 500L) & 1L) == 0L;
             gFrame(host, pulse);
-            sidebar(host, state, gui, searching, pulse);
+            sidebar(host, state, gui, searching, pulse, caretVisible);
             columns(host, gui, all, query, pulse);
             AacModule selected = selectedModule(gui, all);
             if (selected != null) settingsPanel(host, gui, selected, listeningBind, pulse);
@@ -101,7 +102,8 @@ public final class ClickGuiView {
     private static final int ACCENT_DIM = 0xFF1B5B63;
     private static final int SELECT = 0xD92A3B4E;
 
-    private static void sidebar(Host g, RootState state, ClickGuiState gui, boolean searching, float pulse) {
+    private static void sidebar(Host g, RootState state, ClickGuiState gui, boolean searching, float pulse,
+                                boolean caretVisible) {
         float x = SIDEBAR_X, y = SIDEBAR_Y, w = SIDEBAR_W, h = SIDEBAR_H;
         box(g, x, y, w, h, 3, PANEL, PANEL_B);
         // Brand block.
@@ -119,8 +121,9 @@ public final class ClickGuiView {
         String fit = fit(g, shown, w - 40, 8, false, !q.isEmpty());
         label(g, fit, x + 27, searchY + searchH / 2, w - 36, 8, false,
                 q.isEmpty() ? DIM : (searching ? WHITE : TEXT));
-        if (searching) g.rect(x + 27 + Math.min(g.measureText(fit, 8, false), w - 40) + 1, searchY + 6, 1, 8,
-                alpha(ACCENT, 170 + Math.round(60 * pulse)));
+        if (searching && caretVisible) {
+            g.rect(x + 27 + Math.min(g.measureText(fit, 8, false), w - 40) + 1, searchY + 6, 1, 8, ACCENT);
+        }
         g.addHit(HIT_SEARCH, null, x + 8, searchY, w - 16, searchH);
 
         // Categories.
