@@ -43,6 +43,7 @@ class CbBridgeEspDataTest extends BridgeTestFixture {
             set(bridge, "mGetEntityItem", accessible(
                     FakeEntityItem.class.getDeclaredMethod(names.methodGetEntityItem)));
             set(bridge, "mGetItem", getItem);
+            set(bridge, "fStackSize", accessible(FakeStack.class.getDeclaredField("size")));
             set(bridge, "fItem", stackItem);
             set(bridge, "fItemRegistry", registryField);
             set(bridge, "mRegistryName", registryName);
@@ -50,6 +51,9 @@ class CbBridgeEspDataTest extends BridgeTestFixture {
             List<EspTarget> targets = bridge.itemTargets();
             assertEquals(2, targets.size());
             EspTarget first = targets.get(0);
+            assertEquals(5, first.count);
+            assertFalse(bridge.itemTargets(true).get(0).lineOfSight);
+            assertTrue(first.lineOfSight);
             assertEquals("Diamond Sword", first.name);
             assertEquals("diamond_sword", first.id);
             assertEquals(2.0, first.x);
@@ -102,7 +106,18 @@ class CbBridgeEspDataTest extends BridgeTestFixture {
             set(bridge, "tileBrewingStandType", FakeBrewingStand.class);
             set(bridge, "tileBeaconType", FakeBeacon.class);
 
+            set(bridge, "fScreen", accessible(FakeMc.class.getDeclaredField("screen")));
+            set(bridge, "fOpenContainer", accessible(FakeEntity.class.getDeclaredField("container")));
+            set(bridge, "fPlayerContainer", accessible(FakeEntity.class.getDeclaredField("inventory")));
+            class Container { Object tile; }
+            Container open = new Container();
+            open.tile = chest;
+            self.container = open;
+            assertFalse(bridge.storageTargets().get(0).opened);
+            mc.screen = new Object();
             List<EspTarget> targets = bridge.storageTargets();
+            assertTrue(targets.get(0).opened);
+            assertFalse(targets.get(1).opened);
             assertEquals(6, targets.size());
             assertStorage(targets.get(0), "Chest", "minecraft:chest", 4.5, 5.5, 6.5);
             assertStorage(targets.get(1), "Ender Chest", "minecraft:ender_chest", 7.5, 8.5, 9.5);
@@ -114,6 +129,14 @@ class CbBridgeEspDataTest extends BridgeTestFixture {
     }
 
     @Test
+    void armorUsesVanillaIdsAndCorrectSlotOrder() {
+        assertEquals(8, CbBridge.armorDefense(311, 2));
+        assertEquals(3, CbBridge.armorDefense(313, 0));
+        assertEquals(-1, CbBridge.armorDefense(313, 3));
+        assertEquals(-1, CbBridge.armorDefense(1, 0));
+    }
+
+    @Test
     void projectileTargetsClassifiesVerifiedProjectileHierarchy() throws Exception {
         for (CbNames names : BUILDS) {
             FakeMc mc = new FakeMc();
@@ -122,6 +145,7 @@ class CbBridgeEspDataTest extends BridgeTestFixture {
             world.setEntities(Arrays.<Object>asList(self,
                     new FakeArrow(1, 2, 3),
                     new FakeArrowChild(4, 5, 6),
+                    new FakeFireball(1, 2, 4),
                     new FakeSnowball(1, 1, 1),
                     new FakeEgg(2, 2, 2),
                     new FakeEnderPearl(3, 3, 3),
@@ -130,16 +154,17 @@ class CbBridgeEspDataTest extends BridgeTestFixture {
             mc.world = world;
 
             CbBridge bridge = bridge(mc, names);
+            set(bridge, "fireballType", FakeFireball.class);
             set(bridge, "arrowType", FakeArrow.class);
             set(bridge, "snowballType", FakeSnowball.class);
             set(bridge, "eggType", FakeEgg.class);
             set(bridge, "enderPearlType", FakeEnderPearl.class);
 
             List<EspTarget> targets = bridge.projectileTargets();
-            assertEquals(5, targets.size());
-            assertEquals(Arrays.asList("Arrow", "Arrow", "Snowball", "Egg", "Ender Pearl"),
+            assertEquals(6, targets.size());
+            assertEquals(Arrays.asList("Arrow", "Arrow", "Fireball", "Snowball", "Egg", "Ender Pearl"),
                     Arrays.asList(targets.get(0).name, targets.get(1).name,
-                            targets.get(2).name, targets.get(3).name, targets.get(4).name));
+                            targets.get(2).name, targets.get(3).name, targets.get(4).name, targets.get(5).name));
             EspTarget arrow = targets.get(0);
             assertEquals(1.0, arrow.x);
             assertEquals(2.0, arrow.y);
@@ -234,7 +259,12 @@ class CbBridgeEspDataTest extends BridgeTestFixture {
         field.set(target, value);
     }
 
+    static class FakeFireball extends FakeEntity {
+        FakeFireball(double x, double y, double z) { super(x, y, z); }
+    }
+
     static class FakeEntity {
+        Object container, inventory;
         public double x, y, z;
 
         FakeEntity(double x, double y, double z) {
@@ -245,6 +275,7 @@ class CbBridgeEspDataTest extends BridgeTestFixture {
     }
 
     static final class FakeMc {
+        public Object screen;
         public Object player;
         public Object world;
     }
@@ -286,6 +317,7 @@ class CbBridgeEspDataTest extends BridgeTestFixture {
     }
 
     static final class FakeStack {
+        int size = 5;
         public FakeItem item;
         final String name;
 

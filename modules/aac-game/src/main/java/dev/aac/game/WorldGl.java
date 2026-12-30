@@ -9,7 +9,7 @@ import java.nio.FloatBuffer;
  * Minimal reflective LWJGL GL11 wrapper for the 3D world pass (no compile-time LWJGL dependency).
  * Saves and restores the GL state it changes (texture, blend, depth test, color, line width, point size).
  */
-final class WorldGl {
+final class WorldGl implements WorldMarkers.Sink {
     private static final int TEXTURE_2D = 0x0DE1;
     private static final int BLEND = 0x0BE2;
     private static final int DEPTH_TEST = 0x0B71;
@@ -119,7 +119,8 @@ final class WorldGl {
     }
 
     /** Toggles depth testing for the following draws; restored by {@link #end()}. */
-    void depthTest(boolean enabled) {
+    @Override
+    public void depthTest(boolean enabled) {
         if (!dirty) return;
         try {
             if (enabled) enable.invoke(null, Integer.valueOf(DEPTH_TEST));
@@ -137,9 +138,10 @@ final class WorldGl {
     }
 
     /** Draws an axis-aligned box relative to the camera; coordinates are already camera-relative. */
-    void box(double x0, double y0, double z0, double x1, double y1, double z1,
+    @Override
+    public void box(double x0, double y0, double z0, double x1, double y1, double z1,
              int argb, boolean outline, boolean fill, float lineWidth) {
-        box(x0, y0, z0, x1, y1, z1, argb, (argb & 0x00FFFFFF) | 0x33000000,
+        box(x0, y0, z0, x1, y1, z1, argb, (argb & 0x00FFFFFF) | (((argb >>> 24) / 5) << 24),
                 outline, fill, lineWidth);
     }
 
@@ -182,7 +184,8 @@ final class WorldGl {
     }
 
     /** Draws a single 3D line in camera-relative coordinates. */
-    void line(double x0, double y0, double z0, double x1, double y1, double z1,
+    @Override
+    public void line(double x0, double y0, double z0, double x1, double y1, double z1,
               int argb, float lineWidth) {
         if (!dirty) return;
         try {

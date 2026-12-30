@@ -2139,19 +2139,25 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     }
 
     /** Vanilla 1.8.9 armor item ids, ordered helmet/chest/legs/boots per material. */
-    private ArmorStats armorStats(Object stack, int id, int armorSlot) {
-        int material = (id - 298) / 4;
+    private static final int[][] ARMOR_DEFENSE = {{1, 3, 2, 1}, {2, 5, 4, 1}, {2, 6, 5, 2},
+            {3, 8, 6, 3}, {2, 5, 3, 1}};
+
+    static int armorDefense(int id, int armorSlot) {
+        if (id < 298 || id > 317) return -1;
         int within = (id - 298) % 4;
-        if (material < 0 || material > 4 || within < 0 || 3 - within != armorSlot) return null;
-        int[][] defense = {{1, 3, 2, 1}, {2, 5, 4, 1}, {2, 6, 5, 2},
-                {3, 8, 6, 3}, {2, 5, 3, 1}};
+        return 3 - within == armorSlot ? ARMOR_DEFENSE[(id - 298) / 4][within] : -1;
+    }
+
+    private ArmorStats armorStats(Object stack, int id, int armorSlot) {
+        int defense = armorDefense(id, armorSlot);
+        if (defense < 0) return null;
         int max = invokeInt(stack, n.methodMaxDamage);
         int damage = invokeInt(stack, n.methodItemDamage);
         int maxDurability = Math.max(1, max);
         int durability = max > 0 ? remaining(max, damage) : 1;
         String name = invokeString(stack, n.methodDisplayName);
-        int tier = material;
-        return new ArmorStats(name == null ? "" : name, tier, defense[material][within],
+        int tier = (id - 298) / 4;
+        return new ArmorStats(name == null ? "" : name, tier, defense,
                 durability, maxDurability, max <= 0 ? 100 : durability * 100 / maxDurability);
     }
 
@@ -3351,65 +3357,9 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                     } catch (Throwable ignored) {
                     }
                 }
-                if (projectiles != null) {
-                    try {
-                        for (EspTarget t : projectileTargets()) {
-                            if (t == null || !t.finite()) continue;
-                            double dx = t.x - camX, dy = t.y - camY, dz = t.z - camZ;
-                            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                            if (!projectiles.shouldDraw(t.name, distance)) continue;
-                            if (projectiles.drawBox()) {
-                                double half = Math.max(0.15, t.width) / 2.0;
-                                double height = Math.max(0.15, t.height);
-                                worldGl.box(t.x - camX - half, dy, t.z - camZ - half,
-                                        t.x - camX + half, dy + height, t.z - camZ + half,
-                                        projectiles.color(), true, false, 2f);
-                            }
-                            if (projectiles.drawLine()) {
-                                worldGl.line(0, 0, 0, dx, dy + Math.max(0.15, t.height) * 0.5, dz,
-                                        projectiles.color(), 2f);
-                            }
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
-                if (storageEsp != null) {
-                    for (EspTarget t : storageTargets()) {
-                        if (t == null) continue;
-                        double dx = t.x - camX, dy = t.y - camY, dz = t.z - camZ;
-                        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                        String id = t.id.isEmpty() ? t.name : t.id;
-                        if (!storageEsp.shouldDraw(id, distance)) continue;
-                        double half = (t.width <= 0 ? 1.0 : t.width) / 2.0;
-                        double halfH = (t.height <= 0 ? 1.0 : t.height) / 2.0;
-                        worldGl.box(t.x - camX - half, t.y - camY - halfH, t.z - camZ - half,
-                                t.x - camX + half, t.y - camY + halfH, t.z - camZ + half,
-                                storageEsp.colorFor(id), storageEsp.drawOutline(), storageEsp.drawFill(), 2f);
-                    }
-                }
-                if (itemEsp != null) {
-                    for (EspTarget t : itemTargets()) {
-                        if (t == null) continue;
-                        double dx = t.x - camX, dy = t.y - camY, dz = t.z - camZ;
-                        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                        String id = t.id.isEmpty() ? dev.aac.core.modules.render.ItemEspModel.key(t.name) : t.id;
-                        if (!itemEsp.shouldShow(id, distance)) continue;
-                        double half = (t.width <= 0 ? 0.25 : t.width) / 2.0;
-                        double height = t.height <= 0 ? 0.25 : t.height;
-                        worldGl.box(t.x - camX - half, t.y - camY, t.z - camZ - half,
-                                t.x - camX + half, t.y - camY + height, t.z - camZ + half,
-                                itemEsp.color(), true, false, 2f);
-                    }
-                }
+                WorldMarkers.draw(worldGl, this, camX, camY, camZ, itemEsp, storageEsp, projectiles);
                 if (hitboxes != null) {
-                    float expand = hitboxes.expandAmount();
-                    for (EspTarget t : espTargets()) {
-                        if (t == null || !hitboxes.shouldDraw(t.player, true)) continue;
-                        double half = t.width / 2.0 + expand;
-                        worldGl.box(t.x - camX - half, t.y - camY - expand, t.z - camZ - half,
-                                t.x - camX + half, t.y - camY + t.height + expand, t.z - camZ + half,
-                                hitboxes.color(), true, false, 2f);
-                    }
+                    WorldMarkers.hitboxes(worldGl, espTargets(), camX, camY, camZ, hitboxes);
                 }
                 if (trajectories != null) {
                     boolean holding = true;
@@ -3859,7 +3809,45 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         return null;
     }
 
+    private int renderArmor(Object entity) {
+        if (fInventory == null || fArmor == null || mItemId == null || fItem == null) return -1;
+        try {
+            Object[] armor = (Object[]) fArmor.get(fInventory.get(entity));
+            if (armor == null || armor.length < 4) return -1;
+            int total = 0;
+            for (int i = 0; i < 4; i++) {
+                if (armor[i] == null) continue;
+                int defense = armorDefense(itemId(armor[i]), i);
+                if (defense < 0) return -1;
+                total += defense;
+            }
+            return total;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return -1;
+        }
+    }
+
+    private String renderHeldItem(Object entity) {
+        if (fInventory == null || fCurrentItem == null || fMainInventory == null) return null;
+        try {
+            Object inventory = fInventory.get(entity);
+            int slot = fCurrentItem.getInt(inventory);
+            Object[] stacks = (Object[]) fMainInventory.get(inventory);
+            if (slot < 0 || slot > 8 || stacks == null || slot >= stacks.length) return null;
+            Object label = RenderFacts.read(mDisplayName, stacks[slot]);
+            return label instanceof String ? (String) label : null;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    @Override
     public List<EspTarget> espTargets() {
+        return espTargets(RenderRequest.BASIC);
+    }
+
+    @Override
+    public List<EspTarget> espTargets(RenderRequest request) {
         List<EspTarget> out = new ArrayList<EspTarget>();
         Object self = player();
         if (self == null) return out;
@@ -3880,7 +3868,12 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 double dist = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py) + (z - pz) * (z - pz));
                 String name = entityName(e);
                 boolean isPlayer = playerType != null && playerType.isInstance(e);
-                EspTarget target = new EspTarget(x, y, z, 0.6, 1.8, name, 20.0, isPlayer, dist);
+                boolean gear = isPlayer && dist <= request.gearRange;
+                boolean seen = !request.checkSight(dist) || RenderFacts.visible(mVisible, self, e);
+                EspTarget target = EspTarget.living(x, y, z, 0.6, 1.8, name,
+                        RenderFacts.number(mHealthGetter, e, -1), 20, isPlayer, dist, seen,
+                        entityInvisible(e), false, gear && request.armor ? renderArmor(e) : -1,
+                        gear && request.item ? renderHeldItem(e) : null);
                 if (candidates == null) {
                     out.add(target);
                 } else {
@@ -3897,6 +3890,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
 
     @Override
     public List<EspTarget> itemTargets() {
+        return itemTargets(false);
+    }
+
+    @Override
+    public List<EspTarget> itemTargets(boolean checkVisibility) {
         List<EspTarget> out = new ArrayList<EspTarget>();
         Object self = player();
         if (self == null) return out;
@@ -3928,7 +3926,10 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 if (itemId.isEmpty()) {
                     itemId = dev.aac.core.modules.render.ItemEspModel.key(label);
                 }
-                out.add(new EspTarget(x, y, z, 0.25, 0.25, label, 0.0, false, 0.0, itemId));
+                int count = RenderFacts.count(fStackSize, stack);
+                if (count == 0) continue;
+                out.add(EspTarget.item(x, y, z, label, itemId, count,
+                        !checkVisibility || RenderFacts.visible(mVisible, self, entity)));
             }
         } catch (Throwable ignored) {
             return out;
@@ -3973,6 +3974,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             if (world == null) return out;
             ensureWorldExtras(world);
             if (fLoadedTileEntities == null) return out;
+            java.util.Set<Object> open = openTiles();
             Object raw = fLoadedTileEntities.get(world);
             if (!(raw instanceof Iterable)) return out;
             int inspected = 0;
@@ -3984,13 +3986,35 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 double[] pos = tilePosition(tile);
                 if (pos == null) continue;
                 String blockId = "minecraft:" + typeName.toLowerCase(Locale.ROOT).replace(' ', '_');
-                out.add(new EspTarget(pos[0] + 0.5, pos[1] + 0.5, pos[2] + 0.5,
-                        1.0, 1.0, typeName, 0.0, false, 0.0, blockId));
+                boolean opened = open.contains(tile);
+                out.add(EspTarget.storage(pos, typeName, blockId, opened));
             }
         } catch (Throwable ignored) {
             return out;
         }
         return out;
+    }
+
+    /** CB has no lid mappings. Only trust tile identities held by the active container. */
+    private java.util.Set<Object> openTiles() {
+        if (fOpenContainer == null || fPlayerContainer == null || mcField(fScreen) == null) {
+            return java.util.Collections.emptySet();
+        }
+        java.util.Set<Object> tiles = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        try {
+            Object self = player();
+            Object container = fOpenContainer.get(self);
+            if (container != null && container != fPlayerContainer.get(self)) {
+                for (Field field : allFields(container.getClass())) {
+                    if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) continue;
+                    try {
+                        field.setAccessible(true);
+                        tiles.add(field.get(container));
+                    } catch (ReflectiveOperationException | RuntimeException ignored) { }
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) { }
+        return tiles;
     }
 
     private void ensureWorldExtras(Object world) {
@@ -4032,6 +4056,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
 
     @Override
     public List<EspTarget> projectileTargets() {
+        return projectileTargets(false);
+    }
+
+    @Override
+    public List<EspTarget> projectileTargets(boolean checkVisibility) {
         List<EspTarget> out = new ArrayList<EspTarget>();
         Object self = player();
         if (self == null) return out;
@@ -4058,7 +4087,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 double dy = y + height * 0.5 - eyeY;
                 double dz = z - eyeZ;
                 double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                out.add(new EspTarget(x, y, z, width, height, label, 0.0, false, distance, ""));
+                out.add(EspTarget.projectile(x, y, z, width, height, label, distance,
+                        !checkVisibility || RenderFacts.visible(mVisible, self, entity)));
             }
         } catch (Throwable ignored) {
             return out;
@@ -4068,6 +4098,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
 
     private String projectileLabel(Class<?> type) {
         for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+            if (fireballType != null && c == fireballType) return "Fireball";
+            if (c.getSimpleName().endsWith("Trident")) return "Trident";
             if (arrowType != null && c == arrowType) return "Arrow";
             if (snowballType != null && c == snowballType) return "Snowball";
             if (eggType != null && c == eggType) return "Egg";

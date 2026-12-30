@@ -2059,13 +2059,15 @@ final class OverlayRenderer implements ClickGuiView.Host {
     enum EspGeometry { NONE, BOX, BOX_AND_TRACER }
 
     static EspGeometry espGeometry(EspTracersModule tracers, PlayerEspModule players, EspTarget t) {
-        if (tracers != null && tracers.shouldDraw(t.distance, t.player, true)) {
+        if (tracers != null && tracers.shouldDraw(t.distance, t.player, t.lineOfSight, t.invisible, t.self)) {
             return EspGeometry.BOX_AND_TRACER;
         }
-        if (players != null && players.shouldDraw(t.player, t.distance) && players.drawBox()) {
-            return EspGeometry.BOX;
-        }
-        return EspGeometry.NONE;
+        return playerVisible(players, t) ? EspGeometry.BOX : EspGeometry.NONE;
+    }
+
+    private static boolean playerVisible(PlayerEspModule players, EspTarget t) {
+        return players != null && players.shouldDraw(t.player, t.distance, t.lineOfSight, t.invisible, t.self)
+                && (players.drawBox() || players.drawOutline());
     }
 
     static int friendColor(FriendsModule friends, EspTarget t, int fallback) {
@@ -2090,7 +2092,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
     }
 
     static int nametagColor(NametagsModule tags, EspTarget t, FriendsModule friends) {
-        if (tags == null || !tags.isEnabled() || t.name == null || t.name.isEmpty() || !(t.distance > 0)) {
+        if (tags == null || !tags.isEnabled() || t == null || t.self || t.name == null || t.name.isEmpty() || !(t.distance > 0)) {
             return 0;
         }
         if (!tags.visibleAt(t.distance)) {
@@ -2107,7 +2109,8 @@ final class OverlayRenderer implements ClickGuiView.Host {
     static List<String> nametagLabels(NameProtectModule protection, NametagsModule tags, EspTarget t) {
         if (tags != null && tags.isEnabled() && t != null) {
             String name = protectText(protection, t.name == null ? "" : t.name);
-            List<String> lines = tags.lines(name, t.health, 20.0, t.distance);
+            List<String> lines = tags.lines(name, t.health, t.maxHealth, t.distance,
+                    t.armorPoints, t.heldItem == null ? null : protectText(protection, t.heldItem));
             if (!lines.isEmpty()) return lines;
         }
         return Collections.singletonList(nametagLabel(protection, t));
@@ -2193,7 +2196,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
             if (query != null && !SearchQueryModel.matches(query, block.state)) continue;
             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
             boolean highlight = spawners != null && spawners.shouldDraw(block.state, distance);
-            if (!highlight && (blocks != null ? !blocks.shouldDraw(distance) : search == null)) continue;
+            if (!highlight && (blocks != null ? !blocks.shouldDraw(block.state, distance) : search == null)) continue;
             if (chance < 100 && ThreadLocalRandom.current().nextDouble(100) >= chance) continue;
 
             RenderMath.Projected point = RenderMath.project(new RenderMath.Vec3(x, y, z), view, proj, 0, 0, w, h);
@@ -2327,14 +2330,17 @@ final class OverlayRenderer implements ClickGuiView.Host {
             if (!seen.add(blockKey(x, record.y, z))) continue;
             double dx = x + 0.5 + sx * 0.5 - camera.x, dy = record.y + 1.0 - camera.y;
             double dz = z + 0.5 + sz * 0.5 - camera.z;
-            if (!camera.inFront(dx, dy, dz) || !bed.shouldShow(Math.sqrt(dx * dx + dy * dy + dz * dz))) continue;
+            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (!camera.inFront(dx, dy, dz) || !bed.shouldShow(distance)) continue;
             RenderMath.Projected point = RenderMath.project(new RenderMath.Vec3(dx, dy, dz),
                     camera.view, camera.proj, 0, 0, camera.w, camera.h);
             if (!point.visible || !viewport.contains(point.screenX, point.screenY)) continue;
             float radius = (text ? 0f : 2f) * markerScale;
             markers.add(new EspMarker(new EspModel.ScreenRect(point.screenX - radius, point.screenY - radius,
-                    2 * radius, 2 * radius, true), bed.color(), text ? "Bed" : "",
-                    bed.outline() || !text, false, false));
+                    2 * radius, 2 * radius, true), bed.color(),
+                    text ? "Bed" + (bed.showDistance() ? " " + HudFormats.formatDistance(distance) : "") : "",
+                    bed.outline() || !text, false, false, markerScale,
+                    bed.background() ? Math.round(255 * bed.backgroundOpacity()) << 24 : 0));
         }
         return markers;
     }
@@ -2348,10 +2354,19 @@ final class OverlayRenderer implements ClickGuiView.Host {
         final float x, y, width, height;
         final int color;
         final String label;
+        final float labelScale;
+        final int background;
         final boolean outline, fill, tracer;
 
         EspMarker(EspModel.ScreenRect rect, int color, String label,
                   boolean outline, boolean fill, boolean tracer) {
+            this(rect, color, label, outline, fill, tracer, 1f, 0);
+        }
+
+        EspMarker(EspModel.ScreenRect rect, int color, String label, boolean outline, boolean fill,
+                  boolean tracer, float labelScale, int background) {
+            this.labelScale = labelScale;
+            this.background = background;
             this.x = rect.x;
             this.y = rect.y;
             this.width = rect.width;
@@ -2383,7 +2398,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
         if (itemEsp != null) {
             List<EspTarget> items;
             try {
-                items = source.itemTargets();
+                items = source.itemTargets(!itemEsp.throughWalls());
             } catch (Throwable ignored) {
                 items = null;
             }
@@ -2394,11 +2409,11 @@ final class OverlayRenderer implements ClickGuiView.Host {
                     if (shown >= limit) break;
                     if (t == null || !t.finite() || !camera.inFront(t.x - camera.x, t.y - camera.y, t.z - camera.z)) continue;
                     double distance = t.distanceFrom(camera.x, camera.y, camera.z);
-                    if (!itemEsp.shouldShow(t.identifier(), distance)) continue;
+                    if ((!itemEsp.throughWalls() && !t.lineOfSight)
+                            || !itemEsp.shouldShow(t.identifier(), distance)) continue;
                     EspModel.ScreenRect r = camera.box(t, t.y, t.boxWidth(false), t.boxHeight(false));
                     if (r == null) continue;
-                    String label = !itemEsp.showName() || t.name == null || t.name.trim().isEmpty()
-                            ? "" : t.name;
+                    String label = RenderFacts.itemLabel(t, itemEsp.showName(), itemEsp.showCount());
                     markers.add(new EspMarker(r, itemEsp.colorFor(t.identifier(), distance), label,
                             true, false, itemEsp.tracers()));
                     shown++;
@@ -2414,17 +2429,18 @@ final class OverlayRenderer implements ClickGuiView.Host {
             }
             if (storages != null) {
                 java.util.Set<Long> seen = new java.util.HashSet<>();
-                int limit = Math.max(1, storageEsp.maxBlocks());
+                int limit = markers.size() + Math.max(1, storageEsp.maxBlocks());
                 for (EspTarget t : storages) {
                     if (markers.size() >= limit) break;
                     if (t == null || !t.finite() || !camera.inFront(t.x - camera.x, t.y - camera.y, t.z - camera.z)) continue;
                     String id = t.identifier();
                     double distance = t.distanceFrom(camera.x, camera.y, camera.z);
-                    if (!storageEsp.shouldDrawAt(id, distance, t.x, t.y, t.z)) continue;
+                    if (!WorldMarkers.showStorage(storageEsp, t, distance)) continue;
                     EspModel.ScreenRect r = camera.box(t, t.boxBottom(true), t.boxWidth(true), t.boxHeight(true));
                     if (r == null || !seen.add(blockKey((int) Math.floor(t.x), (int) Math.floor(t.y),
                             (int) Math.floor(t.z)))) continue;
-                    String label = t.name == null || t.name.trim().isEmpty() ? id : t.name;
+                    String label = storageEsp.labels() ? t.identifier() : "";
+                    if (storageEsp.labels() && t.name != null && !t.name.trim().isEmpty()) label = t.name;
                     markers.add(new EspMarker(r, storageEsp.colorFor(id, distance), label,
                             storageEsp.drawOutline(), storageEsp.drawFill(), storageEsp.tracers()));
                 }
@@ -2448,7 +2464,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
         List<EspMarker> markers = new ArrayList<>();
         List<EspTarget> targets;
         try {
-            targets = source.projectileTargets();
+            targets = source.projectileTargets(!projectiles.throughWalls());
         } catch (Throwable ignored) {
             targets = null;
         }
@@ -2460,7 +2476,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
             double dx = t.x - camera.x, dy = t.y - camera.y, dz = t.z - camera.z;
             if (!camera.inFront(dx, dy, dz)) continue;
             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            if (!projectiles.shouldDraw(t.name, distance)) continue;
+            if ((!projectiles.throughWalls() && !t.lineOfSight) || !projectiles.shouldDraw(t.name, distance)) continue;
             EspModel.ScreenRect r = camera.box(t, t.y, t.boxWidth(false), t.boxHeight(false));
             if (r == null) continue;
             markers.add(new EspMarker(r, projectiles.colorFor(t.name, distance),
@@ -2485,7 +2501,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
         List<EspTarget> targets = null;
         if (tracers != null || players != null || tags != null) {
             try {
-                targets = source.espTargets();
+                targets = source.espTargets(new RenderRequest(tracers, players, tags));
             } catch (Throwable ignored) {
                 targets = null;
             }
@@ -2496,6 +2512,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
         if (camera == null) return;
         double visibleRange = ESP_RANGE;
         if (players != null) visibleRange = Math.max(visibleRange, players.distance());
+        if (tracers != null) visibleRange = Math.max(visibleRange, tracers.distance());
         if (tags != null) visibleRange = Math.max(visibleRange, tags.range());
         int traceCount = 0;
         int traceLimit = tracers == null ? 0 : Math.max(0, tracers.maxTargets());
@@ -2504,39 +2521,37 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 EspTarget t = targets.get(i);
                 if (t == null || !t.finite() || !espVisible(camera.view,
                         t.x - camera.x, t.y - camera.y, t.z - camera.z, visibleRange)) continue;
-                EspGeometry geometry = espGeometry(tracers, players, t);
-                if (geometry == EspGeometry.BOX_AND_TRACER && traceCount >= traceLimit) {
-                    geometry = players != null && players.shouldDraw(t.player, t.distance) && players.drawBox()
-                            ? EspGeometry.BOX : EspGeometry.NONE;
-                }
+                EspGeometry geometry = espGeometry(traceCount < traceLimit ? tracers : null, players, t);
                 int tagColor = nametagColor(tags, t, friends);
                 if (geometry == EspGeometry.NONE && tagColor == 0) continue;
                 EspModel.ScreenRect r = camera.box(t, t.y, t.width, t.height);
                 if (r == null) continue;
                 if (geometry != EspGeometry.NONE) {
                     boolean trace = geometry == EspGeometry.BOX_AND_TRACER;
-                    double healthRatio = Math.max(0.0, Math.min(1.0, t.health / 20.0));
-                    int color = trace ? tracers.colorForFade(t.distance, healthRatio)
-                            : players.colorFor(t.distance, healthRatio);
-                    float width = trace ? tracers.width() : 1f;
-                    float scale = players == null ? 1f : Math.max(0.5f, Math.min(2f, players.scale()));
+                    boolean playerBox = playerVisible(players, t);
+                    double healthRatio = t.healthRatio();
+                    int traceColor = trace ? tracers.colorForFade(t.distance, healthRatio) : 0;
+                    int color = playerBox ? players.colorFor(t.distance, healthRatio) : traceColor;
+                    float width = playerBox ? 1f : tracers.width();
+                    float scale = playerBox ? players.scale() : 1f;
                     float x0 = r.centerX() - r.width * scale * 0.5f;
                     float y0 = r.centerY() - r.height * scale * 0.5f;
                     float x1 = x0 + r.width * scale;
                     float y1 = y0 + r.height * scale;
-                    line(x0, y0, x1, y0, color, width);
-                    line(x1, y0, x1, y1, color, width);
-                    line(x1, y1, x0, y1, color, width);
-                    line(x0, y1, x0, y0, color, width);
-                    if (trace) {
-                        float sx = w * 0.5f;
-                        float sy = tracers.originAtCrosshair() ? h * 0.5f : h;
-                        float ex = (x0 + x1) * 0.5f;
-                        float ey = tracers.originAtFeet() ? y1 : (y0 + y1) * 0.5f;
-                        line(sx, sy, ex, ey, color, width);
-                        traceCount++;
+                    if (playerBox && players.drawOutline()) {
+                        if (players.drawBox()) frame(x0, y0, x1, y1, color & 0xFF000000, 3f);
+                        else width = 2f;
                     }
-                    if (!trace && players.showHealth() && t.health > 0) {
+                    frame(x0, y0, x1, y1, color, width);
+                    if (trace) {
+                        float sy = tracers.originAtCrosshair() ? h * 0.5f : h;
+                        float ey = tracers.originAtFeet() ? y1 : (y0 + y1) * 0.5f;
+                        line(w * 0.5f, sy, r.centerX(), ey, traceColor, tracers.width());
+                        traceCount++;
+                    } else if (playerBox && players.tracers()) {
+                        line(w * 0.5f, h, r.centerX(), y1, color, 1f);
+                    }
+                    if (playerBox && players.showHealth() && t.health > 0) {
                         float barH = y1 - y0;
                         float filled = barH * (float) healthRatio;
                         rect(x0 - 4, y1 - filled, 2, filled, color);
@@ -2554,16 +2569,11 @@ final class OverlayRenderer implements ClickGuiView.Host {
                         widest = Math.max(widest, Math.round(textWidthF(line, textSize, false)));
                     }
                     float left = r.centerX() - widest * 0.5f;
-                    if (tags != null && tags.background()) {
+                    if (tags.background()) {
                         rect(left - 2, top, widest + 4, totalHeight + 2, tags.backgroundColor());
-                        if (tags.border()) {
-                            float bw = tags.borderWidth();
-                            int borderColor = (tagColor & 0x00FFFFFF) | 0xFF000000;
-                            line(left - 2, top, left + widest + 2, top, borderColor, bw);
-                            line(left + widest + 2, top, left + widest + 2, top + totalHeight + 2, borderColor, bw);
-                            line(left + widest + 2, top + totalHeight + 2, left - 2, top + totalHeight + 2, borderColor, bw);
-                            line(left - 2, top + totalHeight + 2, left - 2, top, borderColor, bw);
-                        }
+                    }
+                    if (tags.border()) {
+                        frame(left - 2, top, left + widest + 2, top + totalHeight + 2, tagColor, tags.borderWidth());
                     }
                     for (int line = 0; line < labels.size(); line++) {
                         text(labels.get(line), left, top + line * lineHeight, textSize, false, tagColor);
@@ -2578,11 +2588,18 @@ final class OverlayRenderer implements ClickGuiView.Host {
         if (projectiles != null) drawMarkers(projectileMarkers(source, projectiles, camera), w, h);
     }
 
+    private void frame(float left, float top, float right, float bottom, int color, float width) {
+        line(left, top, right, top, color, width);
+        line(right, top, right, bottom, color, width);
+        line(right, bottom, left, bottom, color, width);
+        line(left, bottom, left, top, color, width);
+    }
+
     private void drawMarkers(List<EspMarker> markers, int w, int h) {
         for (EspMarker m : markers) {
             int color = m.color;
-            if (m.fill) rect(m.x, m.y, m.width, m.height, (color & 0x00FFFFFF) | 0x40000000);
-            if (m.outline) {
+            if (m.fill) rect(m.x, m.y, m.width, m.height, (color & 0x00FFFFFF) | (((color >>> 24) / 4) << 24));
+            if (m.outline && m.width > 0) {
                 float right = m.x + m.width, bottom = m.y + m.height;
                 line(m.x, m.y, right, m.y, color);
                 line(right, m.y, right, bottom, color);
@@ -2590,10 +2607,14 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 line(m.x, bottom, m.x, m.y, color);
             }
             if (m.tracer) line(w * 0.5f, h, m.centerX(), m.centerY(), color);
-            if (!m.label.isEmpty()) {
-                int width = textWidth(m.label);
+            if (!m.label.isEmpty() && (color >>> 24) >= 4) {
+                float size = 9f * m.labelScale;
+                float width = textWidthF(m.label, size, false);
                 float x = Math.max(0, Math.min(w - width, m.centerX() - width * 0.5f));
-                text(m.label, x, Math.max(0, m.y - 10), color);
+                float y = Math.max(0, m.y - size - 1);
+                if (m.background != 0) rect(x - 2, y - 1, width + 4, size + 2, m.background);
+                if (m.outline && m.width == 0) frame(x - 2, y - 1, x + width + 2, y + size + 1, color, 1f);
+                text(m.label, x, y, size, false, color);
             }
         }
     }

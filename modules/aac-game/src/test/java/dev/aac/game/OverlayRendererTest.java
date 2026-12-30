@@ -247,7 +247,9 @@ class OverlayRendererTest {
         assertEquals(2, markers.size());
         assertEquals(0xFFFFAA00, markers.get(0).color);
         assertEquals(0xFF00CCCC, markers.get(1).color);
-        assertEquals("Chest", markers.get(0).label);
+        assertEquals("", markers.get(0).label);
+        storage.setting("labels").setBool(true);
+        assertEquals("Chest", OverlayRenderer.itemStorageMarkers(source, modules, 800, 600).get(0).label);
         assertTrue(markers.get(0).fill);
         assertFalse(markers.get(0).outline);
         assertFalse(markers.get(0).tracer);
@@ -307,7 +309,15 @@ class OverlayRendererTest {
         beds.setEnabled(true);
         List<EspMarker> markers = OverlayRenderer.bedMarkers(scene.source, modules, 800, 600);
         assertEquals(1, markers.size());
-        assertEquals("Bed", markers.get(0).label);
+        assertEquals("Bed 9.0m", markers.get(0).label);
+        assertEquals(0x80000000, markers.get(0).background);
+        beds.setting("show_distance").setBool(false);
+        beds.setting("background").setBool(false);
+        beds.setting("scale").setNumber(1.5);
+        EspMarker plain = OverlayRenderer.bedMarkers(scene.source, modules, 800, 600).get(0);
+        assertEquals("Bed", plain.label);
+        assertEquals(0, plain.background);
+        assertEquals(1.5f, plain.labelScale);
         assertEquals(0xFF55FFFF, markers.get(0).color);
         assertFalse(markers.get(0).outline);
         assertFalse(markers.get(0).fill);
@@ -427,6 +437,18 @@ class OverlayRendererTest {
         assertTrue(scene.markers().isEmpty());
         scene.search.setting("list").setText("spawner");
         assertEquals(0xFFCC2233, scene.markers().get(0).color);
+    }
+
+    @Test
+    void blockListMatchesIdsWithoutPropertiesAndRespectsBlacklist() {
+        BlockScene scene = new BlockScene();
+        scene.blocks.setEnabled(true);
+        scene.blocks.setting("list").setText("stone");
+        scene.add("minecraft:stone[variant=stone]", 0, 0, 8);
+        scene.add("minecraft:gold_ore", 0, 0, 10);
+        assertEquals(8, scene.markers().get(0).distance);
+        scene.blocks.setting("blacklist").setBool(true);
+        assertEquals(10, scene.markers().get(0).distance);
     }
 
     @Test
@@ -654,7 +676,41 @@ class OverlayRendererTest {
         players.setting("players_only").setBool(false);
         assertEquals(EspGeometry.BOX, OverlayRenderer.espGeometry(null, players, mob));
         players.setting("mode").setMode("OUTLINE");
-        assertEquals(EspGeometry.NONE, OverlayRenderer.espGeometry(null, players, player));
+        assertEquals(EspGeometry.BOX, OverlayRenderer.espGeometry(null, players, player));
+    }
+
+    @Test
+    void playerAndTracerVisibilityAreIndependentAndTagsUseRealStats() {
+        EspTarget hidden = EspTarget.living(0, 0, 8, 0.6, 1.8, "Alex", 15, 30, true, 8,
+                false, true, false, 13, "Pickaxe");
+        assertEquals(0.5, hidden.healthRatio());
+        EspTracersModule traces = new EspTracersModule();
+        PlayerEspModule players = new PlayerEspModule();
+        traces.setEnabled(true);
+        players.setEnabled(true);
+        assertEquals(EspGeometry.NONE, OverlayRenderer.espGeometry(traces, players, hidden));
+        players.setting("show_invisible").setBool(true);
+        assertEquals(EspGeometry.BOX, OverlayRenderer.espGeometry(traces, players, hidden));
+        players.setting("through_walls").setBool(false);
+        traces.setting("show_invisible").setBool(true);
+        assertEquals(EspGeometry.NONE, OverlayRenderer.espGeometry(traces, players, hidden));
+        traces.setting("through_walls").setBool(true);
+        assertEquals(EspGeometry.BOX_AND_TRACER, OverlayRenderer.espGeometry(traces, players, hidden));
+        NametagsModule tags = new NametagsModule();
+        tags.setEnabled(true);
+        tags.setting("show_items").setBool(true);
+        tags.setting("show_armor").setBool(true);
+        assertEquals(Arrays.asList("Alex", "HP: 15.0/30.0", "8.0m", "Armor: 13", "Item: Pickaxe"),
+                OverlayRenderer.nametagLabels(null, tags, hidden));
+        EspTarget local = EspTarget.living(0, 0, 8, 0.6, 1.8, "Me", -1, 20, true, 8,
+                true, false, true, -1, null);
+        assertEquals(0, OverlayRenderer.nametagColor(tags, local));
+        assertEquals(EspGeometry.BOX, OverlayRenderer.espGeometry(traces, players, local));
+        players.setting("render_self").setBool(false);
+        assertEquals(EspGeometry.NONE, OverlayRenderer.espGeometry(traces, players, local));
+        traces.setting("render_self").setBool(true);
+        assertEquals(EspGeometry.BOX_AND_TRACER, OverlayRenderer.espGeometry(traces, players, local));
+        assertEquals(Arrays.asList("Me", "8.0m"), OverlayRenderer.nametagLabels(null, tags, local));
     }
 
     @Test

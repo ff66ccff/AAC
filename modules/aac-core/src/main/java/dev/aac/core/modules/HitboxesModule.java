@@ -23,6 +23,8 @@ public final class HitboxesModule extends AacModule {
             .visibleWhen(() -> drawFill.asBool()));
     private final Setting width = add(Setting.number("width", 2.0, 0.5, 5.0, 0.5));
 
+    public boolean throughWalls() { return throughWalls.asBool(); }
+
     @Override
     public Category category() {
         return Category.RENDER;

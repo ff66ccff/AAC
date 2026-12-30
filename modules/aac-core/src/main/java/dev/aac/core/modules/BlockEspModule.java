@@ -67,7 +67,8 @@ public final class BlockEspModule extends AacModule {
         if (blockId == null || blockId.trim().isEmpty()) {
             return false;
         }
-        String normalized = normalize(blockId);
+        int properties = blockId.indexOf('[');
+        String normalized = normalize(properties < 0 ? blockId : blockId.substring(0, properties));
         boolean listed = false;
         for (String entry : filter.split(",")) {
             String candidate = normalize(entry);

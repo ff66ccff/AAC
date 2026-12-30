@@ -40,6 +40,44 @@ class VanillaBridgeAntiBotTest extends BridgeTestFixture {
     }
 
     @Test
+    void renderRequestsRespectRangeAndOnlyIncludeSelfFromDetachedCamera() throws Exception {
+        module.setEnabled(false);
+        Player other = new Player("Other");
+        other.posZ = 12;
+        other.armor = 8;
+        client.theWorld.playerEntities = Arrays.asList(client.thePlayer, other);
+        bind("cameraBound", true);
+        bind("mEntityCanSee", Player.class.getDeclaredMethod("sees", Player.class));
+        bind("mIsInvisible", Player.class.getDeclaredMethod("invisible"));
+        dev.aac.core.modules.PlayerEspModule players = new dev.aac.core.modules.PlayerEspModule();
+        dev.aac.core.modules.NametagsModule tags = new dev.aac.core.modules.NametagsModule();
+        players.setting("through_walls").setBool(false);
+        tags.setting("show_armor").setBool(true);
+        tags.setting("show_items").setBool(true);
+        RenderRequest request = new RenderRequest(null, players, tags);
+        List<EspTarget> targets = bridge.espTargets(request);
+        assertEquals(1, targets.size());
+        EspTarget target = targets.get(0);
+        assertEquals(8, target.armorPoints);
+        assertEquals("Sword", target.heldItem);
+        assertEquals(34, target.maxHealth);
+        assertTrue(target.invisible);
+        assertTrue(!target.lineOfSight);
+        assertEquals(1, client.thePlayer.sightReads);
+        other.posZ = 100;
+        assertEquals(-1, bridge.espTargets(request).get(0).armorPoints);
+        assertEquals(1, client.thePlayer.sightReads);
+        assertEquals(1, other.heldReads);
+        bind("cameraMode", 1);
+        bind("viewCamZ", -5.0);
+        bind("cameraEntity", new Player("Camera"));
+        EspTarget local = bridge.espTargets(request).get(0);
+        assertTrue(local.self);
+        assertEquals(5.0, local.distance);
+        assertEquals(1, bridge.espTargets().size());
+    }
+
+    @Test
     void nullAndEmptySnapshotsContainNoTargets() {
         assertTrue(filterBotTargets(module, bridge, null).isEmpty());
         assertTrue(filterBotTargets(module, bridge, Collections.emptyList()).isEmpty());
@@ -214,7 +252,12 @@ class VanillaBridgeAntiBotTest extends BridgeTestFixture {
         int armor = 1;
         UUID uuid = UUID.randomUUID();
         Info info = new Info(30);
-        int infoReads;
+        int infoReads, sightReads, heldReads;
+        boolean invisible() { return true; }
+        boolean sees(Player entity) { sightReads++; return false; }
+        float getMaxHealth() { return 34; }
+        Player getHeldItem() { heldReads++; return this; }
+        String getDisplayName() { return "Sword"; }
 
         Player(String name) { this.name = name; }
         String getName() { return name; }

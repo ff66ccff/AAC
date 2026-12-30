@@ -3371,84 +3371,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                     } catch (Throwable ignored) {
                     }
                 }
-                if (projectiles != null) {
-                    try {
-                        int shown = 0;
-                        int limit = Math.max(1, projectiles.limit());
-                        for (EspTarget t : projectileTargets()) {
-                            if (shown >= limit) break;
-                            if (t == null || !t.finite()) continue;
-                            double dx = t.x - camX, dy = t.y - camY, dz = t.z - camZ;
-                            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                            if (!projectiles.shouldDraw(t.name, distance)) continue;
-                            int color = projectiles.colorFor(t.name, distance);
-                            worldGl.depthTest(!projectiles.throughWalls());
-                            if (projectiles.drawBox()) {
-                                double half = Math.max(0.15, t.width) / 2.0;
-                                double height = Math.max(0.15, t.height);
-                                worldGl.box(t.x - camX - half, dy, t.z - camZ - half,
-                                        t.x - camX + half, dy + height, t.z - camZ + half,
-                                        color, true, false, 2f);
-                            }
-                            if (projectiles.drawLine()) {
-                                worldGl.line(0, 0, 0, dx, dy + Math.max(0.15, t.height) * 0.5, dz,
-                                        color, 2f);
-                            }
-                            worldGl.depthTest(false);
-                            shown++;
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
-                if (storageEsp != null) {
-                    int shown = 0;
-                    int limit = Math.max(1, storageEsp.maxBlocks());
-                    for (EspTarget t : storageTargets()) {
-                        if (shown >= limit) break;
-                        if (t == null) continue;
-                        double dx = t.x - camX, dy = t.y - camY, dz = t.z - camZ;
-                        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                        String id = t.id.isEmpty() ? t.name : t.id;
-                        if (!storageEsp.shouldDrawAt(id, distance, t.x, t.y, t.z)) continue;
-                        double half = (t.width <= 0 ? 1.0 : t.width) / 2.0;
-                        double halfH = (t.height <= 0 ? 1.0 : t.height) / 2.0;
-                        worldGl.box(t.x - camX - half, t.y - camY - halfH, t.z - camZ - half,
-                                t.x - camX + half, t.y - camY + halfH, t.z - camZ + half,
-                                storageEsp.colorFor(id, distance), storageEsp.drawOutline(),
-                                storageEsp.drawFill(), 2f);
-                        shown++;
-                    }
-                }
-                if (itemEsp != null) {
-                    int shown = 0;
-                    int limit = Math.max(1, itemEsp.limit());
-                    for (EspTarget t : itemTargets()) {
-                        if (shown >= limit) break;
-                        if (t == null) continue;
-                        double dx = t.x - camX, dy = t.y - camY, dz = t.z - camZ;
-                        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                        String id = t.id.isEmpty() ? dev.aac.core.modules.render.ItemEspModel.key(t.name) : t.id;
-                        if (!itemEsp.shouldShow(id, distance)) continue;
-                        double half = (t.width <= 0 ? 0.25 : t.width) / 2.0;
-                        double height = t.height <= 0 ? 0.25 : t.height;
-                        worldGl.depthTest(!itemEsp.throughWalls());
-                        worldGl.box(t.x - camX - half, t.y - camY, t.z - camZ - half,
-                                t.x - camX + half, t.y - camY + height, t.z - camZ + half,
-                                itemEsp.colorFor(id, distance), true, false, 2f);
-                        worldGl.depthTest(false);
-                        shown++;
-                    }
-                }
+                WorldMarkers.draw(worldGl, this, camX, camY, camZ, itemEsp, storageEsp, projectiles);
                 if (hitboxes != null) {
-                    float expand = hitboxes.expandAmount();
-                    for (EspTarget t : espTargets()) {
-                        if (t == null || !hitboxes.shouldDraw(t.player, true)) continue;
-                        double half = t.width / 2.0 + expand;
-                        worldGl.box(t.x - camX - half, t.y - camY - expand, t.z - camZ - half,
-                                t.x - camX + half, t.y - camY + t.height + expand, t.z - camZ + half,
-                                hitboxes.color(), hitboxes.fillColor(), hitboxes.outline(),
-                                hitboxes.fill(), hitboxes.lineWidth());
-                    }
+                    WorldMarkers.hitboxes(worldGl, espTargets(), camX, camY, camZ, hitboxes);
                 }
                 if (xray != null) {
                     try {
@@ -5654,7 +5579,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         for (EspPlayer p : players) {
             if (p == null || p.target == null) continue;
             EspTarget target = p.target;
-            if (module != null && target.player) {
+            if (module != null && target.player && !target.self) {
                 boolean duplicate = p.uuid != null && duplicates.contains(target.name);
                 boolean valid = target.name == null || PLAYER_NAME.matcher(target.name).matches();
                 // CUSTOM only_ground rejects a false movement fact.
@@ -5669,8 +5594,43 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         return out;
     }
 
+    private final class RenderMembers {
+        final Field x, y, z, width, height;
+        final Method health, maxHealth, name, armor, held, display;
+
+        RenderMembers(Class<?> type) {
+            x = findField(type, names.fieldName(ENTITY, "posX"));
+            y = findField(type, names.fieldName(ENTITY, "posY"));
+            z = findField(type, names.fieldName(ENTITY, "posZ"));
+            width = findField(type, names.fieldName(ENTITY, "width"));
+            height = findField(type, names.fieldName(ENTITY, "height"));
+            health = getter(type, LIVING, "getHealth", "()F");
+            maxHealth = getter(type, LIVING, "getMaxHealth", "()F");
+            name = getter(type, ENTITY, "getName", "()Ljava/lang/String;");
+            armor = getter(type, LIVING, "getTotalArmorValue", "()I");
+            held = getter(type, LIVING, "getHeldItem", "()Lnet/minecraft/item/ItemStack;");
+            display = held == null ? null : getter(held.getReturnType(), STACK,
+                    "getDisplayName", "()Ljava/lang/String;");
+        }
+
+        private Method getter(Class<?> type, String owner, String key, String descriptor) {
+            return findMethod(type, names.methodName(owner, key, descriptor), new Class<?>[0]);
+        }
+    }
+
+    private final ClassValue<RenderMembers> renderMembers = new ClassValue<RenderMembers>() {
+        @Override protected RenderMembers computeValue(Class<?> type) {
+            return new RenderMembers(type);
+        }
+    };
+
     @Override
     public List<EspTarget> espTargets() {
+        return espTargets(RenderRequest.BASIC);
+    }
+
+    @Override
+    public List<EspTarget> espTargets(RenderRequest request) {
         List<EspTarget> out = new ArrayList<>();
         AntiBotModule antiBot = null;
         List<EspPlayer> players = null;
@@ -5690,37 +5650,28 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             antiBot = enabled(RootState.get().modules().get("anti_bot"), AntiBotModule.class);
             String mode = antiBot == null ? null : antiBot.setting("mode").asModeName();
             if (antiBot != null) players = new ArrayList<>();
-            double px = playerX(), py = playerY(), pz = playerZ();
+            boolean detached = cameraMode == CAMERA_FREECAM || cameraMode == CAMERA_REARVIEW;
+            Object viewer = detached ? cameraEntity : self;
+            double px = detached ? viewCamX : playerX();
+            double py = detached ? viewCamY : playerY();
+            double pz = detached ? viewCamZ : playerZ();
+            ensureCameraBound();
             for (Object e : (Iterable<?>) raw) {
-                if (e == null || e == self) continue;
+                boolean local = e == self;
+                if (e == null || e == cameraEntity || (local && !(request.self && detached))) continue;
                 Class<?> ec = e.getClass();
-                double x = getDouble(findField(ec, names.fieldName(ENTITY, "posX")), e);
-                double y = getDouble(findField(ec, names.fieldName(ENTITY, "posY")), e);
-                double z = getDouble(findField(ec, names.fieldName(ENTITY, "posZ")), e);
-                double wd = getDouble(findField(ec, names.fieldName(ENTITY, "width")), e);
-                double ht = getDouble(findField(ec, names.fieldName(ENTITY, "height")), e);
-                if (wd <= 0) wd = 0.6;
-                if (ht <= 0) ht = 1.8;
+                RenderMembers r = renderMembers.get(ec);
+                double x = getDouble(r.x, e), y = getDouble(r.y, e), z = getDouble(r.z, e);
+                double wd = getDouble(r.width, e), ht = getDouble(r.height, e);
                 double dist = Math.sqrt((x - px) * (x - px) + (y - py) * (y - py) + (z - pz) * (z - pz));
-                double health = 1.0;
-                try {
-                    Method gh = findMethod(ec, names.methodName("net/minecraft/entity/EntityLivingBase", "getHealth", "()F"), new Class<?>[0]);
-                    if (gh != null) {
-                        Object v = gh.invoke(e);
-                        if (v instanceof Number) health = ((Number) v).doubleValue();
-                    }
-                } catch (Throwable ignored) {
-                }
-                String name = null;
-                try {
-                    Method gn = findMethod(ec, names.methodName("net/minecraft/entity/Entity", "getName", "()Ljava/lang/String;"), new Class<?>[0]);
-                    if (gn != null) {
-                        Object v = gn.invoke(e);
-                        if (v instanceof String) name = (String) v;
-                    }
-                } catch (Throwable ignored) {
-                }
-                EspTarget target = new EspTarget(x, y, z, wd, ht, name, health, true, dist);
+                boolean gear = !local && dist <= request.gearRange;
+                int armor = gear && request.armor ? (int) RenderFacts.number(r.armor, e, -1) : -1;
+                String item = gear && request.item ? invokeString(r.display, RenderFacts.read(r.held, e)) : null;
+                boolean seen = !request.checkSight(dist) || RenderFacts.visible(mEntityCanSee, viewer, e);
+                EspTarget target = EspTarget.living(x, y, z, wd > 0 ? wd : 0.6, ht > 0 ? ht : 1.8,
+                        invokeString(r.name, e), RenderFacts.number(r.health, e, -1),
+                        RenderFacts.number(r.maxHealth, e, 20), true, dist, seen,
+                        entityInvisible(e), local, armor, item);
                 if (players == null) {
                     out.add(target);
                 } else {
@@ -5739,6 +5690,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
 
     @Override
     public List<EspTarget> itemTargets() {
+        return itemTargets(false);
+    }
+
+    @Override
+    public List<EspTarget> itemTargets(boolean checkVisibility) {
         try {
             Object w = world();
             if (w == null) return new ArrayList<>();
@@ -5747,7 +5703,10 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 fLoadedEntities = field == null ? null : findField(w.getClass(), field);
             }
             Object raw = fLoadedEntities == null ? null : fLoadedEntities.get(w);
-            return itemTargetsFrom(raw, names);
+            if (checkVisibility) ensureCameraBound();
+            Object viewer = checkVisibility ? (cameraMode == CAMERA_NONE ? player() : cameraEntity) : null;
+            return itemTargetsFrom(raw, names,
+                    checkVisibility ? entity -> RenderFacts.visible(mEntityCanSee, viewer, entity) : null);
         } catch (Throwable ignored) {
             return new ArrayList<>();
         }
@@ -5771,6 +5730,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
 
     @Override
     public List<EspTarget> projectileTargets() {
+        return projectileTargets(false);
+    }
+
+    @Override
+    public List<EspTarget> projectileTargets(boolean checkVisibility) {
         try {
             Object w = world();
             if (w == null) return new ArrayList<>();
@@ -5779,7 +5743,10 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 fLoadedEntities = field == null ? null : findField(w.getClass(), field);
             }
             Object raw = fLoadedEntities == null ? null : fLoadedEntities.get(w);
-            return projectileTargetsFrom(raw, names, eyeX(), eyeY(), eyeZ());
+            if (checkVisibility) ensureCameraBound();
+            Object viewer = checkVisibility ? (cameraMode == CAMERA_NONE ? player() : cameraEntity) : null;
+            return projectileTargetsFrom(raw, names, eyeX(), eyeY(), eyeZ(),
+                    checkVisibility ? entity -> RenderFacts.visible(mEntityCanSee, viewer, entity) : null);
         } catch (Throwable ignored) {
             return new ArrayList<>();
         }
@@ -5791,6 +5758,12 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
 
     static List<EspTarget> projectileTargetsFrom(Object raw, NameResolver names,
                                                  double eyeX, double eyeY, double eyeZ) {
+        return projectileTargetsFrom(raw, names, eyeX, eyeY, eyeZ, null);
+    }
+
+    private static List<EspTarget> projectileTargetsFrom(Object raw, NameResolver names,
+                                                 double eyeX, double eyeY, double eyeZ,
+            java.util.function.Predicate<Object> sight) {
         List<EspTarget> out = new ArrayList<>();
         if (!(raw instanceof Iterable) || names == null) return out;
         try {
@@ -5810,7 +5783,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 if (height <= 0.0) height = 0.5;
                 double dx = x - eyeX, dy = y + height * 0.5 - eyeY, dz = z - eyeZ;
                 double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-                out.add(new EspTarget(x, y, z, width, height, label, 0.0, false, distance, ""));
+                out.add(EspTarget.projectile(x, y, z, width, height, label, distance,
+                        sight == null || sight.test(entity)));
             }
         } catch (Throwable ignored) {
             return new ArrayList<>();
@@ -5819,6 +5793,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     }
 
     private static String projectileLabel(Class<?> type, NameResolver names) {
+        String fireball = names.className("net/minecraft/entity/projectile/EntityFireball");
         String arrow = names.className("net/minecraft/entity/projectile/EntityArrow");
         String snowball = names.className("net/minecraft/entity/projectile/EntitySnowball");
         String egg = names.className("net/minecraft/entity/projectile/EntityEgg");
@@ -5826,6 +5801,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
             String runtime = c.getName().replace('.', '/');
             String simple = c.getSimpleName();
+            if (runtime.equals(fireball) || simple.endsWith("Fireball")) return "Fireball";
+            if (simple.endsWith("Trident")) return "Trident";
             if ((arrow != null && runtime.equals(arrow)) || simple.contains("Arrow")) return "Arrow";
             if ((snowball != null && runtime.equals(snowball)) || simple.contains("Snowball")) return "Snowball";
             if ((egg != null && runtime.equals(egg)) || simple.equals("EntityEgg")) return "Egg";
@@ -5936,6 +5913,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     }
 
     static List<EspTarget> itemTargetsFrom(Object raw, NameResolver names) {
+        return itemTargetsFrom(raw, names, null);
+    }
+
+    private static List<EspTarget> itemTargetsFrom(Object raw, NameResolver names,
+            java.util.function.Predicate<Object> sight) {
         List<EspTarget> out = new ArrayList<>();
         if (!(raw instanceof Iterable) || names == null) return out;
         try {
@@ -5968,7 +5950,10 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 }
                 String itemId = ids == null ? "" : ids.itemRegistryId(stack);
                 if (itemId.isEmpty()) itemId = dev.aac.core.modules.render.ItemEspModel.key(label);
-                out.add(new EspTarget(x, y, z, 0.25, 0.25, label, 0.0, false, 0.0, itemId));
+                int count = RenderFacts.count(ids == null ? null : ids.count, stack);
+                if (count == 0) continue;
+                out.add(EspTarget.item(x, y, z, label, itemId, count,
+                        sight == null || sight.test(entity)));
             }
         } catch (Throwable ignored) {
             return new ArrayList<>();
@@ -5989,8 +5974,13 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 double[] pos = tilePosition(tile, names);
                 if (pos == null) continue;
                 String blockId = "minecraft:" + typeName.toLowerCase(Locale.ROOT).replace(' ', '_');
-                out.add(new EspTarget(pos[0] + 0.5, pos[1] + 0.5, pos[2] + 0.5,
-                        1.0, 1.0, typeName, 0.0, false, 0.0, blockId));
+                boolean opened = false;
+                if ("Chest".equals(typeName) || "Ender Chest".equals(typeName)) {
+                    String owner = "net/minecraft/tileentity/TileEntity" + typeName.replace(" ", "");
+                    opened = reflectedNumber(tile, tile.getClass(), names, owner, "numPlayersUsing") > 0
+                            || reflectedNumber(tile, tile.getClass(), names, owner, "lidAngle") > 0;
+                }
+                out.add(EspTarget.storage(pos, typeName, blockId, opened));
             }
         } catch (Throwable ignored) {
             return new ArrayList<>();
@@ -6003,7 +5993,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         final Class<?> type;
         final NameResolver names;
         final Method getter;
-        final Field item;
+        final Field item, count;
         private Class<?> itemType, registryType;
         private Field registry;
         private Method key;
@@ -6014,6 +6004,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             getter = findMethod(type, names.methodName(STACK, "getItem", "()Lnet/minecraft/item/Item;"),
                     new Class<?>[0]);
             item = findField(type, names.fieldName(STACK, "item"));
+            count = findField(type, names.fieldName(STACK, "stackSize"));
         }
 
         String itemRegistryId(Object stack) {

@@ -58,7 +58,8 @@ public final class NametagsModule extends AacModule {
             return Collections.emptyList();
         }
         return NameTagsModel.tagLines(name, health, maxHealth, distance,
-                showHealth.asBool(), showDistance.asBool(), scale.asNumber());
+                showHealth.asBool() && Double.isFinite(health) && health >= 0,
+                showDistance.asBool(), scale.asNumber());
     }
 
     /** Returns tag lines including optional armor and held-item lines. */

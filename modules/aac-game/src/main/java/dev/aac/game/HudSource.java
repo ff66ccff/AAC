@@ -27,7 +27,15 @@ interface HudSource {
     /** Nearby entities for the ESP/tracer overlay; empty when unsupported or not in world. */
     java.util.List<EspTarget> espTargets();
 
-    /** Dropped item stacks for Item ESP; unsupported clients return no item targets. */
+    default java.util.List<EspTarget> espTargets(RenderRequest request) {
+        return espTargets();
+    }
+
+    /** Request line of sight only for overlays that cannot use the depth buffer. */
+    default java.util.List<EspTarget> itemTargets(boolean checkVisibility) {
+        return itemTargets();
+    }
+
     default java.util.List<EspTarget> itemTargets() {
         return java.util.Collections.emptyList();
     }
@@ -42,7 +50,11 @@ interface HudSource {
         return java.util.Collections.emptyList();
     }
 
-    /** In-flight arrows, pearls and throwables for Projectiles ESP. */
+    /** Request line of sight only for overlays that cannot use the depth buffer. */
+    default java.util.List<EspTarget> projectileTargets(boolean checkVisibility) {
+        return projectileTargets();
+    }
+
     default java.util.List<EspTarget> projectileTargets() {
         return java.util.Collections.emptyList();
     }

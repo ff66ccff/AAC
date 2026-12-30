@@ -33,6 +33,12 @@ public final class EspTracersModule extends AacModule {
     private final Setting showInvisible = add(Setting.bool("show_invisible", false));
     private final Setting renderSelf = add(Setting.bool("render_self", false));
 
+    public boolean throughWalls() { return throughWalls.asBool(); }
+
+    public boolean renderSelf() { return renderSelf.asBool(); }
+
+    public double distance() { return distance.asNumber(); }
+
     @Override
     public Category category() {
         return Category.RENDER;

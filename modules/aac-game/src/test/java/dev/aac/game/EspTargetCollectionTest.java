@@ -21,6 +21,7 @@ class EspTargetCollectionTest {
 
         assertEquals(1, targets.size());
         EspTarget target = targets.get(0);
+        assertEquals(12, target.count);
         assertEquals("Diamond", target.name);
         assertEquals(2.0, target.x);
         assertEquals(3.0, target.y);
@@ -53,6 +54,8 @@ class EspTargetCollectionTest {
         List<EspTarget> targets = VanillaBridge.storageTargetsFrom(tiles, names);
 
         assertEquals(2, targets.size());
+        assertTrue(targets.get(0).opened);
+        assertFalse(targets.get(1).opened);
         assertEquals("Chest", targets.get(0).name);
         assertEquals(4.5, targets.get(0).x);
         assertEquals(5.5, targets.get(0).y);
@@ -92,6 +95,7 @@ class EspTargetCollectionTest {
     }
 
     static final class FakeStack {
+        int stackSize = 12;
         private final String label;
         FakeStack(String label) { this.label = label; }
         public String getDisplayName() { return label; }
@@ -102,6 +106,7 @@ class EspTargetCollectionTest {
         FakeTileEntity(int x, int y, int z) { pos = new FakeBlockPos(x, y, z); }
     }
     static final class FakeTileEntityChest extends FakeTileEntity {
+        float lidAngle = 0.5f;
         FakeTileEntityChest(int x, int y, int z) { super(x, y, z); }
     }
     static final class FakeTileEntityFurnace extends FakeTileEntity {

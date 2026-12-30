@@ -24,6 +24,8 @@ class RemainingWiringTest {
         raw.add(new EntitySnowball());
         raw.add(new EntityEgg());
         raw.add(new EntityEnderPearl());
+        raw.add(new EntityFireball());
+        raw.add(new EntityTrident());
         raw.add(new EntityItem());
         raw.add(null);
         raw.add("not an entity");
@@ -31,7 +33,9 @@ class RemainingWiringTest {
 
         List<EspTarget> targets = VanillaBridge.projectileTargetsFrom(raw, names, 0.0, 0.0, 0.0);
 
-        assertEquals(4, targets.size());
+        assertEquals(6, targets.size());
+        assertEquals("Fireball", targets.get(4).name);
+        assertEquals("Trident", targets.get(5).name);
         assertEquals("Arrow", targets.get(0).name);
         assertEquals("Snowball", targets.get(1).name);
         assertEquals("Egg", targets.get(2).name);
@@ -145,6 +149,9 @@ class RemainingWiringTest {
         double posX = 0.5, posY = 64, posZ = 11.5;
         double width = 0.25, height = 0.25;
     }
+
+    private static final class EntityFireball { }
+    private static final class EntityTrident { }
 
     private static final class EntityItem {
         double posX, posY, posZ;

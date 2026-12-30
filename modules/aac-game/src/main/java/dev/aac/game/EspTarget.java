@@ -10,6 +10,12 @@ final class EspTarget {
     final double distance;
     /** Item or block identifier for item/storage ESP (empty when unknown). */
     final String id;
+    final int count;
+    final boolean opened;
+    final boolean lineOfSight, invisible, self;
+    final double maxHealth;
+    final int armorPoints;
+    final String heldItem;
 
     EspTarget(double x, double y, double z, double width, double height, String name, double health,
               boolean player, double distance) {
@@ -18,6 +24,44 @@ final class EspTarget {
 
     EspTarget(double x, double y, double z, double width, double height, String name, double health,
               boolean player, double distance, String id) {
+        this(x, y, z, width, height, name, health, player, distance, id, -1, false,
+                true, false, false, 20, -1, null);
+    }
+
+    static EspTarget item(double x, double y, double z, String label, String id, int count, boolean visible) {
+        return new EspTarget(x, y, z, 0.25, 0.25, label, 0, false, 0, id, count, false,
+                visible, false, false, 0, -1, null);
+    }
+
+    static EspTarget storage(double[] pos, String name, String id, boolean opened) {
+        return new EspTarget(pos[0] + 0.5, pos[1] + 0.5, pos[2] + 0.5, 1, 1, name, 0, false, 0,
+                id, -1, opened, true, false, false, 0, -1, null);
+    }
+
+    static EspTarget projectile(double x, double y, double z, double width, double height,
+                                String name, double distance, boolean visible) {
+        return new EspTarget(x, y, z, width, height, name, 0, false, distance, "", -1, false,
+                visible, false, false, 0, -1, null);
+    }
+
+    static EspTarget living(double x, double y, double z, double width, double height, String name,
+                            double health, double maxHealth, boolean player, double distance,
+                            boolean visible, boolean invisible, boolean self, int armor, String heldItem) {
+        return new EspTarget(x, y, z, width, height, name, health, player, distance, "", -1, false,
+                visible, invisible, self, maxHealth, armor, heldItem);
+    }
+
+    private EspTarget(double x, double y, double z, double width, double height, String name,
+                      double health, boolean player, double distance, String id, int count, boolean opened,
+                      boolean visible, boolean invisible, boolean self, double maxHealth, int armor, String heldItem) {
+        this.count = count;
+        this.opened = opened;
+        this.lineOfSight = visible;
+        this.invisible = invisible;
+        this.self = self;
+        this.maxHealth = Double.isFinite(maxHealth) && maxHealth > 0 ? maxHealth : 20;
+        this.armorPoints = armor;
+        this.heldItem = heldItem;
         this.x = x;
         this.y = y;
         this.z = z;
@@ -32,6 +76,10 @@ final class EspTarget {
 
     String identifier() {
         return id.isEmpty() ? name : id;
+    }
+
+    double healthRatio() {
+        return Double.isFinite(health) ? Math.max(0, Math.min(1, health / maxHealth)) : 0;
     }
 
     boolean finite() {
