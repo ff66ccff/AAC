@@ -5,6 +5,12 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 合入 Astra ClickGUI 视觉精修（t-809）
+
+- **来源**：Astra `t-809` 在隔离副本中对当前 Vape 风格 `ClickGuiView` 做的视觉精修（24 轮完成）。
+- **改动**：重做深蓝/午夜配色与 emerald->cyan->violet 品牌渐变，新增画布外框/内阴影、动态品牌强调线（`motionPulse` + `accentLine`）、搜索光标脉冲、选中/激活/监听状态层次；保留全部 18 个 `HIT_*` 常量、`Host` 契约与 `addHit` 语义。
+- **验证**：Java2D 预览 11 个状态/尺寸全部渲染成功且 `oob=0`；`ui/clickgui/reference/current_vape.png` 已更新；全模块 Gradle 测试与 `check_all.py` 通过；`dist/AacInjector/` 重新打包。
+
 ## 2026-12-30 接入 CB scaffold / block_in 放置路径
 
 - **问题**：`CbBridge` 未接入 `scaffold` 与 `block_in`，CB 上这两个模块完全没有放置动作。

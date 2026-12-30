@@ -494,6 +494,16 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 合入 Astra ClickGUI 视觉精修（t-809）
+
+| 项 | 结果 |
+| --- | --- |
+| 来源 | Astra `t-809` 隔离副本（24 轮 qualified） |
+| 改动 | `ui/clickgui/src/dev/aac/game/ui/ClickGuiView.java` 午夜蓝配色、品牌渐变强调线、画布边框/内阴影、搜索/选中/监听状态动效；共享 `motionPulse`/`accentLine`/`alpha` 辅助，保留 HIT 0..17 与 Host 契约 |
+| 预览 | Java2D 预览 11 张（combat/render/zh/search/small/empty/movement/nomatch/inventory/scrolled/tiny），全部 oob=0；更新 `ui/clickgui/reference/current_vape.png` |
+| 校验 | 全模块 Gradle 测试 PASS；`verify_cb_mapping.py` PASS（198 行 / 61 类 / 137 成员）；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 官方四端进世界验证点击/滚动/焦点与新版配色观感；t-810（注入器）与 t-811（ClickGUI QA）仍在运行，定稿后再审阅合入 |
+
 ## 2026-12-30 CB scaffold / block_in 放置路径接入
 
 | 项 | 结果 |
