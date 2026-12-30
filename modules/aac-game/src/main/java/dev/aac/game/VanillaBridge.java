@@ -5418,7 +5418,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 // Only filter our text HUD. TINT needs per-effect color support in the renderer.
                 if (anti != null && "HIDE".equals(anti.setting("mode").asModeName())
                         && anti.shouldHide(name, !negativeEffect(id))) continue;
-                model.set(new dev.aac.core.modules.hud.PotionStatusModel.Effect(name, amp, dur, ambient));
+                model.set(new dev.aac.core.modules.hud.PotionStatusModel.Effect(
+                        name, amp, dur, ambient, potionColor(id)));
             }
         } catch (Throwable t) {
             AacLog.warn("potion hud read failed: " + t);
@@ -5428,6 +5429,30 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     // Negative 1.8.9 effects. Preserve unfamiliar/modded effects and never change the player's map.
     private static boolean negativeEffect(int id) {
         return debuffName(id) != null || id == 4 || id == 9 || id == 15 || id == 17;
+    }
+
+    private int potionColor(int id) {
+        try {
+            Field types = findField(runtimeClass("net/minecraft/potion/Potion"),
+                    names.fieldName("net/minecraft/potion/Potion", "potionTypes"));
+            Object arr = types == null ? null : types.get(null);
+            if (arr != null && arr.getClass().isArray() && id >= 0 && id < java.lang.reflect.Array.getLength(arr)) {
+                Object potion = java.lang.reflect.Array.get(arr, id);
+                if (potion != null) {
+                    Method liquid = findMethod(potion.getClass(),
+                            names.methodName("net/minecraft/potion/Potion", "getLiquidColor", "()I"),
+                            new Class<?>[0]);
+                    if (liquid != null) {
+                        Object value = liquid.invoke(potion);
+                        if (value instanceof Number) {
+                            return 0xFF000000 | (((Number) value).intValue() & 0xFFFFFF);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return 0;
     }
 
     private String potionName(int id) {

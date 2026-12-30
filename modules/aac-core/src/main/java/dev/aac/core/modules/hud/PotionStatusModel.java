@@ -20,12 +20,18 @@ public final class PotionStatusModel {
         public final int amplifier;
         public final int durationTicks;
         public final boolean ambient;
+        public final int color;
 
         public Effect(String name, int amplifier, int durationTicks, boolean ambient) {
+            this(name, amplifier, durationTicks, ambient, 0);
+        }
+
+        public Effect(String name, int amplifier, int durationTicks, boolean ambient, int color) {
             this.name = name;
             this.amplifier = amplifier;
             this.durationTicks = durationTicks;
             this.ambient = ambient;
+            this.color = color;
         }
     }
 
@@ -50,7 +56,7 @@ public final class PotionStatusModel {
                     expired.add(entry.getKey());
                 } else {
                     entry.setValue(new Effect(effect.name, effect.amplifier,
-                            (int) remaining, effect.ambient));
+                            (int) remaining, effect.ambient, effect.color));
                 }
             }
         }
@@ -98,27 +104,9 @@ public final class PotionStatusModel {
 
     /** Builds effect lines, optionally omitting ambient effects. */
     public List<String> lines(boolean showDuration, boolean includeAmbient) {
-        List<Effect> ordered = new ArrayList<Effect>(effects.values());
-        Collections.sort(ordered, new Comparator<Effect>() {
-            @Override
-            public int compare(Effect first, Effect second) {
-                if (sortByDuration) {
-                    int byDuration = Integer.compare(first.durationTicks, second.durationTicks);
-                    if (byDuration != 0) {
-                        return byDuration;
-                    }
-                }
-                return first.name.compareTo(second.name);
-            }
-        });
+        List<Effect> ordered = orderedEffects(includeAmbient);
         List<String> result = new ArrayList<String>();
         for (Effect effect : ordered) {
-            if (result.size() >= maxEffects) {
-                break;
-            }
-            if (effect.ambient && !includeAmbient) {
-                continue;
-            }
             StringBuilder line = new StringBuilder(effect.name);
             if (showAmplifier && effect.amplifier >= 0) {
                 line.append(' ').append(amplifierName(effect.amplifier + 1));
@@ -132,6 +120,76 @@ public final class PotionStatusModel {
             result.add(line.toString());
         }
         return result;
+    }
+
+    /** Returns one ARGB color per line produced by {@link #lines(boolean, boolean)}. */
+    public List<Integer> lineColors(boolean showDuration, boolean includeAmbient) {
+        List<Effect> ordered = orderedEffects(includeAmbient);
+        List<Integer> colors = new ArrayList<Integer>(ordered.size());
+        for (Effect effect : ordered) {
+            int color = effect.color;
+            if (color == 0) {
+                color = colorForName(effect.name);
+            }
+            colors.add(color);
+        }
+        return colors;
+    }
+
+    private List<Effect> orderedEffects(boolean includeAmbient) {
+        List<Effect> ordered = new ArrayList<Effect>(effects.values());
+        Collections.sort(ordered, new Comparator<Effect>() {
+            @Override
+            public int compare(Effect first, Effect second) {
+                if (sortByDuration) {
+                    int byDuration = Integer.compare(first.durationTicks, second.durationTicks);
+                    if (byDuration != 0) {
+                        return byDuration;
+                    }
+                }
+                return first.name.compareTo(second.name);
+            }
+        });
+        List<Effect> result = new ArrayList<Effect>();
+        for (Effect effect : ordered) {
+            if (result.size() >= maxEffects) {
+                break;
+            }
+            if (effect.ambient && !includeAmbient) {
+                continue;
+            }
+            result.add(effect);
+        }
+        return result;
+    }
+
+    /** Returns an approximate vanilla liquid color for common potion display names. */
+    public static int colorForName(String name) {
+        if (name == null) return 0xFF9AA9FF;
+        String value = name.toLowerCase(java.util.Locale.ROOT);
+        if (value.contains("speed") || value.contains("swift")) return 0xFF7CAFC6;
+        if (value.contains("slowness")) return 0xFF5A6C81;
+        if (value.contains("haste")) return 0xFFD9C043;
+        if (value.contains("mining")) return 0xFF4A4217;
+        if (value.contains("strength")) return 0xFF932423;
+        if (value.contains("instant health") || value.equals("health")) return 0xFFF82423;
+        if (value.contains("instant damage")) return 0xFF430A09;
+        if (value.contains("jump")) return 0xFF22FF4C;
+        if (value.contains("nausea")) return 0xFF551D4A;
+        if (value.contains("regeneration")) return 0xFFCD5CAB;
+        if (value.contains("resistance")) return 0xFF99453A;
+        if (value.contains("fire resistance")) return 0xFFE49A3A;
+        if (value.contains("water breathing")) return 0xFF2E5299;
+        if (value.contains("invisibility")) return 0xFF7F8392;
+        if (value.contains("night vision")) return 0xFFC2FF66;
+        if (value.contains("hunger")) return 0xFF587653;
+        if (value.contains("weakness")) return 0xFF484D48;
+        if (value.contains("poison")) return 0xFF4E9331;
+        if (value.contains("wither")) return 0xFF352A27;
+        if (value.contains("health boost")) return 0xFFF87D23;
+        if (value.contains("absorption")) return 0xFF2552A5;
+        if (value.contains("saturation")) return 0xFFF82423;
+        return 0xFF9AA9FF;
     }
 
     /** Returns the number of tracked effects. */

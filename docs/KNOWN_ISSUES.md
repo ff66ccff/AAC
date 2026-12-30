@@ -66,7 +66,7 @@
 
 - 新增 `RenderFacts`/`RenderRequest`/`EspTarget`/`HudSource` 元数据与 `WorldMarkers` 共享世界绘制路径；Vanilla 与 CB 现共用深度/limit/颜色/淡出/tracer 逻辑。
 - 已接入：Item/Storage 的 stack count/name 与容器打开判定、BedPlates 距离/缩放/透明度/描边、BlockESP 方块列表（含 block state）、Projectiles fireball/命名 trident 过滤、Tracers/PlayerESP 玩家过滤与 health ratio、Nametags 血量/护甲/物品/边框/描边、Hitbox 深度/填充、2D overlay 可选 LOS/可见性读取；Vanilla 自玩家仅在 FreeCam/Rearview 分离相机时显示，CB 未知血量/护甲值不编造。
-- 已继续接入 HUD anchors（保留 HUD 编辑器保存位置优先）、指南针条/刻度/目标标记、TargetIndicator 小数与方向格式化、Armor 耐久着色（12zx 增量 3）。仍待配合渲染实现或数据的参数：Potion ICON 配色、部分 Cape/Chams 描边填充/FreeCam 附加项、背包移动模式、AutoClicker/RightClicker 上下文过滤、附魔扫描等。详见后续 HANDOFF/人工进世界清单。
+- 已继续接入 HUD anchors（保留 HUD 编辑器保存位置优先）、指南针条/刻度/目标标记、TargetIndicator 小数与方向格式化、Armor 耐久着色（12zx 增量 3）。PotionStatus 现支持 ICON 模式（颜色色块+文字）、POTION/RAINBOW/STATIC 配色（Potion 液体色来自 `Potion.getLiquidColor`，未知效果按名称回退）。仍待配合渲染实现或数据的参数：部分 Cape/Chams 描边填充/FreeCam 附加项、背包移动模式、AutoClicker/RightClicker 上下文过滤、附魔扫描等。详见后续 HANDOFF/人工进世界清单。
 
 ## 模块参数扩充后的接线范围（2026-12-30）
 

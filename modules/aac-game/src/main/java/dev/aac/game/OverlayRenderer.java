@@ -1720,7 +1720,12 @@ final class OverlayRenderer implements ClickGuiView.Host {
             potionLines = potions.lines(true);
         }
         int potionColor = potionModule == null ? C_TEXT : potionModule.color();
-        if (potionModule != null && "RAINBOW".equals(potionModule.colorMode())) {
+        boolean potionRainbow = potionModule != null && "RAINBOW".equals(potionModule.colorMode());
+        boolean potionPerEffect = potionModule != null && "POTION".equals(potionModule.colorMode());
+        List<Integer> potionLineColors = potionPerEffect
+                ? potions.lineColors(potionModule.showDuration(), potionModule.showAmbient())
+                : Collections.<Integer>emptyList();
+        if (potionRainbow) {
             potionColor = rainbowColor(System.currentTimeMillis(), 1);
         }
         float potionSize = hudTextSize(potionModule == null ? 10 : potionModule.fontSize(), 10,
@@ -1728,20 +1733,34 @@ final class OverlayRenderer implements ClickGuiView.Host {
         int potionLineH = hudLineHeight(potionSize);
         boolean potionBackground = potionModule == null || potionModule.showBackground();
         boolean potionShadow = potionModule == null || potionModule.showShadow();
+        boolean potionIcons = potionModule != null && "ICON".equals(potionModule.iconMode());
         int potionOffsetX = potionModule == null ? 0 : potionModule.offsetX();
         int potionOffsetY = potionModule == null ? 0 : potionModule.offsetY();
         int potMaxW = 0;
         for (int i = 0; i < potionLines.size(); i++) {
-            potMaxW = Math.max(potMaxW, Math.round(textWidthF(potionLines.get(i), potionSize, false)) + 8);
+            potMaxW = Math.max(potMaxW, Math.round(textWidthF(potionLines.get(i), potionSize, false))
+                    + (potionIcons ? 19 : 8));
         }
         int[] pp = position(HudEditorState.POTIONS, w, h, Math.max(potMaxW, 40), Math.max(potionLineH, potionLines.size() * potionLineH), 4, 36, potionOffsetX, potionOffsetY);
         if (editor) widgetOutline(true, HudEditorState.POTIONS, pp[0], pp[1], Math.max(potMaxW, 40), Math.max(potionLineH, potionLines.size() * potionLineH));
         float py = pp[1];
-        for (String line : potionLines) {
-            int lw = Math.round(textWidthF(line, potionSize, false));
+        for (int i = 0; i < potionLines.size(); i++) {
+            String line = potionLines.get(i);
+            int lineColor = potionColor;
+            if (potionRainbow) {
+                lineColor = rainbowColor(System.currentTimeMillis(), i);
+            } else if (potionPerEffect && i < potionLineColors.size()) {
+                lineColor = potionLineColors.get(i).intValue();
+            }
+            int lw = Math.round(textWidthF(line, potionSize, false)) + (potionIcons ? 11 : 0);
             if (potionBackground) rect(pp[0], py, lw + 8, potionLineH, C_BG_DIM);
-            rect(pp[0], py, 2, potionLineH, C_ACCENT_DIM);
-            text(line, pp[0] + 4, py + 2, potionSize, false, potionColor, potionShadow);
+            rect(pp[0], py, 2, potionLineH, lineColor | 0xFF000000);
+            float lineTextX = pp[0] + 4;
+            if (potionIcons) {
+                rect(lineTextX, py + Math.max(1, (potionLineH - 8) / 2), 7, 7, lineColor | 0xFF000000);
+                lineTextX += 11;
+            }
+            text(line, lineTextX, py + 2, potionSize, false, lineColor, potionShadow);
             py += potionLineH;
         }
         // Armor status.

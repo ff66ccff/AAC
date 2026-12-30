@@ -52,4 +52,21 @@ class PotionStatusModelTest {
         assertEquals(0, model.count());
         assertEquals(0, model.lines(true).size());
     }
+
+    @Test
+    void suppliesOneColorPerLineAndFallsBackToKnownPotionColors() {
+        PotionStatusModel model = new PotionStatusModel();
+        model.set(new PotionStatusModel.Effect("Strength", 0, 100, false, 0xFF112233));
+        model.set(new PotionStatusModel.Effect("Speed", 0, 100, false));
+        model.set(new PotionStatusModel.Effect("Ambient", 0, 100, true, 0xFF445566));
+        model.setMaxEffects(10);
+
+        assertEquals(2, model.lines(true, false).size());
+        java.util.List<Integer> visible = model.lineColors(true, false);
+        assertEquals(2, visible.size());
+        assertEquals(0xFF7CAFC6, visible.get(0).intValue());
+        assertEquals(0xFF112233, visible.get(1).intValue());
+        java.util.List<Integer> all = model.lineColors(true, true);
+        assertEquals(0xFF445566, all.get(0).intValue());
+    }
 }
