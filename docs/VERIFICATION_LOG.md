@@ -422,3 +422,15 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 
 - 使用 `tools/run_cb_1889.py --seconds 0` 启动离线进程后以 `AacInjector.exe --inject <pid>` 注入：exit 0、结果 `OK`；`~/.aac/logs/agent.log` 记录 `detected environment: CHEATBREAKER (java 25)`、native agent installed、patched CB 渲染/网络类。
 - 该离线脚本进程在启动阶段出现既有 `SocketTimeoutException`/`NullPointerException` 且统计行 `started=false mc=null`，**不能作为进世界验收**；官方 CB 启动器 + 原生注入进世界回归仍按 [人工验收清单](MANUAL_IN_WORLD_CHECKLIST_2026_12_30.md) 待做。
+
+
+## 2026-12-30 合并验证：native 稳定性、ClickGUI 溢出修复、渲染快照/过滤器
+
+| 提交 | 内容 | 验证 |
+| --- | --- | --- |
+| `a72ed1d` | 合并 t-797：native launcher 超时缓冲/目标退出检测、`result=OK/FAIL` 终止标记与线程句柄清理；Injector UI 空闲 1.5s 重绘、焦点状态与错误处理 | `python tools/native_inject.py --package` 成功；`--list-out` 空/单客户端 exit 0；`--inject` 模拟进程 exit 0 且结果 `OK`；`check_all.py` PASS |
+| `49f6f3e` | 合并 t-798：ClickGUI 滚动/切换分类和模块使用 long 索引防溢出、`visibleSettingsWindow` 防整数溢出、页范围指示 `start-end / count` 与极端 delta 测试 | Gradle 全模块测试 + shadowJar PASS；`check_all.py` PASS |
+| `585e6fa` | 合并 t-796 增量 1-2：RenderFacts/RenderRequest/WorldMarkers，EspTarget/HudSource 扩展，共享 Vanilla/CB 世界 pass，Item/Storage/Projectile/Bed/BlockESP/Tracers/Nametags/Hitboxes 参数接线与对应测试 | Gradle 全模块测试 + shadowJar PASS；`verify_cb_mapping.py` PASS（186 行 / 58 类 / 128 成员）；`check_all.py` PASS；`dist/AacInjector/` 重打包（`aac-agent.jar` 2,820,511 bytes） |
+| `1a2dab8` | 文档记录已接线/仍 accessor-only 参数范围 | `check_all.py` PASS |
+
+说明：以上验证均为离线单测、映射校验、文档/静态检查与模拟进程 CLI 冒烟；真实官方启动器与进世界画面/操作/联机时序仍按 [人工验收清单](MANUAL_IN_WORLD_CHECKLIST_2026_12_30.md) 待人工完成。
