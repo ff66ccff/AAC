@@ -5,6 +5,12 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 接入 CB chest_stealer 路径
+
+- **问题**：`CbBridge` 未接入 `chest_stealer`，CB 上打开箱子时不会自动拿取物品。
+- **修复**：tick 中新增 `applyChestStealer()`：通过结构扫描找到 `GuiChest`/容器 screen 持有的 Container，读取 container 的 slots 列表与 Slot 的 `getStack` 方法，按 Slot 引用是否为玩家 inventory 区分箱子槽位与玩家槽位；按 `ChestStealerModule.nextSlot` 选择目标并用 `mWindowClick` 执行 shift-click（mode 1）。新增 `screenContainer`、`containerSlots`、`slotStackMethod`、`slotReferences` 辅助。
+- **测试**：新增 `CbBridgeChestStealerTest`，验证只对箱子槽位执行 shift-click、windowId 与槽位号正确；全模块测试与 `check_all.py` 通过；重新打包 `dist/AacInjector/`。
+
 ## 2026-12-30 合入 Astra ClickGUI 视觉精修（t-809）
 
 - **来源**：Astra `t-809` 在隔离副本中对当前 Vape 风格 `ClickGuiView` 做的视觉精修（24 轮完成）。

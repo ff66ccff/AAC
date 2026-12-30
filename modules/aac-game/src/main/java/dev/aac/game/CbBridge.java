@@ -33,6 +33,7 @@ import dev.aac.core.modules.BridgeAssistModule;
 import dev.aac.core.modules.ChamsModule;
 import dev.aac.core.modules.ChatFilterModule;
 import dev.aac.core.modules.ChatSpammerModule;
+import dev.aac.core.modules.ChestStealerModule;
 import dev.aac.core.modules.FakeLagModule;
 import dev.aac.core.modules.FastBreakModule;
 import dev.aac.core.modules.FastPlaceModule;
@@ -149,6 +150,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private Constructor<?> ctChatText;
     private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
     private Field fHitResult, fHitKind, fBlockHit, fSideHit, fPlayers, fActiveEffects;
+    private Class<?> stackClass;
     private Method mHitPos, mStateAt, mBlock, mMaterial, mToolOptional, mSpeed, mHarvest;
     private Method mSpectator, mTeammate, mVisible;
     private Method mItemId, mFoodStats, mFoodLevel, mEffects, mEffectId;
@@ -465,6 +467,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         }
         fireballType = classFor(n.entityFireballClass);
         Class<?> stack = classFor(n.itemStackClass);
+        stackClass = stack;
         bindInventory(player, stack);
         bindMining(stack);
         Class<?> living = classFor(n.livingBaseClass);
@@ -796,6 +799,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             applyInventoryManagement();
         } catch (Throwable t) {
             warnOnce("inventory management", t);
+        }
+        try {
+            applyChestStealer();
+        } catch (Throwable t) {
+            warnOnce("chest stealer", t);
         }
         if (inWorld()) {
             try {
@@ -2104,6 +2112,102 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             case 400: return 4.8;
             default: return 0.0;
         }
+    }
+
+    private void applyChestStealer() throws ReflectiveOperationException {
+        ChestStealerModule chest = enabled("chest_stealer", ChestStealerModule.class);
+        if (chest == null || !inWorld()) return;
+        Object self = player();
+        Object screen = mcField(fScreen);
+        if (self == null || screen == null || stackClass == null) return;
+        if (fInventory == null || fController == null || fWindowId == null
+                || fPlayerContainer == null || mWindowClick == null) return;
+        Object container = screenContainer(screen);
+        if (container == null || container == fPlayerContainer.get(self)) return;
+        Object controller = fController.get(minecraft);
+        Object inventory = fInventory.get(self);
+        if (controller == null || inventory == null) return;
+        List<?> slots = containerSlots(container);
+        if (slots == null || slots.isEmpty()) return;
+        Method getStack = slotStackMethod(slots.get(0).getClass());
+        if (getStack == null) return;
+        int windowId = fWindowId.getInt(container);
+        int[] values = new int[slots.size()];
+        for (int i = 0; i < slots.size(); i++) {
+            Object slot = slots.get(i);
+            if (slot == null || slotReferences(slot, inventory)) continue;
+            Object stack = getStack.invoke(slot);
+            if (stack == null || (fStackSize != null && fStackSize.getInt(stack) <= 0)) continue;
+            int id = itemId(stack);
+            String name = itemName(stack, id);
+            if (!matchesFilter(name, chest.itemFilter())) continue;
+            String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
+            values[i] = lower.contains("diamond") || lower.contains("iron_") || lower.contains("gold_")
+                    || lower.contains("golden_apple") || lower.contains("ender_pearl")
+                    || lower.contains("emerald") || lower.contains("potion") ? 10 : 1;
+        }
+        int slot = chest.nextSlot(values, 0, this);
+        if (slot < 0 || slot >= slots.size() || values[slot] <= 0) return;
+        mWindowClick.invoke(controller, windowId, slot, 0, 1, self);
+    }
+
+    private Object screenContainer(Object screen) {
+        if (screen == null || fOpenContainer == null) return null;
+        Class<?> containerType = fOpenContainer.getType();
+        for (Field f : allFields(screen.getClass())) {
+            if (Modifier.isStatic(f.getModifiers()) || !containerType.isAssignableFrom(f.getType())) continue;
+            try {
+                f.setAccessible(true);
+                Object value = f.get(screen);
+                if (value != null) return value;
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private List<?> containerSlots(Object container) {
+        if (container == null || stackClass == null) return null;
+        for (Field f : allFields(container.getClass())) {
+            if (Modifier.isStatic(f.getModifiers()) || !java.util.List.class.isAssignableFrom(f.getType())) continue;
+            try {
+                f.setAccessible(true);
+                Object list = f.get(container);
+                if (!(list instanceof List) || ((List<?>) list).isEmpty()) continue;
+                Object first = ((List<?>) list).get(0);
+                if (first != null && slotStackMethod(first.getClass()) != null) return (List<?>) list;
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private Method slotStackMethod(Class<?> slotClass) {
+        if (slotClass == null || stackClass == null) return null;
+        for (Class<?> c = slotClass; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                for (Method m : c.getDeclaredMethods()) {
+                    if (m.getParameterTypes().length == 0 && m.getReturnType() == stackClass) {
+                        m.setAccessible(true);
+                        return m;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static boolean slotReferences(Object slot, Object inventory) {
+        for (Field f : allFields(slot.getClass())) {
+            if (Modifier.isStatic(f.getModifiers())) continue;
+            try {
+                f.setAccessible(true);
+                if (f.get(slot) == inventory) return true;
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
     }
 
     private void applyInventoryManagement() {
