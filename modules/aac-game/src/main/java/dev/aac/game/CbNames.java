@@ -187,6 +187,8 @@ final class CbNames {
     final String fieldLeftClickCounter;
     final String fieldRightClickDelayTimer;
     final String fieldBlockHitDelay;
+    final String fieldTimer;
+    final String fieldTimerSpeed;
 
     // Chat display support (mapping rows IChatComponent, ChatComponentText and addChatMessage).
     static final String CHAT_COMPONENT_2026_11_0 = "IllIlIlIlllIIllllllIlllII";
@@ -367,6 +369,8 @@ final class CbNames {
         this.fieldLeftClickCounter = v[167];
         this.fieldRightClickDelayTimer = v[168];
         this.fieldBlockHitDelay = v[169];
+        this.fieldTimer = v[170];
+        this.fieldTimerSpeed = v[171];
     }
 
     static CbNames forMinecraftClass(String className) {
@@ -565,6 +569,8 @@ final class CbNames {
             "IlIIIIIllIlIIlIIIlIlllIlI", // fieldLeftClickCounter
             "IllIIlIIIIIlllIIlllllIlll", // fieldRightClickDelayTimer
             "IlIIllIIIIlIlIllIlIIlIlll", // fieldBlockHitDelay
+            "IlIIlIIIllIIIlIllIIllIIlI", // fieldTimer
+            "IllllIIlIIIlllllIIIlIlIlI", // fieldTimerSpeed
     });
 
     /** CheatBreaker 1.8.9 build 2026.12.3. */
@@ -739,5 +745,7 @@ final class CbNames {
             "IlIlIIllllllIIlIlIllllIII", // fieldLeftClickCounter
             "IlIlllIIIlIlIllIIllllIIlI", // fieldRightClickDelayTimer
             "IlIIIIIIIIllllllIIlIllIll", // fieldBlockHitDelay
+            "IlIIllIlllIIllIllIIIIlIll", // fieldTimer
+            "IlIllIIlIIIlIIIIIIIIllllI", // fieldTimerSpeed
     });
 }

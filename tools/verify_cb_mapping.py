@@ -224,6 +224,8 @@ ROLE_FIELD = {
     "leftClickCounter": "fieldLeftClickCounter",
     "rightClickDelayTimer": "fieldRightClickDelayTimer",
     "blockHitDelay": "fieldBlockHitDelay",
+    "timer": "fieldTimer",
+    "timerSpeed": "fieldTimerSpeed",
 }
 
 

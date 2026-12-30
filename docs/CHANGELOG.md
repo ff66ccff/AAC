@@ -5,6 +5,12 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 接入 CB timer 模块路径
+
+- **问题**：`CbBridge` 未映射/绑定 `Minecraft.timer` 与 `Timer.timerSpeed`，`timer` 模块在 CB 上无任何效果。
+- **修复**：新增 CB 映射 `Timer` 类（旧 `IlllIlIIllIIlIIlIIlIIIlIl` / 新 `IlllIlIlllllllIIlIIlIlIIl`）、`Minecraft.timer` 字段与 `Timer.timerSpeed` 字段；`CbBridge` 绑定字段，在 `applyWorldTweaks()` 中按 `TimerModule` 的启用状态与 `speedMultiplier()` 写入速度倍率，关闭时恢复 1.0。
+- **测试**：新增 `CbBridgeTimerTest`，覆盖 STATIC 2.0 生效与关闭恢复 1.0；`verify_cb_mapping.py` 198 行（61 类 / 137 成员）通过；全模块测试与 `check_all.py` 通过；重新打包 `dist/AacInjector/`。
+
 ## 2026-12-30 修复 CB anti_debuff HUD 过滤缺失
 
 - **问题**：默认档案启用 `anti_debuff` 与 `potion_status`，但 `CbBridge.fillPotions()` 未应用 `AntiDebuffModule` 的 HIDE 过滤，CB 上负面药水仍显示在 HUD。

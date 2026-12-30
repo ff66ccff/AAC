@@ -494,6 +494,16 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 CB timer 模块路径接入
+
+| 项 | 结果 |
+| --- | --- |
+| 根因 | `CbBridge` 未映射 `Minecraft.timer` / `Timer.timerSpeed`，`timer` 模块在 CB 上无效果 |
+| 映射 | 新增 `Timer` 类、`timer` 字段（旧 `IlIIlIIIllIIIlIllIIllIIlI` / 新 `IlIIllIlllIIllIllIIIIlIll`）、`timerSpeed` 字段（旧 `IllllIIlIIIlllllIIIlIlIlI` / 新 `IlIllIIlIIIlIIIIIIIIllllI`，F） |
+| 实现 | `CbBridge` 绑定 `fTimer` / `fTimerSpeed`，在 `applyWorldTweaks()` 按 `TimerModule.speedMultiplier(this)` 写入速度，关闭恢复 1.0 |
+| 测试 | 新增 `CbBridgeTimerTest`；全模块 Gradle 测试 PASS；`verify_cb_mapping.py` PASS（198 行 / 61 类 / 137 成员）；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 官方 CB 进世界验证 timer 倍率与关闭恢复；其他缺失模块路径仍待继续接入 |
+
 ## 2026-12-30 CB anti_debuff HUD 过滤修复
 
 | 项 | 结果 |

@@ -194,3 +194,6 @@ isHittingBlock	field	IllIIIlIIlIlIIIIIlIIIIllI	IlIIIllIlIlIlllIlIlIIllII	Z	IlIll
 leftClickCounter	field	IlIIIlIlIllIllIllIIllIlIl	IlIIIIIllIlIIlIIIlIlllIlI	I	IllllIIIIIlIllllIIIlIlIll	IlIlIIllllllIIlIlIllllIII	I	confirmed	Minecraft leftClickCounter int field (runTick reset 10000/0)
 rightClickDelayTimer	field	IlIIIlIlIllIllIllIIllIlIl	IllIIlIIIIIlllIIlllllIlll	I	IllllIIIIIlIllllIIIlIlIll	IlIlllIIIlIlIllIIllllIIlI	I	confirmed	Minecraft rightClickDelayTimer int field (decremented per tick; set 4 on use)
 blockHitDelay	field	IllIIIlIIlIlIIIIIlIIIIllI	IlIIllIIIIlIlIllIlIIlIlll	I	IlIlllIIllllIIllIlllIIIll	IlIIIIIIIIllllllIIlIllIll	I	confirmed	PlayerControllerMP blockHitDelay int field (decremented in onPlayerDamageBlock)
+Timer	class		IlllIlIIllIIlIIlIIlIIIlIl			IlllIlIlllllllIIlIIlIlIIl		confirmed	Minecraft util Timer class (nanoTime/updateTimer)
+timer	field	IlIIIlIlIllIllIllIIllIlIl	IlIIlIIIllIIIlIllIIllIIlI	LIlllIlIIllIIlIIlIIlIIIlIl;	IllllIIIIIlIllllIIIlIlIll	IlIIllIlllIIllIllIIIIlIll	LIlllIlIlllllllIIlIIlIlIIl;	confirmed	Minecraft timer field (Timer instance)
+timerSpeed	field	IlllIlIIllIIlIIlIIlIIIlIl	IllllIIlIIIlllllIIIlIlIlI	F	IlllIlIlllllllIIlIIlIlIIl	IlIllIIlIIIlIIIIIIIIllllI	F	confirmed	Timer.timerSpeed float (initialized 1.0f)

@@ -62,6 +62,7 @@ import dev.aac.core.modules.StrafeModule;
 import dev.aac.core.modules.ThrowDebuffModule;
 import dev.aac.core.modules.ThrowPotModule;
 import dev.aac.core.modules.TimeChangerModule;
+import dev.aac.core.modules.TimerModule;
 import dev.aac.core.modules.TrajectoriesModule;
 import dev.aac.core.modules.TriggerBotModule;
 import dev.aac.core.modules.VelocityModule;
@@ -135,6 +136,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private Field fArmor, fTag, fCursor, fController, fOpenContainer, fPlayerContainer, fWindowId;
     private Field fIsHittingBlock;
     private Field fLeftClickCounter, fRightClickDelayTimer, fBlockHitDelay;
+    private Field fTimer, fTimerSpeed;
     private Class<?> blockItemClass;
     private int previousUseDelay, previousMineDelay;
     private long lastRightClickTick;
@@ -264,6 +266,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         if (fSettings != null) fGammaSetting = field(fSettings.getType(), n.fieldGammaSetting);
         fLeftClickCounter = field(mcClass, n.fieldLeftClickCounter);
         fRightClickDelayTimer = field(mcClass, n.fieldRightClickDelayTimer);
+        fTimer = field(mcClass, n.fieldTimer);
+        if (fTimer != null) fTimerSpeed = field(fTimer.getType(), n.fieldTimerSpeed);
         mClickMouse = method(mcClass, n.methodClickMouse);
         mRightClickMouse = method(mcClass, n.methodRightClickMouse);
         targetBinding = null;
@@ -1283,6 +1287,20 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     }
 
     private void applyWorldTweaks() {
+        AacModule tm = RootState.get().modules().get("timer");
+        if (tm instanceof TimerModule && fTimer != null && fTimerSpeed != null) {
+            try {
+                Object timerObj = fTimer.get(minecraft);
+                if (timerObj != null) {
+                    TimerModule timer = (TimerModule) tm;
+                    float mult = timer.isEnabled() ? timer.speedMultiplier(this) : 1.0f;
+                    if (mult <= 0f) mult = 1.0f;
+                    fTimerSpeed.setFloat(timerObj, mult);
+                }
+            } catch (Throwable t) {
+                warnOnce("timer speed", t);
+            }
+        }
         Object world = mcField(fWorld);
         if (world == null) return;
         TimeChangerModule time = enabled("time_changer", TimeChangerModule.class);
