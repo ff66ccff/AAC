@@ -1199,6 +1199,17 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         }
     }
 
+    private void applySilentAutoBlock(Object target, double distance) {
+        try {
+            AutoBlockModule ab = enabled("auto_block", AutoBlockModule.class);
+            if (ab == null || target == null) return;
+            if (ab.isPlayersOnly()
+                    && (entityPlayerType == null || !entityPlayerType.isInstance(target))) return;
+            if (ab.shouldBlock(heldSword(), distance, useKeyDown(), this)) rightClick();
+        } catch (Throwable ignored) {
+        }
+    }
+
     private boolean usingItemSafe() {
         try {
             return usingItem();
@@ -2005,6 +2016,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         Object target = entities.get(index);
         if (mAttackEntity == null) return;
         try {
+            double dx = best.x - ex, dy = best.y - ey, dz = best.z - ez;
+            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (!aura.shouldAttack(best.name, best.x, best.y, best.z, best.health, best.player,
                     ex, ey, ez, yaw(), pitch(), this)) return;
             Object controller = fController == null ? null : fController.get(minecraft);

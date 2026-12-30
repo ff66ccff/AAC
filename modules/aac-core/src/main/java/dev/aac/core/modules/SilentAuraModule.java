@@ -61,17 +61,12 @@ public final class SilentAuraModule extends AacModule {
         }
     }
 
-    /** Returns whether to attack the candidate now. Only an approval starts the cooldown. */
-    public boolean shouldAttack(String name, double x, double y, double z, double health,
-                                boolean isPlayer, double eyeX, double eyeY, double eyeZ,
-                                float yaw, float pitch, GameApi game) {
+    /** Returns whether the target passes the cheap filters before view selection. */
+    public boolean isTargetEligible(boolean isPlayer, double health, GameApi game) {
         if (!isEnabled() || game == null || !game.inWorld()) {
             return false;
         }
         if (playersOnly.asBool() && !isPlayer) {
-            return false;
-        }
-        if (onlyWhileClicking.asBool() && !game.attackKeyDown()) {
             return false;
         }
         if (!Double.isFinite(health)) {
@@ -79,7 +74,50 @@ public final class SilentAuraModule extends AacModule {
         }
         double lowHealth = Math.min(minHealth.asNumber(), maxHealth.asNumber());
         double highHealth = Math.max(minHealth.asNumber(), maxHealth.asNumber());
-        if (health < lowHealth || health > highHealth) {
+        return health >= lowHealth && health <= highHealth;
+    }
+
+    /**
+     * Returns a randomized, sensitivity-quantized aim step towards the target. The step is
+     * bounded per attack and jitters the aim point slightly so consecutive rotations do not
+     * snap to an exact center coordinate.
+     */
+    public float[] aimRotation(double x, double y, double z, double eyeX, double eyeY,
+                               double eyeZ, float yaw, float pitch, GameApi game) {
+        double dx = x - eyeX;
+        double dy = y + 
+                dev.aac.core.human.Jitter.gaussianJitter(rng, 0.20, 0.45) - eyeY;
+        double dz = z - eyeZ;
+        dx += dev.aac.core.human.Jitter.gaussianJitter(rng, 0.04, 0.12);
+        dz += dev.aac.core.human.Jitter.gaussianJitter(rng, 0.04, 0.12);
+        double horizontal = Math.sqrt(dx * dx + dz * dz);
+        double aimYaw = dev.aac.core.human.Jitter.wrapDegrees(
+                Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+        double aimPitch = dev.aac.core.human.Jitter.clamp(
+                -Math.toDegrees(Math.atan2(dy, horizontal)), -90.0, 90.0);
+        double yawDelta = dev.aac.core.human.Jitter.wrapAngleDifference(yaw, aimYaw);
+        double pitchDelta = aimPitch - pitch;
+        double maxStep = rng.range(7.0, 16.0);
+        double fraction = rng.range(0.45, 0.80);
+        double yawMove = dev.aac.core.human.Jitter.clamp(yawDelta * fraction, -maxStep, maxStep);
+        double pitchMove = dev.aac.core.human.Jitter.clamp(pitchDelta * fraction, -maxStep, maxStep);
+        double jitterYaw = dev.aac.core.human.Jitter.gaussianJitter(rng, 0.20, 0.55);
+        double jitterPitch = dev.aac.core.human.Jitter.gaussianJitter(rng, 0.15, 0.40);
+        float nextYaw = (float) dev.aac.core.human.Jitter.wrapDegrees(yaw + yawMove + jitterYaw);
+        float nextPitch = (float) dev.aac.core.human.Jitter.clamp(
+                pitch + pitchMove + jitterPitch, -90.0, 90.0);
+        return dev.aac.core.human.RotationUtil.fixSensitivity(
+                nextYaw, nextPitch, yaw, pitch, game.mouseSensitivity());
+    }
+
+    /** Returns whether to attack the candidate now. Only an approval starts the cooldown. */
+    public boolean shouldAttack(String name, double x, double y, double z, double health,
+                                boolean isPlayer, double eyeX, double eyeY, double eyeZ,
+                                float yaw, float pitch, GameApi game) {
+        if (!isTargetEligible(isPlayer, health, game)) {
+            return false;
+        }
+        if (onlyWhileClicking.asBool() && !game.attackKeyDown()) {
             return false;
         }
 
@@ -108,13 +146,10 @@ public final class SilentAuraModule extends AacModule {
         lastAttackTick = tick;
         hasAttacked = true;
         if (rotation.asMode() == 1) {
-            double horizontal = Math.sqrt(dx * dx + dz * dz);
-            float aimYaw = (float) dev.aac.core.human.Jitter.wrapDegrees(
-                    Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
-            float aimPitch = (float) dev.aac.core.human.Jitter.clamp(
-                    -Math.toDegrees(Math.atan2(dy, horizontal)), -90.0, 90.0);
-            game.setYaw(dev.aac.core.human.RotationUtil.fixYaw(aimYaw, game.yaw(), game.mouseSensitivity()));
-            game.setPitch(dev.aac.core.human.RotationUtil.fixPitch(aimPitch, game.pitch(), game.mouseSensitivity()));
+            float[] step = aimRotation(target.x, target.y, target.z, eyeX, eyeY, eyeZ,
+                    game.yaw(), game.pitch(), game);
+            game.setYaw(step[0]);
+            game.setPitch(step[1]);
         }
         if (swing.asBool()) {
             game.swing();

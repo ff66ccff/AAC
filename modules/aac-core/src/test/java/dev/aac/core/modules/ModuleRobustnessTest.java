@@ -57,7 +57,7 @@ class ModuleRobustnessTest {
         FakeGame game = new FakeGame();
         assertTrue(module.shouldAttack("Alex", -1, 0, -1, 20.0, true,
                 0, 0, 0, 0, 0, game));
-        assertEquals(135.0f, game.yaw, 1.0e-4f);
+        assertTrue(game.yaw > 0.0f && game.yaw <= 18.0f);
         assertTrue(game.yaw >= -180.0f && game.yaw <= 180.0f);
     }
 

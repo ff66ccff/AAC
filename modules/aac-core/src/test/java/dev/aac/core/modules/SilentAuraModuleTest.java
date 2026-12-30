@@ -128,6 +128,57 @@ class SilentAuraModuleTest {
     }
 
     @Test
+    void targetEligibilityFiltersPlayersHealthAndWorld() {
+        assertTrue(module.isTargetEligible(true, 20.0, game));
+        assertFalse(module.isTargetEligible(false, 20.0, game));
+        module.setting("min_health").setNumber(5.0);
+        module.setting("max_health").setNumber(15.0);
+        assertFalse(module.isTargetEligible(true, 4.9, game));
+        assertTrue(module.isTargetEligible(true, 10.0, game));
+        assertFalse(module.isTargetEligible(true, 15.1, game));
+        assertFalse(module.isTargetEligible(true, Double.NaN, game));
+        game.inWorld = false;
+        assertFalse(module.isTargetEligible(true, 10.0, game));
+    }
+
+    @Test
+    void visibleRotationUsesBoundedRandomStepAndSensitivityGrid() {
+        module.setting("rotation").setMode("VISIBLE");
+        module.setting("fov").setNumber(360.0);
+        module.setting("delay").setNumber(0.0);
+        module.setRngForTests(new Rng(17L));
+        FakeGame first = new FakeGame();
+        first.mouseSensitivity = 0.5f;
+        assertTrue(module.shouldAttack("Alex", 3, 0, 0, 20.0, true,
+                0, 0, 0, 0, 0, first));
+        assertTrue(first.yaw < 0.0f && first.yaw >= -18.0f);
+        assertTrue(first.pitch >= -10.0f && first.pitch <= 10.0f);
+
+        module.setRngForTests(new Rng(17L));
+        FakeGame second = new FakeGame();
+        second.mouseSensitivity = 0.5f;
+        assertTrue(module.shouldAttack("Alex", 3, 0, 0, 20.0, true,
+                0, 0, 0, 0, 0, second));
+        assertEquals(first.yaw, second.yaw, 0.0f);
+        assertEquals(first.pitch, second.pitch, 0.0f);
+
+        module.setRngForTests(new Rng(17L));
+        float[] direct = module.aimRotation(3, 0, 0, 0, 0, 0, 0, 0, first);
+        assertEquals(first.yaw, direct[0], 1.0e-5f);
+        assertEquals(first.pitch, direct[1], 1.0e-5f);
+    }
+
+    @Test
+    void swingSettingRunsBeforeBridgeAttackAndStaysOffWhenDisabled() {
+        assertTrue(attackAhead());
+        assertEquals(0, game.swingCalls);
+        module.onWorldLeave(game);
+        module.setting("swing").setBool(true);
+        assertTrue(attackAhead());
+        assertEquals(1, game.swingCalls);
+    }
+
+    @Test
     void disablingAndLeavingWorldEachClearCooldown() {
         assertTrue(attackAhead());
         module.setEnabled(false);

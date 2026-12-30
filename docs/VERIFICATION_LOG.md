@@ -494,6 +494,14 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 RavenXD SilentAura 目标过滤随机步进与自动格挡
+
+| 项 | 结果 |
+| --- | --- |
+| 实现 | `SilentAuraModule.isTargetEligible` 预过滤；`aimRotation` 随机步进+抖动+灵敏度量化；Vanilla/CB 选中目标后 AutoBlock 联动；swing 先于 attack，移除重复挥臂 |
+| 测试 | `SilentAuraModuleTest` 新增目标资格、随机步进确定性/量化、swing；`CombatSettingsExpansionTest`/`ModuleRobustnessTest` 更新有界步进断言；新增 `SilentAuraBridgeTest`；全模块 Gradle PASS；`verify_cb_mapping.py` PASS（220 行 / 69 类 / 151 成员）；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 四端进世界验证 VISIBLE 步进手感、静默攻击服务端接受率、AutoBlock 联动；Interact/Swap/Dual 自动格挡模式与显式服务端旋转包仍待后续 |
+
 ## 2026-12-30 RavenXD NoSlow NCP/INTERACT 与 slow_amount 写入
 
 | 项 | 结果 |

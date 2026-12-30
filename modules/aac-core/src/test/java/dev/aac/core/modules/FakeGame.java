@@ -30,6 +30,8 @@ final class FakeGame implements GameApi {
     boolean autoTick = true;
     int sprintSetCalls;
     int leftClicks;
+    int swingCalls;
+    float mouseSensitivity = -1f;
     int rightClicks;
     final List<Long> clickTimes = new ArrayList<Long>();
     final List<String> chat = new ArrayList<String>();
@@ -78,6 +80,8 @@ final class FakeGame implements GameApi {
         }
     }
     @Override public void rightClick() { rightClicks++; }
+    @Override public void swing() { swingCalls++; }
+    @Override public float mouseSensitivity() { return mouseSensitivity; }
     @Override public int fps() { return fps; }
     @Override public long tickCount() { return ticks; }
     @Override public void chat(String text) { chat.add(text); }

@@ -5,6 +5,14 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 吸收 RavenXD SilentAura 目标过滤随机步进与自动格挡
+
+- **目标过滤**：`SilentAuraModule.isTargetEligible` 统一检查启用/世界/playersOnly/血量上下限；Vanilla/CB 在 `SilentAuraModel.pick` 前预过滤候选，避免最近但不合格目标阻断其他可攻击目标。
+- **随机旋转步进**：新增 `SilentAuraModule.aimRotation`，在目标点加入高斯抖动（水平 ±0.12、竖直 ±0.45），每次攻击按随机最大步长 7–16° 与 0.45–0.80 比例移动，再叠加小幅 yaw/pitch 抖动并经过鼠标灵敏度网格量化；VISIBLE 模式使用该步进而非瞬间吸附。
+- **自动格挡**：Vanilla/CB `applySilentAura` 命中后以选中目标距离调用 `AutoBlockModule.shouldBlock`，满足条件时执行 `rightClick()`（保持自动格挡模块门控/概率/延迟）。
+- **发包时序**：保留模块 `swing` 设置先于 bridge `mAttackEntity` 执行，移除 Vanilla 攻击后无条件重复 `mSwingItem`，避免双挥臂包。
+- **测试**：更新旧 VISIBLE 断言为有界随机步进；新增 `isTargetEligible`、`aimRotation` 有界/确定性/灵敏度量化、`swing` 触发用例及 `SilentAuraBridgeTest`（Vanilla/CB 自动格挡联动）。
+
 ## 2026-12-30 吸收 RavenXD NoSlow NCP/INTERACT 与 slow_amount 写入
 
 - **核心**：`NoSlowModule.mode` 新增 `NCP` 与 `INTERACT` 选项（复用 mode 设置，不新增 setting ID/i18n 键）；新增 `slowdownFactor`（`(100-slow_amount)/100`，受物品分类、moving-only、sneak 门控）、`shouldSendNcp`、`shouldInterceptInteract`。

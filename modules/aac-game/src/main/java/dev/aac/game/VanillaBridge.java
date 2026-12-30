@@ -15,6 +15,7 @@ import dev.aac.core.modules.AutoItemModule;
 import dev.aac.core.modules.AutoPearlModule;
 import dev.aac.core.modules.AutoReconnectModule;
 import dev.aac.core.modules.AutoRespawnModule;
+import dev.aac.core.modules.AutoBlockModule;
 import dev.aac.core.modules.AutoToolModule;
 import dev.aac.core.modules.AutoTotemModule;
 import dev.aac.core.modules.BlinkModule;
@@ -1062,7 +1063,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                         if (v instanceof Number) health = ((Number) v).doubleValue();
                     } catch (Throwable ignored) { }
                 }
-                if (health <= 0.0) continue;
+                if (health <= 0.0 || !aura.isTargetEligible(isPlayer, health, this)) continue;
                 String name = null;
                 if (getName != null) {
                     try {
@@ -1087,7 +1088,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (!aura.shouldAttack(best.name, best.x, best.y, best.z, best.health, best.player,
                     ex, ey, ez, yaw(), pitch(), this)) return;
             mAttackEntity.invoke(controller, self, target);
-            if (mSwingItem != null) mSwingItem.invoke(self);
+            applySilentAutoBlock(target, distance);
         } catch (Throwable failure) {
             warnInventoryOnce("silent_aura", failure);
         }
@@ -1658,6 +1659,26 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                     if (refresh != null) sendNoSlowPacket(refresh);
                 }
             }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void applySilentAutoBlock(Object target, double distance) {
+        try {
+            AutoBlockModule ab = enabled(RootState.get().modules().get("auto_block"), AutoBlockModule.class);
+            if (ab == null || target == null) return;
+            Class<?> playerType = runtimeClass(PLAYER);
+            if (ab.isPlayersOnly() && (playerType == null || !playerType.isInstance(target))) return;
+            boolean holdingSword = false;
+            Object[] inv = mainInventory();
+            if (inv != null) {
+                int slot = selectedSlot();
+                if (slot >= 0 && slot < inv.length && inv[slot] != null) {
+                    String held = stackName(inv[slot]);
+                    holdingSword = held != null && held.endsWith("Sword");
+                }
+            }
+            if (ab.shouldBlock(holdingSword, distance, useKeyDown(), this)) rightClick();
         } catch (Throwable ignored) {
         }
     }

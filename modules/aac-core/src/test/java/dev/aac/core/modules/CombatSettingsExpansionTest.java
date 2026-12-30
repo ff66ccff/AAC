@@ -435,8 +435,8 @@ class CombatSettingsExpansionTest {
         game.attackKey = true;
         m.setting("rotation").setMode("VISIBLE");
         assertTrue(m.shouldAttack("Alex", 3, 0, 0, 20, true, 0, 0, 0, 0, 0, game));
-        assertEquals(-90.0f, game.yaw, 1e-3f);
-        assertEquals(0.0f, game.pitch, 1e-3f);
+        assertTrue(game.yaw < 0.0f && game.yaw >= -18.0f);
+        assertTrue(Math.abs(game.pitch) <= 10.0f);
         assertTrue(m.aimsInvisible());
         assertFalse(m.hitsThroughWalls());
     }
