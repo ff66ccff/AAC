@@ -3,9 +3,13 @@ package dev.aac.game;
 import dev.aac.core.RootState;
 import dev.aac.core.modules.AimAssistModule;
 import dev.aac.core.modules.AutoGapModule;
+import dev.aac.core.modules.AutoReconnectModule;
+import dev.aac.core.modules.AutoRespawnModule;
 import dev.aac.core.modules.AutoHealModule;
+import dev.aac.core.modules.HitSelectModule;
 import dev.aac.core.modules.InventoryCleanerModule;
 import dev.aac.core.modules.NoFallModule;
+import dev.aac.core.modules.NoHitDelayModule;
 import dev.aac.core.modules.TimeChangerModule;
 import dev.aac.core.modules.VelocityModule;
 import dev.aac.core.modules.WeatherChangerModule;
@@ -67,24 +71,25 @@ class CbBridgeParityTest extends BridgeTestFixture {
         FakeKB use = new FakeKB();
     }
 
-    static final class FakeMouse {
-        int clicks;
-        void rightClick(FakeMc mc) { clicks++; }
-    }
-
     static final class FakePlayer {
         FakeInventory inventory;
         float health = 5f;
         boolean using;
+        int swings;
         float health() { return health; }
         boolean usingItem() { return using; }
+        void swingItem() { swings++; }
     }
 
     static final class FakeMc {
         FakePlayer player;
         Object world = new Object();
-        FakeMouse mouse = new FakeMouse();
         FakeGS settings = new FakeGS();
+        int rightClicks;
+        int leftClicks;
+
+        void rightClickMouse() { rightClicks++; }
+        void clickMouse() { leftClicks++; }
     }
 
     private static Method method(Class<?> type, String name, Class<?>... params) throws Exception {
@@ -132,7 +137,7 @@ class CbBridgeParityTest extends BridgeTestFixture {
         setBridge(bridge, "mDamageable", method(FakeStack.class, "damageable"));
         setBridge(bridge, "mUsingItem", method(FakePlayer.class, "usingItem"));
         setBridge(bridge, "mHealthGetter", method(FakePlayer.class, "health"));
-        setBridge(bridge, "mRightClickMouse", method(FakeMouse.class, "rightClick", FakeMc.class));
+        setBridge(bridge, "mRightClickMouse", method(FakeMc.class, "rightClickMouse"));
         return bridge;
     }
 
@@ -140,6 +145,32 @@ class CbBridgeParityTest extends BridgeTestFixture {
         Method m = CbBridge.class.getDeclaredMethod(name, types);
         m.setAccessible(true);
         m.invoke(bridge, args);
+    }
+
+    @Test
+    void leftClickHonorsHitSelectNoHitDelayAndFakeSwing() throws Exception {
+        FakeMc mc = new FakeMc();
+        CbBridge bridge = hotbarBridge(mc);
+        setBridge(bridge, "mClickMouse", method(FakeMc.class, "clickMouse"));
+        setBridge(bridge, "mSwing", method(FakePlayer.class, "swingItem"));
+        NoHitDelayModule noHit = new NoHitDelayModule();
+        RootState.get().modules().register(noHit);
+        noHit.setEnabled(true);
+        noHit.setting("delay_ticks").setNumber(4.0);
+        bridge.leftClick();
+        bridge.leftClick();
+        assertEquals(1, mc.leftClicks);
+        RootState.get().modules().unregister("no_hit_delay");
+
+        HitSelectModule select = new HitSelectModule();
+        RootState.get().modules().register(select);
+        select.setEnabled(true);
+        select.setting("mode").setMode("NEVER");
+        bridge.leftClick();
+        assertEquals(1, mc.leftClicks);
+        select.setting("fake_swing").setBool(true);
+        bridge.leftClick();
+        assertEquals(1, mc.player.swings);
     }
 
     @Test
@@ -209,7 +240,7 @@ class CbBridgeParityTest extends BridgeTestFixture {
         gap.setEnabled(true);
         gap.setting("gapple_filter").setText("enchanted");
         invoke(bridge, "applyHotbar", new Class<?>[]{boolean.class}, true);
-        assertEquals(1, mc.mouse.clicks);
+        assertEquals(1, mc.rightClicks);
         assertEquals(3, mc.player.inventory.currentItem);
 
         // AutoHeal falls back to the other healing item when the primary slot is missing.
@@ -223,14 +254,14 @@ class CbBridgeParityTest extends BridgeTestFixture {
         heal.setting("allow_fallback").setBool(true);
         heal.setting("mode").setMode("POTION");
         invoke(bridge, "applyHotbar", new Class<?>[]{boolean.class}, true);
-        assertEquals(2, mc.mouse.clicks);
+        assertEquals(1, mc.rightClicks);
         assertEquals(2, mc.player.inventory.currentItem);
     }
 
     private static void resetInventory(FakeMc mc) {
         for (int i = 0; i < mc.player.inventory.stacks.length; i++) mc.player.inventory.stacks[i] = null;
         mc.player.inventory.currentItem = 0;
-        mc.mouse.clicks = 0;
+        mc.rightClicks = 0;
     }
 
     static final class MotionPlayer {
@@ -302,6 +333,68 @@ class CbBridgeParityTest extends BridgeTestFixture {
         assertEquals(1000L, mc.world.time);
         assertEquals(0.6f, mc.world.rain, 1e-6f);
         assertEquals(0.0f, mc.world.thunder, 1e-6f);
+    }
+
+    static final class FakeButton {
+        String displayString;
+        boolean visible = true;
+        boolean enabled = true;
+
+        FakeButton(String displayString) { this.displayString = displayString; }
+    }
+
+    static final class FakeScreen {
+        List<FakeButton> buttonList = new ArrayList<FakeButton>();
+        String reason = "";
+        int clicks;
+
+        void actionPerformed(FakeButton button) { clicks++; }
+    }
+
+    static final class ScreenMc {
+        Object world = new Object();
+        Object player = new Object();
+        FakeScreen screen;
+    }
+
+    @Test
+    void screenActionsClickRespawnAndReconnectButtonsOnce() throws Exception {
+        ScreenMc mc = new ScreenMc();
+        FakeScreen death = new FakeScreen();
+        death.buttonList.add(new FakeButton("Respawn"));
+        mc.screen = death;
+        CbBridge bridge = new CbBridge();
+        setBridge(bridge, "minecraft", mc);
+        setBridge(bridge, "fPlayer", ScreenMc.class.getDeclaredField("player"));
+        setBridge(bridge, "fWorld", ScreenMc.class.getDeclaredField("world"));
+        setBridge(bridge, "fScreen", ScreenMc.class.getDeclaredField("screen"));
+        AutoRespawnModule respawn = new AutoRespawnModule();
+        RootState.get().modules().register(respawn);
+        respawn.setEnabled(true);
+        respawn.setting("delay").setNumber(0.0);
+        invoke(bridge, "applyScreenActions", new Class<?>[0]);
+        invoke(bridge, "applyScreenActions", new Class<?>[0]);
+        assertEquals(1, death.clicks);
+
+        RootState.get().modules().unregister("auto_respawn");
+        ScreenMc gone = new ScreenMc();
+        gone.world = null;
+        gone.player = null;
+        FakeScreen disconnect = new FakeScreen();
+        disconnect.reason = "You are kicked from the server";
+        disconnect.buttonList.add(new FakeButton("Reconnect"));
+        gone.screen = disconnect;
+        CbBridge bridge2 = new CbBridge();
+        setBridge(bridge2, "minecraft", gone);
+        setBridge(bridge2, "fPlayer", ScreenMc.class.getDeclaredField("player"));
+        setBridge(bridge2, "fWorld", ScreenMc.class.getDeclaredField("world"));
+        setBridge(bridge2, "fScreen", ScreenMc.class.getDeclaredField("screen"));
+        AutoReconnectModule reconnect = new AutoReconnectModule();
+        RootState.get().modules().register(reconnect);
+        reconnect.setEnabled(true);
+        invoke(bridge2, "applyScreenActions", new Class<?>[0]);
+        invoke(bridge2, "applyScreenActions", new Class<?>[0]);
+        assertEquals(1, disconnect.clicks);
     }
 
     static final class InvStack {

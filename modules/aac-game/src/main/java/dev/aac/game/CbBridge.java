@@ -10,6 +10,8 @@ import dev.aac.core.modules.AimAssistModule;
 import dev.aac.core.modules.AntiAfkModule;
 import dev.aac.core.modules.AntiBotModule;
 import dev.aac.core.modules.AntiFireballModule;
+import dev.aac.core.modules.AutoReconnectModule;
+import dev.aac.core.modules.AutoRespawnModule;
 import dev.aac.core.modules.AntiVoidModule;
 import dev.aac.core.modules.ArmorSwitchModule;
 import dev.aac.core.modules.AutoArmorModule;
@@ -30,17 +32,24 @@ import dev.aac.core.modules.ChatFilterModule;
 import dev.aac.core.modules.ChatSpammerModule;
 import dev.aac.core.modules.FakeLagModule;
 import dev.aac.core.modules.HitColorModule;
+import dev.aac.core.modules.HitSelectModule;
 import dev.aac.core.modules.HitboxesModule;
 import dev.aac.core.modules.InventoryCleanerModule;
 import dev.aac.core.modules.InventoryManagerModule;
 import dev.aac.core.modules.ItemEspModule;
 import dev.aac.core.modules.JumpResetModule;
+import dev.aac.core.modules.LagRangeModule;
+import dev.aac.core.modules.MacrosModule;
+import dev.aac.core.modules.NoClickDelayModule;
 import dev.aac.core.modules.NoFallModule;
+import dev.aac.core.modules.NoHitDelayModule;
 import dev.aac.core.modules.NoJumpDelayModule;
 import dev.aac.core.modules.NoSlowModule;
 import dev.aac.core.modules.PitchLockModule;
 import dev.aac.core.modules.ProjectilesModule;
+import dev.aac.core.modules.ReachModule;
 import dev.aac.core.modules.RefillModule;
+import dev.aac.core.modules.RightClickerModule;
 import dev.aac.core.modules.SafeWalkModule;
 import dev.aac.core.modules.ScoreboardModule;
 import dev.aac.core.modules.SilentAuraModule;
@@ -151,6 +160,10 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private int lastHurtForVelocity;
     private boolean aimWired;
     private int swapBackToolSlot = -1;
+    private Object trackedScreen;
+    private long screenOpened;
+    private boolean screenClicked, reconnectPending;
+    private String pendingJoinCommand;
 
     // Item, storage, projectile and scoreboard bindings.
     private boolean espBound;
@@ -623,6 +636,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             return;
         }
         try {
+            applyScreenActions();
+        } catch (Throwable t) {
+            warnOnce("screen actions", t);
+        }
+        try {
             applySilentAura();
         } catch (Throwable t) {
             warnOnce("silent_aura", t);
@@ -981,6 +999,149 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         }
     }
 
+    private void applyScreenActions() {
+        AutoRespawnModule respawn = enabled("auto_respawn", AutoRespawnModule.class);
+        AutoReconnectModule reconnect = enabled("auto_reconnect", AutoReconnectModule.class);
+        boolean playing = inWorld();
+        if (playing && reconnectPending && reconnect != null) {
+            reconnect.onReconnected();
+            reconnectPending = false;
+            if (pendingJoinCommand != null && !pendingJoinCommand.trim().isEmpty()) {
+                sendChat(pendingJoinCommand);
+            }
+            pendingJoinCommand = null;
+        }
+        boolean watching = playing ? respawn != null : reconnect != null;
+        Object screen = watching ? mcField(fScreen) : null;
+        if (trackedScreen != screen) {
+            trackedScreen = screen;
+            screenOpened = tickCount();
+            screenClicked = false;
+        }
+        if (screen == null || screenClicked) return;
+        try {
+            boolean disconnected = !playing && inGame() && mcField(fWorld) == null;
+            if (playing && respawn == null) return;
+            if (!playing && (reconnect == null || !disconnected)) return;
+            Object button = findScreenButton(screen, playing);
+            if (button == null) return;
+            boolean approved;
+            if (playing) {
+                approved = respawn.shouldRespawn(true, screenOpened, this);
+            } else {
+                if (reconnect.onlyTimeout() && !screenTextContains(screen,
+                        "timeout", "timed out", "超时")) return;
+                boolean kicked = screenTextContains(screen, "kicked", "kick", "banned",
+                        "ban", "被踢", "踢出", "封禁");
+                approved = reconnect.shouldReconnect(true, kicked, nanoClock.getAsLong());
+            }
+            if (approved && mcField(fScreen) == screen && inWorld() == playing) {
+                screenClicked = true;
+                if (!playing) {
+                    reconnectPending = true;
+                    pendingJoinCommand = reconnect.onJoinCommand();
+                    if (reconnect.notifyOnRetry()) notify("Reconnecting...");
+                }
+                clickScreenButton(screen, button);
+            }
+        } catch (Throwable t) {
+            warnOnce("screen action", t);
+        }
+    }
+
+    private Object findScreenButton(Object screen, boolean death) throws ReflectiveOperationException {
+        for (Field field : allFields(screen.getClass())) {
+            if (Modifier.isStatic(field.getModifiers())) continue;
+            field.setAccessible(true);
+            Object value = field.get(screen);
+            if (!(value instanceof Iterable)) continue;
+            Object match = null;
+            for (Object button : (Iterable<?>) value) {
+                if (button == null || !buttonVisible(button)) continue;
+                String text = buttonLabel(button);
+                if (text == null) continue;
+                text = text.trim();
+                boolean matches = death
+                        ? "Respawn".equalsIgnoreCase(text) || "重生".equals(text)
+                        : "Reconnect".equalsIgnoreCase(text) || "重新连接".equals(text)
+                        || "重连".equals(text);
+                if (!matches) continue;
+                if (match != null) return null;
+                match = button;
+            }
+            if (match != null) return match;
+        }
+        return null;
+    }
+
+    private static String buttonLabel(Object button) {
+        for (Field f : allFields(button.getClass())) {
+            if (f.getType() != String.class || Modifier.isStatic(f.getModifiers())) continue;
+            try {
+                f.setAccessible(true);
+                Object v = f.get(button);
+                if (v instanceof String) return (String) v;
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static boolean buttonVisible(Object button) {
+        for (Field f : allFields(button.getClass())) {
+            if (f.getType() != boolean.class || Modifier.isStatic(f.getModifiers())) continue;
+            try {
+                f.setAccessible(true);
+                if (!f.getBoolean(button)) return false;
+            } catch (Throwable ignored) {
+            }
+        }
+        return true;
+    }
+
+    private static void clickScreenButton(Object screen, Object button) throws ReflectiveOperationException {
+        for (Class<?> type = screen.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+            for (Method method : type.getDeclaredMethods()) {
+                Class<?>[] params = method.getParameterTypes();
+                if (params.length != 1 || method.getReturnType() != void.class) continue;
+                if (!params[0].isAssignableFrom(button.getClass())) continue;
+                method.setAccessible(true);
+                method.invoke(screen, button);
+                return;
+            }
+        }
+    }
+
+    private boolean screenTextContains(Object screen, String... needles) {
+        StringBuilder text = new StringBuilder();
+        for (Field field : allFields(screen.getClass())) {
+            if (Modifier.isStatic(field.getModifiers())) continue;
+            try {
+                field.setAccessible(true);
+                if (field.getType() == String.class) {
+                    Object value = field.get(screen);
+                    if (value instanceof String) text.append(' ').append(value);
+                    continue;
+                }
+                if (field.getType().isPrimitive() || field.getType().isEnum()
+                        || Iterable.class.isAssignableFrom(field.getType())
+                        || java.util.Map.class.isAssignableFrom(field.getType())) continue;
+                Object value = field.get(screen);
+                if (value == null) continue;
+                if (mChatUnformatted != null && mChatUnformatted.getDeclaringClass().isInstance(value)) {
+                    Object plain = mChatUnformatted.invoke(value);
+                    if (plain instanceof String) text.append(' ').append(plain);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        String haystack = text.toString().toLowerCase(Locale.ROOT);
+        for (String needle : needles) {
+            if (needle != null && haystack.contains(needle.toLowerCase(Locale.ROOT))) return true;
+        }
+        return false;
+    }
+
     private void applyVelocity() {
         VelocityModule velocity = enabled("velocity", VelocityModule.class);
         Object self = player();
@@ -1052,7 +1213,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             }
         }
         trigger.onTarget(target != null, distance, RootState.get().ticks());
-        if (trigger.isEnabled() && trigger.shouldAttack(this) && lastLeftClickTick != tickCount()) {
+        if (trigger.isEnabled() && lastLeftClickTick != tickCount() && trigger.shouldAttack(this)) {
             leftClick();
         }
     }
@@ -1244,9 +1405,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         if (input == null || input.length < 2 || (input[0] == forward && input[1] == side)) return;
         try {
             float yawValue = fYaw.getFloat(self);
-            double base = 0.02; // vanilla default jumpMovementFactor; safer to omit than guess when invalid
-            boolean ok = Double.isFinite(base) && base > 0 && Float.isFinite(yawValue);
-            if (!ok) return;
+            if (!Float.isFinite(yawValue)) return;
+            double base = 0.02; // vanilla default jumpMovementFactor
             double[] motion = StrafeMath.accelerate(fMotionX.getDouble(self), fMotionZ.getDouble(self),
                     input[0] - forward, input[1] - side, yawValue, 1.0, base / Math.hypot(forward, side));
             if (motion == null || motion.length < 2 || !Double.isFinite(motion[0]) || !Double.isFinite(motion[1])) return;
@@ -1432,7 +1592,10 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             int id = (Integer) mItemId.invoke(null, item);
             names[slot] = itemName(stack, id);
             if (id == 322) {
-                if (gap != null && matchesFilter(names[slot], gappleFilter) && apple < 0) apple = slot;
+                if ((gap != null || heal != null) && matchesFilter(names[slot], gappleFilter)
+                        && apple < 0) {
+                    apple = slot;
+                }
             } else if (id == 368 && pearl != null) {
                 if (pearlSlot < 0) pearlSlot = slot;
                 pearls += fStackSize.getInt(stack);
@@ -1483,8 +1646,18 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 int potionMode = heal.setting("mode").asMode();
                 int primary = potionMode == 0 ? potion : apple;
                 int fallback = potionMode == 0 ? apple : potion;
+                int primaryCount = potionMode == 0 ? potions : apples;
+                int fallbackCount = potionMode == 0 ? apples : potions;
+                int minCount = heal.setting("min_count").asInt();
                 if (heal.shouldHeal(health, potions, apples, this)) {
-                    int chosen = primary >= 0 ? primary : (heal.allowFallback() ? fallback : -1);
+                    int chosen;
+                    if (primary >= 0 && primaryCount >= minCount) {
+                        chosen = primary;
+                    } else if (heal.allowFallback() && fallback >= 0 && fallbackCount >= minCount) {
+                        chosen = fallback;
+                    } else {
+                        chosen = -1;
+                    }
                     if (chosen >= 0) {
                         useSlot(heal, chosen);
                         return;
@@ -2456,12 +2629,77 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     public void leftClick() {
         if (OverlayRenderer.menuOpen || !inWorld() || mcField(fScreen) != null) return;
         try {
+            HitSelectModule hitSelect = enabled("hit_select", HitSelectModule.class);
+            if (hitSelect != null && !hitSelect.shouldAttack(this)) {
+                if (hitSelect.usesFakeSwing()) swing();
+                return;
+            }
+            Object target = currentTarget();
+            double distance = target == null ? 0.0 : targetDistance();
+            NoHitDelayModule noHit = enabled("no_hit_delay", NoHitDelayModule.class);
+            if (noHit != null
+                    && (!noHit.isOnlyWhileTargeting() || target != null)
+                    && (!noHit.isWeaponOnly() || heldWeapon())
+                    && !noHit.canAttack(this)) {
+                return;
+            }
+            if (target != null) {
+                boolean weapon = heldWeapon();
+                boolean seen = entitySeen(player(), target);
+                ReachModule reach = enabled("reach", ReachModule.class);
+                if (reach != null
+                        && (!reach.isWeaponOnly() || weapon)
+                        && (reach.reachesThroughWalls() || seen)
+                        && !reach.canReach(distance, this)) {
+                    return;
+                }
+                LagRangeModule lag = enabled("lag_range", LagRangeModule.class);
+                if (lag != null
+                        && (!lag.isOnlyWhileTargeting() || target != null)
+                        && (!lag.isWeaponOnly() || weapon)
+                        && (lag.reachesThroughWalls() || seen)
+                        && !lag.canHit(distance, this)) {
+                    return;
+                }
+            }
+            NoClickDelayModule clickDelay = enabled("no_click_delay", NoClickDelayModule.class);
+            long now = 0L;
+            if (clickDelay != null) {
+                boolean holding = attackKeyDown();
+                boolean moving = forwardKeyDown() || isSprinting();
+                if (!clickDelay.shouldApply(holding, moving)
+                        || !clickDelay.shouldApplyFor(false, false)) {
+                    clickDelay = null;
+                } else {
+                    now = nanoClock.getAsLong();
+                    if (!clickDelay.canClick(now)) return;
+                }
+            }
             if (mClickMouse != null) {
                 mClickMouse.invoke(minecraft);
                 lastLeftClickTick = tickCount();
+                if (clickDelay != null) clickDelay.onClick(now);
                 RootState.get().modules().dispatchAttack(this);
+                SprintResetModule sprintReset = enabled("sprint_reset", SprintResetModule.class);
+                if (sprintReset != null) {
+                    boolean applies = (!sprintReset.isOnlyWhileTargeting() || currentTarget() != null)
+                            && (!sprintReset.isWeaponOnly() || heldWeapon());
+                    if (applies && sprintReset.shouldReset(isSprinting(), forwardKeyDown(), true, this)) {
+                        setSprinting(false);
+                    }
+                }
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    private boolean hitIsBlock() {
+        try {
+            Object hit = mcField(fHitResult);
+            return hit != null && fHitKind != null && fBlockHit != null
+                    && fHitKind.get(hit) == fBlockHit.get(null);
+        } catch (Throwable t) {
+            return false;
         }
     }
 
@@ -2469,6 +2707,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     public void rightClick() {
         if (OverlayRenderer.menuOpen || !inWorld() || mcField(fScreen) != null) return;
         try {
+            RightClickerModule rightClicker = enabled("right_clicker", RightClickerModule.class);
+            if (rightClicker != null && rightClicker.isBlocksOnly() && useKeyDown() && !hitIsBlock()) return;
             if (mRightClickMouse != null) {
                 // Match CB's four-tick rightClickDelayTimer, including other users of GameApi.
                 nextUseTick = tickCount() + 4;
@@ -2517,8 +2757,36 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         }
     }
 
+    private boolean expandingChat;
+
     @Override
     public void sendChat(String text) {
+        if (text == null) return;
+        if (!expandingChat) {
+            MacrosModule macros = enabled("macros", MacrosModule.class);
+            if (macros != null) {
+                try {
+                    List<String> lines = macros.expand(text);
+                    if (lines != null && !(lines.size() == 1 && text.equals(lines.get(0)))) {
+                        expandingChat = true;
+                        try {
+                            for (String line : lines) {
+                                if (line != null && !line.isEmpty()) sendChatRaw(line);
+                            }
+                        } finally {
+                            expandingChat = false;
+                        }
+                        return;
+                    }
+                } catch (Throwable t) {
+                    warnOnce("macros", t);
+                }
+            }
+        }
+        sendChatRaw(text);
+    }
+
+    private void sendChatRaw(String text) {
         if (text == null) return;
         Object p = player();
         if (p == null || mcField(fWorld) == null) return;
