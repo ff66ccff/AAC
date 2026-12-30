@@ -5,6 +5,12 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 吸收 RavenXD Velocity CANCEL/REVERSE/JUMP 模式
+
+- **模式**：`VelocityModule` 新增 `CANCEL`（清零击退）、`REVERSE`（反转水平击退）、`JUMP`（调用跳跃并清零垂直击退）模式，保留 `LEGIT`/`STATIC` 与既有竖直/水平缩放逻辑。
+- **隐蔽性**：`JUMP` 模式复用 `jump_chance`/`jump_cooldown` 控制跳跃概率与冷却；`only_while_targeting` 已在 Vanilla/CB 桥接门控。
+- **测试**：新增 `VelocityStealthModesTest` 覆盖三种模式对 motion 的变换与 `shouldModify` 行为；全模块测试与 `check_all.py` 通过；重新打包 `dist/AacInjector/`。
+
 ## 2026-12-30 吸收 RavenXD 旋转灵敏度量化与 AutoClicker 慢速相位
 
 - **旋转**：`RotationUtil` 新增 `fixYaw/fixPitch/fixSensitivity`，按 Minecraft `mouseSensitivity` 网格量化旋转；`GameApi.mouseSensitivity()` 默认 `-1`（测试桩不量化），`VanillaBridge` 与 `CbBridge` 读取实际 `GameSettings.mouseSensitivity`；`AimAssistModule` 平滑/吸附旋转与 `SilentAuraModule` 可见旋转使用量化。新增 CB 映射 `mouseSensitivity` 字段。

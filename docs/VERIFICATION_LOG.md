@@ -494,6 +494,14 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 RavenXD Velocity CANCEL/REVERSE/JUMP 模式
+
+| 项 | 结果 |
+| --- | --- |
+| 实现 | `VelocityModule` 新增 CANCEL/REVERSE/JUMP 模式；JUMP 复用 jumpChance/jumpCooldown |
+| 测试 | 新增 `VelocityStealthModesTest`；全模块 Gradle 测试 PASS；`verify_cb_mapping.py` PASS（212 行 / 65 类 / 147 成员）；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 四端进世界验证不同 Velocity 模式的击退手感与服务端表现 |
+
 ## 2026-12-30 RavenXD 旋转灵敏度量化与 AutoClicker 慢速相位
 
 | 项 | 结果 |
