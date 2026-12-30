@@ -9,9 +9,13 @@ import dev.aac.core.state.Setting;
 /** Provides a pure decision for keeping sprint while using an item. */
 public final class NoSlowModule extends AacModule {
     private static final int MODE_LEGIT = 0;
+    private static final int MODE_STATIC = 1;
+    private static final int MODE_NCP = 2;
+    private static final int MODE_INTERACT = 3;
     private static final long NO_TICK = Long.MIN_VALUE;
 
-    private final Setting mode = add(Setting.mode("mode", MODE_LEGIT, "LEGIT", "STATIC"));
+    private final Setting mode = add(Setting.mode("mode", MODE_LEGIT,
+            "LEGIT", "STATIC", "NCP", "INTERACT"));
     private final Setting chance = add(Setting.number("chance", 100.0, 0.0, 100.0, 5.0));
     private final Setting delay = add(Setting.number("delay", 0.0, 0.0, 5.0, 1.0));
     private final Setting allowConsume = add(Setting.bool("allow_consume", true));
@@ -100,6 +104,51 @@ public final class NoSlowModule extends AacModule {
     /** Returns the configured slowdown percentage for the bridge. */
     public double slowAmount() {
         return slowAmount.asNumber();
+    }
+
+    /** Returns true when the packet-level NCP release/use refresh is selected. */
+    public boolean isNcpMode() {
+        return mode.asMode() == MODE_NCP;
+    }
+
+    /** Returns true when outgoing use-item placements should be redirected to a block. */
+    public boolean isInteractMode() {
+        return mode.asMode() == MODE_INTERACT;
+    }
+
+    /**
+     * Returns the final movement factor for an affected item use, or a negative value when the
+     * bridge should leave the client's vanilla slowdown untouched.
+     */
+    public double slowdownFactor(boolean usingItem, String itemType, GameApi game) {
+        if (!isEnabled() || game == null || !game.inWorld() || !usingItem || !itemAllowed(itemType)) {
+            return -1.0;
+        }
+        if (onlyWhileMoving.asBool() && !game.forwardKeyDown() && !game.backKeyDown()) {
+            return -1.0;
+        }
+        if (pauseOnSneak.asBool() && game.isSneaking()) {
+            return -1.0;
+        }
+        return Math.max(0.0, (100.0 - slowAmount.asNumber()) / 100.0);
+    }
+
+    /** Returns whether the NCP mode should refresh the server use state this tick. */
+    public boolean shouldSendNcp(boolean usingItem, boolean moving, String itemType, GameApi game) {
+        if (!isEnabled() || !isNcpMode() || game == null || !game.inWorld() || !usingItem
+                || !moving || !itemAllowed(itemType)) {
+            return false;
+        }
+        return !pauseOnSneak.asBool() || !game.isSneaking();
+    }
+
+    /** Returns whether an outgoing use-item place packet should be redirected in INTERACT mode. */
+    public boolean shouldInterceptInteract(String itemType, GameApi game) {
+        if (!isEnabled() || !isInteractMode() || game == null || !game.inWorld()
+                || !itemAllowed(itemType)) {
+            return false;
+        }
+        return !pauseOnSneak.asBool() || !game.isSneaking();
     }
 
     @Override

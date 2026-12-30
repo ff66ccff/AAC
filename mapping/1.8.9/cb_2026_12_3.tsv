@@ -215,3 +215,7 @@ mouseSensitivity	field	IllIlIlIlIllIlllIIIlIlIll	IllIllllIIlllIlIIIlllIlII	F	IlI
 getMouseOver	method	IllllIIIIlIIIlIlIlIlllIIl	IlIIllIIIIlIlIllIlIIlIlll	(F)V	IlllIlllllIlIIlllIIllIIll	IllllIllIIIlIlIIllllIIllI	(F)V	confirmed	EntityRenderer getMouseOver(float) writes Minecraft.objectMouseOver
 C0BPacketEntityAction	class		IlIlllIllllllIIIlIIlIIIIl			IlllIIIllIIIIlIlIlIIIIlII		confirmed	C0B entity action packet
 serverSprintState	field	IlllIIIIlllIIIllllIIlIllI	IlIIIllllIllIIIIlIlllIlll	Z	IllllIllllIlIllIIIIlIlIIl	IlIlllllIlllIIllIIlIIIIll	Z	confirmed	EntityPlayerSP serverSprintState
+MovementInputFromOptions	class		IlllIllIlIlIlIlIlIlIIIIII			IlIIlIlIIIllIIIlIllIllllI		confirmed	MovementInputFromOptions reads key bindings into movement fields
+updatePlayerMoveState	method	IlllIllIlIlIlIlIlIlIIIIII	IlIIllllIIIIIlIIIIllIIIll	()V	IlIIlIlIIIllIIIlIllIllllI	IlIlllIlIllIIIIlIlllIIIII	()V	confirmed	MovementInputFromOptions updatePlayerMoveState
+C07PacketPlayerDigging	class		IlIllIlIllIIIIllllIIlIllI			IlIlllIIIIIIlIlIIlIIlIIll		confirmed	C07 digging packet with position/facing/status
+C08PacketPlayerBlockPlacement	class		IllIIIlllIIlIIIllIllIIIlI			IlIlllIIlIIlllIIllIIlIlll		confirmed	C08 block placement packet

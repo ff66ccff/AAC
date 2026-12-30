@@ -494,6 +494,15 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 RavenXD NoSlow NCP/INTERACT 与 slow_amount 写入
+
+| 项 | 结果 |
+| --- | --- |
+| 实现 | `NoSlowModule` NCP/INTERACT；MovementInput RETURN 钩子补偿 `slow_amount`；`NoSlowPacketTool` C07/C08；Vanilla/CB NCP 发包与 INTERACT C08 重定向 |
+| 映射 | CB 映射新增 MovementInputFromOptions/updatePlayerMoveState/C07/C08；`verify_cb_mapping.py` PASS（220 行 / 69 类 / 151 成员） |
+| 测试 | `NoSlowModuleTest`、`NoSlowPacketToolTest`、`NoSlowBridgeTest`、`AgentCoreTest` 钩子断言；全模块 Gradle PASS；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 四端进世界验证 0/30/80 slow_amount 手感、NCP 发包是否被服务端接受、INTERACT 看向方块时右键行为；无方块瞄准的静默旋转搜索仍待后续 |
+
 ## 2026-12-30 RavenXD WTap silent 发包重置
 
 | 项 | 结果 |

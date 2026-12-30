@@ -15,7 +15,7 @@ AAC 已有较完整的人性化基础设施（`AimNoise`、`ClickTiming`、`Rota
 | P1 | AutoClicker 长周期节奏 | RavenXD 增加 0.7-2.2s 慢速阶段（80% 概率、1.1-1.25x 慢化）与 50-90ms 额外延迟（75% 概率），并随机 min/max CPS | 已加入 HUMAN+burst 模式的 0.7-2.2s 慢速相位与 50-90ms 额外延迟段；保留 LINEAR 模式的确定性 | 已对齐长周期波形 |
 | P1 | Velocity | RavenXD 17 种模式（Normal/Standard/Jump/AAC5/AACZero/Buffer/Cancel/Reverse/Intave/Matrix/...），支持包级取消、buffer、jump、reverse、boost | 已补 CANCEL/REVERSE/JUMP 模式与 Vanilla `only_while_targeting` 门控；仍缺包级 Buffer/AACZero/Intave/Matrix 等 | 部分对齐 |
 | P1 | WTap | RavenXD 支持 `silent` 模式（拦截 `C0BPacketEntityAction.START_SPRINTING`）与复位延迟、之间延迟、chance | 已新增 `SILENT` 模式（复用 mode 设置，保持 435 setting ID 不变）；`WtapSilentPacket` 在 `NetworkManager.sendPacket` 入口将客户端首个 START_SPRINTING 重写为 STOP_SPRINTING，并清/恢复 `EntityPlayerSP.serverSprintState` 让下一 tick 自然重发 START_SPRINTING；客户端保持疾跑不闪烁；复位延迟/between-reset/概率门控沿用既有逻辑；CB 映射新增 `C0BPacketEntityAction` 与 `serverSprintState` | 已对齐 silent 包级重置；仍缺 `players_only`/`disable_while_chasing` 目标过滤接线 |
-| P1 | NoSlow | RavenXD VANILLA/NCP/INTERACT 模式 + bow/edibles/potions/sword 分类 + slow 百分比 | AAC 仅按分类判断 `shouldKeepSprinting` 并写 `setSprinting(true)`；`slow_amount` 未在桥接使用；无 NCP/INTERACT 模式 | 部分对齐 |
+| P1 | NoSlow | RavenXD VANILLA/NCP/INTERACT 模式 + bow/edibles/potions/sword 分类 + slow 百分比 | 已补 mode 选项 `NCP`/`INTERACT` 与 `slow_amount` 写入：`MovementInputFromOptions#updatePlayerMoveState` RETURN 钩子按 `(100-slow)/100 / 0.2` 预补偿原版物品使用减速；NCP 模式每 tick 发送 C07 RELEASE_USE_ITEM + C08 空 use 包；INTERACT 模式拦截准星指向方块时的 C08 use-item 包并重发真实方块放置 C08；CB 映射新增 MovementInputFromOptions/updatePlayerMoveState/C07/C08 | 已对齐核心减速写入与 NCP/INTERACT 基础帧；仍缺 RavenXD INTERACT 无方块时的静默旋转搜索与 placedOnBlock 多 tick 流程 |
 | P1 | Timer | RavenXD 有 disableChatMenu、disableOnTeleport、resetOnInput、strafeOnly、随机 multiplier | AAC 有 LEGIT/STATIC、pulse/chance/onlyMoving/onlyCombat/pauseOnUse，但缺 chat/menu/teleport 保护 | 部分对齐，需补 stealth guard |
 | P2 | Scaffold / BlockIn | RavenXD Scaffold 1301 行：rotation/tower/autoSwap/onlyMoving/放置校验/发包细节；BlockIn 也有顺序/rotation/filter | AAC 简化实现：只校验目标偏移后右键；`delay`/`tower`/`only_while_moving`/`auto_switch`/`block_filter`/`swing` 等在 CB/Vanilla 桥接中未完整使用 | 明显简化，隐蔽性与稳定性不足 |
 | P2 | FastPlace / FastBreak | RavenXD FastPlace 用 delay/minHoldTime/blocksOnly/pitchCheck/allowLadders/autoSwap；FastMine 用 breakDelay/breakSpeed/ignoreShears | AAC 桥接只使用部分字段（blocksOnly/canPlace/canMine）；`min_hold_time`/`start_delay`/`apply_to`/`item_filter`/`tool_filter`/`break_damage` 等未完整接入 | 参数多但行为未对齐 |
@@ -34,7 +34,7 @@ AAC 已有较完整的人性化基础设施（`AimNoise`、`ClickTiming`、`Rota
 - `HitSelectModule`/`JumpResetModule`/`AutoBlockModule`：有基础门控与概率，但 RavenXD 的 packet 级重置/组合计数/自动格挡状态机更完善，需按隐蔽性逐个补包级行为。
 
 ### Movement
-- `SprintModule`/`NoSlowModule`/`StrafeModule`/`SafeWalkModule`：AAC 核心判定较完整，但桥接在部分路径上只执行 sprint 状态、未使用 `slow_amount`/NCP/INTERACT 模式。
+- `SprintModule`/`NoSlowModule`/`StrafeModule`/`SafeWalkModule`：AAC 核心判定较完整；NoSlow 已写入 `slow_amount` 并提供 NCP/INTERACT 包路径，其他模块仍有桥接简化。
 - `ScaffoldModule`/`BlockInModule`：CB 已有目标偏移校验与右键放置，Vanilla 有更多世界方块检查；但 rotation/tower/onlyMoving/autoSwitch/timer/blockFilter/swing 未完整接通。
 - `TimerModule`：AAC 有随机范围与脉冲，缺 chat/menu/teleport/input 防护；CB/Vanilla 均只写 Timer.timerSpeed。
 
@@ -52,7 +52,7 @@ AAC 已有较完整的人性化基础设施（`AimNoise`、`ClickTiming`、`Rota
 1. **旋转层**：给 `GameApi` 增加 `mouseSensitivity()`，在 `AimAssistModule` 输出 yaw/pitch 前调用 `RotationUtil.fixSensitivity`（带可配置 jitter），同时复用到 SilentAura 的可见/静默旋转。
 2. **Reach 真实化**：为 Vanilla/Forge/Lunar/CB 增加 `EntityRenderer.getMouseOver` / 射线覆盖钩子，按 RavenXD 的随机 `min..max` 与条件门控扩展瞄准目标；保留当前 `canReach` 作为附加门控。
 3. **自动点击节奏**：给 `AutoClickerModule` 增加 RavenXD 风格的慢速相位和 occasionally extra pause（保持现有 burst/jitter 兼容）。
-4. **Velocity / WTap / NoSlow 包级隐蔽**：给 `VelocityModule` 增加至少 Cancel/Buffer/Jump/Reverse 类策略；WTap silent sprint 包重写已补齐；给 NoSlow 增加 NCP/INTERACT 模式与 `slow_amount` 实际写入。
+4. **Velocity / WTap / NoSlow 包级隐蔽**：已补 Velocity Cancel/Reverse/Jump、WTap silent 包重写、NoSlow NCP/INTERACT 与 slow_amount；下一步继续补齐其余桥接参数与目标过滤。
 5. **设置接通审计**：以 `docs/RAVENXD_STEALTH_ALIGNMENT.md` 为清单，逐个消除“有 setting 但桥接未使用”的路径（Scaffold/FastPlace/FastBreak/MLG/AntiAFK/Backtrack 等）。
 6. **缺失模块**：评估 `Disabler`、`AntiCheat`、`GhostHand`、`InvMove`、`Criticals`、`NoRotate` 是否纳入；其中 Disabler/AntiCheat 与具体服务端/反作弊版本强相关，需单独按版本实现并避免影响已有模块。
 

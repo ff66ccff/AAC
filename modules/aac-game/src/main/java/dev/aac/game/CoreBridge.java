@@ -24,6 +24,8 @@ public final class CoreBridge {
         default void onWorldRender(Object renderer) {}
         /** Called before EntityRenderer#getMouseOver(float) returns, allowing reach extension. */
         default void onMouseOver(Object renderer) {}
+        /** Called after MovementInputFromOptions updates raw movement input. */
+        default void onMoveInput(Object movementInput) {}
         default void onPacketSend(Object packet) {}
         default boolean cancelPacketSend(Object packet) { return false; }
         default void onPacketReceive(Object packet) {}
@@ -289,6 +291,11 @@ public final class CoreBridge {
     /** Forwards the getMouseOver return hook to the adapter. */
     public static void mouseOver(Object renderer) {
         notifyAdapter(renderer, Adapter::onMouseOver);
+    }
+
+    /** Forwards the movement input return hook to the adapter. */
+    public static void moveInput(Object movementInput) {
+        notifyAdapter(movementInput, Adapter::onMoveInput);
     }
 
     public static void renderEntity(Object entity) {

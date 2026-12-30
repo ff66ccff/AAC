@@ -36,6 +36,7 @@ import dev.aac.core.modules.hud.CapeModel;
 import dev.aac.core.modules.InventoryCleanerModule;
 import dev.aac.core.modules.InventoryManagerModule;
 import dev.aac.core.modules.MacrosModule;
+import dev.aac.core.modules.NoSlowModule;
 import dev.aac.core.modules.ProjectilesModule;
 import dev.aac.core.modules.ScoreboardModule;
 import dev.aac.core.modules.inventory.InventorySortModel;
@@ -199,7 +200,14 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private Method mClickMouse, mRightClickMouse, mAttackEntity;
     // Reach getMouseOver override helpers.
     private boolean rayBound;
-    private Field fRayWidth, fRayHeight, fRayTypeOfHit, fRayBlockPos, fPointedEntity;
+    private Field fRayWidth, fRayHeight, fRayTypeOfHit, fRayBlockPos, fRaySideHit, fPointedEntity;
+    private Method mNoSlowUsingItem, mNoSlowRiding;
+    private boolean noSlowItemsBound;
+    private Field fMoveInputForward, fMoveInputStrafe;
+    private final NoSlowPacketTool noSlowPackets = new NoSlowPacketTool();
+    private boolean noSlowPacketsBound;
+    private long lastNcpTick = -1L;
+    private boolean injectingNoSlow;
     private Constructor<?> ctVec3, ctEntityHit;
     private Method mCanBeCollidedWith;
 
@@ -1152,6 +1160,127 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     }
 
     @Override
+    public void onMoveInput(Object movementInput) {
+        try {
+            NoSlowModule ns = enabled(RootState.get().modules().get("no_slow"), NoSlowModule.class);
+            if (ns == null || !inWorld() || movementInput == null) return;
+            Object p = player();
+            if (p == null) return;
+            bindNoSlowMoveInput(movementInput);
+            if (!usingItemSafe() || mNoSlowRiding != null && Boolean.TRUE.equals(mNoSlowRiding.invoke(p))) return;
+            double factor = ns.slowdownFactor(true, heldItemCategory(), this);
+            if (factor < 0.0) return;
+            double pre = factor / 0.2;
+            scaleMoveInput(movementInput, fMoveInputForward, (float) pre);
+            scaleMoveInput(movementInput, fMoveInputStrafe, (float) pre);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void bindNoSlowMoveInput(Object movementInput) {
+        if (!noSlowItemsBound) {
+            noSlowItemsBound = true;
+            mNoSlowUsingItem = mappedMethod(PLAYER, "isUsingItem", "()Z");
+            mNoSlowRiding = mappedMethod(ENTITY, "isRiding", "()Z");
+        }
+        if (fMoveInputForward == null) {
+            String f = names.fieldName("net/minecraft/util/MovementInput", "moveForward");
+            fMoveInputForward = f == null ? null : findField(movementInput.getClass(), f);
+        }
+        if (fMoveInputStrafe == null) {
+            String f = names.fieldName("net/minecraft/util/MovementInput", "moveStrafe");
+            fMoveInputStrafe = f == null ? null : findField(movementInput.getClass(), f);
+        }
+    }
+
+    private static void scaleMoveInput(Object input, Field field, float factor) {
+        if (field == null || input == null) return;
+        try {
+            float value = field.getFloat(input);
+            if (value != 0.0f) field.setFloat(input, value * factor);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private boolean usingItemSafe() {
+        if (!noSlowItemsBound) {
+            noSlowItemsBound = true;
+            mNoSlowUsingItem = mappedMethod(PLAYER, "isUsingItem", "()Z");
+            mNoSlowRiding = mappedMethod(ENTITY, "isRiding", "()Z");
+        }
+        Object p = player();
+        if (p == null || mNoSlowUsingItem == null) return false;
+        try {
+            return Boolean.TRUE.equals(mNoSlowUsingItem.invoke(p));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private void bindNoSlowPackets() {
+        if (noSlowPacketsBound) return;
+        noSlowPacketsBound = true;
+        noSlowPackets.bind(runtimeClass("net/minecraft/network/play/client/C07PacketPlayerDigging"),
+                runtimeClass("net/minecraft/network/play/client/C08PacketPlayerBlockPlacement"),
+                runtimeClass("net/minecraft/item/ItemStack"));
+    }
+
+    private Object heldStack() {
+        Object[] inv = mainInventory();
+        int slot = selectedSlot();
+        return inv != null && slot >= 0 && slot < inv.length ? inv[slot] : null;
+    }
+
+    private void sendNoSlowPacket(Object packet) {
+        if (packet == null || network == null) return;
+        boolean previousFlush = flushing;
+        boolean previousInject = injectingNoSlow;
+        try {
+            if (!checkPacketConnection() || !network.available()) return;
+            flushing = true;
+            injectingNoSlow = true;
+            network.send.invoke(packetManager, packet);
+        } catch (Throwable ignored) {
+        } finally {
+            flushing = previousFlush;
+            injectingNoSlow = previousInject;
+        }
+    }
+
+    private Object[] noSlowBlockTarget() {
+        if (fRayBlockPos == null) bindRay();
+        if (fObjectMouseOver == null || fRayBlockPos == null) return null;
+        try {
+            Object cur = fObjectMouseOver.get(minecraft);
+            if (cur == null) return null;
+            Object pos = fRayBlockPos.get(cur);
+            if (pos == null) return null;
+            int dir = 0;
+            if (fRaySideHit != null) {
+                Object side = fRaySideHit.get(cur);
+                if (side instanceof Enum) dir = ((Enum<?>) side).ordinal();
+            }
+            return new Object[] {pos, Integer.valueOf(dir)};
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private boolean handleNoSlowIntercept(Object packet) {
+        NoSlowModule ns = enabled(RootState.get().modules().get("no_slow"), NoSlowModule.class);
+        if (ns == null || !ns.isInteractMode() || !inWorld()) return false;
+        bindNoSlowPackets();
+        if (!noSlowPackets.isUseItemPlacement(packet) || !usingItemSafe()) return false;
+        if (!ns.shouldInterceptInteract(heldItemCategory(), this)) return false;
+        Object[] target = noSlowBlockTarget();
+        if (target == null) return false;
+        Object place = noSlowPackets.place(target[0], ((Number) target[1]).intValue(), heldStack());
+        if (place == null) return false;
+        sendNoSlowPacket(place);
+        return true;
+    }
+
+    @Override
     public void onPacketSend(Object packet) {
         if (packet == null) return;
         wtapSilent.rewriteStartToStop(packet);
@@ -1308,6 +1437,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     @Override
     public boolean cancelPacketSend(Object packet) {
         if (packet == null || Thread.currentThread() != clientThread || flushing) return false;
+        if (!injectingNoSlow && handleNoSlowIntercept(packet)) return true;
         BlinkModule blink = enabled(RootState.get().modules().get("blink"), BlinkModule.class);
         FakeLagModule lag = enabled(RootState.get().modules().get("fake_lag"), FakeLagModule.class);
         if (blink == null && lag == null) return false;
@@ -1512,8 +1642,21 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (!(nsm instanceof dev.aac.core.modules.NoSlowModule) || !nsm.isEnabled()) return;
             dev.aac.core.modules.NoSlowModule ns = (dev.aac.core.modules.NoSlowModule) nsm;
             String category = heldItemCategory();
-            if (ns.shouldKeepSprinting(useKeyDown(), forwardKeyDown(), category, this) && !isSprinting()) {
+            boolean using = usingItemSafe() || useKeyDown();
+            if (ns.shouldKeepSprinting(using, forwardKeyDown(), category, this) && !isSprinting()) {
                 setSprinting(true);
+            }
+            if (ns.isNcpMode()) {
+                boolean moving = forwardKeyDown() || backKeyDown() || isSprinting();
+                if (ns.shouldSendNcp(usingItemSafe(), moving, category, this)
+                        && lastNcpTick != tickCount()) {
+                    lastNcpTick = tickCount();
+                    bindNoSlowPackets();
+                    Object release = noSlowPackets.releaseUse();
+                    if (release != null) sendNoSlowPacket(release);
+                    Object refresh = noSlowPackets.emptyUse();
+                    if (refresh != null) sendNoSlowPacket(refresh);
+                }
             }
         } catch (Throwable ignored) {
         }
@@ -3437,6 +3580,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             fPointedEntity = mcField("pointedEntity");
             fRayTypeOfHit = mappedField(HIT, "typeOfHit");
             fRayBlockPos = mappedField(HIT, "blockPos");
+            fRaySideHit = mappedField(HIT, "sideHit");
             Class<?> vec = runtimeClass("net/minecraft/util/Vec3");
             Class<?> mop = runtimeClass(HIT);
             if (vec != null) {

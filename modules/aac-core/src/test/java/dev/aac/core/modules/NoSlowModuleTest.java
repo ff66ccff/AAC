@@ -84,6 +84,46 @@ class NoSlowModuleTest {
     }
 
     @Test
+    void ncpAndInteractModesExposeGateAndSlowFactor() {
+        NoSlowModule module = new NoSlowModule();
+        FakeGame game = new FakeGame();
+        module.setEnabled(true);
+        assertFalse(module.isNcpMode());
+        assertFalse(module.isInteractMode());
+        module.setting("slow_amount").setNumber(30.0);
+        assertEquals(0.7, module.slowdownFactor(true, "OTHER", game), 1e-9);
+        assertEquals(-1.0, module.slowdownFactor(false, "OTHER", game), 1e-9);
+        module.setting("allow_consume").setBool(false);
+        assertEquals(-1.0, module.slowdownFactor(true, "CONSUME", game), 1e-9);
+        module.setting("allow_consume").setBool(true);
+        module.setting("only_while_moving").setBool(true);
+        game.forwardKey = false;
+        game.backKey = false;
+        assertEquals(-1.0, module.slowdownFactor(true, "OTHER", game), 1e-9);
+        game.forwardKey = true;
+        assertEquals(0.7, module.slowdownFactor(true, "OTHER", game), 1e-9);
+        module.setting("only_while_moving").setBool(false);
+        module.setting("pause_on_sneak").setBool(true);
+        game.sneaking = true;
+        assertEquals(-1.0, module.slowdownFactor(true, "OTHER", game), 1e-9);
+        game.sneaking = false;
+
+        module.setting("mode").setMode("NCP");
+        assertTrue(module.isNcpMode());
+        assertTrue(module.shouldSendNcp(true, true, "OTHER", game));
+        assertFalse(module.shouldSendNcp(true, false, "OTHER", game));
+        assertFalse(module.shouldSendNcp(false, true, "OTHER", game));
+        assertFalse(module.shouldInterceptInteract("OTHER", game));
+
+        module.setting("mode").setMode("INTERACT");
+        assertTrue(module.isInteractMode());
+        assertTrue(module.shouldInterceptInteract("OTHER", game));
+        module.setting("allow_consume").setBool(false);
+        assertFalse(module.shouldInterceptInteract("CONSUME", game));
+        assertFalse(module.shouldSendNcp(true, true, "OTHER", game));
+    }
+
+    @Test
     void disablingAndLeavingWorldResetCooldown() {
         NoSlowModule module = new NoSlowModule();
         FakeGame game = new FakeGame();

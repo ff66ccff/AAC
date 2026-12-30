@@ -83,6 +83,8 @@ ROLE_FIELD = {
     "width": "fieldWidth",
     "serverSprintState": "fieldServerSprintState",
     "C0BPacketEntityAction": "entityActionPacketClass",
+    "C07PacketPlayerDigging": "c07PacketClass",
+    "C08PacketPlayerBlockPlacement": "c08PacketClass",
     "rotationYaw": "fieldYaw",
     "rotationPitch": "fieldPitch",
     "onGround": "fieldOnGround",

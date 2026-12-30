@@ -90,6 +90,8 @@ public final class HookPlan {
             if (getMouseOver != null) {
                 out.add(new Target(renderer, getMouseOver, "(F)V", HookSpec.Point.BEFORE_RETURN, Hooks.MOUSE_OVER_RETURN));
             }
+            Target moveInput = moveInputTarget(namespace, t);
+            if (moveInput != null) out.add(moveInput);
             return out;
         }
         List<Target> out = new ArrayList<>(fromMapping("net/minecraft/client/Minecraft", "runTick", "()V",
@@ -101,7 +103,24 @@ public final class HookPlan {
         if (renderer != null && getMouseOver != null) {
             out.add(new Target(renderer, getMouseOver, "(F)V", HookSpec.Point.BEFORE_RETURN, Hooks.MOUSE_OVER_RETURN));
         }
+        Target moveInput = moveInputTarget(namespace, t);
+        if (moveInput != null) out.add(moveInput);
         return out;
+    }
+
+    /** MovementInputFromOptions#updatePlayerMoveState()V return hook in the given namespace. */
+    private static Target moveInputTarget(Namespace namespace, MappingTable table) {
+        String owner = "net/minecraft/util/MovementInputFromOptions";
+        String method;
+        if (namespace == Namespace.NAMED) {
+            method = "updatePlayerMoveState";
+        } else {
+            if (namespace == Namespace.OBF) owner = table.className(owner);
+            method = table.methodName("net/minecraft/util/MovementInputFromOptions",
+                    "updatePlayerMoveState", "()V");
+        }
+        if (owner == null || method == null) return null;
+        return new Target(owner, method, "()V", HookSpec.Point.BEFORE_RETURN, Hooks.MOVE_INPUT_RETURN);
     }
 
     /** Outgoing player chat entry for vanilla/Forge 1.8.9. */
@@ -126,6 +145,8 @@ public final class HookPlan {
                 HookSpec.Point.ENTRY, Hooks.FOCUS_CANCEL));
         out.add(new Target("net/minecraft/client/renderer/EntityRenderer", "getMouseOver", "(F)V",
                 HookSpec.Point.BEFORE_RETURN, Hooks.MOUSE_OVER_RETURN));
+        out.add(new Target("net/minecraft/util/MovementInputFromOptions", "updatePlayerMoveState", "()V",
+                HookSpec.Point.BEFORE_RETURN, Hooks.MOVE_INPUT_RETURN));
         MappingTable srg = Mappings.forSrg("1.8.9");
         String gui = srg.className("net/minecraft/client/gui/GuiScreen");
         String input = srg.methodName("net/minecraft/client/gui/GuiScreen", "handleInput", "()V");
@@ -343,6 +364,11 @@ public final class HookPlan {
                 HookSpec.Point.BEFORE_RETURN, Hooks.MOUSE_OVER_RETURN));
         out.add(new Target("IlllIlllllIlIIlllIIllIIll", "IllllIllIIIlIlIIllllIIllI", "(F)V",
                 HookSpec.Point.BEFORE_RETURN, Hooks.MOUSE_OVER_RETURN));
+        // NoSlow movement slowdown: MovementInputFromOptions#updatePlayerMoveState() return.
+        out.add(new Target("IlllIllIlIlIlIlIlIlIIIIII", "IlIIllllIIIIIlIIIIllIIIll", "()V",
+                HookSpec.Point.BEFORE_RETURN, Hooks.MOVE_INPUT_RETURN));
+        out.add(new Target("IlIIlIlIIIllIIIlIllIllllI", "IlIlllIlIllIIIIlIlllIIIII", "()V",
+                HookSpec.Point.BEFORE_RETURN, Hooks.MOVE_INPUT_RETURN));
         // Network send/receive entries for both builds. The decision hooks share the entry method
         // with the notification hooks and are converted by AacAgent.add().
         addCbNetwork(out, CB_NETWORK_CLASS, CB_NETWORK_SEND, CB_NETWORK_SEND_DESC,

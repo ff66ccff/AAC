@@ -132,6 +132,10 @@ class AgentCoreTest {
                 && "IlIIllIIIIlIlIllIlIIlIlll".equals(x.method)));
         assertTrue(t.stream().anyMatch(x -> Hooks.MOUSE_OVER_RETURN.equals(x.hook)
                 && "IllllIllIIIlIlIIllllIIllI".equals(x.method)));
+        assertTrue(t.stream().anyMatch(x -> Hooks.MOVE_INPUT_RETURN.equals(x.hook)
+                && "IlIIllllIIIIIlIIIIllIIIll".equals(x.method)));
+        assertTrue(t.stream().anyMatch(x -> Hooks.MOVE_INPUT_RETURN.equals(x.hook)
+                && "IlIlllIlIllIIIIlIlllIIIII".equals(x.method)));
         assertTrue(t.stream().anyMatch(x -> Hooks.RENDER_BLOCK_CANCEL.equals(x.hook)));
         assertTrue(t.stream().anyMatch(x -> Hooks.RENDER_ENTITY.equals(x.hook)));
         assertTrue(t.stream().anyMatch(x -> Hooks.RENDER_ENTITY_RETURN.equals(x.hook)));
@@ -164,15 +168,22 @@ class AgentCoreTest {
     @Test
     void vanillaPlanUsesObfNamesAndForgeUsesSrg() {
         List<HookPlan.Target> obf = HookPlan.vanilla1889(dev.aac.api.Namespace.OBF);
-        assertEquals(3, obf.size());
+        assertEquals(4, obf.size());
         HookPlan.Target obfTick = null;
         HookPlan.Target obfFocus = null;
         HookPlan.Target obfMouse = null;
+        HookPlan.Target obfMove = null;
         for (HookPlan.Target t : obf) {
             if (Hooks.CLIENT_TICK.equals(t.hook)) obfTick = t;
             if (Hooks.FOCUS_CANCEL.equals(t.hook)) obfFocus = t;
             if (Hooks.MOUSE_OVER_RETURN.equals(t.hook)) obfMouse = t;
+            if (Hooks.MOVE_INPUT_RETURN.equals(t.hook)) obfMove = t;
         }
+        assertNotNull(obfMove);
+        assertEquals("bev", obfMove.owner);
+        assertEquals("a", obfMove.method);
+        assertEquals("()V", obfMove.descriptor);
+        assertEquals(HookSpec.Point.BEFORE_RETURN, obfMove.point);
         assertNotNull(obfMouse);
         assertEquals("bfk", obfMouse.owner);
         assertEquals("a", obfMouse.method);
@@ -192,11 +203,17 @@ class AgentCoreTest {
         HookPlan.Target srgTick = null;
         HookPlan.Target srgFocus = null;
         HookPlan.Target srgMouse = null;
+        HookPlan.Target srgMove = null;
         for (HookPlan.Target t : srg) {
             if (Hooks.CLIENT_TICK.equals(t.hook)) srgTick = t;
             if (Hooks.FOCUS_CANCEL.equals(t.hook)) srgFocus = t;
             if (Hooks.MOUSE_OVER_RETURN.equals(t.hook)) srgMouse = t;
+            if (Hooks.MOVE_INPUT_RETURN.equals(t.hook)) srgMove = t;
         }
+        assertNotNull(srgMove);
+        assertEquals("net/minecraft/util/MovementInputFromOptions", srgMove.owner);
+        assertEquals("func_78898_a", srgMove.method);
+        assertEquals("()V", srgMove.descriptor);
         assertNotNull(srgMouse);
         assertEquals("net/minecraft/client/renderer/EntityRenderer", srgMouse.owner);
         assertEquals("func_78473_a", srgMouse.method);
@@ -213,6 +230,7 @@ class AgentCoreTest {
         HookPlan.Target lunarFocusTarget = null;
         boolean lunarFocus = false;
         boolean lunarMouse = false;
+        boolean lunarMove = false;
         for (HookPlan.Target t : lunar) {
             if (Hooks.CLIENT_TICK.equals(t.hook)) lunarTick = t;
             if (Hooks.FOCUS_CANCEL.equals(t.hook)) {
@@ -227,9 +245,16 @@ class AgentCoreTest {
                 assertEquals("getMouseOver", t.method);
                 assertEquals("(F)V", t.descriptor);
             }
+            if (Hooks.MOVE_INPUT_RETURN.equals(t.hook)) {
+                lunarMove = true;
+                assertEquals("net/minecraft/util/MovementInputFromOptions", t.owner);
+                assertEquals("updatePlayerMoveState", t.method);
+                assertEquals("()V", t.descriptor);
+            }
         }
         assertTrue(lunarFocus);
         assertTrue(lunarMouse);
+        assertTrue(lunarMove);
         assertNotNull(lunarTick);
         assertEquals("net/minecraft/client/Minecraft", lunarTick.owner);
         assertEquals("runTick", lunarTick.method);

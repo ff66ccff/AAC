@@ -18,6 +18,8 @@ final class CbNames {
     final String livingBaseClass;
     final String entityPlayerClass;
     final String entityActionPacketClass;
+    final String c07PacketClass;
+    final String c08PacketClass;
     final String itemStackClass;
     final String keyBindingClass;
     final String settingsClass;
@@ -405,6 +407,8 @@ final class CbNames {
         this.fieldWidth = v[186];
         this.fieldServerSprintState = v[187];
         this.entityActionPacketClass = v[188];
+        this.c07PacketClass = v[189];
+        this.c08PacketClass = v[190];
     }
 
     static CbNames forMinecraftClass(String className) {
@@ -622,6 +626,8 @@ final class CbNames {
             "IlIlIIIIlIIIIIllllIlIIIII", // fieldWidth
             "IlIIIllllIllIIIIlIlllIlll", // fieldServerSprintState
             "IlIlllIllllllIIIlIIlIIIIl", // entityActionPacketClass
+            "IlIllIlIllIIIIllllIIlIllI", // c07PacketClass
+            "IllIIIlllIIlIIIllIllIIIlI", // c08PacketClass
     });
 
     /** CheatBreaker 1.8.9 build 2026.12.3. */
@@ -815,5 +821,7 @@ final class CbNames {
             "IllIIlIllllIIIIllllIIIlII", // fieldWidth
             "IlIlllllIlllIIllIIlIIIIll", // fieldServerSprintState
             "IlllIIIllIIIIlIlIlIIIIlII", // entityActionPacketClass
+            "IlIlllIIIIIIlIlIIlIIlIIll", // c07PacketClass
+            "IlIlllIIlIIlllIIllIIlIlll", // c08PacketClass
     });
 }

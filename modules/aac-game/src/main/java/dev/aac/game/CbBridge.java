@@ -200,6 +200,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private Field fServerSprintState;
     private final WtapSilentPacket wtapSilent = new WtapSilentPacket();
     private boolean wtapSilentBound;
+    private Field fMoveInputA, fMoveInputB;
+    private final NoSlowPacketTool noSlowPackets = new NoSlowPacketTool();
+    private boolean noSlowPacketsBound;
+    private long lastNcpTick = -1L;
+    private boolean injectingNoSlow;
     // Reach getMouseOver override helpers.
     private boolean rayBound;
     private Constructor<?> ctVec3, ctEntityHit;
@@ -1174,9 +1179,23 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
 
     private void applyNoSlow() {
         NoSlowModule slow = enabled("no_slow", NoSlowModule.class);
-        if (slow == null || isSprinting()) return;
-        if (slow.shouldKeepSprinting(useKeyDown() || usingItemSafe(), forwardKeyDown(), this)) {
+        if (slow == null) return;
+        String category = heldItemCategory();
+        boolean using = usingItemSafe() || useKeyDown();
+        if (!isSprinting() && slow.shouldKeepSprinting(using, forwardKeyDown(), category, this)) {
             setSprinting(true);
+        }
+        if (slow.isNcpMode()) {
+            boolean moving = forwardKeyDown() || backKeyDown() || isSprinting();
+            if (slow.shouldSendNcp(usingItemSafe(), moving, category, this)
+                    && lastNcpTick != tickCount()) {
+                lastNcpTick = tickCount();
+                bindNoSlowPackets();
+                Object release = noSlowPackets.releaseUse();
+                if (release != null) sendNoSlowPacket(release);
+                Object refresh = noSlowPackets.emptyUse();
+                if (refresh != null) sendNoSlowPacket(refresh);
+            }
         }
     }
 
@@ -3861,6 +3880,140 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     }
 
     @Override
+    public void onMoveInput(Object movementInput) {
+        try {
+            NoSlowModule slow = enabled("no_slow", NoSlowModule.class);
+            if (slow == null || movementInput == null || !inWorld()) return;
+            if (!usingItemSafe()) return;
+            if (fMoveInputA == null) bindMoveInputFields(movementInput);
+            double factor = slow.slowdownFactor(true, heldItemCategory(), this);
+            if (factor < 0.0) return;
+            float pre = (float) (factor / 0.2);
+            scaleMoveInput(movementInput, fMoveInputA, pre);
+            scaleMoveInput(movementInput, fMoveInputB, pre);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void bindMoveInputFields(Object movementInput) {
+        for (Field f : movementInput.getClass().getDeclaredFields()) {
+            if (f.getType() != float.class) continue;
+            try {
+                f.setAccessible(true);
+            } catch (Throwable ignored) {
+            }
+            if (fMoveInputA == null) fMoveInputA = f;
+            else if (fMoveInputB == null) {
+                fMoveInputB = f;
+                return;
+            }
+        }
+    }
+
+    private static void scaleMoveInput(Object input, Field field, float factor) {
+        if (field == null || input == null) return;
+        try {
+            float value = field.getFloat(input);
+            if (value != 0.0f) field.setFloat(input, value * factor);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private Object heldStack() {
+        try {
+            Object self = player();
+            if (self == null || fInventory == null || fCurrentItem == null || fMainInventory == null) return null;
+            Object inv = fInventory.get(self);
+            if (inv == null) return null;
+            int slot = fCurrentItem.getInt(inv);
+            Object raw = fMainInventory.get(inv);
+            if (slot < 0 || slot > 8 || !(raw instanceof Object[]) || slot >= ((Object[]) raw).length) return null;
+            return ((Object[]) raw)[slot];
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private String heldItemCategory() {
+        try {
+            Object stack = heldStack();
+            if (stack == null) return "OTHER";
+            int id = itemId(stack);
+            String name = itemName(stack, id);
+            String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
+            Object item = fItem == null ? null : fItem.get(stack);
+            if ((foodType != null && item != null && foodType.isInstance(item))
+                    || lower.contains("potion") || lower.contains("apple") || lower.contains("bread")
+                    || lower.contains("milk") || lower.contains("beef") || lower.contains("pork")
+                    || lower.contains("chicken") || lower.contains("fish") || lower.contains("carrot")
+                    || lower.contains("potato")) {
+                return "CONSUME";
+            }
+            if (isSwordId(id) || lower.contains("sword") || lower.contains("shield")) {
+                return "BLOCKING";
+            }
+            if (id == 261 || lower.contains("bow")) return "BOW";
+        } catch (Throwable ignored) {
+        }
+        return "OTHER";
+    }
+
+    private void bindNoSlowPackets() {
+        if (noSlowPacketsBound) return;
+        noSlowPacketsBound = true;
+        noSlowPackets.bind(classFor(n.c07PacketClass), classFor(n.c08PacketClass), stackClass);
+    }
+
+    private void sendNoSlowPacket(Object packet) {
+        if (packet == null) return;
+        boolean previousFlush = flushing;
+        boolean previousInject = injectingNoSlow;
+        try {
+            if (!checkPacketConnection() || mNetSendPacket == null) return;
+            flushing = true;
+            injectingNoSlow = true;
+            mNetSendPacket.invoke(packetManager, packet);
+        } catch (Throwable ignored) {
+        } finally {
+            flushing = previousFlush;
+            injectingNoSlow = previousInject;
+        }
+    }
+
+    private Object[] noSlowBlockTarget() {
+        try {
+            if (fHitResult == null || mHitPos == null) return null;
+            Object hit = mcField(fHitResult);
+            if (hit == null) return null;
+            if (fHitKind == null || fBlockHit == null || fHitKind.get(hit) != fBlockHit.get(null)) return null;
+            Object pos = mHitPos.invoke(hit);
+            if (pos == null) return null;
+            int dir = 0;
+            if (fSideHit != null) {
+                Object side = fSideHit.get(hit);
+                if (side instanceof Enum) dir = ((Enum<?>) side).ordinal();
+            }
+            return new Object[] {pos, Integer.valueOf(dir)};
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private boolean handleNoSlowIntercept(Object packet) {
+        NoSlowModule slow = enabled("no_slow", NoSlowModule.class);
+        if (slow == null || !slow.isInteractMode() || !inWorld()) return false;
+        bindNoSlowPackets();
+        if (!noSlowPackets.isUseItemPlacement(packet) || !usingItemSafe()) return false;
+        if (!slow.shouldInterceptInteract(heldItemCategory(), this)) return false;
+        Object[] target = noSlowBlockTarget();
+        if (target == null) return false;
+        Object place = noSlowPackets.place(target[0], ((Number) target[1]).intValue(), heldStack());
+        if (place == null) return false;
+        sendNoSlowPacket(place);
+        return true;
+    }
+
+    @Override
     public void onPacketSend(Object packet) {
         if (packet == null) return;
         wtapSilent.rewriteStartToStop(packet);
@@ -3922,6 +4075,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     @Override
     public boolean cancelPacketSend(Object packet) {
         if (packet == null || Thread.currentThread() != clientThread || flushing) return false;
+        if (!injectingNoSlow && handleNoSlowIntercept(packet)) return true;
         BlinkModule blink = enabled("blink", BlinkModule.class);
         FakeLagModule lag = enabled("fake_lag", FakeLagModule.class);
         if (blink == null && lag == null) return false;

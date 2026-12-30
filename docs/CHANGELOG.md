@@ -5,6 +5,15 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 吸收 RavenXD NoSlow NCP/INTERACT 与 slow_amount 写入
+
+- **核心**：`NoSlowModule.mode` 新增 `NCP` 与 `INTERACT` 选项（复用 mode 设置，不新增 setting ID/i18n 键）；新增 `slowdownFactor`（`(100-slow_amount)/100`，受物品分类、moving-only、sneak 门控）、`shouldSendNcp`、`shouldInterceptInteract`。
+- **减速写入**：新增 `MovementInputFromOptions#updatePlayerMoveState()V` RETURN 钩子（Vanilla/Forge/Lunar/CB）；钩子中按 `factor / 0.2` 预补偿原版物品使用减速，使客户端最终移动系数等于配置的 `slow_amount`。
+- **NCP 模式**：每 tick 通过 `NoSlowPacketTool` 构造并发送 `C07PacketPlayerDigging(RELEASE_USE_ITEM)` 与空 `C08PacketPlayerBlockPlacement`（direction 255、空 stack、-1/-1/-1），与 RavenXD 的 NCP refresh 一致。
+- **INTERACT 模式**：`cancelPacketSend` 拦截 C08 use-item 包；当准星命中方块时发送指向该方块与面的真实 C08 放置包并取消原 use-item 包；未命中方块时放行。
+- **桥接/映射**：`VanillaBridge`/`CbBridge` 接入 `onMoveInput`、NCP 发包与 INTERACT 拦截；CB 映射新增 `MovementInputFromOptions`、`updatePlayerMoveState`、`C07PacketPlayerDigging`、`C08PacketPlayerBlockPlacement` 并同步 `CbNames`。
+- **测试**：`NoSlowModuleTest` 增加模式/减速因子/门控用例；新增 `NoSlowPacketToolTest` 与 `NoSlowBridgeTest`（Vanilla/CB 移动输入缩放与 INTERACT 拦截）；`AgentCoreTest` 扩展 movementInput 钩子目标断言。
+
 ## 2026-12-30 吸收 RavenXD WTap silent 发包重置
 
 - **核心**：`WTapModule.mode` 新增 `SILENT` 选项（复用现有 mode 设置，不新增 setting ID/i18n 键）；`onTick` 在复位点设置 `silentReset` 标志而不调用 `setSprinting(false)`，由桥接 `consumeSilentReset()` 消费，仍受 `chance`、`reset_delay`、`delay_between_reset` 与 sprint/forward 门控约束。

@@ -18,6 +18,8 @@ final class FakeGame implements GameApi {
     boolean attackKey;
     boolean useKey;
     boolean forwardKey;
+    boolean backKey;
+    boolean sneaking;
     boolean jumpKey;
     boolean holdingWeapon;
     boolean holdingBlock;
@@ -61,6 +63,8 @@ final class FakeGame implements GameApi {
     @Override public boolean attackKeyDown() { return attackKey; }
     @Override public boolean useKeyDown() { return useKey; }
     @Override public boolean forwardKeyDown() { return forwardKey; }
+    @Override public boolean backKeyDown() { return backKey; }
+    @Override public boolean isSneaking() { return sneaking; }
     @Override public boolean jumpKeyDown() { return jumpKey; }
     @Override public boolean holdingWeapon() { return holdingWeapon; }
     @Override public boolean holdingBlock() { return holdingBlock; }

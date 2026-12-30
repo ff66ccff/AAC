@@ -92,6 +92,8 @@ public final class GameRuntime implements java.util.function.BiConsumer<String, 
             CoreBridge.worldRender(arg);
         } else if ("mouseOverReturn".equals(name)) {
             CoreBridge.mouseOver(arg);
+        } else if ("moveInputReturn".equals(name)) {
+            CoreBridge.moveInput(arg);
         }
     }
 
