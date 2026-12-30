@@ -60,7 +60,9 @@ public final class VelocityModule extends AacModule {
         if (onlyWhileHurt.asBool() && hurt <= 0) {
             return false;
         }
-        if (hurt < minHurtTime.asInt() || hurt > maxHurtTime.asInt()) {
+        int hurtLow = Math.min(minHurtTime.asInt(), maxHurtTime.asInt());
+        int hurtHigh = Math.max(minHurtTime.asInt(), maxHurtTime.asInt());
+        if (hurt < hurtLow || hurt > hurtHigh) {
             return false;
         }
         if (!rng.chance(chance.asNumber() / 100.0)) {

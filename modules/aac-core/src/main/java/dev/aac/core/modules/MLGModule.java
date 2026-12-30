@@ -35,7 +35,8 @@ public final class MLGModule extends AacModule {
     public boolean shouldMLG(boolean onGround, double fallDistance, boolean hasWaterBucket,
                              GameApi game) {
         if (!isEnabled() || game == null || !game.inWorld() || onGround
-                || fallDistance < minFall.asNumber() || !hasWaterBucket) {
+                || !Double.isFinite(fallDistance) || fallDistance < minFall.asNumber()
+                || !hasWaterBucket) {
             return false;
         }
 

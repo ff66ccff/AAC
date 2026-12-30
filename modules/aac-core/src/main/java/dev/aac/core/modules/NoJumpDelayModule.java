@@ -21,6 +21,7 @@ public final class NoJumpDelayModule extends AacModule {
 
     private Rng rng = new Rng();
     private long lastJumpTick = Long.MIN_VALUE;
+    private int nextDelayTicks = -1;
 
     @Override
     public Category category() {
@@ -53,24 +54,38 @@ public final class NoJumpDelayModule extends AacModule {
         if (chance.asNumber() < 100.0 && !rng.chance(chance.asNumber() / 100.0)) {
             return true;
         }
-        int effectiveDelay = delay.asInt();
+        int effectiveDelay;
         if (mode.asMode() == MODE_RANDOM) {
-            int low = Math.min(delay.asInt(), maxDelay.asInt());
-            int high = Math.max(delay.asInt(), maxDelay.asInt());
-            effectiveDelay = rng.rangeInt(low, high);
+            if (nextDelayTicks < 0) {
+                nextDelayTicks = sampleDelayTicks();
+            }
+            effectiveDelay = nextDelayTicks;
+        } else {
+            effectiveDelay = delay.asInt();
         }
         if (ticksSinceJump(game) < effectiveDelay) {
             return false;
         }
-        lastJumpTick = game.tickCount();
+        recordJump(game.tickCount());
         return true;
     }
 
     /** Records a jump that the game bridge has confirmed. */
     public void onJump(GameApi game) {
         if (isEnabled() && game != null && game.inWorld()) {
-            lastJumpTick = game.tickCount();
+            recordJump(game.tickCount());
         }
+    }
+
+    private void recordJump(long tick) {
+        lastJumpTick = tick;
+        nextDelayTicks = mode.asMode() == MODE_RANDOM ? sampleDelayTicks() : -1;
+    }
+
+    private int sampleDelayTicks() {
+        int low = Math.min(delay.asInt(), maxDelay.asInt());
+        int high = Math.max(delay.asInt(), maxDelay.asInt());
+        return rng.rangeInt(low, high);
     }
 
     /** Returns the number of ticks since a recorded jump, or a large value if none. */
@@ -84,10 +99,12 @@ public final class NoJumpDelayModule extends AacModule {
     @Override
     protected void onDisable() {
         lastJumpTick = Long.MIN_VALUE;
+        nextDelayTicks = -1;
     }
 
     @Override
     public void onWorldLeave(GameApi game) {
         lastJumpTick = Long.MIN_VALUE;
+        nextDelayTicks = -1;
     }
 }

@@ -107,6 +107,8 @@ public final class AutoClickerModule extends AacModule {
         nextIntervalNanos = 0L;
         burstDelays = new long[0];
         burstIndex = 0;
+        recentIndex = 0;
+        recentFilled = 0;
     }
 
     /** Returns true when the module keeps clicking while mining blocks. */
@@ -150,9 +152,11 @@ public final class AutoClickerModule extends AacModule {
         long now = nanoClock.getAsLong();
         boolean active = game.attackKeyDown() || !onlyWhileHolding.asBool();
         if (!active) {
-            holding = false;
-            lastClickNanos = now;
-            nextIntervalNanos = drawHesitation();
+            if (holding) {
+                holding = false;
+                lastClickNanos = now;
+                nextIntervalNanos = drawHesitation();
+            }
             return;
         }
         if (!holding) {

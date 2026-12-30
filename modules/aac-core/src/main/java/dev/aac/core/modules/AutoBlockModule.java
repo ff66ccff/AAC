@@ -45,7 +45,8 @@ public final class AutoBlockModule extends AacModule {
         if (!isEnabled() || game == null || !game.inWorld()) {
             return false;
         }
-        if (!holdingSword || targetDistance <= 0.0D || targetDistance > range.asNumber()) {
+        if (!holdingSword || !Double.isFinite(targetDistance) || targetDistance <= 0.0D
+                || targetDistance > range.asNumber()) {
             return false;
         }
         if (targetDistance < minRange.asNumber()) {

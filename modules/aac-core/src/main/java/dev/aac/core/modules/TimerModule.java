@@ -67,6 +67,8 @@ public final class TimerModule extends AacModule {
         if (mode.asMode() == MODE_STATIC) {
             return (float) speed.asNumber();
         }
-        return (float) rng.range(min.asNumber(), max.asNumber());
+        double low = Math.min(min.asNumber(), max.asNumber());
+        double high = Math.max(min.asNumber(), max.asNumber());
+        return (float) rng.range(low, high);
     }
 }

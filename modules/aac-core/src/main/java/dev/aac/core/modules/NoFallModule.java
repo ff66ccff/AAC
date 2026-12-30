@@ -52,7 +52,7 @@ public final class NoFallModule extends AacModule {
             return false;
         }
         fallTicks++;
-        if (Double.isNaN(fallDistance) || fallDistance < minHeight.asNumber()) {
+        if (!Double.isFinite(fallDistance) || fallDistance < minHeight.asNumber()) {
             return false;
         }
         if (fallTicks < minFallTicks.asInt()) {

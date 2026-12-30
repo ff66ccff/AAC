@@ -103,6 +103,11 @@ public final class NoSlowModule extends AacModule {
     }
 
     @Override
+    protected void onEnable() {
+        lastTick = NO_TICK;
+    }
+
+    @Override
     protected void onDisable() {
         lastTick = NO_TICK;
     }

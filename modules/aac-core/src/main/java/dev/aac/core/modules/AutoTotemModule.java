@@ -44,7 +44,8 @@ public final class AutoTotemModule extends AacModule {
                 || totems < minTotems.asInt() || coolingDown(game)) {
             return false;
         }
-        if (mode.asMode() == 1 && (playerHealth <= 0.0f || playerHealth > health.asNumber())) {
+        if (mode.asMode() == 1 && !(playerHealth > 0.0f
+                && playerHealth <= health.asNumber())) {
             return false;
         }
         if (!rng.chance(chance.asNumber() / 100.0)) {

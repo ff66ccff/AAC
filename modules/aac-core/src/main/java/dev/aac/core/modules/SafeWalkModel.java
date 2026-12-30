@@ -19,7 +19,8 @@ public final class SafeWalkModel {
      */
     public static boolean isEdge(double x, double y, double z, float yaw, double lookAhead,
                                  SolidCheck check) {
-        if (check == null) {
+        if (check == null || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                || !Float.isFinite(yaw) || !Double.isFinite(lookAhead) || lookAhead < 0.0) {
             return false;
         }
         // Remove full turns before rounding to radians so equivalent yaws sample the same block.

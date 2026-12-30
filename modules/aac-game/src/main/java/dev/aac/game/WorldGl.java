@@ -112,7 +112,18 @@ final class WorldGl {
             if (textured) enable.invoke(null, Integer.valueOf(TEXTURE_2D));
             if (!blended) disable.invoke(null, Integer.valueOf(BLEND));
             if (depth) enable.invoke(null, Integer.valueOf(DEPTH_TEST));
+            else disable.invoke(null, Integer.valueOf(DEPTH_TEST));
             pop.invoke(null);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Toggles depth testing for the following draws; restored by {@link #end()}. */
+    void depthTest(boolean enabled) {
+        if (!dirty) return;
+        try {
+            if (enabled) enable.invoke(null, Integer.valueOf(DEPTH_TEST));
+            else disable.invoke(null, Integer.valueOf(DEPTH_TEST));
         } catch (Throwable ignored) {
         }
     }

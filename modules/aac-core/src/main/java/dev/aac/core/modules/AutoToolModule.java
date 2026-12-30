@@ -52,8 +52,13 @@ public final class AutoToolModule extends AacModule {
         }
         int minimumDurability = Math.max(0, durabilityThreshold.asInt());
         int best = currentSlot;
-        int bestDurability = Integer.MIN_VALUE;
         int count = Math.min(toolTiers.length, toolDurabilities.length);
+        int bestDurability = Integer.MIN_VALUE;
+        if (currentSlot >= 0 && currentSlot < count
+                && toolTiers[currentSlot] >= requiredTier
+                && toolDurabilities[currentSlot] > minimumDurability) {
+            bestDurability = toolDurabilities[currentSlot];
+        }
         for (int slot = 0; slot < count; slot++) {
             if (toolTiers[slot] < requiredTier || toolDurabilities[slot] <= minimumDurability) {
                 continue;
@@ -117,6 +122,7 @@ public final class AutoToolModule extends AacModule {
         if (!rngPinned) {
             rng = new Rng(System.nanoTime());
         }
+        lastSwitchTick = Long.MIN_VALUE;
     }
 
     @Override

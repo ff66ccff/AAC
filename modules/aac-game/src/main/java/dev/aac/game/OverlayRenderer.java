@@ -3,11 +3,20 @@ package dev.aac.game;
 import dev.aac.core.AacLog;
 import dev.aac.core.RootState;
 import dev.aac.core.i18n.I18n;
+import dev.aac.core.modules.ArmorStatusModule;
 import dev.aac.core.modules.BedPlatesModule;
 import dev.aac.core.modules.BlockEspModule;
 import dev.aac.core.modules.ClockModule;
+import dev.aac.core.modules.CompassModule;
+import dev.aac.core.modules.CoordsFpsModule;
 import dev.aac.core.modules.DuelInfoModule;
 import dev.aac.core.modules.EspTracersModule;
+import dev.aac.core.modules.KeystrokesModule;
+import dev.aac.core.modules.PotionStatusModule;
+import dev.aac.core.modules.ReachDisplayModule;
+import dev.aac.core.modules.TargetIndicatorModule;
+import dev.aac.core.modules.TextGuiModule;
+import dev.aac.core.modules.WatermarkModule;
 import dev.aac.core.modules.FreeCamModule;
 import dev.aac.core.modules.FreeLookModule;
 import dev.aac.core.modules.FriendsModule;
@@ -34,6 +43,7 @@ import dev.aac.core.modules.hud.HudFormats;
 import dev.aac.core.modules.hud.KeystrokesModel;
 import dev.aac.core.modules.hud.NametagScaleModel;
 import dev.aac.core.modules.hud.RadarModel;
+import dev.aac.core.hud.KeystrokesLayout;
 import dev.aac.core.modules.render.CameraMath;
 import dev.aac.core.modules.render.EspModel;
 import dev.aac.core.modules.render.RenderCullingModel;
@@ -170,6 +180,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private Method mGrabCursor, mUngrabCursor;
 
     private Method glPush, glPop, glEnable, glDisable, glIsEnabled, glBlendFunc, glColor4f, glBegin, glEnd, glVertex2f;
+    private Method glLineWidth;
     private Method kIsKeyDown, mIsButtonDown, mGetMouseX, mGetMouseY, mSetGrabbed;
     private Method dGetWidth, dGetHeight;
     // CheatBreaker path: font renderer + custom ortho (no ScaledResolution/GuiIngame hooks).
@@ -347,6 +358,10 @@ final class OverlayRenderer implements ClickGuiView.Host {
             glBegin = gl.getMethod("glBegin", int.class);
             glEnd = gl.getMethod("glEnd");
             glVertex2f = gl.getMethod("glVertex2f", float.class, float.class);
+            try {
+                glLineWidth = gl.getMethod("glLineWidth", float.class);
+            } catch (Throwable ignored) {
+            }
             Class<?> kb = Class.forName("org.lwjgl.input.Keyboard", false, loader);
             kIsKeyDown = kb.getMethod("isKeyDown", int.class);
             Class<?> ms = Class.forName("org.lwjgl.input.Mouse", false, loader);
@@ -422,6 +437,10 @@ final class OverlayRenderer implements ClickGuiView.Host {
             glBegin = gl.getMethod("glBegin", int.class);
             glEnd = gl.getMethod("glEnd");
             glVertex2f = gl.getMethod("glVertex2f", float.class, float.class);
+            try {
+                glLineWidth = gl.getMethod("glLineWidth", float.class);
+            } catch (Throwable ignored) {
+            }
             glMatrixMode = gl.getMethod("glMatrixMode", int.class);
             glLoadIdentity = gl.getMethod("glLoadIdentity");
             glOrtho = gl.getMethod("glOrtho", double.class, double.class, double.class, double.class, double.class, double.class);
@@ -1288,7 +1307,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
         if (!(alpha > 0f)) return 0;
         if (alpha > 1f) alpha = 1f;
         int a = Math.round(alpha * 255f);
-        return a <= 0 ? 0 : (a << 24);
+        return a <= 0 ? 0 : ((a << 24) | (module.color() & 0x00FFFFFF));
     }
 
     private void drawFullscreenOverlay(int argb) throws Exception {
@@ -1360,6 +1379,54 @@ final class OverlayRenderer implements ClickGuiView.Host {
         }
     }
 
+    /** Maps a module font size (relative to its default) and scale onto the 9px HUD baseline. */
+    static float hudTextSize(int fontSize, int referenceFontSize, double scale) {
+        double base = referenceFontSize <= 0 ? 10.0 : referenceFontSize;
+        double size = fontSize <= 0 ? base : fontSize;
+        double multiplier = Double.isNaN(scale) || scale <= 0.0 ? 1.0 : scale;
+        double result = 9.0 * (size / base) * Math.max(0.25, Math.min(4.0, multiplier));
+        return (float) Math.max(4.0, Math.min(96.0, result));
+    }
+
+    static int hudLineHeight(float textSize) {
+        return Math.max(8, Math.round(textSize + 3f));
+    }
+
+    /** Multiplies the alpha channel of an ARGB color by a clamped opacity factor. */
+    static int applyOpacity(int argb, double opacity) {
+        double factor = Double.isNaN(opacity) ? 1.0 : Math.max(0.0, Math.min(1.0, opacity));
+        int alpha = (int) Math.round(((argb >>> 24) & 0xFF) * factor);
+        return (alpha << 24) | (argb & 0x00FFFFFF);
+    }
+
+    static int[] shiftedPosition(int[] pos, int dx, int dy) {
+        int[] base = pos == null ? new int[] {0, 0} : pos;
+        return new int[] {base[0] + dx, base[1] + dy};
+    }
+
+    static int rainbowColor(long millis, int offset) {
+        double phase = ((millis % 4000L) / 4000.0) * Math.PI * 2.0 + offset;
+        int r = (int) Math.round(127.0 + 128.0 * Math.sin(phase));
+        int g = (int) Math.round(127.0 + 128.0 * Math.sin(phase + 2.0943951));
+        int b = (int) Math.round(127.0 + 128.0 * Math.sin(phase + 4.1887902));
+        return 0xFF000000 | (clamp255(r) << 16) | (clamp255(g) << 8) | clamp255(b);
+    }
+
+    private static int clamp255(int value) {
+        return value < 0 ? 0 : (value > 255 ? 255 : value);
+    }
+
+    /** Case-insensitive comma/whitespace token match; an empty filter matches everything. */
+    static boolean matchesFilter(String filter, String name) {
+        if (filter == null || filter.trim().isEmpty()) return true;
+        if (name == null) return false;
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        for (String token : filter.toLowerCase(java.util.Locale.ROOT).split("[,\\s]+")) {
+            if (!token.isEmpty() && lower.contains(token)) return true;
+        }
+        return false;
+    }
+
     private void drawHud(int w, int h) {
         drawHudInternal(w, h, false);
     }
@@ -1400,25 +1467,88 @@ final class OverlayRenderer implements ClickGuiView.Host {
         if (!editor) drawBlocks(state.modules(), w, h);
         // Watermark (hidden when its module is disabled, except in the HUD editor).
         if (visible.test(HudEditorState.WATERMARK)) {
-            String title = "AAC";
-            int tw = textWidth(title);
-            int[] wp = posOr(HudEditorState.WATERMARK, 4, 4);
-            widgetOutline(editor, HudEditorState.WATERMARK, wp[0], wp[1], tw + 16, 14);
-            rect(wp[0], wp[1], tw + 16, 14, C_BG_DIM);
-            rect(wp[0], wp[1], 2, 14, C_ACCENT);
-            text(title, wp[0] + 6, wp[1] + 3, C_ACCENT);
+            WatermarkModule wm = enabledModule(state.modules(), "watermark", WatermarkModule.class);
+            List<String> wmLines;
+            int wmColor = C_ACCENT;
+            boolean wmBackground = true, wmShadow = true;
+            double wmOpacity = 1.0;
+            if (wm != null) {
+                int fps = 0;
+                int ping = -1;
+                try {
+                    dev.aac.core.game.GameApi g = state.game();
+                    if (g != null) fps = g.fps();
+                    if (source != null) ping = source.ping();
+                } catch (Throwable ignored) {
+                }
+                wmLines = wm.lines(fps, ping, System.currentTimeMillis(),
+                        ZoneId.systemDefault().getId());
+                wmColor = wm.color();
+                wmBackground = wm.showBackground();
+                wmShadow = wm.showShadow();
+                wmOpacity = wm.opacity();
+            } else if (editor) {
+                WatermarkModule preview = widgetModule(state, HudEditorState.WATERMARK, WatermarkModule.class);
+                String title = preview == null || preview.clientName() == null
+                        || preview.clientName().trim().isEmpty() ? "AAC" : preview.clientName().trim();
+                wmLines = Collections.singletonList(title);
+                if (preview != null) {
+                    wmColor = preview.color();
+                    wmBackground = preview.showBackground();
+                    wmShadow = preview.showShadow();
+                    wmOpacity = preview.opacity();
+                }
+            } else {
+                wmLines = Collections.emptyList();
+            }
+            if (!wmLines.isEmpty()) {
+                int maxW = 0;
+                for (String line : wmLines) maxW = Math.max(maxW, textWidth(line));
+                int boxW = maxW + 16;
+                int boxH = Math.max(14, wmLines.size() * 13 + 1);
+                int[] wp = posOr(HudEditorState.WATERMARK, 4, 4);
+                widgetOutline(editor, HudEditorState.WATERMARK, wp[0], wp[1], boxW, boxH);
+                if (wmBackground) rect(wp[0], wp[1], boxW, boxH, applyOpacity(C_BG_DIM, wmOpacity));
+                rect(wp[0], wp[1], 2, boxH, applyOpacity(wmColor, wmOpacity));
+                for (int i = 0; i < wmLines.size(); i++) {
+                    text(wmLines.get(i), wp[0] + 6, wp[1] + 3 + i * 13, 9f, false,
+                            applyOpacity(wmColor, wmOpacity), wmShadow);
+                }
+            }
         }
-        // Coordinates + facing direction under the watermark.
+        // Coordinates, facing direction and frame rate under the watermark.
         try {
             dev.aac.core.game.GameApi g = state.game();
             if (visible.test(HudEditorState.COORDS) && g != null && g.inWorld()) {
-                String coords = HudFormats.formatCoords(g.playerX(), g.playerY(), g.playerZ())
-                        + " " + HudFormats.direction(g.yaw());
-                int cw = textWidth(coords);
-                int[] cp = posOr(HudEditorState.COORDS, 4, 20);
-                widgetOutline(editor, HudEditorState.COORDS, cp[0], cp[1], cw + 8, 12);
-                rect(cp[0], cp[1], cw + 8, 12, C_BG_DIM);
-                text(coords, cp[0] + 4, cp[1] + 2, C_TEXT);
+                CoordsFpsModule coords = widgetModule(state, HudEditorState.COORDS, CoordsFpsModule.class);
+                List<String> lines;
+                int color = C_TEXT;
+                boolean background = true, shadow = true;
+                double scale = 1.0;
+                int fontSize = 10;
+                int offsetX = 0, offsetY = 0;
+                if (coords != null) {
+                    int ping = source == null ? -1 : source.ping();
+                    lines = coords.lines(g.playerX(), g.playerY(), g.playerZ(), g.yaw(), g.fps(), ping);
+                    color = coords.color();
+                    background = coords.showBackground();
+                    shadow = coords.showShadow();
+                    scale = coords.scale();
+                    fontSize = coords.fontSize();
+                    offsetX = coords.offsetX();
+                    offsetY = coords.offsetY();
+                } else {
+                    lines = Collections.singletonList(HudFormats.formatCoords(g.playerX(), g.playerY(), g.playerZ())
+                            + " " + HudFormats.direction(g.yaw()));
+                }
+                if (lines.isEmpty()) {
+                    if (editor) lines = Collections.singletonList(
+                            HudFormats.formatCoords(g.playerX(), g.playerY(), g.playerZ())
+                                    + " " + HudFormats.direction(g.yaw()));
+                    else lines = Collections.emptyList();
+                }
+                drawWidgetLines(editor, HudEditorState.COORDS, lines, 4, 20, 12,
+                        scale, fontSize, 10, color, background, shadow, offsetX, offsetY);
             }
         } catch (Throwable ignored) {
         }
@@ -1427,54 +1557,133 @@ final class OverlayRenderer implements ClickGuiView.Host {
         drawExtraHudWidgets(state, editor, visible, protection, friends);
         drawScoreboard(state, w, h, editor);
         // Enabled module array list (right side, vertically stacked) built through TextGuiModel.
+        TextGuiModule textGuiModule = enabledModule(state.modules(), "text_gui", TextGuiModule.class);
+        dev.aac.core.modules.hud.TextGuiModel activeTextGui = textGuiModule == null
+                ? textGui : textGuiModule.model();
+        int arrayColor = textGuiModule == null ? C_ACCENT : textGuiModule.color();
+        if (textGuiModule != null && "RAINBOW".equals(textGuiModule.colorMode())) {
+            arrayColor = rainbowColor(System.currentTimeMillis(), 0);
+        }
+        int arrayFontSize = textGuiModule == null ? 10 : textGuiModule.fontSize();
+        float arrayTextSize = hudTextSize(arrayFontSize, 10,
+                textGuiModule == null ? 1.0 : textGuiModule.scale());
+        int arrayLineH = hudLineHeight(arrayTextSize);
+        boolean arrayBackground = textGuiModule == null || textGuiModule.showBackground();
+        boolean arrayShadow = textGuiModule == null || textGuiModule.showShadow();
+        int arrayOffsetX = textGuiModule == null ? 0 : textGuiModule.offsetX();
+        int arrayOffsetY = textGuiModule == null ? 0 : textGuiModule.offsetY();
         List<dev.aac.core.modules.hud.TextGuiModel.ModuleView> views = new ArrayList<dev.aac.core.modules.hud.TextGuiModel.ModuleView>();
-        List<dev.aac.core.modules.hud.TextGuiModel.Entry> entries;
         if (visible.test(HudEditorState.ARRAYLIST)) {
             for (AacModule m : state.modules().enabled()) {
                 views.add(new dev.aac.core.modules.hud.TextGuiModel.ModuleView(
-                        m.id(), I18n.get().tr(m.nameKey()), I18n.get().tr(m.category().labelKey()), C_ACCENT));
+                        m.id(), I18n.get().tr(m.nameKey()), I18n.get().tr(m.category().labelKey()), arrayColor));
             }
         }
-        entries = textGui.entries(views);
-        int listMaxW = 0;
-        for (int i = 0; i < entries.size(); i++) listMaxW = Math.max(listMaxW, textWidth(entries.get(i).name) + 12);
-        int[] lp = posOr(HudEditorState.ARRAYLIST, w - listMaxW, 4);
-        if (editor) widgetOutline(true, HudEditorState.ARRAYLIST, lp[0], lp[1], Math.max(listMaxW, 40), Math.max(12, entries.size() * 13));
-        float y = lp[1];
-        for (int i = 0; i < entries.size(); i++) {
-            String name = entries.get(i).name;
-            int nw = textWidth(name);
-            rect(lp[0] + listMaxW - nw - 12, y, nw + 8, 12, C_BG_DIM);
-            rect(lp[0] + listMaxW - 4, y, 2, 12, C_ACCENT);
-            text(name, lp[0] + listMaxW - nw - 7, y + 2, C_TEXT);
-            y += 13;
+        boolean arrayVisible = visible.test(HudEditorState.ARRAYLIST);
+        if (arrayVisible && textGuiModule != null && textGuiModule.compact()) {
+            List<dev.aac.core.modules.hud.TextGuiModel.Entry> compactEntries = activeTextGui.entries(views);
+            StringBuilder joined = new StringBuilder();
+            for (int i = 0; i < compactEntries.size(); i++) {
+                if (i > 0) joined.append(' ');
+                joined.append(compactEntries.get(i).name);
+            }
+            List<String> compactLines = joined.length() == 0
+                    ? Collections.emptyList() : Collections.singletonList(joined.toString());
+            int compactW = Math.max(40, Math.round(textWidthF(joined.toString(), arrayTextSize, false)) + 12);
+            int[] lp = shiftedPosition(posOr(HudEditorState.ARRAYLIST, w - compactW, 4), arrayOffsetX, arrayOffsetY);
+            if (editor) widgetOutline(true, HudEditorState.ARRAYLIST, lp[0], lp[1], compactW, arrayLineH);
+            if (!compactLines.isEmpty()) {
+                int lw = Math.round(textWidthF(compactLines.get(0), arrayTextSize, false));
+                if (arrayBackground) rect(lp[0] + compactW - lw - 12, lp[1], lw + 8, arrayLineH, C_BG_DIM);
+                rect(lp[0] + compactW - 4, lp[1], 2, arrayLineH, arrayColor);
+                text(compactLines.get(0), lp[0] + compactW - lw - 7, lp[1] + 2, arrayTextSize, false, arrayColor, arrayShadow);
+            }
+        } else {
+            List<dev.aac.core.modules.hud.TextGuiModel.Entry> entries =
+                    arrayVisible ? activeTextGui.entries(views) : Collections.emptyList();
+            int listMaxW = 0;
+            for (int i = 0; i < entries.size(); i++) {
+                listMaxW = Math.max(listMaxW, Math.round(textWidthF(entries.get(i).name, arrayTextSize, false)) + 12);
+            }
+            int[] lp = shiftedPosition(posOr(HudEditorState.ARRAYLIST, w - listMaxW, 4), arrayOffsetX, arrayOffsetY);
+            if (editor) widgetOutline(true, HudEditorState.ARRAYLIST, lp[0], lp[1], Math.max(listMaxW, 40), Math.max(arrayLineH, entries.size() * arrayLineH));
+            float y = lp[1];
+            for (int i = 0; i < entries.size(); i++) {
+                String name = entries.get(i).name;
+                int nw = Math.round(textWidthF(name, arrayTextSize, false));
+                if (arrayBackground) rect(lp[0] + listMaxW - nw - 12, y, nw + 8, arrayLineH, C_BG_DIM);
+                rect(lp[0] + listMaxW - 4, y, 2, arrayLineH, arrayColor);
+                text(name, lp[0] + listMaxW - nw - 7, y + 2, arrayTextSize, false, arrayColor, arrayShadow);
+                y += arrayLineH;
+            }
         }
         // Potion effects.
-        List<String> potionLines = visible.test(HudEditorState.POTIONS) ? potions.lines(true) : Collections.emptyList();
+        PotionStatusModule potionModule = enabledModule(state.modules(), "potion_status", PotionStatusModule.class);
+        List<String> potionLines = visible.test(HudEditorState.POTIONS)
+                ? (potionModule != null ? potionModule.lines(potions) : potions.lines(true))
+                : Collections.emptyList();
+        if (potionModule == null && editor && visible.test(HudEditorState.POTIONS)) {
+            potionLines = potions.lines(true);
+        }
+        int potionColor = potionModule == null ? C_TEXT : potionModule.color();
+        if (potionModule != null && "RAINBOW".equals(potionModule.colorMode())) {
+            potionColor = rainbowColor(System.currentTimeMillis(), 1);
+        }
+        float potionSize = hudTextSize(potionModule == null ? 10 : potionModule.fontSize(), 10,
+                potionModule == null ? 1.0 : potionModule.scale());
+        int potionLineH = hudLineHeight(potionSize);
+        boolean potionBackground = potionModule == null || potionModule.showBackground();
+        boolean potionShadow = potionModule == null || potionModule.showShadow();
+        int potionOffsetX = potionModule == null ? 0 : potionModule.offsetX();
+        int potionOffsetY = potionModule == null ? 0 : potionModule.offsetY();
         int potMaxW = 0;
-        for (int i = 0; i < potionLines.size(); i++) potMaxW = Math.max(potMaxW, textWidth(potionLines.get(i)) + 8);
-        int[] pp = posOr(HudEditorState.POTIONS, 4, 36);
-        if (editor) widgetOutline(true, HudEditorState.POTIONS, pp[0], pp[1], Math.max(potMaxW, 40), Math.max(12, potionLines.size() * 13));
+        for (int i = 0; i < potionLines.size(); i++) {
+            potMaxW = Math.max(potMaxW, Math.round(textWidthF(potionLines.get(i), potionSize, false)) + 8);
+        }
+        int[] pp = shiftedPosition(posOr(HudEditorState.POTIONS, 4, 36), potionOffsetX, potionOffsetY);
+        if (editor) widgetOutline(true, HudEditorState.POTIONS, pp[0], pp[1], Math.max(potMaxW, 40), Math.max(potionLineH, potionLines.size() * potionLineH));
         float py = pp[1];
         for (String line : potionLines) {
-            int lw = textWidth(line);
-            rect(pp[0], py, lw + 8, 12, C_BG_DIM);
-            rect(pp[0], py, 2, 12, C_ACCENT_DIM);
-            text(line, pp[0] + 4, py + 2, C_TEXT);
-            py += 13;
+            int lw = Math.round(textWidthF(line, potionSize, false));
+            if (potionBackground) rect(pp[0], py, lw + 8, potionLineH, C_BG_DIM);
+            rect(pp[0], py, 2, potionLineH, C_ACCENT_DIM);
+            text(line, pp[0] + 4, py + 2, potionSize, false, potionColor, potionShadow);
+            py += potionLineH;
         }
         // Armor status.
-        List<String> armorLines = visible.test(HudEditorState.ARMOR) ? armor.lines(true, true) : Collections.emptyList();
+        ArmorStatusModule armorModule = enabledModule(state.modules(), "armor_status", ArmorStatusModule.class);
+        List<String> armorLines;
+        if (visible.test(HudEditorState.ARMOR)) {
+            if (armorModule != null) {
+                armorLines = armorModule.lines(armor);
+            } else if (editor) {
+                armorLines = armor.lines(true, true);
+            } else {
+                armorLines = Collections.emptyList();
+            }
+        } else {
+            armorLines = Collections.emptyList();
+        }
+        float armorSize = hudTextSize(armorModule == null ? 10 : armorModule.fontSize(), 10,
+                armorModule == null ? 1.0 : armorModule.scale());
+        int armorLineH = hudLineHeight(armorSize);
+        int armorColor = armorModule == null ? C_TEXT : armorModule.textColor();
+        boolean armorBackground = armorModule == null || armorModule.showBackground();
+        boolean armorShadow = armorModule == null || armorModule.showShadow();
+        int armorOffsetX = armorModule == null ? 0 : armorModule.offsetX();
+        int armorOffsetY = armorModule == null ? 0 : armorModule.offsetY();
         int armorMaxW = 0;
-        for (int i = 0; i < armorLines.size(); i++) armorMaxW = Math.max(armorMaxW, textWidth(armorLines.get(i)) + 8);
-        int[] ap = posOr(HudEditorState.ARMOR, w - armorMaxW, 20);
-        if (editor) widgetOutline(true, HudEditorState.ARMOR, ap[0], ap[1], Math.max(armorMaxW, 40), Math.max(12, armorLines.size() * 13));
+        for (int i = 0; i < armorLines.size(); i++) {
+            armorMaxW = Math.max(armorMaxW, Math.round(textWidthF(armorLines.get(i), armorSize, false)) + 8);
+        }
+        int[] ap = shiftedPosition(posOr(HudEditorState.ARMOR, w - armorMaxW, 20), armorOffsetX, armorOffsetY);
+        if (editor) widgetOutline(true, HudEditorState.ARMOR, ap[0], ap[1], Math.max(armorMaxW, 40), Math.max(armorLineH, armorLines.size() * armorLineH));
         float ay = ap[1];
         for (int i = 0; i < armorLines.size(); i++) {
             String line = armorLines.get(i);
-            rect(ap[0], ay, textWidth(line) + 8, 12, C_BG_DIM);
-            text(line, ap[0] + 4, ay + 2, C_TEXT);
-            ay += 13;
+            if (armorBackground) rect(ap[0], ay, Math.round(textWidthF(line, armorSize, false)) + 8, armorLineH, C_BG_DIM);
+            text(line, ap[0] + 4, ay + 2, armorSize, false, armorColor, armorShadow);
+            ay += armorLineH;
         }
         // Target info (top center).
         if (visible.test(HudEditorState.TARGET_INFO)) drawTargetInfo(w, editor, protection);
@@ -1516,43 +1725,98 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private void drawExtraHudWidgets(RootState state, boolean editor, Predicate<String> visible,
             NameProtectModule protection, FriendsModule friends) {
         if (visible.test(HudEditorState.CLOCK)) {
-            ClockModule clock = widgetModule(state, HudEditorState.CLOCK, ClockModule.class);
-            String line = clockText(System.currentTimeMillis(), clock);
-            drawHudLines(editor, HudEditorState.CLOCK, line, 140, 20, 12);
+            ClockModule clock = enabledModule(state.modules(), "clock", ClockModule.class);
+            if (clock != null) {
+                String line = clock.line(System.currentTimeMillis());
+                drawWidgetLines(editor, HudEditorState.CLOCK,
+                        line.isEmpty() ? Collections.emptyList() : Collections.singletonList(line),
+                        140, 20, 12, clock.scale(), clock.fontSize(), 10, clock.color(),
+                        clock.showBackground(), clock.showShadow(), 0, 0);
+            } else {
+                ClockModule preview = widgetModule(state, HudEditorState.CLOCK, ClockModule.class);
+                String line = editor ? clockText(System.currentTimeMillis(), preview) : "";
+                drawHudLines(editor, HudEditorState.CLOCK, line, 140, 20, 12);
+            }
         }
 
         if (visible.test(HudEditorState.COMPASS)) {
             dev.aac.core.game.GameApi game = state.game();
+            CompassModule compass = enabledModule(state.modules(), "compass", CompassModule.class);
             String line = game == null ? "" : HudFormats.direction(game.yaw());
-            if (editor && line.isEmpty()) line = "S";
-            drawHudLines(editor, HudEditorState.COMPASS, line, 4, 52, 12);
+            if (compass != null && game != null) {
+                line = compass.header(game.yaw());
+            } else if (editor && line.isEmpty()) {
+                line = "S";
+            }
+            if (compass != null) {
+                drawWidgetLines(editor, HudEditorState.COMPASS,
+                        line.isEmpty() ? Collections.emptyList() : Collections.singletonList(line),
+                        4, 52, 12, compass.scale(), compass.fontSize(), 10,
+                        applyOpacity(compass.color(), compass.opacity()),
+                        compass.showBackground(), compass.showShadow(),
+                        compass.offsetX(), compass.offsetY());
+            } else {
+                drawHudLines(editor, HudEditorState.COMPASS, line, 4, 52, 12);
+            }
         }
 
         if (visible.test(HudEditorState.REACH_DISPLAY)) {
-            ReachDisplayModule reach = widgetModule(state, HudEditorState.REACH_DISPLAY, ReachDisplayModule.class);
-            String line = reach == null ? "" : reach.line(System.nanoTime());
-            if (editor && line.isEmpty()) line = "Reach --";
-            drawHudLines(editor, HudEditorState.REACH_DISPLAY, line, 140, 36, 12);
+            ReachDisplayModule reach = enabledModule(state.modules(), "reach_display", ReachDisplayModule.class);
+            String line;
+            if (reach != null) {
+                line = reach.line(System.nanoTime());
+            } else if (editor) {
+                ReachDisplayModule preview = widgetModule(state, HudEditorState.REACH_DISPLAY, ReachDisplayModule.class);
+                line = preview == null ? "" : preview.line(System.nanoTime());
+                if (line.isEmpty()) line = "Reach --";
+            } else {
+                line = "";
+            }
+            if (reach != null) {
+                drawWidgetLines(editor, HudEditorState.REACH_DISPLAY,
+                        line.isEmpty() ? Collections.emptyList() : Collections.singletonList(line),
+                        140, 36, 12, reach.scale(), reach.fontSize(), 10, reach.color(),
+                        reach.showBackground(), reach.showShadow(), reach.offsetX(), reach.offsetY());
+            } else {
+                drawHudLines(editor, HudEditorState.REACH_DISPLAY, line, 140, 36, 12);
+            }
         }
 
         if (visible.test(HudEditorState.DUEL_INFO)) {
-            DuelInfoModule duel = widgetModule(state, HudEditorState.DUEL_INFO, DuelInfoModule.class);
-            List<String> lines = duel == null ? Collections.emptyList() : duel.lines();
+            DuelInfoModule duel = enabledModule(state.modules(), "duel_info", DuelInfoModule.class);
+            List<String> lines;
+            if (duel != null) {
+                lines = new ArrayList<String>(duel.lines());
+            } else {
+                DuelInfoModule preview = widgetModule(state, HudEditorState.DUEL_INFO, DuelInfoModule.class);
+                lines = preview == null ? new ArrayList<String>() : new ArrayList<String>(preview.lines());
+            }
             if (!lines.isEmpty()) lines.set(0, protectHeading(protection, lines.get(0)));
-            if (editor && lines.isEmpty()) lines = Collections.singletonList("No duel");
-            drawHudLines(editor, HudEditorState.DUEL_INFO, lines, 140, 52, 120);
+            if (editor && lines.isEmpty()) lines = new ArrayList<String>(Collections.singletonList("No duel"));
+            if (duel != null) {
+                drawWidgetLines(editor, HudEditorState.DUEL_INFO, lines, 140, 52, 120,
+                        duel.scale(), duel.fontSize(), 10,
+                        applyOpacity(duel.color(), duel.opacity()),
+                        duel.showBackground(), duel.showShadow(),
+                        duel.offsetX(), duel.offsetY());
+            } else {
+                drawHudLines(editor, HudEditorState.DUEL_INFO, lines, 140, 52, 120);
+            }
         }
 
         if (visible.test(HudEditorState.FRIENDS)) {
-            List<String> lines = new ArrayList<String>();
-            if (friends != null) {
-                List<String> names = friends.friends();
-                for (int i = 0; i < names.size() && i < 8; i++) {
-                    lines.add(protectText(protection, names.get(i)));
+            FriendsModule friendModule = friends == null ? null : friends;
+            if (friendModule == null || friendModule.showTab() || editor) {
+                List<String> lines = new ArrayList<String>();
+                if (friends != null) {
+                    List<String> names = friends.friends();
+                    for (int i = 0; i < names.size() && i < 8; i++) {
+                        lines.add(protectText(protection, names.get(i)));
+                    }
                 }
+                if (editor && lines.isEmpty()) lines.add("Friends: --");
+                drawHudLines(editor, HudEditorState.FRIENDS, lines, 140, 96, 100);
             }
-            if (editor && lines.isEmpty()) lines.add("Friends: --");
-            drawHudLines(editor, HudEditorState.FRIENDS, lines, 140, 96, 100);
         }
     }
 
@@ -1564,20 +1828,22 @@ final class OverlayRenderer implements ClickGuiView.Host {
             if (!editor) return;
             lines = Collections.singletonList("Scoreboard");
         }
-        float scale = Math.max(0.5f, Math.min(2.0f, module.scale()));
-        float size = 9f * scale;
-        int lineHeight = Math.max(8, Math.round(size + 3f));
+        float size = hudTextSize(module.fontSize(), 9, module.scale());
+        int lineHeight = hudLineHeight(size);
+        double opacity = module.opacity();
+        int textColor = applyOpacity(module.textColor(), opacity);
         int maxWidth = 0;
         for (String line : lines) {
             maxWidth = Math.max(maxWidth, Math.round(textWidthF(line, size, false)) + 10);
         }
         int boxHeight = lines.size() * lineHeight + 4;
-        int x = Math.max(0, w - maxWidth - 4);
-        int y = Math.max(0, Math.min(h - boxHeight, h / 4));
-        rect(x, y, maxWidth, boxHeight, C_BG_DIM);
-        rect(x, y, 2, boxHeight, C_ACCENT);
+        int x = Math.max(0, w - maxWidth - 4 + module.offsetX());
+        int y = Math.max(0, Math.min(h - boxHeight, h / 4 + module.offsetY()));
+        if (module.showBackground()) rect(x, y, maxWidth, boxHeight, applyOpacity(C_BG_DIM, opacity));
+        rect(x, y, 2, boxHeight, applyOpacity(C_ACCENT, opacity));
         for (int i = 0; i < lines.size(); i++) {
-            text(lines.get(i), x + 5, y + 3 + i * lineHeight, size, false, C_TEXT);
+            text(lines.get(i), x + 5, y + 3 + i * lineHeight, size, false, textColor,
+                    module.showShadow());
         }
     }
 
@@ -1611,16 +1877,32 @@ final class OverlayRenderer implements ClickGuiView.Host {
 
     private void drawHudLines(boolean editor, String widgetId, List<String> lines,
             int defaultX, int defaultY, int minimumWidth) {
+        drawWidgetLines(editor, widgetId, lines, defaultX, defaultY, minimumWidth,
+                1.0, 10, 10, C_TEXT, true, true, 0, 0);
+    }
+
+    private void drawWidgetLines(boolean editor, String widgetId, List<String> lines,
+            int defaultX, int defaultY, int minimumWidth, double scale, int fontSize,
+            int referenceFontSize, int color, boolean background, boolean shadow,
+            int offsetX, int offsetY) {
+        List<String> visibleLines = lines == null ? Collections.emptyList() : lines;
+        float textSize = hudTextSize(fontSize, referenceFontSize, scale);
+        int lineHeight = hudLineHeight(textSize);
         int width = minimumWidth;
-        for (String line : lines) width = Math.max(width, textWidth(line) + 8);
-        int height = Math.max(12, lines.size() * 13);
-        int[] pos = posOr(widgetId, defaultX, defaultY);
+        for (String line : visibleLines) {
+            if (line != null) width = Math.max(width, Math.round(textWidthF(line, textSize, false)) + 8);
+        }
+        int height = Math.max(lineHeight, visibleLines.size() * lineHeight);
+        int[] pos = shiftedPosition(posOr(widgetId, defaultX, defaultY), offsetX, offsetY);
         widgetOutline(editor, widgetId, pos[0], pos[1], width, height);
         float y = pos[1];
-        for (String line : lines) {
-            rect(pos[0], y, textWidth(line) + 8, 12, C_BG_DIM);
-            text(line, pos[0] + 4, y + 2, C_TEXT);
-            y += 13;
+        for (String line : visibleLines) {
+            if (line != null && !line.isEmpty()) {
+                int lineWidth = Math.round(textWidthF(line, textSize, false));
+                if (background) rect(pos[0], y, lineWidth + 8, lineHeight, C_BG_DIM);
+                text(line, pos[0] + 4, y + 2, textSize, false, color, shadow);
+            }
+            y += lineHeight;
         }
     }
 
@@ -1637,8 +1919,9 @@ final class OverlayRenderer implements ClickGuiView.Host {
         // Preview disabled widgets without changing the module's enabled state.
         if (!editor) return null;
         if (radar != null && !radar.setting(t.player ? "players" : "mobs").asBool()) return null;
-        double range = radar == null ? RADAR_DEFAULT_RANGE : radar.setting("range").asNumber();
-        return RadarModel.blip(t.name, px, py, pz, yaw, t.x, t.y, t.z, range, t.player);
+        double range = radar == null ? RADAR_DEFAULT_RANGE : radar.range();
+        float blipYaw = radar != null && radar.rotate() ? yaw : 0f;
+        return RadarModel.blip(t.name, px, py, pz, blipYaw, t.x, t.y, t.z, range, t.player);
     }
 
     private void drawRadar(int w, int h, boolean editor, RadarModule radar, FriendsModule friends) {
@@ -1647,17 +1930,19 @@ final class OverlayRenderer implements ClickGuiView.Host {
         widgetOutline(editor, HudEditorState.RADAR, rp[0], rp[1], size, size);
         float cx = rp[0] + size / 2f;
         float cy = rp[1] + size / 2f;
-        if (radar != null && radar.circle()) {
-            radarCircle(cx, cy, size / 2f, GL_TRIANGLE_FAN, C_BG_DIM);
+        boolean circle = radar != null && radar.circle();
+        boolean background = radar == null || radar.showBackground();
+        if (circle) {
+            radarCircle(cx, cy, size / 2f, GL_TRIANGLE_FAN, background ? C_BG_DIM : 0x00000000);
             radarCircle(cx, cy, size / 2f - 0.5f, GL_LINE_LOOP, C_ACCENT_DIM);
         } else {
-            rect(rp[0], rp[1], size, size, C_BG_DIM);
+            if (background) rect(rp[0], rp[1], size, size, C_BG_DIM);
             rect(rp[0], rp[1], size, 1, C_ACCENT_DIM);
             rect(rp[0], rp[1] + size - 1, size, 1, C_ACCENT_DIM);
             rect(rp[0], rp[1], 1, size, C_ACCENT_DIM);
             rect(rp[0] + size - 1, rp[1], 1, size, C_ACCENT_DIM);
         }
-        rect(cx, cy - 1, 2, 2, C_ACCENT);
+        if (radar == null || radar.showCrosshair()) rect(cx - 1, cy - 1, 2, 2, C_ACCENT);
         if (source == null) return;
         try {
             List<EspTarget> targets = source.espTargets();
@@ -1667,12 +1952,19 @@ final class OverlayRenderer implements ClickGuiView.Host {
             double pz = source.eyeZ();
             float yaw = source.cameraYaw();
             float radius = size / 2f - 4f;
+            int dot = radar == null ? 3 : Math.max(1, radar.dotSize());
             for (int i = 0; i < targets.size(); i++) {
                 EspTarget t = targets.get(i);
                 RadarModel.Blip blip = radarBlip(radar, editor, t, px, py, pz, yaw);
                 float[] pos = RadarModel.blipPosition(blip, cx, cy, radius);
                 if (pos == null) continue;
-                rect(pos[0] - 1, pos[1] - 1, 3, 3, friendColor(friends, t, t.player ? C_ON : C_MUTED));
+                int color = friendColor(friends, t, t.player ? C_ON : C_MUTED,
+                        friends == null || friends.showRadar());
+                if (radar != null && radar.showTracers()) line(cx, cy, pos[0], pos[1], color);
+                rect(pos[0] - dot / 2f, pos[1] - dot / 2f, dot, dot, color);
+                if (radar != null && radar.showNames() && t.name != null && !t.name.isEmpty()) {
+                    text(t.name, pos[0] + dot * 0.5f + 1, pos[1] - 3, color);
+                }
             }
         } catch (Throwable ignored) {
         }
@@ -1726,6 +2018,11 @@ final class OverlayRenderer implements ClickGuiView.Host {
         return friends.isFriend(t.name) ? friends.color() : fallback;
     }
 
+    static int friendColor(FriendsModule friends, EspTarget t, int fallback, boolean showEsp) {
+        if (!showEsp) return fallback;
+        return friendColor(friends, t, fallback);
+    }
+
     static String nametagLabel(NameProtectModule protection, EspTarget t) {
         String name = protectText(protection, t.name);
         return name + (t.health > 0 ? " " + HudFormats.formatHealth(t.health) + "hp" : "");
@@ -1739,11 +2036,24 @@ final class OverlayRenderer implements ClickGuiView.Host {
         if (tags == null || !tags.isEnabled() || t.name == null || t.name.isEmpty() || !(t.distance > 0)) {
             return 0;
         }
-        int color = friendColor(friends, t, tags.color());
-        int fade = NAMETAG_SCALE.alpha(t.distance, ESP_RANGE / 2, ESP_RANGE);
+        if (!tags.visibleAt(t.distance)) {
+            return 0;
+        }
+        int color = friendColor(friends, t, tags.color(), friends == null || friends.showEsp());
+        int range = Math.max(1, (int) Math.round(tags.range()));
+        int fade = NAMETAG_SCALE.alpha(t.distance, range / 2, range);
         int alpha = ((color >>> 24) * fade + 127) / 255;
         // The 1.8.9 font renderer treats alpha values below 4 as opaque.
         return alpha < 4 ? 0 : (alpha << 24) | (color & 0x00FFFFFF);
+    }
+
+    static List<String> nametagLabels(NameProtectModule protection, NametagsModule tags, EspTarget t) {
+        if (tags != null && tags.isEnabled() && t != null) {
+            String name = protectText(protection, t.name == null ? "" : t.name);
+            List<String> lines = tags.lines(name, t.health, 20.0, t.distance);
+            if (!lines.isEmpty()) return lines;
+        }
+        return Collections.singletonList(nametagLabel(protection, t));
     }
 
     private static <T extends AacModule> T enabledModule(ModuleManager modules, String id, Class<T> type) {
@@ -1756,9 +2066,16 @@ final class OverlayRenderer implements ClickGuiView.Host {
         final double distance;
         final int color;
         final boolean outline, fill, tracer;
+        final boolean showDistance;
+        final float lineWidth;
 
         BlockMarker(RenderMath.Projected point, double distance, int color,
                     boolean outline, boolean fill, boolean tracer) {
+            this(point, distance, color, outline, fill, tracer, true, 1f);
+        }
+
+        BlockMarker(RenderMath.Projected point, double distance, int color,
+                    boolean outline, boolean fill, boolean tracer, boolean showDistance, float lineWidth) {
             this.x = point.screenX;
             this.y = point.screenY;
             this.distance = distance;
@@ -1766,6 +2083,8 @@ final class OverlayRenderer implements ClickGuiView.Host {
             this.outline = outline;
             this.fill = fill;
             this.tracer = tracer;
+            this.showDistance = showDistance;
+            this.lineWidth = lineWidth <= 0 ? 1f : lineWidth;
         }
     }
 
@@ -1792,6 +2111,9 @@ final class OverlayRenderer implements ClickGuiView.Host {
         }
 
         int limit = blocks == null ? MAX_BLOCK_MARKERS : RenderCullingModel.cap(blocks.maxBlocks(), MAX_BLOCK_MARKERS);
+        limit = Math.max(1, Math.min(MAX_BLOCK_MARKERS, limit));
+        if (search != null) limit = Math.max(1, Math.min(limit, Math.max(1, search.limit())));
+        if (spawners != null) limit = Math.max(1, Math.min(limit, Math.max(1, spawners.limit())));
         double range = blocks == null ? 0 : blocks.setting("distance").asNumber();
         if (spawners != null) range = Math.max(range, spawners.setting("distance").asNumber());
         // SearchModule.shouldShow uses exact IDs. Parse substring and exclusion terms once per frame.
@@ -1820,13 +2142,21 @@ final class OverlayRenderer implements ClickGuiView.Host {
             RenderMath.Projected point = RenderMath.project(new RenderMath.Vec3(x, y, z), view, proj, 0, 0, w, h);
             if (!point.visible || !viewport.contains(point.screenX, point.screenY)) continue;
             if (highlight) {
-                markers.add(new BlockMarker(point, distance, spawners.color(),
-                        spawners.drawBox(), false, spawners.drawTracer()));
+                markers.add(new BlockMarker(point, distance, spawners.colorFor(distance),
+                        spawners.drawBox(), false, spawners.drawTracer(),
+                        spawners.showDistance(), spawners.lineWidth()));
             } else {
                 boolean box = search == null || search.drawBox();
-                markers.add(new BlockMarker(point, distance, blocks == null ? SEARCH_COLOR : blocks.color(),
+                boolean tracer = (search != null && search.drawTracer())
+                        || (blocks != null && blocks.tracers());
+                int color = search != null && blocks == null ? search.colorFor(distance)
+                        : (blocks == null ? SEARCH_COLOR : blocks.colorFor(distance));
+                boolean showDistance = search == null || search.showDistance();
+                float width = search != null ? search.lineWidth()
+                        : (blocks == null ? 1f : blocks.lineWidth());
+                markers.add(new BlockMarker(point, distance, color,
                         box && (blocks == null || blocks.drawOutline()), box && blocks != null && blocks.drawFill(),
-                        search != null && search.drawTracer()));
+                        tracer, showDistance, width));
             }
         }
         return markers;
@@ -1836,15 +2166,17 @@ final class OverlayRenderer implements ClickGuiView.Host {
         for (BlockMarker marker : blockMarkers(source, modules, w, h)) {
             float x = marker.x, y = marker.y;
             int color = marker.color;
-            if (marker.tracer) line(w * 0.5f, h, x, y, color);
+            if (marker.tracer) line(w * 0.5f, h, x, y, color, marker.lineWidth);
             if (marker.fill) rect(x - 2, y - 2, 4, 4, color);
             if (marker.outline) {
-                line(x - 3, y - 3, x + 3, y - 3, color);
-                line(x + 3, y - 3, x + 3, y + 3, color);
-                line(x + 3, y + 3, x - 3, y + 3, color);
-                line(x - 3, y + 3, x - 3, y - 3, color);
+                line(x - 3, y - 3, x + 3, y - 3, color, marker.lineWidth);
+                line(x + 3, y - 3, x + 3, y + 3, color, marker.lineWidth);
+                line(x + 3, y + 3, x - 3, y + 3, color, marker.lineWidth);
+                line(x - 3, y + 3, x - 3, y - 3, color, marker.lineWidth);
             }
-            if ((color >>> 24) >= 4) text(HudFormats.formatDistance(marker.distance), x + 5, y - 4, color);
+            if (marker.showDistance && (color >>> 24) >= 4) {
+                text(HudFormats.formatDistance(marker.distance), x + 5, y - 4, color);
+            }
         }
     }
 
@@ -1921,10 +2253,13 @@ final class OverlayRenderer implements ClickGuiView.Host {
         }
         if (beds.isEmpty()) return Collections.emptyList();
         boolean text = bed.showText();
+        int limit = Math.max(1, bed.maxCount());
+        float markerScale = Math.max(0.25f, bed.scale());
         EspModel.Viewport viewport = new EspModel.Viewport(camera.w, camera.h);
         List<EspMarker> markers = new ArrayList<>();
         java.util.Set<Long> seen = new java.util.HashSet<>();
         for (VanillaBridge.BlockRecord record : beds.values()) {
+            if (markers.size() >= limit) break;
             // Canonicalize both halves to the foot and anchor the label halfway to the head.
             String state = record.state.toLowerCase(java.util.Locale.ROOT);
             int sx = state.contains("facing=east") ? 1 : state.contains("facing=west") ? -1 : 0;
@@ -1939,9 +2274,10 @@ final class OverlayRenderer implements ClickGuiView.Host {
             RenderMath.Projected point = RenderMath.project(new RenderMath.Vec3(dx, dy, dz),
                     camera.view, camera.proj, 0, 0, camera.w, camera.h);
             if (!point.visible || !viewport.contains(point.screenX, point.screenY)) continue;
-            float radius = text ? 0f : 2f;
+            float radius = (text ? 0f : 2f) * markerScale;
             markers.add(new EspMarker(new EspModel.ScreenRect(point.screenX - radius, point.screenY - radius,
-                    2 * radius, 2 * radius, true), 0xFF55FFFF, text ? "Bed" : "", !text, false, false));
+                    2 * radius, 2 * radius, true), bed.color(), text ? "Bed" : "",
+                    bed.outline() || !text, false, false));
         }
         return markers;
     }
@@ -1995,13 +2331,20 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 items = null;
             }
             if (items != null) {
+                int shown = 0;
+                int limit = Math.max(1, itemEsp.limit());
                 for (EspTarget t : items) {
-                    if (t == null || !t.finite() || !camera.inFront(t.x - camera.x, t.y - camera.y, t.z - camera.z)
-                            || !itemEsp.shouldShow(t.identifier(), t.distanceFrom(camera.x, camera.y, camera.z))) continue;
+                    if (shown >= limit) break;
+                    if (t == null || !t.finite() || !camera.inFront(t.x - camera.x, t.y - camera.y, t.z - camera.z)) continue;
+                    double distance = t.distanceFrom(camera.x, camera.y, camera.z);
+                    if (!itemEsp.shouldShow(t.identifier(), distance)) continue;
                     EspModel.ScreenRect r = camera.box(t, t.y, t.boxWidth(false), t.boxHeight(false));
                     if (r == null) continue;
-                    String label = t.name == null || t.name.trim().isEmpty() ? "Item" : t.name;
-                    markers.add(new EspMarker(r, itemEsp.color(), label, true, false, itemEsp.tracers()));
+                    String label = !itemEsp.showName() || t.name == null || t.name.trim().isEmpty()
+                            ? "" : t.name;
+                    markers.add(new EspMarker(r, itemEsp.colorFor(t.identifier(), distance), label,
+                            true, false, itemEsp.tracers()));
+                    shown++;
                 }
             }
         }
@@ -2014,15 +2357,18 @@ final class OverlayRenderer implements ClickGuiView.Host {
             }
             if (storages != null) {
                 java.util.Set<Long> seen = new java.util.HashSet<>();
+                int limit = Math.max(1, storageEsp.maxBlocks());
                 for (EspTarget t : storages) {
+                    if (markers.size() >= limit) break;
                     if (t == null || !t.finite() || !camera.inFront(t.x - camera.x, t.y - camera.y, t.z - camera.z)) continue;
                     String id = t.identifier();
-                    if (!storageEsp.shouldDrawAt(id, t.distanceFrom(camera.x, camera.y, camera.z), t.x, t.y, t.z)) continue;
+                    double distance = t.distanceFrom(camera.x, camera.y, camera.z);
+                    if (!storageEsp.shouldDrawAt(id, distance, t.x, t.y, t.z)) continue;
                     EspModel.ScreenRect r = camera.box(t, t.boxBottom(true), t.boxWidth(true), t.boxHeight(true));
                     if (r == null || !seen.add(blockKey((int) Math.floor(t.x), (int) Math.floor(t.y),
                             (int) Math.floor(t.z)))) continue;
                     String label = t.name == null || t.name.trim().isEmpty() ? id : t.name;
-                    markers.add(new EspMarker(r, storageEsp.colorFor(id), label,
+                    markers.add(new EspMarker(r, storageEsp.colorFor(id, distance), label,
                             storageEsp.drawOutline(), storageEsp.drawFill(), storageEsp.tracers()));
                 }
             }
@@ -2050,7 +2396,9 @@ final class OverlayRenderer implements ClickGuiView.Host {
             targets = null;
         }
         if (targets == null) return markers;
+        int limit = Math.max(1, projectiles.limit());
         for (EspTarget t : targets) {
+            if (markers.size() >= limit) break;
             if (t == null || !t.finite()) continue;
             double dx = t.x - camera.x, dy = t.y - camera.y, dz = t.z - camera.z;
             if (!camera.inFront(dx, dy, dz)) continue;
@@ -2058,7 +2406,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
             if (!projectiles.shouldDraw(t.name, distance)) continue;
             EspModel.ScreenRect r = camera.box(t, t.y, t.boxWidth(false), t.boxHeight(false));
             if (r == null) continue;
-            markers.add(new EspMarker(r, projectiles.color(),
+            markers.add(new EspMarker(r, projectiles.colorFor(t.name, distance),
                     t.name == null ? "" : t.name, projectiles.drawBox(), false, projectiles.drawLine()));
         }
         return markers;
@@ -2089,28 +2437,80 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 && projectiles == null) return;
         EspCamera camera = EspCamera.read(source, w, h);
         if (camera == null) return;
+        double visibleRange = ESP_RANGE;
+        if (players != null) visibleRange = Math.max(visibleRange, players.distance());
+        if (tags != null) visibleRange = Math.max(visibleRange, tags.range());
+        int traceCount = 0;
+        int traceLimit = tracers == null ? 0 : Math.max(0, tracers.maxTargets());
         if (targets != null) {
             for (int i = 0; i < targets.size(); i++) {
                 EspTarget t = targets.get(i);
                 if (t == null || !t.finite() || !espVisible(camera.view,
-                        t.x - camera.x, t.y - camera.y, t.z - camera.z)) continue;
+                        t.x - camera.x, t.y - camera.y, t.z - camera.z, visibleRange)) continue;
                 EspGeometry geometry = espGeometry(tracers, players, t);
+                if (geometry == EspGeometry.BOX_AND_TRACER && traceCount >= traceLimit) {
+                    geometry = players != null && players.shouldDraw(t.player, t.distance) && players.drawBox()
+                            ? EspGeometry.BOX : EspGeometry.NONE;
+                }
                 int tagColor = nametagColor(tags, t, friends);
                 if (geometry == EspGeometry.NONE && tagColor == 0) continue;
                 EspModel.ScreenRect r = camera.box(t, t.y, t.width, t.height);
                 if (r == null) continue;
                 if (geometry != EspGeometry.NONE) {
                     boolean trace = geometry == EspGeometry.BOX_AND_TRACER;
-                    int color = trace ? tracers.color() : players.color();
-                    line(r.x, r.y, r.right(), r.y, color);
-                    line(r.right(), r.y, r.right(), r.bottom(), color);
-                    line(r.right(), r.bottom(), r.x, r.bottom(), color);
-                    line(r.x, r.bottom(), r.x, r.y, color);
-                    if (trace) line(w * 0.5f, h, r.centerX(), r.centerY(), color);
+                    double healthRatio = Math.max(0.0, Math.min(1.0, t.health / 20.0));
+                    int color = trace ? tracers.colorForFade(t.distance, healthRatio)
+                            : players.colorFor(t.distance, healthRatio);
+                    float width = trace ? tracers.width() : 1f;
+                    float scale = players == null ? 1f : Math.max(0.5f, Math.min(2f, players.scale()));
+                    float x0 = r.centerX() - r.width * scale * 0.5f;
+                    float y0 = r.centerY() - r.height * scale * 0.5f;
+                    float x1 = x0 + r.width * scale;
+                    float y1 = y0 + r.height * scale;
+                    line(x0, y0, x1, y0, color, width);
+                    line(x1, y0, x1, y1, color, width);
+                    line(x1, y1, x0, y1, color, width);
+                    line(x0, y1, x0, y0, color, width);
+                    if (trace) {
+                        float sx = w * 0.5f;
+                        float sy = tracers.originAtCrosshair() ? h * 0.5f : h;
+                        float ex = (x0 + x1) * 0.5f;
+                        float ey = tracers.originAtFeet() ? y1 : (y0 + y1) * 0.5f;
+                        line(sx, sy, ex, ey, color, width);
+                        traceCount++;
+                    }
+                    if (!trace && players.showHealth() && t.health > 0) {
+                        float barH = y1 - y0;
+                        float filled = barH * (float) healthRatio;
+                        rect(x0 - 4, y1 - filled, 2, filled, color);
+                    }
                 }
                 if (tagColor != 0) {
-                    String label = nametagLabel(protection, t);
-                    text(label, r.centerX() - textWidth(label) * 0.5f, r.y - 10, tagColor);
+                    List<String> labels = nametagLabels(protection, tags, t);
+                    float scale = tags == null ? 1f : Math.max(0.25f, Math.min(4f, tags.scale()));
+                    float textSize = 9f * scale;
+                    int lineHeight = Math.max(8, Math.round(textSize + 1f));
+                    int totalHeight = labels.size() * lineHeight;
+                    float top = r.y - totalHeight - 1f;
+                    int widest = 0;
+                    for (String line : labels) {
+                        widest = Math.max(widest, Math.round(textWidthF(line, textSize, false)));
+                    }
+                    float left = r.centerX() - widest * 0.5f;
+                    if (tags != null && tags.background()) {
+                        rect(left - 2, top, widest + 4, totalHeight + 2, tags.backgroundColor());
+                        if (tags.border()) {
+                            float bw = tags.borderWidth();
+                            int borderColor = (tagColor & 0x00FFFFFF) | 0xFF000000;
+                            line(left - 2, top, left + widest + 2, top, borderColor, bw);
+                            line(left + widest + 2, top, left + widest + 2, top + totalHeight + 2, borderColor, bw);
+                            line(left + widest + 2, top + totalHeight + 2, left - 2, top + totalHeight + 2, borderColor, bw);
+                            line(left - 2, top + totalHeight + 2, left - 2, top, borderColor, bw);
+                        }
+                    }
+                    for (int line = 0; line < labels.size(); line++) {
+                        text(labels.get(line), left, top + line * lineHeight, textSize, false, tagColor);
+                    }
                 }
             }
         }
@@ -2142,6 +2542,10 @@ final class OverlayRenderer implements ClickGuiView.Host {
     }
 
     private void line(float x1, float y1, float x2, float y2, int argb) {
+        line(x1, y1, x2, y2, argb, 1f);
+    }
+
+    private void line(float x1, float y1, float x2, float y2, int argb, float width) {
         setTextMode(false);
         try {
             float a = ((argb >>> 24) & 0xFF) / 255f;
@@ -2149,10 +2553,16 @@ final class OverlayRenderer implements ClickGuiView.Host {
             float g = ((argb >>> 8) & 0xFF) / 255f;
             float b = (argb & 0xFF) / 255f;
             glColor4f.invoke(null, Float.valueOf(r), Float.valueOf(g), Float.valueOf(b), Float.valueOf(a));
+            if (glLineWidth != null && width > 0f) {
+                glLineWidth.invoke(null, Float.valueOf(width));
+            }
             glBegin.invoke(null, Integer.valueOf(GL_LINES));
             glVertex2f.invoke(null, Float.valueOf(x1), Float.valueOf(y1));
             glVertex2f.invoke(null, Float.valueOf(x2), Float.valueOf(y2));
             glEnd.invoke(null);
+            if (glLineWidth != null && width > 0f) {
+                glLineWidth.invoke(null, Float.valueOf(1f));
+            }
         } catch (Throwable ignored) {
         }
     }
@@ -2164,18 +2574,38 @@ final class OverlayRenderer implements ClickGuiView.Host {
         List<String> lines = targetInfo.lines(snap);
         if (lines.isEmpty()) return;
         if (snap.name != null) lines.set(0, protectHeading(protection, lines.get(0)));
+        TargetIndicatorModule indicator = widgetModule(RootState.get(), HudEditorState.TARGET_INFO,
+                TargetIndicatorModule.class);
+        float scale = indicator == null ? 1f : (float) indicator.model().scale();
+        float textSize = 9f * scale;
+        int lineHeight = Math.max(8, Math.round(10f * scale));
+        int headerColor = C_ACCENT;
+        boolean background = true;
+        boolean shadow = true;
+        int offsetX = 0, offsetY = 0;
+        if (indicator != null) {
+            double ratio = source.hasTarget() ? Math.max(0.0, Math.min(1.0, source.targetHealth() / 20.0)) : 1.0;
+            headerColor = indicator.resolvedColor(ratio);
+            background = indicator.showBackground();
+            shadow = indicator.showShadow();
+            offsetX = indicator.offsetX();
+            offsetY = indicator.offsetY();
+        }
         int maxW = 0;
-        for (int i = 0; i < lines.size(); i++) maxW = Math.max(maxW, textWidth(lines.get(i)));
+        for (int i = 0; i < lines.size(); i++) {
+            maxW = Math.max(maxW, Math.round(textWidthF(lines.get(i), textSize, false)));
+        }
         int boxW = maxW + 14;
-        int boxH = lines.size() * 10 + 8;
-        int[] tp = posOr(HudEditorState.TARGET_INFO, (w - boxW) / 2, 4);
+        int boxH = lines.size() * lineHeight + 8;
+        int[] tp = shiftedPosition(posOr(HudEditorState.TARGET_INFO, (w - boxW) / 2, 4), offsetX, offsetY);
         int x = tp[0];
         int y0 = tp[1];
         widgetOutline(editor, HudEditorState.TARGET_INFO, x, y0, boxW, boxH);
-        rect(x, y0, boxW, boxH, C_BG);
-        rect(x, y0, boxW, 2, C_ACCENT);
+        if (background) rect(x, y0, boxW, boxH, C_BG);
+        rect(x, y0, boxW, 2, headerColor);
         for (int i = 0; i < lines.size(); i++) {
-            text(lines.get(i), x + 7, y0 + 6 + i * 10, i == 0 ? C_ACCENT : C_TEXT);
+            text(lines.get(i), x + 7, y0 + 6 + i * lineHeight, textSize, false,
+                    i == 0 ? headerColor : C_TEXT, shadow);
         }
     }
 
@@ -2185,6 +2615,17 @@ final class OverlayRenderer implements ClickGuiView.Host {
         try {
             source.fillArmor(armor);
             source.fillPotions(potions);
+            try {
+                TargetIndicatorModule indicator = enabledModule(RootState.get().modules(),
+                        "target_indicator", TargetIndicatorModule.class);
+                if (indicator != null) {
+                    dev.aac.core.modules.hud.TargetIndicatorModel indicatorModel = indicator.model();
+                    targetInfo.setShowHealth(indicatorModel.showHealth());
+                    targetInfo.setShowDistance(indicatorModel.showDistance());
+                    targetInfo.setScale(indicatorModel.scale());
+                }
+            } catch (Throwable ignored) {
+            }
             try {
                 ScoreboardModule sb = enabledModule(RootState.get().modules(), "scoreboard",
                         ScoreboardModule.class);
@@ -2230,29 +2671,95 @@ final class OverlayRenderer implements ClickGuiView.Host {
 
     private void drawKeystrokes(int h, boolean editor) {
         long now = System.nanoTime();
+        KeystrokesModule module = enabledModule(RootState.get().modules(), "keystrokes",
+                KeystrokesModule.class);
         int[] kp = posOr(HudEditorState.KEYSTROKES, 4, h - 80);
-        int bx = kp[0];
-        int by = kp[1];
-        if (editor) widgetOutline(true, HudEditorState.KEYSTROKES, bx, by, 56, 74);
-        int k = 16, gap = 2;
-        keyBox("W", bx + k + gap, by, k, k, keys.isDown(KeystrokesModel.Key.W));
-        keyBox("A", bx, by + k + gap, k, k, keys.isDown(KeystrokesModel.Key.A));
-        keyBox("S", bx + k + gap, by + k + gap, k, k, keys.isDown(KeystrokesModel.Key.S));
-        keyBox("D", bx + (k + gap) * 2, by + k + gap, k, k, keys.isDown(KeystrokesModel.Key.D));
-        keyBox("SPACE", bx, by + (k + gap) * 2, k * 3 + gap * 2, 12, keys.isDown(KeystrokesModel.Key.SPACE));
-        int lmbX = bx;
-        int rmbX = bx + k * 3 + gap * 2 + 4;
-        int mouseY = by + (k + gap) * 2 + 14;
-        keyBox("LMB " + (int) Math.round(keys.cps(KeystrokesModel.Key.LMB, now)), lmbX, mouseY, k * 2, 12,
-                keys.isDown(KeystrokesModel.Key.LMB));
-        keyBox("RMB " + (int) Math.round(keys.cps(KeystrokesModel.Key.RMB, now)), rmbX, mouseY, k * 2, 12,
-                keys.isDown(KeystrokesModel.Key.RMB));
+        int offsetX = module == null ? 0 : module.offsetX();
+        int offsetY = module == null ? 0 : module.offsetY();
+        int bx = kp[0] + offsetX;
+        int by = kp[1] + offsetY;
+        if (module == null) {
+            if (editor) widgetOutline(true, HudEditorState.KEYSTROKES, bx, by, 56, 74);
+            int k = 16, gap = 2;
+            keyBox("W", bx + k + gap, by, k, k, keys.isDown(KeystrokesModel.Key.W), C_ACCENT, true, true, true);
+            keyBox("A", bx, by + k + gap, k, k, keys.isDown(KeystrokesModel.Key.A), C_ACCENT, true, true, true);
+            keyBox("S", bx + k + gap, by + k + gap, k, k, keys.isDown(KeystrokesModel.Key.S), C_ACCENT, true, true, true);
+            keyBox("D", bx + (k + gap) * 2, by + k + gap, k, k, keys.isDown(KeystrokesModel.Key.D), C_ACCENT, true, true, true);
+            keyBox("SPACE", bx, by + (k + gap) * 2, k * 3 + gap * 2, 12, keys.isDown(KeystrokesModel.Key.SPACE), C_ACCENT, true, true, true);
+            int mouseY = by + (k + gap) * 2 + 14;
+            keyBox("LMB " + (int) Math.round(keys.cps(KeystrokesModel.Key.LMB, now)),
+                    bx, mouseY, k * 2, 12, keys.isDown(KeystrokesModel.Key.LMB), C_ACCENT, true, true, true);
+            keyBox("RMB " + (int) Math.round(keys.cps(KeystrokesModel.Key.RMB, now)),
+                    bx + k * 3 + gap * 2 + 4, mouseY, k * 2, 12, keys.isDown(KeystrokesModel.Key.RMB),
+                    C_ACCENT, true, true, true);
+            return;
+        }
+        if (!module.isEnabled()) {
+            if (editor) {
+                KeystrokesModule preview = widgetModule(RootState.get(), HudEditorState.KEYSTROKES,
+                        KeystrokesModule.class);
+                List<KeystrokesLayout.KeyBox> previewBoxes = preview == null
+                        ? KeystrokesLayout.boxes(bx, by, 16, 2)
+                        : preview.boxes(bx, by, 16, 2);
+                if (editor) widgetOutline(true, HudEditorState.KEYSTROKES, bx, by, 56, 74);
+                for (KeystrokesLayout.KeyBox box : previewBoxes) {
+                    keyBox(box.label, box.x, box.y, box.width, box.height, false,
+                            C_ACCENT, true, true, true);
+                }
+            }
+            return;
+        }
+        double scale = module.scale();
+        int key = Math.max(4, Math.round(module.keySize() * (float) scale));
+        int gap = Math.max(1, Math.round(2f * (float) scale));
+        List<KeystrokesLayout.KeyBox> boxes = module.boxes(bx, by, key, gap);
+        int maxX = bx, maxY = by;
+        for (KeystrokesLayout.KeyBox box : boxes) {
+            maxX = Math.max(maxX, box.x + box.width);
+            maxY = Math.max(maxY, box.y + box.height);
+        }
+        if (editor) widgetOutline(true, HudEditorState.KEYSTROKES, bx, by,
+                Math.max(24, maxX - bx), Math.max(24, maxY - by));
+        int accent = module.color();
+        for (KeystrokesLayout.KeyBox box : boxes) {
+            String label = box.label;
+            boolean down;
+            if ("W".equals(label)) {
+                down = keys.isDown(KeystrokesModel.Key.W);
+            } else if ("A".equals(label)) {
+                down = keys.isDown(KeystrokesModel.Key.A);
+            } else if ("S".equals(label)) {
+                down = keys.isDown(KeystrokesModel.Key.S);
+            } else if ("D".equals(label)) {
+                down = keys.isDown(KeystrokesModel.Key.D);
+            } else if ("SPACE".equals(label)) {
+                down = keys.isDown(KeystrokesModel.Key.SPACE);
+            } else if ("LMB".equals(label)) {
+                down = keys.isDown(KeystrokesModel.Key.LMB);
+                if (module.showCps()) label = "LMB " + (int) Math.round(keys.cps(KeystrokesModel.Key.LMB, now));
+            } else if ("RMB".equals(label)) {
+                down = keys.isDown(KeystrokesModel.Key.RMB);
+                if (module.showCps()) label = "RMB " + (int) Math.round(keys.cps(KeystrokesModel.Key.RMB, now));
+            } else {
+                continue;
+            }
+            keyBox(label, box.x, box.y, box.width, box.height, down, accent,
+                    module.showBackground(), module.outline(), module.showShadow());
+        }
     }
 
-    private void keyBox(String label, int x, int y, int bw, int bh, boolean down) {
-        rect(x, y, bw, bh, down ? C_ACCENT : C_BG_DIM);
+    private void keyBox(String label, int x, int y, int bw, int bh, boolean down,
+            int accent, boolean background, boolean outline, boolean shadow) {
+        if (background || down) rect(x, y, bw, bh, down ? accent : C_BG_DIM);
+        if (outline) {
+            line(x, y, x + bw, y, C_ACCENT_DIM);
+            line(x + bw, y, x + bw, y + bh, C_ACCENT_DIM);
+            line(x + bw, y + bh, x, y + bh, C_ACCENT_DIM);
+            line(x, y + bh, x, y, C_ACCENT_DIM);
+        }
         int lw = textWidth(label);
-        text(label, x + Math.max(1, (bw - lw) / 2), y + Math.max(1, (bh - 7) / 2), down ? 0xFF121620 : C_TEXT);
+        text(label, x + Math.max(1, (bw - lw) / 2), y + Math.max(1, (bh - 7) / 2),
+                9f, false, down ? 0xFF121620 : C_TEXT, shadow);
     }
 
     private void setTextMode(boolean text) {
@@ -2414,11 +2921,19 @@ final class OverlayRenderer implements ClickGuiView.Host {
     }
 
     private void text(String s, float x, float y, float size, boolean bold, int color) {
+        text(s, x, y, size, bold, color, true);
+    }
+
+    private void text(String s, float x, float y, float size, boolean bold, int color, boolean shadow) {
         if (s == null || s.isEmpty()) return;
         float dx = tx + x * ts;
         float dy = ty + y * ts;
         ensureSmooth();
         if (smoothFont != null && smoothFont.available()) {
+            if (shadow) {
+                int shadowColor = (color & 0x00FFFFFF) | (((color >>> 24) * 3 / 8) << 24);
+                smoothFont.draw(s, dx + 1f, dy + (size * ts) * 0.06f + 1f, size * ts, bold, shadowColor);
+            }
             smoothFont.draw(s, dx, dy + (size * ts) * 0.06f, size * ts, bold, color);
             textMode = true;
             return;
@@ -2435,10 +2950,12 @@ final class OverlayRenderer implements ClickGuiView.Host {
         if (font == null) return;
         setTextMode(true);
         try {
-            if (mDrawShadow != null) {
+            if (shadow && mDrawShadow != null) {
                 mDrawShadow.invoke(font, s, Float.valueOf(dx), Float.valueOf(dy), Integer.valueOf(color));
             } else if (mDrawString != null) {
                 mDrawString.invoke(font, s, Integer.valueOf((int) dx), Integer.valueOf((int) dy), Integer.valueOf(color));
+            } else if (mDrawShadow != null) {
+                mDrawShadow.invoke(font, s, Float.valueOf(dx), Float.valueOf(dy), Integer.valueOf(color));
             }
         } catch (Throwable ignored) {
         }

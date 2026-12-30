@@ -64,10 +64,13 @@ public final class InventoryCleanerModule extends AacModule {
 
     /** Returns slots in encounter order and starts the cooldown only for a nonempty result. */
     public int[] slotsToDrop(List<InventoryCleanerModel.Entry> entries) {
-        if (!isEnabled() || !rng.chance(chance.asNumber() / 100.0)) {
+        if (!isEnabled()) {
             return new int[0];
         }
         if (lastDropTick >= 0L && tickCount - lastDropTick < delay.asInt()) {
+            return new int[0];
+        }
+        if (!rng.chance(chance.asNumber() / 100.0)) {
             return new int[0];
         }
         int[] slots = InventoryCleanerModel.slotsToDrop(entries, keep.asInt());

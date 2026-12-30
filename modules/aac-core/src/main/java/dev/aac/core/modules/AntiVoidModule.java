@@ -42,6 +42,9 @@ public final class AntiVoidModule extends AacModule {
         if (!isEnabled() || game == null || !game.inWorld() || onGround) {
             return false;
         }
+        if (!Double.isFinite(y) || !Double.isFinite(fallSpeed)) {
+            return false;
+        }
         if (!(fallSpeed < 0.0)) {
             return false;
         }

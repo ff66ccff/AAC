@@ -83,7 +83,7 @@ public final class AntiBotModule extends AacModule {
             return true;
         }
         if (mode.asMode() == MODE_CUSTOM) {
-            return candidate.ticksExisted < ticks.asInt()
+            return candidate.ticksExisted < Math.max(0, ticks.asInt())
                     || (onlyGround.asBool() && !candidate.movesErratically);
         }
         if (checkPing.asBool() && !candidate.hasPing) {

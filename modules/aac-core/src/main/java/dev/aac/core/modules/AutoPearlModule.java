@@ -21,6 +21,7 @@ public final class AutoPearlModule extends AacModule {
     private Rng rng = new Rng();
     private boolean rngPinned;
     private long lastThrowTick = -1L;
+    private int nextCooldownTicks = -1;
 
     @Override
     public Category category() {
@@ -47,7 +48,8 @@ public final class AutoPearlModule extends AacModule {
     public boolean shouldThrow(double nearestEnemyDistance, boolean onGround, boolean sneaking,
                                int pearls, GameApi game) {
         if (!isEnabled() || game == null || !game.inWorld() || pearls <= 0
-                || nearestEnemyDistance <= 0.0 || nearestEnemyDistance < distance.asNumber()
+                || !Double.isFinite(nearestEnemyDistance) || nearestEnemyDistance <= 0.0
+                || nearestEnemyDistance < distance.asNumber()
                 || (maxDistance.asNumber() > 0.0 && nearestEnemyDistance > maxDistance.asNumber())
                 || (onlyWhileFalling.asBool() && onGround)
                 || (onlyWhileSneaking.asBool() && !sneaking) || coolingDown(game)) {
@@ -64,6 +66,13 @@ public final class AutoPearlModule extends AacModule {
     public void markUsed(GameApi game) {
         if (game != null) {
             lastThrowTick = game.tickCount();
+            int low = delay.asInt();
+            int high = maxDelay.asInt();
+            if (high > low) {
+                nextCooldownTicks = rng.rangeInt(low, high);
+            } else {
+                nextCooldownTicks = -1;
+            }
         }
     }
 
@@ -78,11 +87,8 @@ public final class AutoPearlModule extends AacModule {
     }
 
     private boolean coolingDown(GameApi game) {
-        int cooldown = delay.asInt();
-        if (maxDelay.asNumber() > delay.asNumber()) {
-            cooldown = rng.rangeInt(Math.min(delay.asInt(), maxDelay.asInt()),
-                    Math.max(delay.asInt(), maxDelay.asInt()));
-        }
+        boolean randomCooldown = maxDelay.asInt() > delay.asInt() && nextCooldownTicks >= 0;
+        int cooldown = randomCooldown ? nextCooldownTicks : delay.asInt();
         return lastThrowTick >= 0L && game.tickCount() - lastThrowTick < cooldown;
     }
 
@@ -92,15 +98,18 @@ public final class AutoPearlModule extends AacModule {
             rng = new Rng(System.nanoTime());
         }
         lastThrowTick = -1L;
+        nextCooldownTicks = -1;
     }
 
     @Override
     protected void onDisable() {
         lastThrowTick = -1L;
+        nextCooldownTicks = -1;
     }
 
     @Override
     public void onWorldLeave(GameApi game) {
         lastThrowTick = -1L;
+        nextCooldownTicks = -1;
     }
 }

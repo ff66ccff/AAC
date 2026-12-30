@@ -98,7 +98,9 @@ public final class ReachModule extends AacModule {
         if (mode.asMode() == MODE_STATIC) {
             return range.asNumber();
         }
-        return rng.range(min.asNumber(), max.asNumber());
+        double low = Math.min(min.asNumber(), max.asNumber());
+        double high = Math.max(min.asNumber(), max.asNumber());
+        return rng.range(low, high);
     }
 
     @Override

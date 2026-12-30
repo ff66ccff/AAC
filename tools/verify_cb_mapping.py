@@ -204,6 +204,18 @@ ROLE_FIELD = {
     "getObjectiveDisplayName": "methodObjectiveDisplayName",
     "getScorePlayerName": "methodScorePlayerName",
     "getScorePoints": "methodScorePoints",
+    "motionX": "fieldMotionX",
+    "motionY": "fieldMotionY",
+    "motionZ": "fieldMotionZ",
+    "fallDistance": "fieldFallDistance",
+    "height": "fieldHeight",
+    "isInvisible": "methodIsInvisible",
+    "attackEntity": "methodAttackEntity",
+    "getWorldTime": "methodGetWorldTime",
+    "setWorldTime": "methodSetWorldTime",
+    "setRainStrength": "methodSetRainStrength",
+    "setThunderStrength": "methodSetThunderStrength",
+    "EntityFireball": "entityFireballClass",
 }
 
 

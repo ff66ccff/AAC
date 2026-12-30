@@ -44,21 +44,27 @@ public final class AutoWeaponModule extends AacModule {
             return currentSlot;
         }
         int best = currentSlot;
-        double bestDamage = 0.0;
         int low = Math.min(minSlot.asInt(), maxSlot.asInt());
         int high = Math.max(minSlot.asInt(), maxSlot.asInt());
         double threshold = minDamage.asNumber();
         int count = Math.min(weaponKind.length, weaponDamage.length);
+        double bestDamage = 0.0;
+        if (currentSlot >= low && currentSlot <= high && currentSlot < count
+                && allowedKind(weaponKind[currentSlot])
+                && Double.isFinite(weaponDamage[currentSlot])
+                && weaponDamage[currentSlot] > bestDamage
+                && weaponDamage[currentSlot] >= threshold) {
+            bestDamage = weaponDamage[currentSlot];
+        }
         for (int slot = 0; slot < count; slot++) {
             if (slot < low || slot > high) {
                 continue;
             }
-            int kind = weaponKind[slot];
-            if ((kind != 1 || !sword.asBool()) && (kind != 2 || !axe.asBool())) {
+            if (!allowedKind(weaponKind[slot])) {
                 continue;
             }
             double damage = weaponDamage[slot];
-            if (damage < threshold) {
+            if (!Double.isFinite(damage) || damage <= 0.0 || damage < threshold) {
                 continue;
             }
             if (damage > bestDamage) {
@@ -67,6 +73,10 @@ public final class AutoWeaponModule extends AacModule {
             }
         }
         return best;
+    }
+
+    private boolean allowedKind(int kind) {
+        return (kind == 1 && sword.asBool()) || (kind == 2 && axe.asBool());
     }
 
     /** Returns whether switching to the selected slot is allowed now. */

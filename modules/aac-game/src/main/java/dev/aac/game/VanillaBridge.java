@@ -150,7 +150,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private Field fCamPosX, fCamPosY, fCamPosZ, fCamPrevPosX, fCamPrevPosY, fCamPrevPosZ;
     private Field fCamYaw, fCamPitch, fCamPrevYaw, fCamPrevPitch;
     private Field fCamRotYawHead, fCamPrevRotYawHead, fCamWorldObj;
-    private Method mIsInvisible, mSetInvisible, mEntityGetEyeHeight;
+    private Method mIsInvisible, mSetInvisible, mEntityGetEyeHeight, mEntityCanSee, mSameTeam;
     private int cameraMode = CAMERA_NONE;
     private boolean cameraViewInstalled;
     private boolean framePlayerHidden;
@@ -477,6 +477,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         ensurePlayer(p);
         ensureExtras();
         try {
+            FreeCamModule freeCam = enabled(RootState.get().modules().get("freecam"), FreeCamModule.class);
+            if (freeCam != null && freeCam.isActive() && !freeCam.allowChatting()) return;
             if (mSendChatMessage != null) mSendChatMessage.invoke(p, text);
         } catch (Throwable ignored) {
         }
@@ -603,7 +605,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             double px = playerX();
             double py = playerY() + eyeHeight(player);
             double pz = playerZ();
-            double[] best = anglesTo(crosshairEntity(), player, px, py, pz, 0.0);
+            Object direct = crosshairEntity();
+            if (!aimAssistAllows(player, direct, true)) direct = null;
+            double[] best = anglesTo(direct, player, px, py, pz, 0.0);
             double bestError = best == null ? Double.MAX_VALUE : angularError(game, best[0], best[1]);
             if (best == null || bestError > 2.0) {
                 Object candidate = nearestPlayer(player, px, py, pz, game, bestError, best);
@@ -650,6 +654,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         if (currentBest != null) maxError = bestError;
         for (Object e : (Iterable<?>) raw) {
             if (e == null || e == self) continue;
+            if (!aimAssistAllows(self, e, false)) continue;
             double[] angles = anglesTo(e, self, px, py, pz, 8.0);
             if (angles == null) continue;
             double error = angularError(game, angles[0], angles[1]);
@@ -860,6 +865,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         if (playing && reconnectPending && reconnect != null) {
             reconnect.onReconnected();
             reconnectPending = false;
+            String command = reconnect.onJoinCommand();
+            if (command != null && !command.trim().isEmpty()) sendChat(command.trim());
         }
         boolean watching = playing ? respawn != null : reconnect != null;
         Object screen = watching && available(fCurrentScreen != null, "Minecraft.currentScreen") ? currentScreen() : null;
@@ -1012,6 +1019,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 if (living != null && !living.isInstance(e)) continue;
                 boolean isPlayer = playerCls != null && playerCls.isInstance(e);
                 if (playersOnly && !isPlayer) continue;
+                if (!aura.aimsInvisible() && entityInvisible(e)) continue;
+                if (!aura.hitsThroughWalls() && !canEntitySee(self, e)) continue;
                 Class<?> ec = e.getClass();
                 if (getName == null) getName = findMethod(ec, names.methodName(ENTITY, "getName", "()Ljava/lang/String;"), new Class<?>[0]);
                 if (getHealth == null) getHealth = findMethod(ec, names.methodName(LIVING, "getHealth", "()F"), new Class<?>[0]);
@@ -1090,6 +1099,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 boolean isPlayer = inv.playerType.isInstance(target);
                 double health = targetHealth();
                 if (!(health > 0) || (isPlayer && !(inv.enemyDistance(target) > 0))) return;
+                if (!aura.aimsInvisible() && entityInvisible(target)) return;
+                if (!aura.hitsThroughWalls() && !canEntitySee(self, target)) return;
                 attack = aura.shouldAttack(targetName(), x, y, z, health, isPlayer, ex, ey, ez, yaw(), pitch(), this);
             }
             // clickMouse acts on the live crosshair. Never substitute a nearby entity or rotate the view.
@@ -1394,6 +1405,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             boolean sneak = walk != null && gameplayActive()
                     && available(fOnGround != null && fPosX != null && fPosY != null && fPosZ != null
                     && fYaw != null, "safe_walk position/ground")
+                    && (!walk.blocksOnly() || inventoryActions().holdingBlock())
                     && walk.shouldSneak(fOnGround.getBoolean(self), playerX(), playerY(), playerZ(), yaw(),
                     inventoryActions()::solidAt, this);
             // Only release our own request. Manual sneak and the following BridgeAssist take priority.
@@ -1461,11 +1473,34 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             dev.aac.core.state.AacModule nsm = RootState.get().modules().get("no_slow");
             if (!(nsm instanceof dev.aac.core.modules.NoSlowModule) || !nsm.isEnabled()) return;
             dev.aac.core.modules.NoSlowModule ns = (dev.aac.core.modules.NoSlowModule) nsm;
-            if (ns.shouldKeepSprinting(useKeyDown(), forwardKeyDown(), this) && !isSprinting()) {
+            String category = heldItemCategory();
+            if (ns.shouldKeepSprinting(useKeyDown(), forwardKeyDown(), category, this) && !isSprinting()) {
                 setSprinting(true);
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    private String heldItemCategory() {
+        try {
+            Object[] inv = mainInventory();
+            int slot = selectedSlot();
+            if (inv == null || slot < 0 || slot >= inv.length || inv[slot] == null) return "OTHER";
+            String name = stackName(inv[slot]);
+            if (name == null) return "OTHER";
+            String lower = name.toLowerCase(Locale.ROOT);
+            if (lower.contains("potion") || lower.contains("apple") || lower.contains("bread")
+                    || lower.contains("beef") || lower.contains("porkchop") || lower.contains("chicken")
+                    || lower.contains("fish") || lower.contains("carrot") || lower.contains("potato")) {
+                return "CONSUME";
+            }
+            if (lower.contains("sword") || lower.contains("shield") || lower.contains("block")) {
+                return "BLOCKING";
+            }
+            if (lower.contains("bow")) return "BOW";
+        } catch (Throwable ignored) {
+        }
+        return "OTHER";
     }
 
     // Opening the overlay releases focus without installing a Minecraft screen.
@@ -1572,6 +1607,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             dev.aac.core.state.AacModule awm = RootState.get().modules().get("auto_weapon");
             if (!(awm instanceof dev.aac.core.modules.AutoWeaponModule) || !awm.isEnabled()) return;
             dev.aac.core.modules.AutoWeaponModule aw = (dev.aac.core.modules.AutoWeaponModule) awm;
+            if (aw.isOnlyWhileTargeting() && crosshairEntity() == null) return;
             Object[] inv = mainInventory();
             if (inv == null) return;
             int[] kind = new int[9];
@@ -1716,22 +1752,42 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     }
 
     private int countKind(int kind) {
+        return countKind(kind, null);
+    }
+
+    private int countKind(int kind, String filter) {
         Object[] inv = mainInventory();
         if (inv == null) return 0;
         int n = 0;
         for (int i = 0; i < 9 && i < inv.length; i++) {
-            if (inv[i] != null && itemKind(stackName(inv[i])) == kind) n++;
+            if (inv[i] == null) continue;
+            String name = stackName(inv[i]);
+            if (itemKind(name) == kind && matchesFilter(filter, name)) n++;
         }
         return n;
     }
 
     private int findKind(int kind) {
+        return findKind(kind, null);
+    }
+
+    private int findKind(int kind, String filter) {
         Object[] inv = mainInventory();
         if (inv == null) return -1;
         for (int i = 0; i < 9 && i < inv.length; i++) {
-            if (inv[i] != null && itemKind(stackName(inv[i])) == kind) return i;
+            if (inv[i] == null) continue;
+            String name = stackName(inv[i]);
+            if (itemKind(name) == kind && matchesFilter(filter, name)) return i;
         }
         return -1;
+    }
+
+    private boolean holdingKind(int kind, String filter) {
+        Object[] inv = mainInventory();
+        int slot = selectedSlot();
+        if (inv == null || slot < 0 || slot >= inv.length || inv[slot] == null) return false;
+        String name = stackName(inv[slot]);
+        return itemKind(name) == kind && matchesFilter(filter, name);
     }
 
     private int foodLevel() {
@@ -1769,6 +1825,10 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (!(abm instanceof dev.aac.core.modules.AutoBlockModule) || !abm.isEnabled()) return;
             dev.aac.core.modules.AutoBlockModule ab = (dev.aac.core.modules.AutoBlockModule) abm;
             Object target = crosshairEntity();
+            if (ab.isPlayersOnly() && target != null) {
+                Class<?> playerType = runtimeClass(PLAYER);
+                if (playerType == null || !playerType.isInstance(target)) target = null;
+            }
             double dist = target == null ? 0.0 : targetDistance(target);
             String held = null;
             Object[] inv = mainInventory();
@@ -1788,9 +1848,10 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             dev.aac.core.state.AacModule agm = RootState.get().modules().get("auto_gap");
             if (agm instanceof dev.aac.core.modules.AutoGapModule && agm.isEnabled()) {
                 dev.aac.core.modules.AutoGapModule m = (dev.aac.core.modules.AutoGapModule) agm;
-                int gapples = countKind(1);
+                String filter = m.gappleFilter();
+                int gapples = countKind(1, filter);
                 if (m.shouldEat(playerHealth(), gapples, this)) {
-                    int slot = findKind(1);
+                    int slot = findKind(1, filter);
                     if (slot >= 0) {
                         setSelectedSlot(slot);
                         rightClick();
@@ -1805,6 +1866,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 if (m.shouldHeal(playerHealth(), pots, gapples, this)) {
                     boolean potionMode = "POTION".equals(m.setting("mode").asModeName());
                     int slot = findKind(potionMode ? 0 : 1);
+                    if (slot < 0 && m.allowFallback()) slot = findKind(potionMode ? 1 : 0);
                     if (slot >= 0) {
                         setSelectedSlot(slot);
                         rightClick();
@@ -1826,9 +1888,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             dev.aac.core.state.AacModule aem = RootState.get().modules().get("auto_eat");
             if (aem instanceof dev.aac.core.modules.AutoEatModule && aem.isEnabled()) {
                 dev.aac.core.modules.AutoEatModule m = (dev.aac.core.modules.AutoEatModule) aem;
-                int foods = countKind(3);
-                if (m.shouldEat(foodLevel(), foods, false, this)) {
-                    int slot = findKind(3);
+                String filter = m.foodFilter();
+                int foods = countKind(3, filter);
+                boolean holdingFood = holdingKind(3, filter);
+                if (m.shouldEat(foodLevel(), foods, holdingFood, this)) {
+                    int slot = findKind(3, filter);
                     if (slot >= 0) {
                         setSelectedSlot(slot);
                         rightClick();
@@ -1864,12 +1928,24 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         return inventoryActions;
     }
 
+    private int autoToolPrevSlot = -1;
+    private long autoToolSwitchedTick = Long.MIN_VALUE;
+
     private void applyAutoTool(boolean clicking) {
         if (!inWorld()) return;
         AutoToolModule tool = enabled(RootState.get().modules().get("auto_tool"), AutoToolModule.class);
-        if (tool == null) return;
+        if (tool == null) {
+            autoToolPrevSlot = -1;
+            return;
+        }
         try {
             if (!available(fCurrentScreen != null, "Minecraft.currentScreen") || fCurrentScreen.get(minecraft) != null) return;
+            if (!clicking && tool.swapBack() && autoToolPrevSlot >= 0
+                    && (!attackKeyDown() || tickCount() - autoToolSwitchedTick > 2)) {
+                setSelectedSlot(autoToolPrevSlot);
+                autoToolPrevSlot = -1;
+                return;
+            }
             if (!clicking && tool.setting("only_while_mining").asBool()) {
                 ensureKeys();
                 if (!available(kbAttack != null && fKeyPressed != null, "attack key") || !attackKeyDown()) return;
@@ -1994,6 +2070,23 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             return type instanceof Enum && "BLOCK".equals(((Enum<?>) type).name()) ? hit : null;
         }
 
+        private String targetBlockId() {
+            try {
+                Object hit = blockHit();
+                if (hit == null || hitPos == null || stateAt == null || blockOf == null
+                        || registry == null || registryKey == null) return null;
+                Object pos = hitPos.invoke(hit);
+                Object world = world();
+                if (pos == null || world == null) return null;
+                Object block = blockOf.invoke(stateAt.invoke(world, pos));
+                if (block == null) return null;
+                Object key = registryKey.invoke(registry.get(null), block);
+                return key == null ? null : key.toString();
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+
         private boolean isBlockStack(Object stack) throws IllegalAccessException {
             return stack != null && available(blockItem != null && fStackItem != null && count != null,
                     "block item/stack size") && count.getInt(stack) > 0 && blockItem.isInstance(fStackItem.get(stack));
@@ -2020,8 +2113,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 previousUseDelay = previousMineDelay = 0;
                 return;
             }
+            boolean placeHeld = place != null && (!place.blocksOnly() || holdingBlock())
+                    && matchesFilter(place.itemFilter(), heldRawItemName())
+                    && (!place.pitchCheck() || pitch() >= 0f);
             if (place != null && useKeyDown() && available(fRightClickDelayTimer != null, "rightClickDelayTimer")
-                    && holdingBlock()) {
+                    && placeHeld) {
                 int delay = fRightClickDelayTimer.getInt(minecraft);
                 if (delay > previousUseDelay && lastRightClickTick != tickCount()) place.onUse(VanillaBridge.this);
                 if (delay > 0 && place.canPlace(VanillaBridge.this)) {
@@ -2074,7 +2170,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (under && (dx != 0 || dz != 0)) {
                 under = matchesOffset(dx, dz, ScaffoldModule.expandOffsets(scaffold.setting("expand").asInt()));
             }
-            int[] around = surround == null ? null : BlockInModule.offsetOffsets(surround.setting("blocks").asInt());
+            int[] around = surround == null ? null : surround.orderedOffsets();
             boolean beside = around != null && (dest == null || (dest.y == below[1] + 1 && matchesOffset(dx, dz, around)));
             if (!under && !beside) return;
             boolean click = dest != null && available(loaded != null && air != null && stateAt != null
@@ -2128,6 +2224,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             for (int i = 0; i < 9; i++) {
                 Object stack = stacks[i];
                 if (stack == null || (needsTool && !Boolean.TRUE.equals(harvest.invoke(stack, block)))) continue;
+                if (!matchesFilter(tool.toolTypes(), stackName(stack))) continue;
                 float speed = (Float) strength.invoke(stack, block);
                 if (!(speed > 1.0f)) continue;
                 int max = (Integer) maxDamage.invoke(stack);
@@ -2139,7 +2236,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             }
             int current = selectedSlot();
             int best = tool.bestSlot(tiers, remaining, current, fastest);
-            if (best != current && tool.shouldSwitch(best, current, VanillaBridge.this)) setSelectedSlot(best);
+            if (best != current && tool.shouldSwitch(best, current, VanillaBridge.this)) {
+                if (tool.swapBack() && autoToolPrevSlot < 0) autoToolPrevSlot = current;
+                autoToolSwitchedTick = tickCount();
+                setSelectedSlot(best);
+            }
         }
 
         final Method usingItem = mappedMethod(PLAYER, "isUsingItem", "()Z");
@@ -2273,6 +2374,18 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             for (int i = 0; i < 9; i++) {
                 if (stacks[i] != null && count.getInt(stacks[i]) > 0 && wanted.equals(itemId(stacks[i]))) {
                     return module.shouldUse(held, health, true, VanillaBridge.this) && useSlot(i);
+                }
+            }
+            String fallback = module.fallbackItem();
+            if (fallback != null && !fallback.trim().isEmpty()) {
+                String fallbackWanted = normalizeItem(fallback);
+                if (!fallbackWanted.isEmpty() && !fallbackWanted.equals(held)) {
+                    for (int i = 0; i < 9; i++) {
+                        if (stacks[i] != null && count.getInt(stacks[i]) > 0
+                                && fallbackWanted.equals(itemId(stacks[i]))) {
+                            return module.shouldUse(held, health, true, VanillaBridge.this) && useSlot(i);
+                        }
+                    }
                 }
             }
             return false;
@@ -2527,7 +2640,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             boolean offhandHas = offhand != null && count.getInt(offhand) > 0;
             int totems = 0;
             int source = -1;
-            for (int i = w.storage; i < w.hotbar; i++) {
+            int searchFrom = module.allowInventory() ? w.storage : w.hotbar;
+            int searchTo = module.allowInventory() ? w.hotbar : Math.min(w.stacks.length, w.hotbar + 9);
+            for (int i = searchFrom; i < searchTo; i++) {
                 Object stack = w.stacks[i];
                 if (stack == null || count.getInt(stack) <= 0) continue;
                 if (!isTotem(itemId(stack))) continue;
@@ -2585,9 +2700,17 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             }
             if (entries.size() < 2) return;
             List<SortEntry> desired = new ArrayList<>(entries);
+            final String sortMode = module.sortMode();
             Collections.sort(desired, new java.util.Comparator<SortEntry>() {
                 @Override
                 public int compare(SortEntry left, SortEntry right) {
+                    if ("NAME".equals(sortMode)) {
+                        int names = left.item.name.compareToIgnoreCase(right.item.name);
+                        if (names != 0) return names;
+                    } else if ("COUNT".equals(sortMode)) {
+                        int counts = Integer.compare(right.item.count, left.item.count);
+                        if (counts != 0) return counts;
+                    }
                     return InventorySortModel.compare(left.item, right.item);
                 }
             });
@@ -2630,6 +2753,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         }
 
         private void takeChestSlot(Window w, ChestStealerModule module) throws ReflectiveOperationException {
+            if (module.onlyChests()) {
+                boolean ender = w.chest != null && w.chest.getClass().getName().toLowerCase(Locale.ROOT)
+                        .contains("ender");
+                if (ender && !module.enderChest()) return;
+            }
             boolean space = false;
             for (int i = w.storage; i < w.stacks.length; i++) {
                 if (w.stacks[i] == null) space = true;
@@ -2639,6 +2767,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             for (int i = 0; i < values.length; i++) {
                 if (w.stacks[i] == null) continue;
                 String name = itemId(w.stacks[i]);
+                if (!matchesFilter(module.itemFilter(), name)) continue;
                 // nextSlot uses 10 as its valuable cutoff. Unknown IDs never qualify as valuables.
                 values[i] = name.startsWith("diamond") || name.startsWith("iron_") || name.startsWith("gold_")
                         || "golden_apple".equals(name) || "ender_pearl".equals(name) || "emerald".equals(name)
@@ -2656,6 +2785,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             for (int key = 0; key < 9; key++) {
                 Object held = w.stacks[w.hotbar + key];
                 if (held == null || !(Boolean) stackable.invoke(held)) continue;
+                String heldId = itemId(held);
+                if (!matchesFilter(module.itemFilter(), heldId)
+                        || matchesFilterNonEmpty(module.blacklist(), heldId)) continue;
                 int size = count.getInt(held);
                 if (size >= module.setting("threshold").asInt()) continue;
                 int best = -1;
@@ -2663,7 +2795,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                     Object other = w.stacks[i];
                     counts[i] = other != null && count.getInt(other) > size && sameItem(held, other)
                             ? count.getInt(other) : 0;
-                    if (counts[i] > 0 && (best < 0 || counts[i] > counts[best])) best = i;
+                    if (counts[i] > 0 && (best < 0
+                            || (module.preferFullStacks() ? counts[i] > counts[best]
+                            : counts[i] < counts[best]))) best = i;
                 }
                 if (best < 0 || !module.shouldRefill(size, VanillaBridge.this)) continue;
                 int next = module.nextSlot(counts, "SMART".equals(module.mode()) ? best : w.storage, VanillaBridge.this);
@@ -2745,10 +2879,13 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 Piece old = worn[t];
                 if (p.remaining <= 0 || (old == null && w.stacks[5 + t] != null)
                         || !(Boolean) accepts.invoke(w.slotList.get(5 + t), stack)) continue;
+                boolean fromHotbar = i >= w.hotbar;
                 // shouldEquip assumes a zero tier for worn armor. Compare both real tiers first.
-                if (armor != null && (old == null || p.score > old.score)
+                if (armor != null && !(armor.onlyInventory() && fromHotbar)
+                        && (old == null || p.score > old.score)
                         && (upgrade[t] == null || p.score > upgrade[t].score)) upgrade[t] = p;
-                if (swap != null && old != null && p.points >= old.points && p.tier >= old.tier
+                if (swap != null && !(swap.onlyInventory() && fromHotbar)
+                        && old != null && p.points >= old.points && p.tier >= old.tier
                         && p.percent > old.percent && (replacement[t] == null
                         || p.percent > replacement[t].percent)) replacement[t] = p;
             }
@@ -2794,6 +2931,22 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                         && sameItem(candidate, getStack.invoke(w.slotList.get(target)))) w.click(piece.slot, key, 2);
             }
         }
+    }
+
+    /** Case-insensitive comma/whitespace filter match; an empty filter matches everything. */
+    static boolean matchesFilter(String filter, String name) {
+        if (filter == null || filter.trim().isEmpty()) return true;
+        if (name == null) return false;
+        String lower = name.toLowerCase(Locale.ROOT);
+        for (String token : filter.toLowerCase(Locale.ROOT).split("[,\\s]+")) {
+            if (!token.isEmpty() && lower.contains(token)) return true;
+        }
+        return false;
+    }
+
+    static boolean matchesFilterNonEmpty(String filter, String name) {
+        if (filter == null || filter.trim().isEmpty()) return false;
+        return matchesFilter(filter, name);
     }
 
     private static String normalizeItem(String raw) {
@@ -2886,8 +3039,12 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (p == null) return;
             ensurePlayer(p);
             boolean onGround = getBool(fOnGround, p);
-            boolean sneak = ba.shouldSneak(onGround, backKeyDown(), forwardKeyDown(), this);
-            if (sneak) setSneaking(true);
+            boolean allowed = !ba.blocksOnly() || inventoryActions().holdingBlock();
+            boolean sneak = allowed && ba.shouldSneak(onGround, backKeyDown(), forwardKeyDown(), this);
+            if (sneak) {
+                if (ba.sprintPause() && isSprinting()) setSprinting(false);
+                setSneaking(true);
+            }
         } catch (Throwable ignored) {
         }
     }
@@ -2940,8 +3097,14 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (!(tbm instanceof dev.aac.core.modules.TriggerBotModule)) return;
             dev.aac.core.modules.TriggerBotModule tb = (dev.aac.core.modules.TriggerBotModule) tbm;
             Object target = crosshairEntity();
+            boolean present = target != null;
+            if (present && tb.isPlayersOnly()) {
+                Class<?> playerType = runtimeClass(PLAYER);
+                present = playerType != null && playerType.isInstance(target);
+            }
+            if (present && tb.isWeaponOnly() && !holdingWeapon()) present = false;
             double dist = target == null ? 0.0 : targetDistance(target);
-            tb.onTarget(target != null, dist, RootState.get().ticks());
+            tb.onTarget(present, dist, RootState.get().ticks());
             if (tb.isEnabled() && tb.shouldAttack(this)) leftClick();
         } catch (Throwable ignored) {
         }
@@ -2967,8 +3130,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             float cur = fGamma.getFloat(gs);
             if (Float.isNaN(originalGamma)) originalGamma = cur;
             if (full.isEnabled()) {
-                fGamma.setFloat(gs, full.gammaToApply(originalGamma));
-            } else if (cur != originalGamma) {
+                float next = full.smoothGamma()
+                        ? full.applySmoothGamma(cur, originalGamma)
+                        : full.gammaToApply(originalGamma);
+                fGamma.setFloat(gs, next);
+            } else if (full.restoreGamma() && cur != originalGamma) {
                 fGamma.setFloat(gs, originalGamma);
             }
         } catch (Throwable ignored) {
@@ -3181,8 +3347,10 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                     enabled(modules.get("trajectories"), dev.aac.core.modules.TrajectoriesModule.class);
             BlockOverlayModule blockOverlay = enabled(modules.get("block_overlay"), BlockOverlayModule.class);
             ProjectilesModule projectiles = enabled(modules.get("projectiles"), ProjectilesModule.class);
+            dev.aac.core.modules.XrayModule xray = enabled(modules.get("xray"),
+                    dev.aac.core.modules.XrayModule.class);
             if (itemEsp == null && storageEsp == null && hitboxes == null && trajectories == null
-                    && blockOverlay == null && projectiles == null) return;
+                    && blockOverlay == null && projectiles == null && xray == null) return;
             if (worldGl == null) worldGl = new WorldGl(loader);
             if (!worldGl.begin()) return;
             try {
@@ -3191,53 +3359,71 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                     try {
                         BlockRecord target = blockOverlayTarget();
                         if (target != null) {
-                            double x0 = target.x - camX, y0 = target.y - camY, z0 = target.z - camZ;
+                            worldGl.depthTest(!blockOverlay.throughWalls());
+                            double[] pos = smoothedBlockTarget(blockOverlay, target, System.nanoTime());
+                            double x0 = pos[0] - camX, y0 = pos[1] - camY, z0 = pos[2] - camZ;
                             worldGl.box(x0, y0, z0, x0 + 1.0, y0 + 1.0, z0 + 1.0,
                                     blockOverlay.outlineColor(), blockOverlay.fillColor(),
                                     blockOverlay.drawOutline(), blockOverlay.drawFill(),
                                     blockOverlay.lineWidth());
+                            worldGl.depthTest(false);
                         }
                     } catch (Throwable ignored) {
                     }
                 }
                 if (projectiles != null) {
                     try {
+                        int shown = 0;
+                        int limit = Math.max(1, projectiles.limit());
                         for (EspTarget t : projectileTargets()) {
+                            if (shown >= limit) break;
                             if (t == null || !t.finite()) continue;
                             double dx = t.x - camX, dy = t.y - camY, dz = t.z - camZ;
                             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
                             if (!projectiles.shouldDraw(t.name, distance)) continue;
+                            int color = projectiles.colorFor(t.name, distance);
+                            worldGl.depthTest(!projectiles.throughWalls());
                             if (projectiles.drawBox()) {
                                 double half = Math.max(0.15, t.width) / 2.0;
                                 double height = Math.max(0.15, t.height);
                                 worldGl.box(t.x - camX - half, dy, t.z - camZ - half,
                                         t.x - camX + half, dy + height, t.z - camZ + half,
-                                        projectiles.color(), true, false, 2f);
+                                        color, true, false, 2f);
                             }
                             if (projectiles.drawLine()) {
                                 worldGl.line(0, 0, 0, dx, dy + Math.max(0.15, t.height) * 0.5, dz,
-                                        projectiles.color(), 2f);
+                                        color, 2f);
                             }
+                            worldGl.depthTest(false);
+                            shown++;
                         }
                     } catch (Throwable ignored) {
                     }
                 }
                 if (storageEsp != null) {
+                    int shown = 0;
+                    int limit = Math.max(1, storageEsp.maxBlocks());
                     for (EspTarget t : storageTargets()) {
+                        if (shown >= limit) break;
                         if (t == null) continue;
                         double dx = t.x - camX, dy = t.y - camY, dz = t.z - camZ;
                         double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
                         String id = t.id.isEmpty() ? t.name : t.id;
-                        if (!storageEsp.shouldDraw(id, distance)) continue;
+                        if (!storageEsp.shouldDrawAt(id, distance, t.x, t.y, t.z)) continue;
                         double half = (t.width <= 0 ? 1.0 : t.width) / 2.0;
                         double halfH = (t.height <= 0 ? 1.0 : t.height) / 2.0;
                         worldGl.box(t.x - camX - half, t.y - camY - halfH, t.z - camZ - half,
                                 t.x - camX + half, t.y - camY + halfH, t.z - camZ + half,
-                                storageEsp.colorFor(id), storageEsp.drawOutline(), storageEsp.drawFill(), 2f);
+                                storageEsp.colorFor(id, distance), storageEsp.drawOutline(),
+                                storageEsp.drawFill(), 2f);
+                        shown++;
                     }
                 }
                 if (itemEsp != null) {
+                    int shown = 0;
+                    int limit = Math.max(1, itemEsp.limit());
                     for (EspTarget t : itemTargets()) {
+                        if (shown >= limit) break;
                         if (t == null) continue;
                         double dx = t.x - camX, dy = t.y - camY, dz = t.z - camZ;
                         double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -3245,9 +3431,12 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                         if (!itemEsp.shouldShow(id, distance)) continue;
                         double half = (t.width <= 0 ? 0.25 : t.width) / 2.0;
                         double height = t.height <= 0 ? 0.25 : t.height;
+                        worldGl.depthTest(!itemEsp.throughWalls());
                         worldGl.box(t.x - camX - half, t.y - camY, t.z - camZ - half,
                                 t.x - camX + half, t.y - camY + height, t.z - camZ + half,
-                                itemEsp.color(), true, false, 2f);
+                                itemEsp.colorFor(id, distance), true, false, 2f);
+                        worldGl.depthTest(false);
+                        shown++;
                     }
                 }
                 if (hitboxes != null) {
@@ -3257,12 +3446,44 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                         double half = t.width / 2.0 + expand;
                         worldGl.box(t.x - camX - half, t.y - camY - expand, t.z - camZ - half,
                                 t.x - camX + half, t.y - camY + t.height + expand, t.z - camZ + half,
-                                hitboxes.color(), true, false, 2f);
+                                hitboxes.color(), hitboxes.fillColor(), hitboxes.outline(),
+                                hitboxes.fill(), hitboxes.lineWidth());
+                    }
+                }
+                if (xray != null) {
+                    try {
+                        double range = xray.range();
+                        int alpha = Math.max(4, Math.min(255, Math.round(xray.opacity() * 255f)));
+                        int outline = (alpha << 24) | 0x0055FFFF;
+                        int fill = (Math.max(4, alpha / 2) << 24) | 0x0055FFFF;
+                        int shown = 0;
+                        List<BlockRecord> records = blocks.snapshot();
+                        for (int i = records.size() - 1; i >= 0 && shown < 512; i--) {
+                            BlockRecord record = records.get(i);
+                            if (record == null || record.state == null) continue;
+                            String id = record.state;
+                            int bracket = id.indexOf('[');
+                            if (bracket >= 0) id = id.substring(0, bracket);
+                            if (!xray.shouldShow(id, true)) continue;
+                            double dx = record.x + 0.5 - camX, dy = record.y + 0.5 - camY,
+                                    dz = record.z + 0.5 - camZ;
+                            double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                            if (distance > range) continue;
+                            worldGl.box(record.x - camX, record.y - camY, record.z - camZ,
+                                    record.x - camX + 1.0, record.y - camY + 1.0,
+                                    record.z - camZ + 1.0, outline, fill,
+                                    xray.outline(), xray.fill(), 2f);
+                            if (xray.tracers()) {
+                                worldGl.line(0, 0, 0, dx, dy, dz, outline, 2f);
+                            }
+                            shown++;
+                        }
+                    } catch (Throwable ignored) {
                     }
                 }
                 if (trajectories != null) {
                     boolean holding = true;
-                    if (trajectories.setting("only_while_holding").asBool()) {
+                    if (trajectories.onlyWhileHolding()) {
                         holding = false;
                         Object p = player();
                         if (p != null) {
@@ -3278,15 +3499,45 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                         double[] points = trajectories.sample(playerX(), playerY() + 1.52, playerZ(),
                                 look[0] * 1.5, look[1] * 1.5, look[2] * 1.5, 0.03);
                         if (points.length >= 6) {
+                            double maxDistance = trajectories.distance();
+                            boolean cull = trajectories.cullBehind();
+                            double eyePx = camX, eyePy = camY, eyePz = camZ;
+                            int count = points.length / 3;
+                            int keep = 0;
                             double[] relative = new double[points.length];
-                            for (int i = 0; i < points.length; i += 3) {
-                                relative[i] = points[i] - camX;
-                                relative[i + 1] = points[i + 1] - camY;
-                                relative[i + 2] = points[i + 2] - camZ;
+                            for (int i = 0; i < count; i++) {
+                                double px = points[i * 3], py = points[i * 3 + 1], pz = points[i * 3 + 2];
+                                double dx = px - camX, dy = py - camY, dz = pz - camZ;
+                                double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                                if (distance > maxDistance) break;
+                                if (cull && look[0] * dx + look[1] * dy + look[2] * dz < 0) break;
+                                relative[keep * 3] = px - eyePx;
+                                relative[keep * 3 + 1] = py - eyePy;
+                                relative[keep * 3 + 2] = pz - eyePz;
+                                keep++;
                             }
-                            int color = 0xFF66CCFF;
-                            if (trajectories.drawLine()) worldGl.polyline(relative, color, 2f);
-                            if (trajectories.drawDots()) worldGl.points(relative, color, 3f);
+                            if (keep >= 2) {
+                                double[] trimmed = new double[keep * 3];
+                                System.arraycopy(relative, 0, trimmed, 0, trimmed.length);
+                                double mid = keep / 2.0;
+                                double midDist = Math.sqrt(
+                                        (points[(int) mid * 3] - camX) * (points[(int) mid * 3] - camX)
+                                        + (points[(int) mid * 3 + 1] - camY) * (points[(int) mid * 3 + 1] - camY)
+                                        + (points[(int) mid * 3 + 2] - camZ) * (points[(int) mid * 3 + 2] - camZ));
+                                int color = trajectories.colorFor(midDist);
+                                float width = trajectories.lineWidth();
+                                if (trajectories.drawLine()) worldGl.polyline(trimmed, color, width);
+                                if (trajectories.drawDots()) worldGl.points(trimmed, color, 3f);
+                                if (trajectories.showImpact()) {
+                                    int last = keep - 1;
+                                    double ix = relative[last * 3], iy = relative[last * 3 + 1],
+                                            iz = relative[last * 3 + 2];
+                                    double size = 0.05;
+                                    worldGl.box(ix - size, iy - size, iz - size,
+                                            ix + size, iy + size, iz + size,
+                                            trajectories.colorFor(maxDistance), false, true, 1f);
+                                }
+                            }
                         }
                     }
                 }
@@ -3300,6 +3551,45 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 AacLog.warn("3D world render disabled for this bridge: " + cause);
             }
         }
+    }
+
+    private BlockRecord smoothBlockTarget;
+    private long smoothBlockStart;
+    private double[] smoothBlockFrom = new double[3], smoothBlockTo = new double[3];
+
+    private double[] smoothedBlockTarget(BlockOverlayModule module, BlockRecord target, long now) {
+        double tx = target.x, ty = target.y, tz = target.z;
+        boolean changed = smoothBlockTarget == null || smoothBlockTarget.x != target.x
+                || smoothBlockTarget.y != target.y || smoothBlockTarget.z != target.z;
+        if (changed) {
+            double[] current = smoothBlockTarget == null
+                    ? new double[] {tx, ty, tz} : interpolatedBlock(module, now);
+            smoothBlockFrom[0] = current[0];
+            smoothBlockFrom[1] = current[1];
+            smoothBlockFrom[2] = current[2];
+            smoothBlockTo[0] = tx;
+            smoothBlockTo[1] = ty;
+            smoothBlockTo[2] = tz;
+            smoothBlockStart = now;
+            smoothBlockTarget = target;
+        }
+        if (!module.smooth() || module.smoothTimeMs() <= 0) {
+            return new double[] {tx, ty, tz};
+        }
+        return interpolatedBlock(module, now);
+    }
+
+    private double[] interpolatedBlock(BlockOverlayModule module, long now) {
+        if (!module.smooth() || module.smoothTimeMs() <= 0) {
+            return new double[] {smoothBlockTo[0], smoothBlockTo[1], smoothBlockTo[2]};
+        }
+        double frac = Math.max(0.0, Math.min(1.0,
+                (now - smoothBlockStart) / (double) module.smoothTimeMs()));
+        return new double[] {
+                smoothBlockFrom[0] + (smoothBlockTo[0] - smoothBlockFrom[0]) * frac,
+                smoothBlockFrom[1] + (smoothBlockTo[1] - smoothBlockFrom[1]) * frac,
+                smoothBlockFrom[2] + (smoothBlockTo[2] - smoothBlockFrom[2]) * frac
+        };
     }
 
     private BlockRecord blockOverlayTarget() {
@@ -3355,7 +3645,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         try {
             ClearWaterModule module = enabled(RootState.get().modules().get("clear_water"),
                     ClearWaterModule.class);
-            if (module == null || !module.enabledForRender() || !inWorld()) return;
+            if (module == null || !module.enabledForRender() || !module.affectFog() || !inWorld()) return;
             if (fogRenderer == null || fFogRed == null || fFogGreen == null || fFogBlue == null) return;
             Object view = currentRenderViewEntity();
             if (view == null) view = player();
@@ -3444,9 +3734,85 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 mSetInvisible = setInv == null ? null : findMethod(entityClass, setInv, new Class<?>[]{boolean.class});
                 String eye = names.methodName(ENTITY, "getEyeHeight", "()F");
                 mEntityGetEyeHeight = eye == null ? null : findMethod(entityClass, eye, new Class<?>[0]);
+                String seenDesc = "(Lnet/minecraft/entity/Entity;)Z";
+                String seen = names.methodName(LIVING, "canEntityBeSeen", seenDesc);
+                Class<?>[] seenParams = paramTypes(seenDesc);
+                Class<?> livingClass = runtimeClass(LIVING);
+                mEntityCanSee = seen == null || seenParams == null || livingClass == null
+                        ? null : findMethod(livingClass, seen, seenParams);
+                String teamDesc = "(Lnet/minecraft/entity/EntityLivingBase;)Z";
+                String team = names.methodName(LIVING, "isOnSameTeam", teamDesc);
+                Class<?>[] teamParams = paramTypes(teamDesc);
+                mSameTeam = team == null || teamParams == null || livingClass == null
+                        ? null : findMethod(livingClass, team, teamParams);
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    private boolean entityInvisible(Object entity) {
+        try {
+            ensureCameraBound();
+            return mIsInvisible != null && entity != null
+                    && Boolean.TRUE.equals(mIsInvisible.invoke(entity));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** True when visibility is confirmed; missing bindings stay permissive. */
+    private boolean canEntitySee(Object viewer, Object target) {
+        try {
+            ensureCameraBound();
+            if (mEntityCanSee == null || viewer == null || target == null) return true;
+            return Boolean.TRUE.equals(mEntityCanSee.invoke(viewer, target));
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private boolean sameTeam(Object self, Object target) {
+        try {
+            ensureCameraBound();
+            if (mSameTeam == null || self == null || target == null) return false;
+            return Boolean.TRUE.equals(mSameTeam.invoke(self, target));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private String heldRawItemName() {
+        try {
+            Object[] inv = mainInventory();
+            int slot = selectedSlot();
+            if (inv == null || slot < 0 || slot >= inv.length || inv[slot] == null) return null;
+            return stackName(inv[slot]);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private boolean holdingWeapon() {
+        try {
+            Object[] inv = mainInventory();
+            int slot = selectedSlot();
+            return inv != null && slot >= 0 && slot < inv.length && inv[slot] != null
+                    && weaponKind(stackName(inv[slot])) != 0;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private boolean aimAssistAllows(Object self, Object entity, boolean directCrosshair) {
+        if (entity == null) return false;
+        dev.aac.core.modules.AimAssistModule aim = enabled(RootState.get().modules().get("aim_assist"),
+                dev.aac.core.modules.AimAssistModule.class);
+        if (aim == null) return true;
+        if (aim.isWeaponOnly() && !holdingWeapon()) return false;
+        if (!aim.aimsInvisible() && entityInvisible(entity)) return false;
+        if (aim.ignoresTeams() && sameTeam(self, entity)) return false;
+        if (!directCrosshair && !aim.aimsThroughWalls() && !canEntitySee(self, entity)) return false;
+        return true;
     }
 
     private boolean bindCameraEntity() {
@@ -3943,6 +4309,14 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             boolean freeCamActive = freeCam != null && freeCam.isActive();
             boolean freeLookActive = freeLook != null && freeLook.isActive();
             boolean rearActive = rearview != null && rearview.isActive();
+            if (freeCamActive && freeCam.disableOnDamage() && playerHurtTime() > 0) {
+                freeCam.setEnabled(false);
+                freeCamActive = false;
+            }
+            if (rearActive && rearview.disableOnDamage() && playerHurtTime() > 0) {
+                rearview.setEnabled(false);
+                rearActive = false;
+            }
 
             if (freeCamActive) {
                 if (!freeCamWasActive) {
@@ -4018,7 +4392,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (freeCamActive) desired = CAMERA_FREECAM;
             else if (rearActive) desired = CAMERA_REARVIEW;
             else if (freeLookActive) desired = CAMERA_FREELOOK;
-            else if (clearWater != null && clearWater.enabledForRender() && isInWaterMaterial(player)) {
+            else if (clearWater != null && clearWater.enabledForRender() && clearWater.affectFog()
+                    && isInWaterMaterial(player)) {
                 desired = CAMERA_CLEARWATER;
             }
             if (desired == CAMERA_NONE) {
@@ -4110,7 +4485,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         viewCamPitch = pitch;
         if (!frame) return;
         installCameraView(entity);
-        boolean hide = thirdPersonView() == 0 && (mode == CAMERA_FREELOOK || mode == CAMERA_CLEARWATER);
+        boolean hide = thirdPersonView() == 0 && (mode == CAMERA_FREELOOK || mode == CAMERA_CLEARWATER
+                || (mode == CAMERA_FREECAM && freeCam != null && !freeCam.showHand())
+                || (mode == CAMERA_REARVIEW && rearview != null && !rearview.showHand()));
         setFramePlayerHidden(hide);
         if (mode == CAMERA_REARVIEW && rearview != null) {
             applyFrameFov(rearview.fov());
@@ -4160,7 +4537,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 return;
             }
             CapeModule cape = enabled(RootState.get().modules().get("cape"), CapeModule.class);
-            if (cape == null || !cape.isEnabled(false)) {
+            if (cape == null || !cape.isEnabled(false) || !cape.isVisibleFor(false, true)) {
                 restoreCape();
                 return;
             }
@@ -4391,11 +4768,22 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                     chamsPlayer = runtimeClass(PLAYER);
                     chamsPlayerBound = true;
                 }
-                if (!module.shouldRender(chamsPlayer != null && chamsPlayer.isInstance(entity))) module = null;
+                boolean isPlayer = chamsPlayer != null && chamsPlayer.isInstance(entity);
+                boolean self = entity == player();
+                boolean passes = module.renderVisiblePass() || module.renderHiddenPass();
+                if (!passes || !module.shouldRender(isPlayer, entityInvisible(entity), self,
+                        targetDistance(entity))) {
+                    module = null;
+                }
             }
             int hitColor = -1;
+            if (!chamsPlayerBound && names != null) {
+                chamsPlayer = runtimeClass(PLAYER);
+                chamsPlayerBound = true;
+            }
+            boolean entityIsPlayer = chamsPlayer != null && chamsPlayer.isInstance(entity);
             HitColorModule hit = enabled(RootState.get().modules().get("hit_color"), HitColorModule.class);
-            if (hit != null) {
+            if (hit != null && hit.shouldApply(entityIsPlayer)) {
                 int hurt = 0;
                 String hf = names.fieldName(LIVING, "hurtTime");
                 Field hurtField = hf == null ? null : findField(entity.getClass(), hf);
@@ -4404,7 +4792,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                         hurt = hurtField.getInt(entity);
                     } catch (Throwable ignored) { }
                 }
-                hitColor = hit.colorFor(hurt > 0);
+                hitColor = hit.colorFor(hurt > 0, hurt);
             }
             if (pass == null) {
                 if (module == null && hitColor < 0) return;
@@ -4521,7 +4909,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             int argb;
             if (module != null) {
                 ChamsModel.RenderType type = module.renderType();
-                argb = module.visibleColor();
+                argb = module.renderVisiblePass() ? module.visibleColor() : module.hiddenColor();
                 textured = ChamsModel.useTexture(type);
                 polygon.invoke(null, BOTH, type == ChamsModel.RenderType.WIREFRAME ? LINE : FILL);
             } else {
@@ -4853,6 +5241,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     public void leftClick() {
         if (!attackAllowed()) return;
         try {
+            FreeCamModule freeCam = enabled(RootState.get().modules().get("freecam"), FreeCamModule.class);
+            if (freeCam != null && freeCam.isActive() && !freeCam.allowInteract()) return;
             dev.aac.core.state.AacModule nhd = RootState.get().modules().get("no_hit_delay");
             if (nhd instanceof dev.aac.core.modules.NoHitDelayModule
                     && !((dev.aac.core.modules.NoHitDelayModule) nhd).canAttack(this)) return;
@@ -4870,10 +5260,22 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             }
             if (mClickMouse != null) {
                 FastBreakModule mine = enabled(RootState.get().modules().get("fastbreak"), FastBreakModule.class);
+                if (mine != null && mine.onlyWhileHolding()) {
+                    String held = heldRawItemName();
+                    if (held == null || !matchesFilter(mine.toolFilter(), held)) mine = null;
+                }
+                if (mine != null && !mine.blockFilter().trim().isEmpty()) {
+                    String blockId = inventoryActions().targetBlockId();
+                    if (!matchesFilter(mine.blockFilter(), blockId)) mine = null;
+                }
                 boolean mining = target == null && mine != null && blockClick(false);
                 if (mining && !mine.canMine(this)) return;
                 NoClickDelayModule delay = enabled(RootState.get().modules().get("no_click_delay"),
                         NoClickDelayModule.class);
+                if (delay != null && (!delay.shouldApply(attackKeyDown(),
+                        forwardKeyDown() || isSprinting()) || !delay.shouldApplyFor(mining, false))) {
+                    delay = null;
+                }
                 long now = 0L;
                 if (delay != null) {
                     if (!gameplayFocused()) return;
@@ -4897,6 +5299,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     @Override
     public void rightClick() {
         try {
+            FreeCamModule freeCam = enabled(RootState.get().modules().get("freecam"), FreeCamModule.class);
+            if (freeCam != null && freeCam.isActive()
+                    && (!freeCam.allowInteract() || !freeCam.allowPlacing())) return;
             if (mRightClickMouse != null) {
                 FastPlaceModule place = enabled(RootState.get().modules().get("fast_place"), FastPlaceModule.class);
                 boolean placing = place != null && blockClick(true);
@@ -4974,6 +5379,48 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     }
 
     // ---- HudSource ---------------------------------------------------------
+
+    private boolean pingBound;
+    private Method mPingInfo, mPingValue;
+
+    private void ensurePingBound() {
+        if (pingBound || names == null) return;
+        pingBound = true;
+        try {
+            if (playerClass == null) return;
+            String info = names.methodName("net/minecraft/client/entity/AbstractClientPlayer",
+                    "getPlayerInfo", "()Lnet/minecraft/client/network/NetworkPlayerInfo;");
+            mPingInfo = info == null ? null : findMethod(playerClass, info, new Class<?>[0]);
+            Class<?> infoType = runtimeClass("net/minecraft/client/network/NetworkPlayerInfo");
+            String ping = names.methodName("net/minecraft/client/network/NetworkPlayerInfo",
+                    "getResponseTime", "()I");
+            if (infoType != null && ping != null) {
+                mPingValue = findMethod(infoType, ping, new Class<?>[0]);
+            }
+        } catch (Throwable ignored) {
+            mPingInfo = null;
+            mPingValue = null;
+        }
+    }
+
+    @Override
+    public int ping() {
+        try {
+            Object p = player();
+            if (p == null) return -1;
+            ensurePlayer(p);
+            ensurePingBound();
+            if (mPingInfo == null || mPingValue == null) return -1;
+            Object info = mPingInfo.invoke(p);
+            if (info == null) return -1;
+            Object value = mPingValue.invoke(info);
+            if (!(value instanceof Number)) return -1;
+            int ping = ((Number) value).intValue();
+            return ping >= 0 ? ping : -1;
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
 
     @Override
     public void fillArmor(dev.aac.core.modules.hud.ArmorStatusModel model) {

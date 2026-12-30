@@ -74,7 +74,12 @@ public final class SilentAuraModule extends AacModule {
         if (onlyWhileClicking.asBool() && !game.attackKeyDown()) {
             return false;
         }
-        if (health < minHealth.asNumber() || health > maxHealth.asNumber()) {
+        if (!Double.isFinite(health)) {
+            return false;
+        }
+        double lowHealth = Math.min(minHealth.asNumber(), maxHealth.asNumber());
+        double highHealth = Math.max(minHealth.asNumber(), maxHealth.asNumber());
+        if (health < lowHealth || health > highHealth) {
             return false;
         }
 
@@ -104,8 +109,10 @@ public final class SilentAuraModule extends AacModule {
         hasAttacked = true;
         if (rotation.asMode() == 1) {
             double horizontal = Math.sqrt(dx * dx + dz * dz);
-            float aimYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
-            float aimPitch = (float) (-Math.toDegrees(Math.atan2(dy, horizontal)));
+            float aimYaw = (float) dev.aac.core.human.Jitter.wrapDegrees(
+                    Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+            float aimPitch = (float) dev.aac.core.human.Jitter.clamp(
+                    -Math.toDegrees(Math.atan2(dy, horizontal)), -90.0, 90.0);
             game.setYaw(aimYaw);
             game.setPitch(aimPitch);
         }
@@ -123,6 +130,11 @@ public final class SilentAuraModule extends AacModule {
     /** Returns true when targeting should ignore line-of-sight blockers. */
     public boolean hitsThroughWalls() {
         return throughWalls.asBool();
+    }
+
+    @Override
+    protected void onEnable() {
+        resetCooldown();
     }
 
     @Override

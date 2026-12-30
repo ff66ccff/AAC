@@ -166,6 +166,20 @@ final class CbNames {
     final String methodScorePlayerName;
     final String methodScorePoints;
 
+    // Movement, combat, time/weather and projectile bindings.
+    final String fieldMotionX;
+    final String fieldMotionY;
+    final String fieldMotionZ;
+    final String fieldFallDistance;
+    final String fieldHeight;
+    final String methodIsInvisible;
+    final String methodAttackEntity;
+    final String methodGetWorldTime;
+    final String methodSetWorldTime;
+    final String methodSetRainStrength;
+    final String methodSetThunderStrength;
+    final String entityFireballClass;
+
     // Chat display support (mapping rows IChatComponent, ChatComponentText and addChatMessage).
     static final String CHAT_COMPONENT_2026_11_0 = "IllIlIlIlllIIllllllIlllII";
     static final String CHAT_COMPONENT_2026_12_3 = "IllIllllIIlIllIlllIIIIIII";
@@ -325,6 +339,18 @@ final class CbNames {
         this.methodObjectiveDisplayName = v[147];
         this.methodScorePlayerName = v[148];
         this.methodScorePoints = v[149];
+        this.fieldMotionX = v[150];
+        this.fieldMotionY = v[151];
+        this.fieldMotionZ = v[152];
+        this.fieldFallDistance = v[153];
+        this.fieldHeight = v[154];
+        this.methodIsInvisible = v[155];
+        this.methodAttackEntity = v[156];
+        this.methodGetWorldTime = v[157];
+        this.methodSetWorldTime = v[158];
+        this.methodSetRainStrength = v[159];
+        this.methodSetThunderStrength = v[160];
+        this.entityFireballClass = v[161];
     }
 
     static CbNames forMinecraftClass(String className) {
@@ -503,6 +529,18 @@ final class CbNames {
             "IlIIIlIllIlIlIlIlIIIIIIll", // methodObjectiveDisplayName
             "IlIIIlIllIlIlIlIlIIIIIIll", // methodScorePlayerName
             "IlIIllllIIIIIlIIIIllIIIll", // methodScorePoints
+            "IlllIIIllIIIlIlIllllllIlI", // fieldMotionX
+            "IlIlIIIIlllIlIIIlIIllIlll", // fieldMotionY
+            "IlIlIIIIIllllIlllIlIlllII", // fieldMotionZ
+            "IllIIIlIlIIIlIlIllIIllllI", // fieldFallDistance
+            "IlIIIlllIIlllIllllIIllIlI", // fieldHeight
+            "IlIIlIIllIllIlIIlIlIlIlIl", // methodIsInvisible
+            "IlIIIlIllIlIlIlIlIIIIIIll", // methodAttackEntity
+            "IlIIIllIIIllIlllIlIIIIIlI", // methodGetWorldTime
+            "IlIIllllIIIIIlIIIIllIIIll", // methodSetWorldTime
+            "IllIIlIlIlllIllIlIlllIlll", // methodSetRainStrength
+            "IlIIllIIIIlIlIllIlIIlIlll", // methodSetThunderStrength
+            "IllllIIIlIlllllllllIIlIlI", // entityFireballClass
     });
 
     /** CheatBreaker 1.8.9 build 2026.12.3. */
@@ -657,5 +695,17 @@ final class CbNames {
             "IllIIlllIllllllIIIllIlIll", // methodObjectiveDisplayName
             "IlIllIllIlIIlIIIIIlIllIll", // methodScorePlayerName
             "IlIIIIIIIIllllllIIlIllIll", // methodScorePoints
+            "IlIllllIIlIlllIIIlIIlllII", // fieldMotionX
+            "IllIllIIIIIIlIlllIllIIIll", // fieldMotionY
+            "IlIIIIIlllIllIIllllIlIIIl", // fieldMotionZ
+            "IlIllIlIlIlIlIlIllIllllII", // fieldFallDistance
+            "IllIllIIlIlIIlllIIllIllll", // fieldHeight
+            "IlIlllIIlllllIIlIllIlIlll", // methodIsInvisible
+            "IlIIIllllIIlIlIllIllllIII", // methodAttackEntity
+            "IllIllIIIIlIIIlllIlIIIIIl", // methodGetWorldTime
+            "IlIlllIlIllIIIIlIlllIIIII", // methodSetWorldTime
+            "IlIllIllIlIIlIIIIIlIllIll", // methodSetRainStrength
+            "IlIIIIIIIlIIIlIlIIIlIIllI", // methodSetThunderStrength
+            "IllIIIIlllllllllllIIllIll", // entityFireballClass
     });
 }

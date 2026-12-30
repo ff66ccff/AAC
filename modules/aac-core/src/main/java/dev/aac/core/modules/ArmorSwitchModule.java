@@ -47,7 +47,7 @@ public final class ArmorSwitchModule extends AacModule {
         if (!isEnabled() || game == null || !game.inWorld() || !hasCandidate) {
             return false;
         }
-        if (onlyWhenLow.asBool() && game.playerHealth() >= 10.0F) {
+        if (onlyWhenLow.asBool() && !(game.playerHealth() < 10.0F)) {
             return false;
         }
         if (candidateDurabilityPercent <= currentDurabilityPercent) {
@@ -87,6 +87,11 @@ public final class ArmorSwitchModule extends AacModule {
     /** Returns whether only inventory slots may be used as armor sources. */
     public boolean onlyInventory() {
         return onlyInventory.asBool();
+    }
+
+    @Override
+    protected void onEnable() {
+        resetCooldown();
     }
 
     @Override

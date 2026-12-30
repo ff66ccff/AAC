@@ -45,6 +45,7 @@ public final class ThrowDebuffModule extends AacModule {
     public boolean shouldThrow(String potionName, double enemyDistance, double ownHealth,
                                boolean enemyHasDebuff, GameApi game) {
         if (!isEnabled() || game == null || !game.inWorld() || enemyHasDebuff
+                || !Double.isFinite(enemyDistance) || !Double.isFinite(ownHealth)
                 || enemyDistance <= minRange.asNumber()
                 || enemyDistance > range.asNumber() || ownHealth < health.asNumber()
                 || potionName == null) {

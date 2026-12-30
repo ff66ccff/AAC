@@ -173,3 +173,15 @@ getObjectiveDisplayName	method	IllIIllIlIllllIIlllllIlII	IlIIIlIllIlIlIlIlIIIIII
 getScorePlayerName	method	IlIIlllIllIIlIlIlIIIIlIII	IlIIIlIllIlIlIlIlIIIIIIll	()Ljava/lang/String;	IlIlIIlIIIlIIIIlllIlIIIll	IlIllIllIlIIlIIIIIlIllIll	()Ljava/lang/String;	confirmed	Score player name getter; 5-byte method
 getScorePoints	method	IlIIlllIllIIlIlIlIIIIlIII	IlIIllllIIIIIlIIIIllIIIll	()I	IlIlIIlIIIlIIIIlllIlIIIll	IlIIIIIIIIllllllIIlIllIll	()I	confirmed	Score points getter; 5-byte method
 ChatComponentTextStringCtor	method	IlIIlllIIIlllIlIIllllIllI	<init>	(Ljava/lang/String;)V	IlllIllIlIIIIIIllllIlIIIl	<init>	(Ljava/lang/String;)V	confirmed	literal component constructor used by chat filter CENSOR rewrite
+motionX	field	IllIllIIllllIllIIlIllllIl	IlllIIIllIIIlIlIllllllIlI	D	IlIIIlIllIlllllIlIllIIlIl	IlIllllIIlIlllIIIlIIlllII	D	confirmed	Entity.motionX (moveEntity web/reset writes)
+motionY	field	IllIllIIllllIllIIlIllllIl	IlIlIIIIlllIlIIIlIIllIlll	D	IlIIIlIllIlllllIlIllIIlIl	IllIllIIIIIIlIlllIllIIIll	D	confirmed	Entity.motionY (moveEntity web/reset writes)
+motionZ	field	IllIllIIllllIllIIlIllllIl	IlIlIIIIIllllIlllIlIlllII	D	IlIIIlIllIlllllIlIllIIlIl	IlIIIIIlllIllIIllllIlIIIl	D	confirmed	Entity.motionZ (moveEntity web/reset writes)
+fallDistance	field	IllIllIIllllIllIIlIllllIl	IllIIIlIlIIIlIlIllIIllllI	F	IlIIIlIllIlllllIlIllIIlIl	IlIllIlIlIlIlIlIllIllllII	F	confirmed	Entity.fallDistance (moveEntity landing/walk step)
+height	field	IllIllIIllllIllIIlIllllIl	IlIIIlllIIlllIllllIIllIlI	F	IlIIIlIllIlllllIlIllIIlIl	IllIllIIlIlIIlllIIllIllll	F	confirmed	Entity.height (constructor 1.8F)
+isInvisible	method	IllIllIIllllIllIIlIllllIl	IlIIlIIllIllIlIIlIlIlIlIl	()Z	IlIIIlIllIlllllIlIllIIlIl	IlIlllIIlllllIIlIllIlIlll	()Z	confirmed	Entity.isInvisible reads flag 5
+attackEntity	method	IllIIIlIIlIlIIIIIlIIIIllI	IlIIIlIllIlIlIlIlIIIIIIll	(LIlIIlllIIIIlIllllIIlIIllI;LIllIllIIllllIllIIlIllllIl;)V	IlIlllIIllllIIllIlllIIIll	IlIIIllllIIlIlIllIllllIII	(LIlIIlllIIlIllIIIIlIllIIII;LIlIIIlIllIlllllIlIllIIlIl;)V	confirmed	PlayerControllerMP.attackEntity(EntityPlayer,Entity) 56-byte
+getWorldTime	method	IlIlIIIIIlIllIIlllIIIIlll	IlIIIllIIIllIlllIlIIIIIlI	()J	IlIlllllllIIIIIIlIIllIlll	IllIllIIIIlIIIlllIlIIIIIl	()J	confirmed	World.getWorldTime -> WorldInfo time getter
+setWorldTime	method	IlIlIIIIIlIllIIlllIIIIlll	IlIIllllIIIIIlIIIIllIIIll	(J)V	IlIlllllllIIIIIIlIIllIlll	IlIlllIlIllIIIIlIlllIIIII	(J)V	confirmed	World.setWorldTime -> WorldInfo time setter
+setRainStrength	method	IlIlIIIIIlIllIIlllIIIIlll	IllIIlIlIlllIllIlIlllIlll	(F)V	IlIlllllllIIIIIIlIIllIlll	IlIllIllIlIIlIIIIIlIllIll	(F)V	confirmed	World.setRainStrength sets rainStrength/prev
+setThunderStrength	method	IlIlIIIIIlIllIIlllIIIIlll	IlIIllIIIIlIlIllIlIIlIlll	(F)V	IlIlllllllIIIIIIlIIllIlll	IlIIIIIIIlIIIlIlIIIlIIllI	(F)V	confirmed	World.setThunderStrength sets thunderStrength/prev
+EntityFireball	class		IllllIIIlIlllllllllIIlIlI			IllIIIIlllllllllllIIllIll		confirmed	extends Entity; 8 fields, onUpdate 785-byte

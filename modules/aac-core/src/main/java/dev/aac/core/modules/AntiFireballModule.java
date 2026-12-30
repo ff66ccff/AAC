@@ -44,10 +44,11 @@ public final class AntiFireballModule extends AacModule {
         if (!isEnabled() || game == null || !game.inWorld()) {
             return false;
         }
-        if (!(fireballDistance > 0.0) || fireballDistance > range.asNumber()) {
+        if (!Double.isFinite(fireballDistance) || !(fireballDistance > 0.0)
+                || fireballDistance > range.asNumber()) {
             return false;
         }
-        if (!(fireballSpeed > 0.0)) {
+        if (!Double.isFinite(fireballSpeed) || !(fireballSpeed > 0.0)) {
             return false;
         }
         if (fireballSpeed < minSpeed.asNumber()) {
@@ -69,6 +70,11 @@ public final class AntiFireballModule extends AacModule {
         lastAttackTick = tick;
         hasAttacked = true;
         return true;
+    }
+
+    @Override
+    protected void onEnable() {
+        resetAttackState();
     }
 
     @Override

@@ -155,7 +155,8 @@ public final class AimAssistModule extends AacModule {
             return;
         }
         double[] target = game.inWorld() && provider != null ? provider.target(game) : null;
-        if (target == null || target.length < 2 || Double.isNaN(target[0]) || Double.isNaN(target[1])) {
+        if (target == null || target.length < 2 || !Double.isFinite(target[0])
+                || !Double.isFinite(target[1])) {
             clearTarget();
             return;
         }

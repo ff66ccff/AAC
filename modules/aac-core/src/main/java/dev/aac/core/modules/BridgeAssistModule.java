@@ -89,6 +89,12 @@ public final class BridgeAssistModule extends AacModule {
         lastSneakTick = 0L;
     }
 
+    @Override
+    public void onWorldLeave(GameApi game) {
+        hasSneakTick = false;
+        lastSneakTick = 0L;
+    }
+
     private boolean coolingDown(long tick) {
         return hasSneakTick && tick - lastSneakTick < delay.asInt();
     }

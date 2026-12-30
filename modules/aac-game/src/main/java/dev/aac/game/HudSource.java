@@ -52,6 +52,11 @@ interface HudSource {
         return java.util.Collections.emptyList();
     }
 
+    /** Connection latency in milliseconds, or -1 when unknown. */
+    default int ping() {
+        return -1;
+    }
+
     double eyeX();
     double eyeY();
     double eyeZ();

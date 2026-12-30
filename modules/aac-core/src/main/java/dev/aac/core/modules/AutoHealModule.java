@@ -39,7 +39,7 @@ public final class AutoHealModule extends AacModule {
     /** Returns whether the selected healing item should be used. */
     public boolean shouldHeal(float playerHealth, int healingPotions, int gapples, GameApi game) {
         if (!isEnabled() || game == null || !game.inWorld()
-                || playerHealth <= minHealth.asNumber()
+                || !(playerHealth > minHealth.asNumber())
                 || playerHealth > health.asNumber() || coolingDown(game)) {
             return false;
         }

@@ -59,7 +59,7 @@ public final class AutoArmorModule extends AacModule {
                                int equippedDefense, int equippedDurability,
                                int equippedMaxDurability, boolean equippedUnbreakable,
                                GameApi game) {
-        if (onlyWhileLow.asBool() && (game == null || game.playerHealth() >= 10.0F)) {
+        if (onlyWhileLow.asBool() && (game == null || !(game.playerHealth() < 10.0F))) {
             return false;
         }
         if (isBlacklisted(itemName)) {

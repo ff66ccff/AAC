@@ -98,11 +98,11 @@ public final class ScaffoldModule extends AacModule {
         if (onlyWhileMoving.asBool() && !game.forwardKeyDown() && !game.backKeyDown()) {
             return false;
         }
-        if (!rng.chance(chance.asNumber() / 100.0)) {
-            return false;
-        }
         long tick = game.tickCount();
         if (hasPlaceTick && tick - lastPlaceTick < delay.asInt()) {
+            return false;
+        }
+        if (!rng.chance(chance.asNumber() / 100.0)) {
             return false;
         }
         lastPlaceTick = tick;
@@ -122,6 +122,12 @@ public final class ScaffoldModule extends AacModule {
 
     @Override
     protected void onDisable() {
+        hasPlaceTick = false;
+        lastPlaceTick = 0L;
+    }
+
+    @Override
+    public void onWorldLeave(GameApi game) {
         hasPlaceTick = false;
         lastPlaceTick = 0L;
     }

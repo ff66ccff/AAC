@@ -61,6 +61,9 @@ public final class BacktrackModule extends AacModule {
      * @param z sample Z coordinate
      */
     public void record(long nanoTime, double x, double y, double z) {
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
+            return;
+        }
         history[nextIndex] = new Sample(nanoTime, x, y, z);
         nextIndex = (nextIndex + 1) % HISTORY_SIZE;
         if (size < HISTORY_SIZE) {

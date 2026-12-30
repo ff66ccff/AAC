@@ -36,7 +36,8 @@ public final class AimTargetSelector {
                                  List<Candidate> candidates, double maxDistance,
                                  double fovDegrees, boolean playersOnly,
                                  boolean ignoreFriends) {
-        if (candidates == null || candidates.isEmpty() || fovDegrees <= 0.0) {
+        if (candidates == null || candidates.isEmpty() || fovDegrees <= 0.0
+                || Double.isNaN(maxDistance) || Double.isNaN(fovDegrees)) {
             return null;
         }
 

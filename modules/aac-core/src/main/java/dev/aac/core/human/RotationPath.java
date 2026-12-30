@@ -50,7 +50,7 @@ public final class RotationPath {
         this.pitch0 = pitch0;
         this.yaw1 = yaw1;
         this.pitch1 = pitch1;
-        this.smoothness = Jitter.clamp(smoothness, 0.0, 1.0);
+        this.smoothness = Double.isNaN(smoothness) ? 0.0 : Jitter.clamp(smoothness, 0.0, 1.0);
         this.deltaYaw = Jitter.wrapAngleDifference(yaw0, yaw1);
         this.deltaPitch = pitch1 - pitch0;
         double distance = Math.hypot(deltaYaw, deltaPitch);
@@ -76,7 +76,7 @@ public final class RotationPath {
      * @return two-element array {@code {yaw, pitch}} in degrees
      */
     public double[] sample(double secondsElapsed) {
-        if (secondsElapsed <= 0.0) {
+        if (Double.isNaN(secondsElapsed) || secondsElapsed <= 0.0) {
             return new double[] {yaw0, pitch0};
         }
         if (secondsElapsed >= duration) {

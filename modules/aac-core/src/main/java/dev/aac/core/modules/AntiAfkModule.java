@@ -24,6 +24,7 @@ public final class AntiAfkModule extends AacModule {
 
     private Rng rng = new Rng();
     private long lastActionNanos;
+    private long nextIntervalNanos;
     private boolean hasActionTime;
 
     @Override
@@ -50,22 +51,27 @@ public final class AntiAfkModule extends AacModule {
         }
         if (!hasActionTime) {
             lastActionNanos = nanoTime;
+            nextIntervalNanos = sampleIntervalNanos();
             hasActionTime = true;
             return false;
         }
-        double seconds = interval.asNumber();
-        if (maxInterval.asNumber() > seconds) {
-            seconds = rng.range(seconds, maxInterval.asNumber());
-        }
-        long intervalNanos = (long) (seconds * 1_000_000_000L);
-        if (nanoTime - lastActionNanos < intervalNanos) {
+        if (nanoTime - lastActionNanos < nextIntervalNanos) {
             return false;
         }
         if (chance.asNumber() < 100.0 && !rng.chance(chance.asNumber() / 100.0)) {
             return false;
         }
         lastActionNanos = nanoTime;
+        nextIntervalNanos = sampleIntervalNanos();
         return true;
+    }
+
+    private long sampleIntervalNanos() {
+        double seconds = interval.asNumber();
+        if (maxInterval.asNumber() > seconds) {
+            seconds = rng.range(seconds, maxInterval.asNumber());
+        }
+        return Math.max(0L, (long) (seconds * 1_000_000_000L));
     }
 
     /** Returns a normalized yaw using the selected rotation mode. */
@@ -144,6 +150,7 @@ public final class AntiAfkModule extends AacModule {
 
     private void resetActionTime() {
         lastActionNanos = 0L;
+        nextIntervalNanos = 0L;
         hasActionTime = false;
     }
 

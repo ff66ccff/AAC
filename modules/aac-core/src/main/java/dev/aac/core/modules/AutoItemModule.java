@@ -45,7 +45,7 @@ public final class AutoItemModule extends AacModule {
         if (!isEnabled() || game == null || !game.inWorld()) {
             return false;
         }
-        if (!hasItemInHotbar || currentHealth <= minHealth.asNumber()
+        if (!hasItemInHotbar || !(currentHealth > minHealth.asNumber())
                 || currentHealth > health.asNumber()) {
             return false;
         }

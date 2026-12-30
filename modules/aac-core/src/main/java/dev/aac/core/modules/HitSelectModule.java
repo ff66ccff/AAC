@@ -53,6 +53,11 @@ public final class HitSelectModule extends AacModule {
     }
 
     @Override
+    protected void onEnable() {
+        hurtSinceTick = -1L;
+    }
+
+    @Override
     protected void onDisable() {
         hurtSinceTick = -1L;
     }

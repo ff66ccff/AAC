@@ -53,13 +53,12 @@ public final class RightClickerModule extends AacModule {
 
     @Override
     public void onTick(GameApi game) {
-        if (!isEnabled() || game == null || !game.inWorld()) {
+        if (!isEnabled()) {
             return;
         }
-        if (onlyWhileUse.asBool() && !game.useKeyDown()) {
-            return;
-        }
-        if (pauseOnAttack.asBool() && game.attackKeyDown()) {
+        if (game == null || !game.inWorld()
+                || (onlyWhileUse.asBool() && !game.useKeyDown())
+                || (pauseOnAttack.asBool() && game.attackKeyDown())) {
             resetTiming();
             return;
         }

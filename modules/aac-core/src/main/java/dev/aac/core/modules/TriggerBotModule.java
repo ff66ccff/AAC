@@ -66,7 +66,8 @@ public final class TriggerBotModule extends AacModule {
      */
     public void onTarget(boolean targetPresent, double distance, long tickCount) {
         currentTick = tickCount;
-        targetInRange = targetPresent && distance <= range.asNumber();
+        targetInRange = targetPresent && Double.isFinite(distance) && distance >= 0.0
+                && distance <= range.asNumber();
     }
 
     /**
@@ -110,6 +111,11 @@ public final class TriggerBotModule extends AacModule {
     /** Returns true when trigger bot should ignore non-player entities. */
     public boolean isPlayersOnly() {
         return playersOnly.asBool();
+    }
+
+    @Override
+    protected void onEnable() {
+        clearState();
     }
 
     @Override

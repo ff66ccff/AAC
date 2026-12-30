@@ -41,7 +41,7 @@ public final class ThrowPotModule extends AacModule {
     /** Returns whether a potion can be thrown under the current settings. */
     public boolean shouldThrow(float playerHealth, int slotHealingPotions, GameApi game) {
         if (!isEnabled() || game == null || !game.inWorld()
-                || playerHealth <= minHealth.asNumber()
+                || !(playerHealth > minHealth.asNumber())
                 || playerHealth > health.asNumber()
                 || slotHealingPotions < minPotions.asInt()
                 || (onlyWhenHurt.asBool() && game.playerHurtTime() <= 0)
