@@ -471,3 +471,14 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 修复 | `aac_inject.cpp` 逐类 `RetransformClasses(1)` 并记录每个类 OK/error（全部失败返回 code 13）；`BytecodePatcher` 缓冲 return-hook 方法的 StackMap frame，返回点缺失参数 locals 时补全为 `F_FULL`；新增 `AgentCoreTest.beforeReturnHookRestoresStrippedArgumentLocalsInFullFrame` |
 | 验证 | 离线 CB 2026.12.3 冷启动 + `dist/AacInjector/AacInjector.exe --inject`：`RetransformClasses summary: ok=7 failed=0 total=7`，`result=OK code=0`；游戏输出 `[AAC] started=true ticks=98 renders=412 ... mc=IllllIIIIIlIllllIIIlIlIll`；`aac.log` 新增 `root started: env=CHEATBREAKER`、`cb bridge installed`、`cb overlay ready`；Gradle 全模块测试 + shadowJar、`verify_cb_mapping.py`、`check_all.py`、`native_inject.py --package` PASS |
 | 仍需实机 | 用户重启 CB 后用新版 `dist/AacInjector/AacInjector.exe` 重新注入，进入世界按 `~` 打开 ClickGUI 并确认改键持久化 |
+
+## 2026-12-30 ClickGUI Vape V4 风格重写与 CB 菜单鼠标视角修复
+
+| 项 | 结果 |
+| --- | --- |
+| 鼠标视角 | `bindCheatBreaker()` 绑定 `CbNames.fieldInGameHasFocus`；`CbBridge.tick()` 在 `menuOpen` 时每 tick 强制 `inGameHasFocus=false` 并释放潜行/使用键；`setOpen()` 仍调用 `Mouse.setGrabbed(false/true)` 切换光标抓取 |
+| ClickGUI 视觉 | `ui/clickgui/src/dev/aac/game/ui/ClickGuiView.java` 全面重写：左侧固定深色侧栏（AAC 标志、搜索、分类折叠、Profile 下拉、HUD/语言/MENU 键）＋ 6 个分类模块列 ＋ 右侧浮动设置面板；Java2D 多分辨率预览 `hits` 合法、`oob=0`，参考图 `ui/clickgui/reference/current_vape.png` |
+| Profile / 分类 / 搜索 | Profile 下拉列出档案并可切换，`+ New Profile` 通过 `RootState.createProfile()` 新建并切换；分类点击折叠/展开列；搜索跨所有列过滤；语言/HUD 编辑器/菜单键胶囊保留 |
+| 设置编辑 | BOOL/MODE/NUMBER 拖条；COLOR 点击轮换调色板、右键重置；KEY 捕获并显示 `Press key...`；TEXT 点击后键盘输入、Backspace、Enter/Esc 提交，右键重置；新增 `HIT_EXPAND/HIT_SETTING_KEY/HIT_PROFILE_NEW/HIT_COLOR/HIT_TEXT`，原 `HIT_*` 0..10 常量值不变 |
+| 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`verify_cb_mapping.py` PASS（186 行 / 58 类 / 128 成员）；`check_all.py` PASS（99 modules / 740 keys / 435 setting IDs）；`native_inject.py --package` 成功；离线 CB 2026.12.3 冷启动原生注入 `RetransformClasses summary: ok=7 failed=0 total=7`、`[AAC] started=true ticks=99 renders=420` |
+| 仍需实机 | 重启 CB 并用新 `dist/AacInjector/AacInjector.exe` 注入后，确认移动鼠标不再转动视角、Profile 下拉/新建档案、分类折叠、设置编辑和 Vape 风格面板在官方 CB 中的实际显示与手感 |

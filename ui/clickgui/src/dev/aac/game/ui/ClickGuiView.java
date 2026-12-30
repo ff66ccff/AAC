@@ -8,10 +8,14 @@ import dev.aac.core.state.KeyNames;
 import dev.aac.core.state.Setting;
 import dev.aac.core.ui.ClickGuiState;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** AAC's in-world module browser. Coordinates and hits share one local transform. */
+/**
+ * Vape-style in-world ClickGUI: a fixed dark sidebar with category toggles, profile menu,
+ * search and client controls, plus per-category module columns and a floating settings panel.
+ */
 public final class ClickGuiView {
     // Hit kinds consumed by the input layer; keep in sync with OverlayRenderer.
     public static final int HIT_CATEGORY = 0;
@@ -26,6 +30,11 @@ public final class ClickGuiView {
     public static final int HIT_HUD = 9;
     public static final int HIT_HUDEDIT = 10;
     public static final int HIT_MENUKEY = 11;
+    public static final int HIT_EXPAND = 12;
+    public static final int HIT_SETTING_KEY = 13;
+    public static final int HIT_PROFILE_NEW = 14;
+    public static final int HIT_COLOR = 15;
+    public static final int HIT_TEXT = 16;
 
     public interface Host {
         void setTransform(float tx, float ty, float scale);
@@ -40,759 +49,491 @@ public final class ClickGuiView {
     public void render(Host host, ClickGuiState gui, boolean listeningBind, boolean searching, int w, int h, long now) {
         if (w <= 0 || h <= 0) return;
 
-        Layout layout = w < 660 || h < 390 ? COMPACT : FULL;
-        float scale = Math.min(2f, Math.min(w / (layout.width + 2 * layout.margin),
-                h / (layout.height + 2 * layout.margin)));
+        float scale = Math.min(2f, Math.min((w - 8f) / CANVAS_W, (h - 8f) / CANVAS_H));
+        if (scale <= 0.01f) return;
         host.setTransform(0, 0, 1);
-        host.rect(0, 0, w, h, 0x92030813);
-        host.setTransform((w - layout.width * scale) / 2, (h - layout.height * scale) / 2, scale);
+        host.rect(0, 0, w, h, 0x66050709);
+        host.setTransform((w - CANVAS_W * scale) / 2f, (h - CANVAS_H * scale) / 2f, scale);
         try {
-            layout.draw(host, gui, listeningBind, searching, now);
+            RootState state = RootState.get();
+            List<AacModule> all = state.modules().all();
+            String query = gui.search() == null ? "" : gui.search().trim().toLowerCase(Locale.ROOT);
+            sidebar(host, state, gui, searching);
+            columns(host, gui, all, query, listeningBind);
+            AacModule selected = selectedModule(gui, all);
+            if (selected != null) settingsPanel(host, gui, selected, listeningBind);
+            if (gui.isProfileMenuOpen()) profileMenu(host, state, gui);
         } finally {
             host.setTransform(0, 0, 1);
         }
     }
 
-    private static final int INK = 0xFF080C16, RAIL = 0xFF0B1020, PANEL = 0xFF0E1422;
-    private static final int CARD = 0xFF141D2E, EDGE = 0xFF253147, LINE = 0xFF1C273A;
-    private static final int WHITE = 0xFFF3F7FF, TEXT = 0xFFD5DEEE, MUTED = 0xFF9DAFC8;
-    private static final int MINT = 0xFF34D399, CYAN = 0xFF67E8F9, VIOLET = 0xFFA78BFA;
-    private static final int LILAC = 0xFFC4B5FD, TEAL = 0xFF103137, PURPLE = 0xFF26213E;
+    private static final float CANVAS_W = 820f;
+    private static final float CANVAS_H = 470f;
+    private static final float SIDEBAR_X = 8f;
+    private static final float SIDEBAR_Y = 8f;
+    private static final float SIDEBAR_W = 108f;
+    private static final float SIDEBAR_H = 454f;
+    private static final float COL_X = 122f;
+    private static final float COL_Y = 8f;
+    private static final float COL_W = 108f;
+    private static final float COL_GAP = 6f;
+    private static final float SET_W = 244f;
 
-    private static final Layout COMPACT = new Layout(true, 504, 276, 5, 38, 253, 105, 265);
-    private static final Layout FULL = new Layout(false, 832, 492, 20, 68, 456, 166, 432);
+    private static final int PANEL = 0xF218191E;
+    private static final int PANEL_B = 0xFF2B2D35;
+    private static final int HEADER = 0xF2202127;
+    private static final int CARD = 0xFF23252C;
+    private static final int INPUT = 0xFF111216;
+    private static final int LINE = 0xFF2B2D35;
+    private static final int TEXT = 0xFFE7E9EF;
+    private static final int MUTED = 0xFF9499A4;
+    private static final int DIM = 0xFF6A6F79;
+    private static final int WHITE = 0xFFFFFFFF;
+    private static final int ACCENT = 0xFF6EE7D0;
+    private static final int ACCENT_DIM = 0xFF2A6B67;
+    private static final int SELECT = 0xC2323540;
+    private static final int HOVER = 0x18FFFFFF;
 
-    // Both densities share the same hierarchy. Compact puts sliders beside their
-    // labels and trades decoration and row spacing for larger effective type.
-    private static final class Layout {
-        final boolean small;
-        final float width, height, margin, header, footer, rail, split, pad, body, note;
-        final float heading, first, bottom;
+    private static void sidebar(Host g, RootState state, ClickGuiState gui, boolean searching) {
+        float x = SIDEBAR_X, y = SIDEBAR_Y, w = SIDEBAR_W, h = SIDEBAR_H;
+        box(g, x, y, w, h, 3, PANEL, PANEL_B);
+        // Brand block.
+        logoMark(g, x + 10, y + 9, 18);
+        label(g, "AAC", x + 34, y + 15, 50, 15, true, WHITE);
+        label(g, "Aether Assist", x + 34, y + 27, 68, 6.5f, false, MUTED);
 
-        Layout(boolean small, float width, float height, float margin,
-               float header, float footer, float rail, float split) {
-            this.small = small;
-            this.width = width;
-            this.height = height;
-            this.margin = margin;
-            this.header = header;
-            this.footer = footer;
-            this.rail = rail;
-            this.split = split;
-            pad = small ? 6 : 14;
-            body = small ? 10.5f : 13;
-            note = small ? 9 : 11;
-            heading = header + (small ? 13 : 23);
-            first = header + (small ? 25 : 44);
-            bottom = footer - (small ? 6 : 12);
-        }
+        // Search box.
+        float searchY = y + 40, searchH = 20;
+        box(g, x + 8, searchY, w - 16, searchH, 2, INPUT, searching ? ACCENT : LINE);
+        magnifier(g, x + 14, searchY + 6, 8, searching ? ACCENT : MUTED);
+        String q = gui.search() == null ? "" : gui.search();
+        String shown = q.isEmpty() ? tr("gui.search", "Search...") : q;
+        float tw = g.measureText(shown, 8, false);
+        String fit = fit(g, shown, w - 40, 8, false, !q.isEmpty());
+        label(g, fit, x + 27, searchY + searchH / 2, w - 36, 8, false,
+                q.isEmpty() ? DIM : (searching ? WHITE : TEXT));
+        if (searching) g.rect(x + 27 + Math.min(tw, w - 40) + 1, searchY + 6, 1, 8, ACCENT);
+        g.addHit(HIT_SEARCH, null, x + 8, searchY, w - 16, searchH);
 
-        void draw(Host g, ClickGuiState gui, boolean listening, boolean searching, long now) {
-            RootState state = RootState.get();
-            List<AacModule> all = state.modules().all();
-            List<AacModule> modules = gui.visibleModules(all);
-            String query = gui.search() == null ? "" : gui.search();
-            boolean filtered = !query.trim().isEmpty();
-            float pulse = wave(now, 2600);
-            float r = small ? 9 : 15;
-            float d = small ? 3 : 8;
-            g.roundRect(-d, -d / 2, width + 2 * d, height + 1.5f * d, r + d, 0x35000000);
-            g.roundRect(-d / 2, 0, width + d, height + d, r + d / 2, 0x58000000);
-            box(g, 0, 0, width, height, r, RAIL, 0xFF37435A);
-            g.rect(1, header, width - 2, footer - header, INK);
-            g.rect(1, header, rail - 1, footer - header, PANEL);
-            g.rect(split, header, width - split - 1, footer - header, 0xFF0B111D);
-            g.rect(rail, header, 1, footer - header, LINE);
-            g.rect(split, header, 1, footer - header, LINE);
-            g.rect(1, header - 1, width - 2, 1, EDGE);
-            g.rect(1, footer, width - 2, 1, EDGE);
-
-            toolbar(g, state, query, modules.size(), searching, wave(now, 920));
-            int enabled = navigation(g, gui, all, filtered, pulse);
-            browser(g, gui, modules, filtered, pulse);
-            inspector(g, gui, selectedModule(gui, modules), listening, pulse);
-            status(g, enabled, gui, pulse);
-        }
-
-        void toolbar(Host g, RootState state, String query, int matches, boolean focused, float blink) {
-            float cy = header / 2;
-            float tile = small ? 26 : 40;
-            float tx = pad + tile + (small ? 6 : 10);
-            logo(g, pad, cy - tile / 2, tile);
-            float nameY = cy - (small ? 5 : 7);
-            float end = label(g, "AAC", tx, nameY, small ? 36 : 55, small ? 14 : 20, true, WHITE);
-            float verX = end + (small ? 3 : 6);
-            float verW = Math.min(rail - verX - 3, small ? 26 : 36);
-            badge(g, "1.8.9", verX, nameY + 1, verW, small ? 12 : 16, small ? 8 : 10, TEAL, CYAN);
-            label(g, "Aether Assist", tx, cy + (small ? 8 : 12), rail - tx - 3, note, false, MUTED);
-
-            float gap = small ? 5 : 9;
-            float h = small ? 24 : 34;
-            float langW = small ? 47 : 82;
-            float profileW = small ? 80 : 133;
-            float hudW = small ? 45 : 74;
-            float langX = width - pad - langW;
-            float profX = langX - gap - profileW;
-            float hudX = profX - gap - hudW;
-            String lang = I18n.get().language().id().toUpperCase(Locale.ROOT);
-            String profile = state.activeProfile() == null ? "default" : state.activeProfile();
-            action(g, HIT_LANG, lang, langX, cy, langW, h);
-            action(g, HIT_PROFILE, profile, profX, cy, profileW, h);
-            action(g, HIT_HUDEDIT, "HUD", hudX, cy, hudW, h);
-
-            float x = rail + pad, y = cy - h / 2, w = hudX - gap * 1.5f - x;
-            boolean typed = !query.isEmpty();
-            if (focused) glow(g, x, y, w, h, blink);
-            box(g, x, y, w, h, h / 4, INK, focused ? CYAN : typed ? 0xFF397082 : EDGE);
-            float icon = small ? 10 : 14;
-            magnifier(g, x + h / 3, cy - icon / 2, icon, focused ? CYAN : MUTED, INK);
-            float start = x + h / 3 + icon + gap;
-            float right = x + w - gap;
-            if (typed || focused) {
-                float bw = small ? 23 : 35;
-                right -= bw;
-                badge(g, String.valueOf(matches), right, cy, bw, h - 10, note,
-                        matches > 0 ? TEAL : PURPLE, matches > 0 ? CYAN : LILAC);
-                right -= gap;
+        // Categories.
+        float cy = y + 70;
+        label(g, tr("gui.categories", "Categories").toUpperCase(Locale.ROOT), x + 12, cy, w - 20, 6.5f, true, DIM);
+        cy += 8;
+        List<Category> cats = Category.ordered();
+        for (int i = 0; i < cats.size(); i++) {
+            Category cat = cats.get(i);
+            boolean open = gui.isCategoryOpen(cat);
+            float ry = cy + i * 20;
+            float rh = 19;
+            if (open) {
+                g.roundRect(x + 5, ry, w - 10, rh, 2, 0x26FFFFFF);
+                g.rect(x + 5, ry + 3, 2, rh - 6, ACCENT);
             }
-            float limit = right - start - 4;
-            String value = typed ? query : focused ? "" : tr("gui.search", "Search...");
-            if (focused) value = fit(g, value, limit, body, false, true);
-            float caret = label(g, value, start, cy, limit, body, false, typed ? WHITE : MUTED);
-            if (focused) g.rect(caret + 1.5f, cy - body * .6f, 1.4f, body * 1.2f, alpha(CYAN, 60 + 195 * blink));
-            g.addHit(HIT_SEARCH, null, x, y, w, h);
+            categoryIcon(g, cat, x + 13, ry + 3.5f, 12, open ? ACCENT : DIM);
+            label(g, I18n.get().tr(cat.labelKey()), x + 31, ry + rh / 2, w - 44, 8.5f, open, open ? WHITE : MUTED);
+            int count = 0;
+            for (AacModule m : RootState.get().modules().all()) {
+                if (m.category() == cat && m.isEnabled()) count++;
+            }
+            if (count > 0) {
+                String cs = String.valueOf(count);
+                float cw = Math.max(11, g.measureText(cs, 6.5f, true) + 5);
+                badge(g, cs, x + w - cw - 8, ry + rh / 2, cw, 11, 6.5f,
+                        open ? ACCENT_DIM : 0xFF2A2C33, open ? ACCENT : MUTED);
+            }
+            g.addHit(HIT_CATEGORY, cat, x + 5, ry, w - 10, rh);
         }
 
-        void action(Host g, int kind, String text, float x, float cy, float w, float h) {
-            float size = small ? 10 : 12;
-            float y = cy - h / 2;
-            box(g, x, y, w, h, h / 4, CARD, EDGE);
-            if (kind == HIT_LANG && small) {
-                center(g, text, x + 2, cy, w - 4, note, true, TEXT);
-            } else {
-                float u = small ? 10 : 14;
-                float ix = x + (small ? 6 : 11);
-                float iy = cy - u / 2;
-                float start = ix + u + (small ? 4 : 8);
-                float right = x + w - 4;
-                if (kind == HIT_PROFILE) {
-                    dot(g, ix + u / 2, iy + u * .23f, u * .23f, LILAC);
-                    g.roundRect(ix, iy + u * .55f, u, u * .45f, u * .21f, LILAC);
-                    right -= small ? 10 : 16;
-                    chevron(g, right + 2, cy, small ? 2 : 3, MUTED);
-                } else {
-                    categoryIcon(g, kind == HIT_LANG ? Category.WORLD : Category.HUD,
-                            ix, iy, u, kind == HIT_LANG ? MUTED : CYAN, CARD);
+        // Bottom controls.
+        float by = y + h - 10;
+        float menuY = by - 18;
+        menuKeyBox(g, gui, x + 8, menuY, w - 16, 17);
+
+        float actionY = menuY - 24;
+        float half = (w - 16 - 4) / 2f;
+        box(g, x + 8, actionY, half, 18, 2, CARD, LINE);
+        center(g, tr("gui.hud_editor", "HUD"), x + 8, actionY + 9, half, 7.5f, true, TEXT);
+        g.addHit(HIT_HUDEDIT, null, x + 8, actionY, half, 18);
+        box(g, x + 8 + half + 4, actionY, half, 18, 2, CARD, LINE);
+        center(g, languageCode(), x + 8 + half + 4, actionY + 9, half, 7.5f, true, TEXT);
+        g.addHit(HIT_LANG, null, x + 8 + half + 4, actionY, half, 18);
+
+        float profileY = actionY - 24;
+        String profile = state.activeProfile() == null ? "default" : state.activeProfile();
+        label(g, tr("gui.profile", "Profile").toUpperCase(Locale.ROOT), x + 12, profileY - 10, w - 20, 6.5f, true, DIM);
+        box(g, x + 8, profileY, w - 16, 20, 2, INPUT, gui.isProfileMenuOpen() ? ACCENT : LINE);
+        dot(g, x + 17, profileY + 10, 2.4f, ACCENT);
+        label(g, fit(g, profile, w - 48, 8.5f, false, false), x + 24, profileY + 10, w - 48, 8.5f, true, WHITE);
+        chevron(g, x + w - 17, profileY + 10, 3, MUTED);
+        g.addHit(HIT_PROFILE, null, x + 8, profileY, w - 16, 20);
+    }
+
+    private static void columns(Host g, ClickGuiState gui, List<AacModule> all, String query, boolean listeningBind) {
+        float x = COL_X;
+        float bottom = COL_Y + 454;
+        for (Category cat : Category.ordered()) {
+            List<AacModule> mods = new ArrayList<AacModule>();
+            for (AacModule m : all) {
+                if (m.category() != cat) continue;
+                if (!query.isEmpty()) {
+                    String name = I18n.get().tr(m.nameKey()).toLowerCase(Locale.ROOT);
+                    if (!name.contains(query) && !m.id().toLowerCase(Locale.ROOT).contains(query)) continue;
                 }
-                label(g, text, start, cy, right - start, size, kind != HIT_PROFILE, TEXT);
+                mods.add(m);
             }
-            g.addHit(kind, null, x, y, w, h);
-        }
+            if (query.isEmpty() && !gui.isCategoryOpen(cat)) continue;
+            if (!query.isEmpty() && mods.isEmpty()) continue;
+            if (x + COL_W > CANVAS_W - 8) break;
 
-        int navigation(Host g, ClickGuiState gui, List<AacModule> all, boolean filtered, float pulse) {
-            List<Category> cats = Category.ordered();
-            float x = small ? 4 : 9;
-            float w = rail - 2 * x;
-            float pitch = Math.min(small ? 24 : 41, (bottom - first) / Math.max(1, cats.size()));
-            float h = pitch - (small ? 2 : 4);
-            float icon = small ? 11 : 16;
-            float left = small ? 7 : 12;
-            label(g, tr("gui.categories", "Categories"), x + left, heading,
-                    w - left, note, true, MUTED);
-            int total = 0;
-            for (int i = 0; i < cats.size(); i++) {
-                Category cat = cats.get(i);
-                int active = 0;
-                for (int j = 0; j < all.size(); j++) {
-                    AacModule m = all.get(j);
-                    if (m.category() == cat && m.isEnabled()) active++;
-                }
-                total += active;
-                boolean current = !filtered && gui.selectedCategory() == cat;
-                float y = first + i * pitch, cy = y + h / 2;
-                int fill = current ? 0xFF173344 : PANEL;
-                if (current) {
-                    g.roundRect(x, y, w, h, h / 5, fill);
-                    g.gradientRectH(x + w * .3f, y, w * .6f, h, fill, 0xFF212941);
-                    g.roundRect(x + w * .8f, y, w * .2f, h, h / 5, 0xFF212941);
-                    g.gradientRectH(x + w * .3f, y, w * .58f, h, fill, 0xFF212941);
-                    stripe(g, x, y + 4, h - 8, pulse);
-                }
-                categoryIcon(g, cat, x + left, cy - icon / 2, icon, current ? CYAN : MUTED, fill);
-                float bw = small ? 15 : 23;
-                float bx = x + w - bw - (small ? 4 : 8);
-                badge(g, String.valueOf(active), bx, cy, bw, small ? 14 : 18, note,
-                        current ? 0xFF114453 : 0xFF1B2639, current ? CYAN : active > 0 ? TEXT : MUTED);
-                float start = x + left + icon + (small ? 5 : 10);
-                label(g, I18n.get().tr(cat.labelKey()), start, cy, bx - start - 2, body, current,
-                        current ? WHITE : TEXT);
-                g.addHit(HIT_CATEGORY, cat, x, y, w, h);
-            }
-            float space = footer - first - cats.size() * pitch;
-            if (space > 35) landscape(g, 1, footer, rail - 1, space, pulse);
-            return total;
-        }
+            float panelH = Math.min(bottom - COL_Y, 28 + mods.size() * 16 + 6);
+            box(g, x, COL_Y, COL_W, panelH, 3, PANEL, PANEL_B);
+            g.rect(x + 1, COL_Y + 1, COL_W - 2, 25, HEADER);
+            g.rect(x + 1, COL_Y + 26, COL_W - 2, 1, LINE);
+            categoryIcon(g, cat, x + 8, COL_Y + 7, 11, ACCENT);
+            label(g, I18n.get().tr(cat.labelKey()), x + 23, COL_Y + 13, COL_W - 38, 8.5f, true, WHITE);
+            int enabled = 0;
+            for (AacModule m : mods) if (m.isEnabled()) enabled++;
+            label(g, enabled + "/" + mods.size(), x + COL_W - 29, COL_Y + 13, 22, 6.5f, false, MUTED);
 
-        void browser(Host g, ClickGuiState gui, List<AacModule> modules, boolean filtered, float pulse) {
-            float x = rail + (small ? 5 : 10);
-            float w = split - rail - (small ? 10 : 20);
-            int capacity = small ? 10 : 12;
-            float pitch = (bottom - first) / capacity;
-            int count = modules.size();
-            int last = Math.max(0, count - capacity);
-            // Scroll is a row offset. This list has one module per row.
-            int start = Math.min(last, Math.max(0, gui.scrollModules()));
-            int end = Math.min(count, start + capacity);
-            String title = filtered ? tr("gui.results", "Results") : I18n.get().tr(gui.selectedCategory().labelKey());
-            float inset = small ? 5 : 10;
-            float titleEnd = label(g, title, x + inset, heading, w - (small ? 66 : 102),
-                    small ? 12 : 17, true, WHITE);
-            badge(g, String.valueOf(count), titleEnd + inset, heading, small ? 19 : 26,
-                    small ? 14 : 19, note, CARD, MUTED);
-            if (last > 0) {
-                center(g, "+" + last, x + w - (small ? 28 : 40), heading, small ? 28 : 40, note, true, LILAC);
-                float track = bottom - first;
-                float thumb = Math.max(15, track * capacity / count);
-                float barX = split - (small ? 3 : 5);
-                g.roundRect(barX, first, 2, track, 1, LINE);
-                g.roundRect(barX, first + (track - thumb) * start / last, 2, thumb, 1, 0xFF58758F);
+            if (mods.isEmpty()) {
+                center(g, tr("hud.no_modules", "No matches"), x, COL_Y + 45, COL_W, 7.5f, false, DIM);
             }
-            if (count == 0) {
-                float cy = (first + bottom) / 2;
-                magnifier(g, x + w / 2 - 11, cy - 25, 22, MUTED, INK);
-                center(g, tr("hud.no_modules", "No matches"), x, cy + 14, w, body, true, TEXT);
-            }
-            for (int i = start; i < end; i++) {
-                AacModule m = modules.get(i);
-                float y = first + (i - start) * pitch;
-                float cy = y + pitch / 2;
-                boolean selected = m.id().equals(gui.selectedModuleId());
+            for (int i = 0; i < mods.size(); i++) {
+                AacModule m = mods.get(i);
+                float ry = COL_Y + 29 + i * 16;
+                if (ry + 15 > bottom - 2) break;
                 boolean on = m.isEnabled();
+                boolean selected = m.id().equals(gui.selectedModuleId());
                 if (selected) {
-                    box(g, x, y, w, pitch, pitch / 5, 0xFF142C40, mix(0xFF28526C, 0xFF408699, pulse));
-                    stripe(g, x, y + 4, pitch - 8, pulse);
-                } else if (i > start && !modules.get(i - 1).id().equals(gui.selectedModuleId())) {
-                    g.rect(x + inset, y, w - 2 * inset, .8f, LINE);
+                    g.roundRect(x + 3, ry, COL_W - 6, 15, 2, SELECT);
+                    g.rect(x + 3, ry + 3, 2, 9, ACCENT);
                 }
-                float dotX = x + (small ? 9 : 14);
-                if (selected) {
-                    chevron(g, dotX - 1, cy, small ? 2 : 3, CYAN);
-                } else {
-                    dot(g, dotX, cy, small ? 1.8f : 2.5f, on ? MINT : 0xFF485975);
-                }
-                float toggleW = small ? 21 : 29;
-                float right = x + w - inset - toggleW;
-                toggle(g, right, cy, toggleW, on);
-                right -= inset;
+                if (on) dot(g, x + 10, ry + 7.5f, 1.7f, ACCENT);
+                else dot(g, x + 10, ry + 7.5f, 1.4f, 0xFF4B4F59);
+                String name = I18n.get().tr(m.nameKey());
+                float right = x + COL_W - 13;
                 if (m.keybind() != -1) {
                     String key = KeyNames.name(m.keybind());
-                    float keyW = clamp(g.measureText(key, note, true) + 10, small ? 15 : 19, small ? 35 : 52);
-                    badge(g, key, right - keyW, cy, keyW, small ? 13 : 17, note, PURPLE, LILAC);
-                    right -= keyW + inset;
+                    float kw = Math.min(28, g.measureText(key, 6, true) + 5);
+                    badge(g, key, right - kw, ry + 7.5f, kw, 10, 6, 0xFF2A2C33, MUTED);
+                    right -= kw + 3;
                 }
-                float nameX = dotX + inset + 2;
-                label(g, I18n.get().tr(m.nameKey()), nameX, cy, right - nameX, body, selected || on,
-                        selected ? WHITE : on ? TEXT : MUTED);
-                g.addHit(HIT_MODULE, m, x, y, w, pitch);
+                label(g, name, x + 17, ry + 7.5f, right - x - 17, 8.2f, on || selected, on ? WHITE : MUTED);
+                chevron(g, x + COL_W - 8, ry + 7.5f, 2.2f, selected ? ACCENT : DIM);
+                g.addHit(HIT_MODULE, m, x + 3, ry, COL_W - 17, 15);
+                g.addHit(HIT_EXPAND, m, x + COL_W - 16, ry, 13, 15);
             }
-        }
-
-        void inspector(Host g, ClickGuiState gui, AacModule m, boolean listening, float pulse) {
-            float x = split + pad, w = width - split - 2 * pad;
-            float y = header + (small ? 6 : 12);
-            if (m == null) {
-                float cy = (header + footer) / 2;
-                constellation(g, x + w / 2, cy - 20, small ? .65f : 1, pulse);
-                center(g, tr("hud.select_module", "Select a module"), x, cy + 38, w, body, true, TEXT);
-                return;
-            }
-            float h = small ? 55 : 100;
-            hero(g, m, x, y, w, h, pulse);
-            y += h;
-            // The state supplies the current window of settings in registration order.
-            int count = gui.visibleSettingCount(m);
-            float metaH = small ? 26 : 42;
-            float cy = y + metaH / 2;
-            float bindX = bind(g, m, listening, x + w, cy, pulse);
-            float icon = small ? 10 : 14;
-            tuning(g, x + 2, cy, icon);
-            float titleX = x + icon + (small ? 7 : 11);
-            float titleEnd = label(g, I18n.get().tr("gui.settings"), titleX, cy,
-                    bindX - titleX - (small ? 29 : 44), body, true, WHITE);
-            badge(g, String.valueOf(count), titleEnd + pad / 2, cy,
-                    small ? 18 : 24, small ? 14 : 17, note, CARD, MUTED);
-            y += metaH;
-            if (count == 0) {
-                center(g, tr("gui.no_settings", "No settings"), x, (y + bottom) / 2, w, body, false, MUTED);
-                return;
-            }
-
-            float available = bottom - y;
-            int numbers = 0;
-            for (Setting setting : m.settings()) {
-                if (setting.isVisible() && setting.kind() == Setting.Kind.NUMBER) numbers++;
-            }
-            float gap = small ? 3 : count > 7 ? 3 : 5;
-            boolean stacked = !small && count * (29 + gap) - gap + numbers * 12 <= available;
-            float extra = stacked ? 12 : 0;
-            float min = small ? 19 : 22;
-            float room = available - numbers * extra;
-            int shown = count;
-            if (count * (min + gap) - gap > room) {
-                room -= small ? 15 : 20;
-                shown = (int) ((room + gap) / (min + gap));
-            }
-            if (shown <= 0) {
-                center(g, tr("gui.no_settings", "No settings"), x, (y + bottom) / 2, w, body, false, MUTED);
-                return;
-            }
-            int start = Math.min(Math.max(0, count - shown), Math.max(0, gui.scrollSettings()));
-            gui.scrollSettingsBy(0, Math.max(0, count - shown));
-            List<Setting> settings = gui.visibleSettingsWindow(m, start, shown);
-            float base = Math.min(small ? 23 : 38, (room + gap) / shown - gap);
-            for (int i = 0; i < shown; i++) {
-                Setting setting = settings.get(i);
-                float row = base + (setting.kind() == Setting.Kind.NUMBER ? extra : 0);
-                option(g, setting, x, y, w, row, stacked);
-                y += row + gap;
-            }
-            if (shown < count) {
-                String page = (start + 1) + "-" + (start + shown) + " / " + count;
-                center(g, page, x, bottom - note / 2, w, note, true, LILAC);
-            }
-        }
-
-        void hero(Host g, AacModule m, float x, float y, float w, float h, float pulse) {
-            float r = small ? 7 : 11;
-            box(g, x, y, w, h, r, 0xFF14283D, 0xFF304560);
-            float band = w * .33f;
-            g.roundRect(x + w - band, y + 1, band - 1, h - 2, r - 1, 0xFF211D40);
-            g.gradientRectH(x + r, y + 1, w - 2 * r, h - 2, 0xFF14283D, 0xFF211D40);
-            constellation(g, x + w - h * .68f, y + h * .5f, h / 100, pulse);
-            float left = x + pad, limit = w - h * 1.26f - pad;
-            float icon = small ? 10 : 13;
-            float cy = y + h * .19f;
-            categoryIcon(g, m.category(), left, cy - icon / 2, icon, CYAN, 0xFF14283D);
-            label(g, I18n.get().tr(m.category().labelKey()), left + icon + 6, cy,
-                    limit - icon - 6, note, true, CYAN);
-            boolean on = m.isEnabled();
-            float titleY = y + h * .45f;
-            float bw = small ? 28 : 41;
-            float end = label(g, I18n.get().tr(m.nameKey()), left, titleY,
-                    limit - bw - pad, small ? 14 : 23, true, WHITE);
-            float bx = end + pad * .75f;
-            float bh = small ? 13 : 18;
-            g.roundRect(bx, titleY - bh / 2, bw, bh, bh / 2, on ? 0xFF11423F : 0xFF303C53);
-            dot(g, bx + bh * .45f, titleY, bh * .13f, on ? MINT : MUTED);
-            center(g, on ? tr("gui.on", "ON") : tr("gui.off", "OFF"), bx + bh * .55f,
-                    titleY, bw - bh * .7f, small ? 8 : 10, true, on ? 0xFF7DF4CA : TEXT);
-            String desc = I18n.get().tr(m.descKey());
-            float size = small ? 9 : 12;
-            float descY = y + h * .71f;
-            if (g.measureText(desc, size, false) > limit) {
-                int n = fittingLength(g, desc, limit, size, false, false);
-                int space = desc.lastIndexOf(' ', n);
-                if (space > n / 2) n = space;
-                label(g, desc.substring(0, n).trim(), left, descY - 2, limit, size, false, TEXT);
-                desc = desc.substring(n).trim();
-                descY += size * 1.18f - 2;
-            }
-            label(g, desc, left, descY, limit, size, false, TEXT);
-        }
-
-        float bind(Host g, AacModule m, boolean listening, float right, float cy, float pulse) {
-            String key = m.keybind() == -1 ? tr("gui.binding.none", "None") : KeyNames.name(m.keybind());
-            String text = listening ? tr("gui.binding.press_key", "Press key...") : tr("gui.binding.key", "KEY") + ": " + key;
-            float h = small ? 19 : 26;
-            float w = clamp(g.measureText(text, note, true) + h * 1.65f, small ? 66 : 91, small ? 105 : 164);
-            float x = right - w, y = cy - h / 2;
-            int color = listening ? CYAN : LILAC;
-            if (listening) glow(g, x, y, w, h, pulse);
-            box(g, x, y, w, h, h / 4, listening ? TEAL : 0xFF1D1B33,
-                    listening ? mix(CYAN, VIOLET, pulse) : 0xFF413862);
-            float u = h / 20;
-            float ix = x + 7 * u;
-            box(g, ix, cy - 4.5f * u, 13 * u, 9 * u, 2 * u, listening ? TEAL : PURPLE, color);
-            for (int i = 0; i < 3; i++) g.rect(ix + (2.7f + i * 3.2f) * u, cy - 2 * u, 1.5f * u, 1.4f * u, color);
-            g.rect(ix + 4 * u, cy + u, 5 * u, u, color);
-            center(g, text, x + 23 * u, cy, w - 28 * u, note, true, color);
-            g.addHit(HIT_KEYBIND, m, x, y, w, h);
-            return x;
-        }
-
-        void option(Host g, Setting s, float x, float y, float w, float h, boolean stacked) {
-            box(g, x, y, w, h, Math.min(h / 4, 8), CARD, EDGE);
-            float inset = small ? 7 : 12;
-            float left = x + inset, right = x + w - inset, cy = y + h / 2;
-            float valueH = Math.min(h - 4, small ? 17 : 23);
-            float size = small ? 9 : 11.5f;
-            String name = tr(s.labelKey(), s.id());
-            switch (s.kind()) {
-                case BOOL:
-                    float sw = small ? 23 : 31;
-                    right -= sw;
-                    toggle(g, right, cy, sw, s.asBool());
-                    g.addHit(HIT_BOOL, s, x, y, w, h);
-                    break;
-                case MODE:
-                    String mode = s.asModeName();
-                    boolean valid = mode != null && !mode.isEmpty() && s.modes().length > 0;
-                    if (!valid) mode = "-";
-                    float mw = clamp(g.measureText(mode, size, true) + 30, small ? 54 : 83, w * .47f);
-                    right -= mw;
-                    box(g, right, cy - valueH / 2, mw, valueH, valueH / 4, INK, 0xFF33435D);
-                    center(g, mode, right + 3, cy, mw - (valid ? 17 : 6), size, true, valid ? CYAN : MUTED);
-                    if (valid) {
-                        chevron(g, right + mw - 10, cy, small ? 2 : 3, CYAN);
-                        int n = s.modes().length;
-                        if (n >= 2 && n <= 6) {
-                            for (int j = n - 1; j >= 0; j--) {
-                                right -= small ? 5 : 7;
-                                dot(g, right, cy, small ? 1.4f : 2, j == s.asMode() ? CYAN : 0xFF495B77);
-                            }
-                        }
-                        g.addHit(HIT_MODE, s, x, y, w, h);
-                    }
-                    break;
-                case NUMBER:
-                    String value = formatNumber(s.asNumber());
-                    float vw = clamp(g.measureText(value, size, true) + 12, small ? 33 : 43, w * .23f);
-                    right -= vw;
-                    if (stacked) cy = y + (h - 16) / 2 + 1;
-                    badge(g, value, right, cy, vw, Math.min(valueH, small ? 15 : 19), size, INK, CYAN);
-                    float trackX = stacked ? left : x + w * .42f;
-                    float trackW = (stacked ? x + w - inset : right - inset) - trackX;
-                    float trackY = stacked ? y + h - 11 : cy;
-                    slider(g, s, trackX, trackY, trackW, small);
-                    if (!stacked) right = trackX;
-                    break;
-                case COLOR:
-                    int rgb = s.asColor() & 0xFFFFFF;
-                    float side = valueH - 2;
-                    right -= side;
-                    box(g, right, cy - side / 2, side, side, side / 3, rgb | 0xFF000000, 0xFF7788A1);
-                    String hex = "#" + Integer.toHexString(0x1000000 | rgb).substring(1).toUpperCase(Locale.ROOT);
-                    float hw = Math.min(w * .38f, g.measureText(hex, size, true) + 2);
-                    right -= hw + 6;
-                    label(g, hex, right, cy, hw, size, true, TEXT);
-                    break;
-                case KEY:
-                case TEXT:
-                    boolean isKey = s.kind() == Setting.Kind.KEY;
-                    String text = isKey ? KeyNames.name(s.asKey()) : s.asText();
-                    if (text == null || text.isEmpty()) text = "-";
-                    float tw = clamp(g.measureText(text, size, true) + 16, 36, w * .47f);
-                    right -= tw;
-                    badge(g, text, right, cy, tw, valueH, size, INK, isKey ? LILAC : TEXT);
-                    break;
-                default:
-                    break;
-            }
-            label(g, name, left, cy, right - left - inset, body, false, TEXT);
-        }
-
-        void status(Host g, int enabled, ClickGuiState gui, float pulse) {
-            float cy = (height + footer) / 2;
-            float x = pad + 6;
-            dot(g, x, cy, 6, alpha(MINT, 20 + pulse * 26));
-            dot(g, x, cy, 2.6f, MINT);
-            label(g, enabled + " " + tr("gui.on", "ON"), x + 11, cy, rail - x - 16, note, true, 0xFF7BEBC7);
-            g.rect(rail, cy - 6, 1, 12, EDGE);
-            String brand = "AAC  |  Aether Assist 1.8.9";
-            float bw = Math.min(width * .33f, g.measureText(brand, note, false) + 1);
-            float bx = width - pad - bw;
-            label(g, brand, bx, cy, bw, note, false, MUTED);
-            boolean listening = gui.isMenuKeyListening();
-            float mh = small ? 15 : 20;
-            float mw = small ? 58 : 92;
-            float mx = bx - (small ? 5 : 9) - mw;
-            if (listening) glow(g, mx, cy - mh / 2, mw, mh, pulse);
-            box(g, mx, cy - mh / 2, mw, mh, mh / 4, listening ? TEAL : CARD,
-                    listening ? mix(CYAN, VIOLET, pulse) : EDGE);
-            String pill = listening
-                    ? tr("gui.binding.press_key", "Press key...")
-                    : "MENU: " + KeyNames.menuName(RootState.get().menuKey());
-            center(g, pill, mx + 2, cy, mw - 4, note, true, listening ? CYAN : LILAC);
-            g.addHit(HIT_MENUKEY, null, mx, cy - mh / 2, mw, mh);
-            label(g, tr("hud.gui_hint", "LMB toggle   /   RMB reset"),
-                    rail + pad, cy, mx - rail - 2 * pad, note, false, MUTED);
+            x += COL_W + COL_GAP;
         }
     }
 
-    private static void slider(Host g, Setting s, float x, float cy, float w, boolean small) {
-        float fraction = s.max() > s.min() ? (float) ((s.asNumber() - s.min()) / (s.max() - s.min())) : 0;
-        float fill = w * clamp(fraction, 0, 1);
-        float r = small ? 1.6f : 2;
-        g.roundRect(x, cy - r, w, 2 * r, r, 0xFF40516D);
-        if (fill > r) {
-            float mid = fill * .55f;
-            g.gradientRectH(x, cy - r, mid, 2 * r, MINT, CYAN);
-            g.gradientRectH(x + mid, cy - r, fill - mid, 2 * r, CYAN, VIOLET);
+    private static void settingsPanel(Host g, ClickGuiState gui, AacModule m, boolean listeningBind) {
+        List<Setting> settings = new ArrayList<Setting>();
+        for (Setting s : m.settings()) if (s.isVisible()) settings.add(s);
+        float width = SET_W, x = CANVAS_W - 8 - width, y = COL_Y;
+        float rows = 0;
+        for (Setting s : settings) rows += rowHeight(s);
+        float headerH = 52;
+        float maxRows = 454 - headerH - 10;
+        float factor = rows > maxRows && rows > 0 ? maxRows / rows : 1f;
+        float panelH = Math.min(454, headerH + rows * factor + 10);
+
+        // Shadow and panel.
+        g.roundRect(x - 2, y - 2, width + 4, panelH + 4, 4, 0x70000000);
+        box(g, x, y, width, panelH, 3, PANEL, 0xFF3A3D47);
+        g.rect(x + 1, y + 1, width - 2, 31, HEADER);
+        g.rect(x + 1, y + 32, width - 2, 1, LINE);
+
+        label(g, I18n.get().tr(m.category().labelKey()).toUpperCase(Locale.ROOT),
+                x + 12, y + 10, width - 70, 6.5f, true, ACCENT);
+        label(g, I18n.get().tr(m.nameKey()), x + 12, y + 22, width - 72, 11.5f, true, WHITE);
+        boolean on = m.isEnabled();
+        float tw = 26, th = 12;
+        float tx = x + width - tw - 12, ty = y + 16;
+        g.roundRect(tx, ty, tw, th, th / 2, on ? ACCENT_DIM : 0xFF343741);
+        dot(g, on ? tx + tw - th / 2 : tx + th / 2, ty + th / 2, th * .36f, on ? ACCENT : MUTED);
+        g.addHit(HIT_MODULE, m, tx - 2, ty - 2, tw + 4, th + 4);
+        // Close button.
+        label(g, "x", x + width - 11, y + 8, 8, 8, true, DIM);
+        g.addHit(HIT_EXPAND, null, x + width - 17, y + 2, 15, 14);
+
+        // Key binding row.
+        float ky = y + 40;
+        label(g, tr("gui.binding", "Key Binding"), x + 12, ky, width - 90, 8, false, MUTED);
+        String keyText = listeningBind ? tr("gui.binding.press_key", "Press key...")
+                : (m.keybind() == -1 ? tr("gui.binding.none", "None") : KeyNames.name(m.keybind()));
+        float kw = Math.min(90, g.measureText(keyText, 8, true) + 14);
+        box(g, x + width - kw - 10, ky - 8, kw, 16, 2, listeningBind ? 0xFF1C3836 : CARD,
+                listeningBind ? ACCENT : LINE);
+        center(g, keyText, x + width - kw - 10, ky, kw, 8, true, listeningBind ? ACCENT : TEXT);
+        g.addHit(HIT_KEYBIND, m, x + width - kw - 10, ky - 8, kw, 16);
+        g.rect(x + 10, y + 50, width - 20, 1, LINE);
+
+        if (settings.isEmpty()) {
+            center(g, tr("gui.no_settings", "No settings"), x, y + 82, width, 8, false, DIM);
+            return;
         }
-        dot(g, x + fill, cy, r * 3.6f, 0x3867E8F9);
-        dot(g, x + fill, cy, r * 2.9f, INK);
-        dot(g, x + fill, cy, r * 2.2f, WHITE);
-        // Input normalizes against this width. Only the vertical target is padded.
-        float half = small ? 8 : 10;
-        g.addHit(HIT_SLIDER, s, x, cy - half, w, half * 2);
+        float sy = y + headerH;
+        for (Setting s : settings) {
+            float rh = rowHeight(s) * factor;
+            settingRow(g, gui, s, x + 6, sy, width - 12, rh);
+            sy += rh;
+        }
     }
 
-    private static void toggle(Host g, float x, float cy, float w, boolean on) {
-        float r = w * .27f;
-        if (on) {
-            dot(g, x + r, cy, r, MINT);
-            dot(g, x + w - r, cy, r, CYAN);
-            g.gradientRectH(x + r, cy - r, w - 2 * r, r * 2, MINT, CYAN);
-        } else {
-            g.roundRect(x, cy - r, w, r * 2, r, 0xFF394861);
+    private static float rowHeight(Setting s) {
+        switch (s.kind()) {
+            case NUMBER: return 23f;
+            case TEXT: return 25f;
+            default: return 19f;
         }
-        dot(g, on ? x + w - r : x + r, cy, r * .7f, on ? 0xFF0B2633 : 0xFFB7C4D8);
     }
 
-    // The scan lines follow the original mark's 64-unit path and its diagonal color stops.
-    private static void logo(Host g, float x, float y, float size) {
-        float u = size / 64;
-        g.roundRect(x, y, size, size, size * .25f, 0xFF437388);
-        g.roundRect(x + 2, y + 2, size - 2, size - 2, size * .25f, 0xFF675C9E);
-        g.roundRect(x + 1, y + 1, size - 2, size - 2, size * .23f, RAIL);
+    private static void settingRow(Host g, ClickGuiState gui, Setting s, float x, float y, float w, float h) {
+        float cy = y + h / 2f;
+        String name = tr(s.labelKey(), s.id());
+        float labelW = w - 88;
+        switch (s.kind()) {
+            case BOOL: {
+                label(g, name, x + 6, cy, labelW + 20, 8.3f, false, TEXT);
+                float tw = 22, th = 10;
+                float tx = x + w - tw - 6, ty = cy - th / 2;
+                boolean on = s.asBool();
+                g.roundRect(tx, ty, tw, th, th / 2, on ? ACCENT_DIM : 0xFF343741);
+                dot(g, on ? tx + tw - th / 2 : tx + th / 2, cy, th * .36f, on ? ACCENT : MUTED);
+                g.addHit(HIT_BOOL, s, x, y, w, h);
+                break;
+            }
+            case MODE: {
+                label(g, name, x + 6, cy, labelW, 8.3f, false, TEXT);
+                String value = s.asModeName();
+                if (value == null || value.isEmpty()) value = "-";
+                float mw = Math.min(86, Math.max(48, w * .45f));
+                box(g, x + w - mw - 6, cy - 7, mw, 14, 2, INPUT, LINE);
+                center(g, fit(g, value, mw - 16, 7.5f, true, false), x + w - mw - 6, cy, mw - 12, 7.5f, true, ACCENT);
+                chevron(g, x + w - 12, cy, 2.2f, MUTED);
+                g.addHit(HIT_MODE, s, x, y, w, h);
+                break;
+            }
+            case NUMBER: {
+                String value = formatNumber(s.asNumber());
+                label(g, name, x + 6, y + 7, labelW, 8, false, TEXT);
+                float vw = Math.min(48, g.measureText(value, 7.5f, true) + 4);
+                label(g, value, x + w - vw - 6, y + 7, vw, 7.5f, true, ACCENT);
+                float tx = x + 6, tw = w - 12, ty = y + h - 6;
+                double frac = s.max() > s.min() ? (s.asNumber() - s.min()) / (s.max() - s.min()) : 0;
+                frac = Math.max(0, Math.min(1, frac));
+                g.roundRect(tx, ty - 1.5f, tw, 3, 1.5f, 0xFF3B3E48);
+                if (frac > 0.01) g.roundRect(tx, ty - 1.5f, (float) (tw * frac), 3, 1.5f, ACCENT);
+                dot(g, tx + (float) (tw * frac), ty, 3.2f, WHITE);
+                g.addHit(HIT_SLIDER, s, tx, ty - 6, tw, 12);
+                break;
+            }
+            case KEY: {
+                label(g, name, x + 6, cy, labelW, 8.3f, false, TEXT);
+                boolean listening = gui.isListeningSetting(s);
+                String key = listening ? tr("gui.binding.press_key", "Press key...") : KeyNames.name(s.asKey());
+                float kw = Math.min(86, g.measureText(key, 7.5f, true) + 12);
+                box(g, x + w - kw - 6, cy - 7, kw, 14, 2, listening ? 0xFF1C3836 : INPUT,
+                        listening ? ACCENT : LINE);
+                center(g, fit(g, key, kw - 8, 7.5f, true, false), x + w - kw - 6, cy, kw, 7.5f, true,
+                        listening ? ACCENT : TEXT);
+                g.addHit(HIT_SETTING_KEY, s, x, y, w, h);
+                break;
+            }
+            case COLOR: {
+                label(g, name, x + 6, cy, labelW - 34, 8.3f, false, TEXT);
+                int rgb = s.asColor() & 0xFFFFFF;
+                float sw = 20, sh = 12, sx = x + w - sw - 6;
+                box(g, sx, cy - sh / 2, sw, sh, 2, rgb | 0xFF000000, 0xFF7C818C);
+                String hex = "#" + Integer.toHexString(0x1000000 | rgb).substring(1).toUpperCase(Locale.ROOT);
+                label(g, hex, sx - 40, cy, 38, 6.5f, true, MUTED);
+                g.addHit(HIT_COLOR, s, x, y, w, h);
+                break;
+            }
+            case TEXT: {
+                boolean editing = gui.isEditingText(s);
+                label(g, name, x + 6, y + 7, w - 12, 7.5f, false, MUTED);
+                String text = editing ? gui.textEditingBuffer() : s.asText();
+                if (text == null) text = "";
+                String shown = editing ? text + "|" : text;
+                if (shown.isEmpty()) shown = "-";
+                box(g, x + 5, y + 13, w - 10, 10, 1, INPUT, editing ? ACCENT : LINE);
+                boolean tail = editing;
+                label(g, fit(g, shown, w - 18, 7, false, tail), x + 9, y + 18, w - 18, 7, false,
+                        editing ? WHITE : (s.asText() == null || s.asText().isEmpty() ? DIM : TEXT));
+                g.addHit(HIT_TEXT, s, x, y, w, h);
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    private static void profileMenu(Host g, RootState state, ClickGuiState gui) {
+        List<String> names = state.profiles() == null ? new ArrayList<String>() : new ArrayList<String>(state.profiles().list());
+        float x = SIDEBAR_X, y = SIDEBAR_Y + SIDEBAR_H - 152;
+        float w = 150;
+        float h = 26 + (names.size() + 1) * 20 + 8;
+        y = Math.max(SIDEBAR_Y + 8, y - h + 20);
+        g.roundRect(x - 1, y - 1, w + 2, h + 2, 3, 0x90000000);
+        box(g, x, y, w, h, 3, 0xFF1B1C22, 0xFF3A3D47);
+        label(g, tr("gui.profile", "Profile").toUpperCase(Locale.ROOT), x + 10, y + 12, w - 20, 6.5f, true, DIM);
+        float iy = y + 24;
+        for (String name : names) {
+            boolean active = name.equals(state.activeProfile());
+            if (active) g.roundRect(x + 5, iy, w - 10, 18, 2, CARD);
+            dot(g, x + 14, iy + 9, 2.2f, active ? ACCENT : DIM);
+            label(g, fit(g, name, w - 36, 8.5f, active, false), x + 22, iy + 9, w - 32, 8.5f, active,
+                    active ? WHITE : TEXT);
+            g.addHit(HIT_PROFILE, name, x + 5, iy, w - 10, 18);
+            iy += 20;
+        }
+        g.rect(x + 8, iy, w - 16, 1, LINE);
+        iy += 5;
+        label(g, "+ " + tr("gui.profile.new", "New Profile"), x + 10, iy + 8, w - 20, 8, true, ACCENT);
+        g.addHit(HIT_PROFILE_NEW, null, x + 5, iy, w - 10, 18);
+    }
+
+    private static void menuKeyBox(Host g, ClickGuiState gui, float x, float y, float w, float h) {
+        boolean listening = gui.isMenuKeyListening();
+        box(g, x, y, w, h, 2, listening ? 0xFF1C3836 : PANEL, listening ? ACCENT : LINE);
+        String text = listening ? tr("gui.binding.press_key", "Press key...")
+                : "MENU: " + KeyNames.menuName(RootState.get().menuKey());
+        center(g, fit(g, text, w - 8, 7.5f, true, false), x, y + h / 2, w, 7.5f, true,
+                listening ? ACCENT : MUTED);
+        g.addHit(HIT_MENUKEY, null, x, y, w, h);
+    }
+
+    private static void logoMark(Host g, float x, float y, float size) {
+        g.roundRect(x, y, size, size, 3, 0xFF262932);
         float cx = x + size / 2;
-        float t = 3.3f * u;
-        stroke(g, x + 14 * u, y + 48 * u, cx, y + 14 * u, t, MINT, 0xFF99A7FC);
-        stroke(g, cx, y + 14 * u, x + 50 * u, y + 48 * u, t, VIOLET, CYAN);
-        float l = cx - 10.59f * u, r = cx + 10.59f * u, mid = y + 34 * u;
-        stroke(g, l, mid, cx, y + 26 * u, t, MINT, CYAN);
-        stroke(g, cx, y + 26 * u, r, mid, t, CYAN, VIOLET);
-        stroke(g, l, mid, cx, y + 44 * u, t, MINT, CYAN);
-        stroke(g, cx, y + 44 * u, r, mid, t, CYAN, 0xFF8FB5FA);
+        stroke(g, x + 5, y + size - 5, cx, y + 5, 2.2f, ACCENT, ACCENT);
+        stroke(g, cx, y + 5, x + size - 5, y + size - 5, 2.2f, ACCENT, ACCENT);
+        stroke(g, x + 7.5f, y + size - 8, x + size - 7.5f, y + size - 8, 2.0f, ACCENT, ACCENT);
     }
 
-    // A small version of the floating planes in the AAC banner. Each layer is
-    // rasterized with horizontal spans, keeping draw cost independent of scale.
-    private static void constellation(Host g, float x, float cy, float u, float pulse) {
-        for (int i = -3; i <= 3; i++) {
-            for (int j = -2; j <= 2; j++) {
-                g.rect(x + (i * 16 - 1) * u, cy + (j * 17 - 1) * u, 1.6f * u, 1.6f * u, 0x594D89B4);
-            }
-        }
-        float y = cy - (11 + pulse * 2) * u;
-        for (int layer = 2; layer >= 0; layer--) {
-            float level = y + layer * 13 * u;
-            int left = layer == 0 ? MINT : layer == 1 ? 0xFF37A8B0 : 0xFF326183;
-            int right = layer == 0 ? VIOLET : layer == 1 ? 0xFF806ABF : 0xFF564884;
-            for (int i = layer == 0 ? -18 : 0; i <= 18; i++) {
-                float half = (18 - Math.abs(i)) * 2 * u;
-                float py = level + i * u;
-                if (half > 0) {
-                    g.gradientRectH(x - half, py, half * 2, 1.3f * u,
-                            layer == 0 ? 0xFF145260 : 0xFF173048, layer == 0 ? 0xFF453674 : 0xFF2D2755);
-                }
-                g.rect(x - half - u, py, 3 * u, 1.4f * u, mix(left, CYAN, Math.abs(i) / 22f));
-                g.rect(x + half - 2 * u, py, 3 * u, 1.4f * u, mix(right, CYAN, Math.abs(i) / 22f));
-            }
-        }
-        for (int i = -7; i <= 7; i++) {
-            float half = (7 - Math.abs(i)) * 2 * u;
-            g.gradientRectH(x - half - u, y + i * u, 2 * half + 2 * u, 1.3f * u, CYAN, 0xFF928CFA);
-        }
-        dot(g, x - 36 * u, y, 2 * u, WHITE);
-        dot(g, x + 36 * u, y, 2 * u, WHITE);
-        dot(g, x, y - 18 * u, 2 * u, WHITE);
-        dot(g, x, y + 18 * u, 2 * u, WHITE);
-    }
-
-    private static final int[] FAR = {28, 34, 30, 42, 49, 44, 56, 41, 33, 38, 47, 59, 51, 48, 37, 40, 31};
-    private static final int[] NEAR = {33, 28, 23, 32, 27, 18, 22, 29, 39, 36, 28, 26, 30, 38, 42, 31, 35};
-
-    private static void landscape(Host g, float x, float base, float w, float h, float pulse) {
-        float mx = x + w * .47f, my = base - h * .57f;
-        dot(g, mx, my, h * .25f, 0x091CB8EB);
-        dot(g, mx, my, h * .18f, 0x1637BCDF);
-        dot(g, mx, my, h * .118f, 0xFF8ADEEE);
-        dot(g, mx + h * .042f, my - h * .024f, h * .10f, 0xFF15253A);
-        for (int i = 0; i < 18; i++) {
-            float px = x + w * ((i * 29) % 83 + 5) / 94;
-            float py = base - h * (.42f + ((i * 33) % 49) / 100f);
-            dot(g, px, py, i % 4 == 0 ? 1 : .62f, alpha(CYAN, 80 + 70 * pulse));
-        }
-        ridge(g, x, base, w, h, FAR, 0xFF184559, 0xFF3A3264);
-        ridge(g, x, base, w, h, NEAR, 0xFF102835, 0xFF201D3B);
-    }
-
-    private static void ridge(Host g, float x, float base, float w, float h, int[] points, int a, int b) {
-        float step = w / 80;
-        for (int i = 0; i < 80; i++) {
-            int n = i / 5;
-            float height = h * (points[n] + (points[n + 1] - points[n]) * (i % 5) / 5f) / 100;
-            g.rect(x + i * step, base - height, step + .2f, height, mix(a, b, i / 80f));
-        }
-    }
-
-    private static void categoryIcon(Host g, Category cat, float x, float y, float size, int c, int bg) {
-        float u = size / 16, cx = x + size / 2, cy = y + size / 2;
+    private static void categoryIcon(Host g, Category cat, float x, float y, float s, int c) {
+        float cx = x + s / 2, cy = y + s / 2;
         switch (cat) {
             case COMBAT:
-                dot(g, cx, cy, 6.5f * u, c);
-                dot(g, cx, cy, 5 * u, bg);
-                for (int i = 0; i <= 12; i += 12) {
-                    g.rect(x + i * u, cy - .8f * u, 4 * u, 1.6f * u, c);
-                    g.rect(cx - .8f * u, y + i * u, 1.6f * u, 4 * u, c);
-                }
-                dot(g, cx, cy, 1.7f * u, c);
+                dot(g, cx, cy, s * .34f, c);
+                dot(g, cx, cy, s * .18f, 0xFF1B1C22);
                 break;
             case MOVEMENT:
-                chevron(g, x + 2 * u, cy, 5 * u, c);
-                chevron(g, x + 9 * u, cy, 5 * u, c);
+                chevron(g, x + 1, cy, s * .28f, c);
+                chevron(g, x + s * .45f, cy, s * .28f, c);
                 break;
             case RENDER:
-                box(g, x, y + 2.5f * u, size, 11 * u, 5.5f * u, bg, c);
-                dot(g, cx, cy, 3 * u, c);
+                dot(g, cx, cy, s * .38f, c);
+                dot(g, cx, cy, s * .2f, 0xFF1B1C22);
                 break;
             case WORLD:
-                dot(g, cx, cy, 7.5f * u, c);
-                dot(g, cx, cy, 6 * u, bg);
-                box(g, cx - 3 * u, y + u, 6 * u, 14 * u, 3 * u, bg, c);
-                g.rect(x + u, cy - .7f * u, 14 * u, 1.4f * u, c);
+                dot(g, cx, cy, s * .4f, c);
+                g.rect(x + cx - x - s * .06f, y, s * .12f, s, 0xFF1B1C22);
+                g.rect(x, cy - s * .06f, s, s * .12f, 0xFF1B1C22);
                 break;
             case INVENTORY:
-                for (int i = 0; i < 4; i++) {
-                    box(g, x + (i % 2) * 9 * u, y + (i / 2) * 9 * u, 7 * u, 7 * u, 2 * u, bg, c);
-                }
+                box(g, x + 1, y + 1, s - 2, s - 2, 1, 0xFF1B1C22, c);
+                g.rect(x + 2, y + s * .45f, s - 4, 1.1f, c);
                 break;
             case HUD:
             default:
-                box(g, x, y + u, size, 14 * u, 3 * u, bg, c);
-                g.rect(x + u, y + 6 * u, 14 * u, 1.4f * u, c);
-                g.rect(x + 6 * u, y + 7 * u, 1.4f * u, 7 * u, c);
+                box(g, x, y + s * .15f, s, s * .7f, 1, 0xFF1B1C22, c);
+                g.rect(x + s * .2f, y + s * .38f, s * .6f, 1.1f, c);
         }
     }
 
-    private static void tuning(Host g, float x, float cy, float w) {
-        for (int i = -1; i <= 1; i++) {
-            float y = cy + i * w * .35f;
-            g.rect(x, y - .65f, w, 1.3f, MUTED);
-            dot(g, x + w * (i == 0 ? .7f : .3f), y, w * .145f, CYAN);
-        }
+    private static void magnifier(Host g, float x, float y, float s, int c) {
+        dot(g, x + s * .38f, y + s * .38f, s * .32f, c);
+        dot(g, x + s * .38f, y + s * .38f, s * .2f, INPUT);
+        g.rect(x + s * .62f, y + s * .62f, s * .34f, 1.5f, c);
     }
 
-    private static void magnifier(Host g, float x, float y, float w, int color, int bg) {
-        float r = w * .4f;
-        dot(g, x + r, y + r, r, color);
-        dot(g, x + r, y + r, r * .72f, bg);
-        stroke(g, x + r * 1.7f, y + r * 1.7f, x + w, y + w, w / 8, color, color);
+    private static String languageCode() {
+        String id = I18n.get().language().id();
+        return id != null && id.toLowerCase(Locale.ROOT).startsWith("zh") ? "ZH" : "EN";
     }
 
-    private static void chevron(Host g, float x, float y, float r, int c) {
-        float t = Math.max(1.2f, r * .39f);
-        stroke(g, x, y - r, x + r, y, t, c, c);
-        stroke(g, x + r, y, x, y + r, t, c, c);
+    private static AacModule selectedModule(ClickGuiState gui, List<AacModule> all) {
+        String id = gui.selectedModuleId();
+        if (id == null) return null;
+        for (AacModule m : all) if (m.id().equals(id)) return m;
+        return RootState.get().modules().get(id);
     }
 
-    private static void stripe(Host g, float x, float y, float h, float pulse) {
-        for (int i = 0; i < 10; i++) {
-            float t = i / 9f;
-            int c = t < .5f ? mix(MINT, CYAN, t * 2) : mix(CYAN, VIOLET, t * 2 - 1);
-            g.rect(x, y + i * h / 10, 2.4f + .5f * pulse, h / 10 + .2f, c);
-        }
+    private static void box(Host g, float x, float y, float w, float h, float r, int fill, int edge) {
+        g.roundRect(x, y, w, h, r, edge);
+        g.roundRect(x + 1, y + 1, w - 2, h - 2, Math.max(0, r - 1), fill);
     }
 
-    private static void stroke(Host g, float x, float y, float x2, float y2, float t, int a, int b) {
-        int steps = (int) Math.ceil(Math.max(Math.abs(x2 - x), Math.abs(y2 - y)) * 1.5f);
-        for (int i = 0; i <= steps; i++) {
-            float f = i / (float) steps;
-            g.rect(x + f * (x2 - x) - t / 2, y + f * (y2 - y) - t / 2, t, t, mix(a, b, f));
-        }
+    private static void badge(Host g, String text, float x, float cy, float w, float h, float size, int bg, int color) {
+        g.roundRect(x, cy - h / 2, w, h, 2, bg);
+        center(g, text, x + 1, cy, w - 2, size, true, color);
     }
 
     private static void dot(Host g, float x, float y, float r, int c) {
         g.roundRect(x - r, y - r, 2 * r, 2 * r, r, c);
     }
 
-    private static void box(Host g, float x, float y, float w, float h, float r, int fill, int edge) {
-        g.roundRect(x, y, w, h, r, edge);
-        g.roundRect(x + 1, y + 1, w - 2, h - 2, r - 1, fill);
+    private static void chevron(Host g, float x, float y, float r, int c) {
+        float t = Math.max(1.1f, r * .35f);
+        stroke(g, x - r, y - r, x, y, t, c, c);
+        stroke(g, x, y, x - r, y + r, t, c, c);
     }
 
-    private static void glow(Host g, float x, float y, float w, float h, float pulse) {
-        g.roundRect(x - 2, y - 2, w + 4, h + 4, h / 4 + 2, alpha(CYAN, 25 + 25 * pulse));
-    }
-
-    private static void badge(Host g, String text, float x, float cy, float w, float h,
-                              float size, int bg, int color) {
-        g.roundRect(x, cy - h / 2, w, h, h / 4, bg);
-        center(g, text, x + 2, cy, w - 4, size, true, color);
+    private static void stroke(Host g, float x, float y, float x2, float y2, float t, int a, int b) {
+        int steps = Math.max(1, (int) Math.ceil(Math.max(Math.abs(x2 - x), Math.abs(y2 - y)) * 1.5f));
+        for (int i = 0; i <= steps; i++) {
+            float f = i / (float) steps;
+            g.rect(x + f * (x2 - x) - t / 2, y + f * (y2 - y) - t / 2, t, t, mix(a, b, f));
+        }
     }
 
     private static float label(Host g, String s, float x, float cy, float max, float size, boolean bold, int c) {
         String text = fit(g, s, max, size, bold, false);
         if (text.isEmpty()) return x;
-        g.textSmooth(text, x, cy - .53f * size, size, bold, c);
+        g.textSmooth(text, x, cy - .5f * size, size, bold, c);
         return x + g.measureText(text, size, bold);
     }
 
     private static void center(Host g, String s, float x, float cy, float w, float size, boolean bold, int c) {
         String text = fit(g, s, w, size, bold, false);
         if (!text.isEmpty()) {
-            g.textSmooth(text, x + (w - g.measureText(text, size, bold)) / 2, cy - .53f * size, size, bold, c);
+            g.textSmooth(text, x + (w - g.measureText(text, size, bold)) / 2, cy - .5f * size, size, bold, c);
         }
+    }
+
+    private static String fit(Host g, String s, float w, float size, boolean bold, boolean tail) {
+        if (s == null || w <= 0) return "";
+        if (g.measureText(s, size, bold) <= w) return s;
+        float dotW = g.measureText("..", size, bold);
+        float room = w - dotW;
+        if (room <= 0) return "";
+        int n = 0;
+        while (n < s.length()) {
+            String part = tail ? s.substring(s.length() - n - 1) : s.substring(0, n + 1);
+            if (g.measureText(part, size, bold) > room) break;
+            n++;
+        }
+        if (n <= 0) return tail ? ".." : "..";
+        return tail ? ".." + s.substring(s.length() - n) : s.substring(0, n) + "..";
     }
 
     private static String tr(String key, String fallback) {
         return I18n.get().has(key) ? I18n.get().tr(key) : fallback;
     }
 
-    private static String fit(Host g, String s, float w, float size, boolean bold, boolean tail) {
-        if (s == null || w <= 0) return "";
-        if (g.measureText(s, size, bold) <= w) return s;
-        float room = w - g.measureText("...", size, bold);
-        if (room < 0) return "";
-        int n = fittingLength(g, s, room, size, bold, tail);
-        return tail ? "..." + s.substring(s.length() - n) : s.substring(0, n) + "...";
-    }
-
-    // Binary search on code points keeps long profile names and the live search tail cheap.
-    private static int fittingLength(Host g, String s, float room, float size, boolean bold, boolean tail) {
-        int low = 0, high = s.codePointCount(0, s.length());
-        while (low < high) {
-            int mid = (low + high + 1) / 2;
-            String part = tail ? s.substring(s.offsetByCodePoints(s.length(), -mid))
-                    : s.substring(0, s.offsetByCodePoints(0, mid));
-            if (g.measureText(part, size, bold) > room) high = mid - 1;
-            else low = mid;
-        }
-        return tail ? s.length() - s.offsetByCodePoints(s.length(), -low) : s.offsetByCodePoints(0, low);
-    }
-
-    private static float wave(long now, int period) {
-        return .5f + .5f * (float) Math.cos((now % period) * 2 * Math.PI / period);
-    }
-
-    private static float clamp(float v, float min, float max) {
-        return Math.max(min, Math.min(v, max));
-    }
-
-    private static int alpha(int color, float opacity) {
-        return ((int) opacity << 24) | (color & 0xFFFFFF);
+    private static String formatNumber(double v) {
+        if (Math.abs(v - Math.rint(v)) < 0.001) return String.valueOf((long) Math.rint(v));
+        return String.format(Locale.ROOT, "%.2f", v);
     }
 
     private static int mix(int a, int b, float t) {
         int r = Math.round(((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t);
-        int g = Math.round(((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
-        int blue = Math.round((a & 255) * (1 - t) + (b & 255) * t);
-        return 0xFF000000 | (r << 16) | (g << 8) | blue;
-    }
-
-    private static AacModule selectedModule(ClickGuiState gui, List<AacModule> mods) {
-        String id = gui.selectedModuleId();
-        if (id == null) return null;
-        for (int i = 0; i < mods.size(); i++) {
-            if (mods.get(i).id().equals(id)) return mods.get(i);
-        }
-        // Selection may survive a category switch; resolve from the full registry.
-        return RootState.get().modules().get(id);
-    }
-
-    private static String formatNumber(double v) {
-        if (Math.abs(v - Math.rint(v)) < 0.001) return String.valueOf((long) Math.rint(v));
-        return String.format(Locale.ROOT, "%.2f", v);
+        int gr = Math.round(((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
+        int bl = Math.round((a & 255) * (1 - t) + (b & 255) * t);
+        return 0xFF000000 | (r << 16) | (gr << 8) | bl;
     }
 }

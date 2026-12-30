@@ -1,18 +1,11 @@
 # ClickGUI View
 
-Clean, isolated path for the in-game overlay menu (ClickGUI) rendering code.
+Isolated path for the in-game overlay menu (ClickGUI) rendering code.
 
-- Source root: `src/dev/aac/game/ui/ClickGuiView.java`
-- Build: `modules/aac-game/build.gradle.kts` adds this directory as an extra main source set.
-- Integration: `OverlayRenderer` (in `modules/aac-game/.../OverlayRenderer.java`) implements
-  `ClickGuiView.Host` (drawing primitives, text measurement, hit registration) and forwards input
-  events; `ClickGuiView` contains layout, palette, typography, and drawing with responsive full (832x492) / compact (504x276) virtual layouts that scale to fit (Astra 2026-12-30 redesign: persistent category rail + single module list + settings inspector).
-- Reference material: `reference/` (`CLICKGUI_STYLE.md`, `current_smooth.png`, `REFERENCES.md`).
-- Task prompt: `PROMPT.md`.
+- `src/dev/aac/game/ui/ClickGuiView.java`: the Vape V4 style view (2026-12-30 rewrite): fixed dark sidebar (brand, search, category toggles, profile dropdown, HUD/language/menu-key), category module columns, and a floating module settings panel.
+- `reference/current_vape.png`: Java2D preview at 1280x747.
+- `reference/external/`: Vape V4 / Drip Lite screenshots and clips used as visual references.
 
-Only `ClickGuiView.java` needs to be edited for visual/layout work; it has no LWJGL or reflection imports.
-Keep `ClickGuiView.Host`, the public `HIT_*` constants, and the `render(...)` signature stable.
+Keep `ClickGuiView.Host`, the public `HIT_*` constants, and the `render(...)` signature stable. `HIT_*` 0..10 retain their original values; newer kinds are `HIT_MENUKEY=11`, `HIT_EXPAND=12`, `HIT_SETTING_KEY=13`, `HIT_PROFILE_NEW=14`, `HIT_COLOR=15`, `HIT_TEXT=16`.
 
-Reference material now includes downloaded screenshots and short video clips under `reference/external/`, brand assets under `reference/branding/`, and a full source index in `reference/REFERENCES.md`.
-
-Input integration (2026-12-30): `OverlayRenderer` forwards mouse wheel deltas via `Mouse.getDWheel()` to scroll the module list and the settings window (`ClickGuiState.visibleSettingsWindow`), ESC no longer closes ClickGUI while searching/capturing keybinds and key code 1 is polled so ESC/Delete clear a bind to NONE. `HIT_MENUKEY = 11` adds the footer menu-key pill; existing public `HIT_*` constants 0..10 remain unchanged.
+Input integration: `OverlayRenderer` handles sidebar category toggles, module/expand clicks, profile switch/new, `MENU` key capture, search typing, setting text editing, setting key capture, color cycling and slider dragging. While the ClickGUI is open, CB/Vanilla focus and cursor state are suppressed so mouse movement does not rotate the camera.

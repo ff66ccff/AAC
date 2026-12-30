@@ -191,6 +191,23 @@ public final class RootState {
         }
     }
 
+    /** Creates a new profile from the current module state and switches to it. */
+    public synchronized boolean createProfile(String name) {
+        if (profiles == null || name == null) return false;
+        String clean = ProfileStore.sanitizeName(name);
+        if (clean.isEmpty() || profiles.list().contains(clean)) return false;
+        saveActiveProfile();
+        try {
+            profiles.save(new Profile(clean, modules.saveState()));
+            activeProfile = clean;
+            AacLog.info("profile created and switched to " + clean);
+            return true;
+        } catch (Exception e) {
+            AacLog.error("profile create failed", e);
+            return false;
+        }
+    }
+
     // ---- client configuration ---------------------------------------------
 
     private synchronized MenuKeyConfig menuKeyConfig() {

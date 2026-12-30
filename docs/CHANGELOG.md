@@ -1,3 +1,14 @@
+## 2026-12-30 ClickGUI Vape V4 风格重写 + CB 菜单鼠标视角修复 + 交互补齐
+
+- **CB 打开 ClickGUI 时视角/准星仍随鼠标转动**：`OverlayRenderer.bindCheatBreaker()` 之前未绑定 `fInGameHasFocus`，`setOpen()` 写不到 CB 的焦点字段；现按 `CbNames.fieldInGameHasFocus` 绑定，并在 `CbBridge.tick()` 的 `menuOpen` 分支每 tick 强制 `inGameHasFocus=false`，同时继续释放潜行/使用键；打开时释放鼠标抓取，关闭时恢复。
+- **ClickGUI 彻底重写为 Vape V4 风格**：`ClickGuiView` 改为深色浮动面板布局——左侧固定侧栏（AAC 品牌、搜索框、6 分类开关、Profile 下拉、HUD/语言/MENU 键按钮），右侧 6 个分类模块列（自适应高度、启用高亮、键位徽章、独立的设置展开按钮 `>`），选中模块在右侧显示浮动设置面板；`ui/clickgui/reference/current_vape.png` 为 1280×747 Java2D 预览，命中区域 `oob=0`。
+- **交互补齐**：
+  - Profile 从“只循环单档案导致 default 点了没反应”改为可下拉列表切换、显示当前档案并支持 `+ New Profile`（`RootState.createProfile`）。
+  - 分类栏点击可折叠/展开对应分类列；搜索跨列过滤；语言、HUD 编辑器、菜单键胶囊仍可用。
+  - 设置面板支持 BOOL/MODE/NUMBER 拖条，并新增 COLOR 点击轮换调色板、KEY 键位捕获、TEXT 输入编辑（`HIT_COLOR/HIT_TEXT/HIT_SETTING_KEY/HIT_EXPAND` 新命中类型，原 `HIT_*` 0..10 值不变）。
+  - 点击模块行切换开关并选中设置；点击 `>` 仅展开/收起设置不切换模块；右键设置可重置，右键模块可选中。
+- **验证**：Gradle 全模块测试 + shadowJar PASS；`verify_cb_mapping.py` 186 行 PASS；`check_all.py` PASS（99 modules / 740 keys / 435 setting IDs）；`native_inject.py --package` 重新打包并离线 CB 冷启动原生注入验证 `7/7 retransform OK`、`[AAC] started=true ticks=99`；`ClickGuiStateTest` 新增 Vape 状态/编辑/重置测试。
+
 ## 2026-12-30 修复 CB 原生热注入后 ClickGUI 不响应
 
 - **根因**：原生 JVMTI 把 7 个已加载 CB 目标类一次性 `RetransformClasses`；其中 `RenderManager`/`doRenderEntity` 的 BEFORE_RETURN 注入落在被 ProGuard 剥离 locals 的返回汇合 frame 上，校验报 `JVMTI_ERROR_FAILS_VERIFICATION (62)`，整批回滚，导致 Minecraft tick/render 实际未打上 hook（统计 `started=false mc=null`），所以注入后按菜单键无反应。

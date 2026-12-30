@@ -618,6 +618,12 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             renderedEntities.clear();
         }
         if (OverlayRenderer.menuOpen) {
+            if (fInGameHasFocus != null) {
+                try {
+                    fInGameHasFocus.setBoolean(minecraft, false);
+                } catch (Throwable ignored) {
+                }
+            }
             releaseSneak();
             releaseUse();
             return;

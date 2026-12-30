@@ -21,19 +21,75 @@ public final class ClickGuiState {
     private boolean open;
     private boolean hudEditor;
     private boolean menuKeyListening;
+    private boolean profileMenuOpen;
+    private final boolean[] categoryOpen = new boolean[Category.values().length];
+    private String listeningSettingId;
+    private String textEditingId;
+    private String textEditingBuffer = "";
     private int scrollModules;
     private int scrollSettings;
+
+    public ClickGuiState() {
+        for (int i = 0; i < categoryOpen.length; i++) categoryOpen[i] = true;
+    }
 
     public boolean isOpen() { return open; }
     public void setOpen(boolean open) {
         this.open = open;
         menuKeyListening = false;
+        profileMenuOpen = false;
+        listeningSettingId = null;
+        endTextEdit();
         if (!open) { hudEditor = false; scrollModules = 0; scrollSettings = 0; }
     }
     public void toggleOpen() { setOpen(!open); }
 
     public boolean isMenuKeyListening() { return menuKeyListening; }
     public void setMenuKeyListening(boolean on) { this.menuKeyListening = on; }
+
+    public boolean isProfileMenuOpen() { return profileMenuOpen; }
+    public void setProfileMenuOpen(boolean open) { this.profileMenuOpen = open; }
+
+    public boolean isCategoryOpen(Category category) {
+        if (category == null) return false;
+        int i = category.ordinal();
+        return categoryOpen[i];
+    }
+
+    public void setCategoryOpen(Category category, boolean open) {
+        if (category == null) return;
+        categoryOpen[category.ordinal()] = open;
+    }
+
+    public void toggleCategoryOpen(Category category) {
+        if (category == null) return;
+        categoryOpen[category.ordinal()] = !categoryOpen[category.ordinal()];
+    }
+
+    public String listeningSettingId() { return listeningSettingId; }
+    public void setListeningSettingId(String id) { this.listeningSettingId = id; }
+    public boolean isListeningSetting(Setting setting) {
+        return setting != null && listeningSettingId != null && listeningSettingId.equals(setting.id());
+    }
+
+    public boolean isEditingText() { return textEditingId != null; }
+    public String textEditingId() { return textEditingId; }
+    public String textEditingBuffer() { return textEditingBuffer; }
+    public boolean isEditingText(Setting setting) {
+        return setting != null && textEditingId != null && textEditingId.equals(setting.id());
+    }
+    public void beginTextEdit(Setting setting) {
+        if (setting == null) { endTextEdit(); return; }
+        textEditingId = setting.id();
+        textEditingBuffer = setting.asText() == null ? "" : setting.asText();
+    }
+    public void setTextEditingBuffer(String text) {
+        textEditingBuffer = text == null ? "" : text;
+    }
+    public void endTextEdit() {
+        textEditingId = null;
+        textEditingBuffer = "";
+    }
 
     public boolean isHudEditor() { return hudEditor; }
     public void setHudEditor(boolean on) { this.hudEditor = on; }

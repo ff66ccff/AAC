@@ -71,6 +71,29 @@ class ClickGuiStateTest {
     }
 
     @Test
+    void vapeStateTracksCategoriesProfilesAndTextEditing() {
+        ClickGuiState s = new ClickGuiState();
+        assertTrue(s.isCategoryOpen(Category.COMBAT));
+        s.toggleCategoryOpen(Category.COMBAT);
+        assertFalse(s.isCategoryOpen(Category.COMBAT));
+        s.setCategoryOpen(Category.COMBAT, true);
+        assertTrue(s.isCategoryOpen(Category.COMBAT));
+
+        s.setProfileMenuOpen(true);
+        s.setListeningSettingId("range");
+        Setting range = Setting.number("range", 3.0, 1.0, 6.0, 0.1);
+        assertTrue(s.isListeningSetting(range));
+        s.beginTextEdit(range);
+        assertTrue(s.isEditingText(range));
+        s.setTextEditingBuffer("abc");
+        assertEquals("abc", s.textEditingBuffer());
+        s.setOpen(false);
+        assertFalse(s.isProfileMenuOpen());
+        assertFalse(s.isEditingText());
+        assertFalse(s.isListeningSetting(range));
+    }
+
+    @Test
     void categorySelectionAndCyclingWrapsAndResetsSelection() {
         ClickGuiState s = new ClickGuiState();
         assertEquals(Category.COMBAT, s.selectedCategory());
