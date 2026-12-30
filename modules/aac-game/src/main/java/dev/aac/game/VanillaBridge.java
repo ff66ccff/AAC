@@ -30,6 +30,7 @@ import dev.aac.core.modules.FastBreakModule;
 import dev.aac.core.modules.FastPlaceModule;
 import dev.aac.core.modules.FreeCamModule;
 import dev.aac.core.modules.FreeLookModule;
+import dev.aac.core.modules.ReachModule;
 import dev.aac.core.modules.RearviewModule;
 import dev.aac.core.modules.hud.CapeModel;
 import dev.aac.core.modules.InventoryCleanerModule;
@@ -195,6 +196,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private boolean hitBlockBound;
     private Field fLeftClickCounter, fRightClickDelayTimer, fObjectMouseOver;
     private Method mClickMouse, mRightClickMouse, mAttackEntity;
+    // Reach getMouseOver override helpers.
+    private boolean rayBound;
+    private Field fRayWidth, fRayHeight, fRayTypeOfHit, fRayBlockPos, fPointedEntity;
+    private Constructor<?> ctVec3, ctEntityHit;
+    private Method mCanBeCollidedWith;
 
     // Crosshair target (objectMouseOver -> MovingObjectPosition.entityHit).
     private Field fEntityHit;
@@ -3336,6 +3342,129 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
 
     private WorldGl worldGl;
     private final AtomicBoolean worldGlFailed = new AtomicBoolean();
+
+    @Override
+    public void onMouseOver(Object renderer) {
+        try {
+            ReachModule reach = enabled(RootState.get().modules().get("reach"), ReachModule.class);
+            if (reach == null || !inWorld() || !gameplayActive()) return;
+            double d = reach.rayReach(this);
+            if (!(d > 0.0)) return;
+            bindRay();
+            if (!reach.reachesThroughWalls() && isBlockHit()) return;
+            Object p = player();
+            if (p == null) return;
+            ensurePlayer(p);
+            double ex = eyeX(), ey = eyeY(), ez = eyeZ();
+            float yaw = cameraYaw(), pitch = cameraPitch();
+            float f = (float) Math.cos(-yaw * 0.017453292F - (float) Math.PI);
+            float f1 = (float) Math.sin(-yaw * 0.017453292F - (float) Math.PI);
+            float f2 = -(float) Math.cos(-pitch * 0.017453292F);
+            float f3 = (float) Math.sin(-pitch * 0.017453292F);
+            Object w = world();
+            if (w == null) return;
+            if (fLoadedEntities == null) {
+                String field = names.fieldName(WORLD, "loadedEntityList");
+                fLoadedEntities = field == null ? null : findField(w.getClass(), field);
+            }
+            Object raw = fLoadedEntities == null ? null : fLoadedEntities.get(w);
+            if (!(raw instanceof Iterable)) return;
+            Class<?> living = runtimeClass(LIVING);
+            Class<?> itemFrame = runtimeClass("net/minecraft/entity/item/EntityItemFrame");
+            final Class<?> livingCls = living;
+            final Class<?> frameCls = itemFrame;
+            final Method collide = mCanBeCollidedWith;
+            java.util.function.Predicate<Object> filter = new java.util.function.Predicate<Object>() {
+                @Override
+                public boolean test(Object e) {
+                    if (e == null) return false;
+                    boolean allowed = livingCls != null && livingCls.isInstance(e)
+                            || frameCls != null && frameCls.isInstance(e);
+                    if (!allowed) return false;
+                    if (collide != null) {
+                        try {
+                            return Boolean.TRUE.equals(collide.invoke(e));
+                        } catch (Throwable ignored) {
+                            return true;
+                        }
+                    }
+                    return true;
+                }
+            };
+            ReachTrace.Hit hit = ReachTrace.trace((Iterable<?>) raw, p, null,
+                    fPosX, fPosY, fPosZ, fRayWidth, fRayHeight,
+                    ex, ey, ez, f1 * f2, f3, f * f2, d, 0.6, 0.1, filter);
+            if (hit == null) return;
+            if (!applyEntityHit(hit)) return;
+        } catch (Throwable t) {
+            AacLog.warn("reach mouse-over skipped: " + t);
+        }
+    }
+
+    private void bindRay() {
+        if (rayBound) return;
+        rayBound = true;
+        try {
+            mCanBeCollidedWith = mappedMethod(ENTITY, "canBeCollidedWith", "()Z");
+            fRayWidth = mappedField(ENTITY, "width");
+            fRayHeight = mappedField(ENTITY, "height");
+            fPointedEntity = mcField("pointedEntity");
+            fRayTypeOfHit = mappedField(HIT, "typeOfHit");
+            fRayBlockPos = mappedField(HIT, "blockPos");
+            Class<?> vec = runtimeClass("net/minecraft/util/Vec3");
+            Class<?> mop = runtimeClass(HIT);
+            if (vec != null) {
+                for (Constructor<?> c : vec.getDeclaredConstructors()) {
+                    Class<?>[] ps = c.getParameterTypes();
+                    if (ps.length == 3 && ps[0] == double.class && ps[1] == double.class
+                            && ps[2] == double.class) {
+                        c.setAccessible(true);
+                        ctVec3 = c;
+                        break;
+                    }
+                }
+            }
+            Class<?> entityCls = runtimeClass(ENTITY);
+            if (mop != null && vec != null && entityCls != null) {
+                for (Constructor<?> c : mop.getDeclaredConstructors()) {
+                    Class<?>[] ps = c.getParameterTypes();
+                    if (ps.length == 2 && ps[1] == vec && ps[0].isAssignableFrom(entityCls)) {
+                        c.setAccessible(true);
+                        ctEntityHit = c;
+                        break;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private boolean isBlockHit() {
+        if (fObjectMouseOver == null) return false;
+        try {
+            Object cur = fObjectMouseOver.get(minecraft);
+            if (cur == null) return false;
+            if (fRayBlockPos != null && fRayBlockPos.get(cur) != null) return true;
+            if (fRayTypeOfHit == null) return false;
+            Object kind = fRayTypeOfHit.get(cur);
+            return kind instanceof Enum && "BLOCK".equals(((Enum<?>) kind).name());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private boolean applyEntityHit(ReachTrace.Hit hit) {
+        if (fObjectMouseOver == null || ctVec3 == null || ctEntityHit == null) return false;
+        try {
+            Object vec = ctVec3.newInstance(hit.hitX, hit.hitY, hit.hitZ);
+            Object mop = ctEntityHit.newInstance(hit.entity, vec);
+            fObjectMouseOver.set(minecraft, mop);
+            if (fPointedEntity != null) fPointedEntity.set(minecraft, hit.entity);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
 
     @Override
     public void onWorldRender(Object renderer) {

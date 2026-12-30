@@ -128,6 +128,10 @@ class AgentCoreTest {
         assertTrue(t.stream().anyMatch(x -> Hooks.PACKET_RECEIVE.equals(x.hook)));
         assertTrue(t.stream().anyMatch(x -> Hooks.CHAT_RECEIVE.equals(x.hook)));
         assertTrue(t.stream().anyMatch(x -> Hooks.RENDER_BLOCK.equals(x.hook)));
+        assertTrue(t.stream().anyMatch(x -> Hooks.MOUSE_OVER_RETURN.equals(x.hook)
+                && "IlIIllIIIIlIlIllIlIIlIlll".equals(x.method)));
+        assertTrue(t.stream().anyMatch(x -> Hooks.MOUSE_OVER_RETURN.equals(x.hook)
+                && "IllllIllIIIlIlIIllllIIllI".equals(x.method)));
         assertTrue(t.stream().anyMatch(x -> Hooks.RENDER_BLOCK_CANCEL.equals(x.hook)));
         assertTrue(t.stream().anyMatch(x -> Hooks.RENDER_ENTITY.equals(x.hook)));
         assertTrue(t.stream().anyMatch(x -> Hooks.RENDER_ENTITY_RETURN.equals(x.hook)));
@@ -160,13 +164,20 @@ class AgentCoreTest {
     @Test
     void vanillaPlanUsesObfNamesAndForgeUsesSrg() {
         List<HookPlan.Target> obf = HookPlan.vanilla1889(dev.aac.api.Namespace.OBF);
-        assertEquals(2, obf.size());
+        assertEquals(3, obf.size());
         HookPlan.Target obfTick = null;
         HookPlan.Target obfFocus = null;
+        HookPlan.Target obfMouse = null;
         for (HookPlan.Target t : obf) {
             if (Hooks.CLIENT_TICK.equals(t.hook)) obfTick = t;
             if (Hooks.FOCUS_CANCEL.equals(t.hook)) obfFocus = t;
+            if (Hooks.MOUSE_OVER_RETURN.equals(t.hook)) obfMouse = t;
         }
+        assertNotNull(obfMouse);
+        assertEquals("bfk", obfMouse.owner);
+        assertEquals("a", obfMouse.method);
+        assertEquals("(F)V", obfMouse.descriptor);
+        assertEquals(HookSpec.Point.BEFORE_RETURN, obfMouse.point);
         assertNotNull(obfTick);
         assertEquals("ave", obfTick.owner);
         assertEquals("s", obfTick.method);
@@ -180,10 +191,16 @@ class AgentCoreTest {
         // Forge 1.8.9 deobfuscates class names (net.minecraft.client.Minecraft) but renames members to SRG.
         HookPlan.Target srgTick = null;
         HookPlan.Target srgFocus = null;
+        HookPlan.Target srgMouse = null;
         for (HookPlan.Target t : srg) {
             if (Hooks.CLIENT_TICK.equals(t.hook)) srgTick = t;
             if (Hooks.FOCUS_CANCEL.equals(t.hook)) srgFocus = t;
+            if (Hooks.MOUSE_OVER_RETURN.equals(t.hook)) srgMouse = t;
         }
+        assertNotNull(srgMouse);
+        assertEquals("net/minecraft/client/renderer/EntityRenderer", srgMouse.owner);
+        assertEquals("func_78473_a", srgMouse.method);
+        assertEquals("(F)V", srgMouse.descriptor);
         assertNotNull(srgTick);
         assertEquals("net/minecraft/client/Minecraft", srgTick.owner);
         assertEquals("func_71407_l", srgTick.method);
@@ -195,6 +212,7 @@ class AgentCoreTest {
         HookPlan.Target lunarTick = null;
         HookPlan.Target lunarFocusTarget = null;
         boolean lunarFocus = false;
+        boolean lunarMouse = false;
         for (HookPlan.Target t : lunar) {
             if (Hooks.CLIENT_TICK.equals(t.hook)) lunarTick = t;
             if (Hooks.FOCUS_CANCEL.equals(t.hook)) {
@@ -203,8 +221,15 @@ class AgentCoreTest {
                 assertEquals("net/minecraft/client/Minecraft", t.owner);
                 assertEquals("setIngameFocus", t.method);
             }
+            if (Hooks.MOUSE_OVER_RETURN.equals(t.hook)) {
+                lunarMouse = true;
+                assertEquals("net/minecraft/client/renderer/EntityRenderer", t.owner);
+                assertEquals("getMouseOver", t.method);
+                assertEquals("(F)V", t.descriptor);
+            }
         }
         assertTrue(lunarFocus);
+        assertTrue(lunarMouse);
         assertNotNull(lunarTick);
         assertEquals("net/minecraft/client/Minecraft", lunarTick.owner);
         assertEquals("runTick", lunarTick.method);

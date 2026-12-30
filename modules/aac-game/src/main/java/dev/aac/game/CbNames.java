@@ -172,6 +172,7 @@ final class CbNames {
     final String fieldMotionZ;
     final String fieldFallDistance;
     final String fieldHeight;
+    final String fieldWidth;
     final String methodIsInvisible;
     final String methodAttackEntity;
     final String methodGetWorldTime;
@@ -399,6 +400,7 @@ final class CbNames {
         this.fieldPrevRotationYaw = v[183];
         this.fieldPrevRotationPitch = v[184];
         this.fieldMouseSensitivity = v[185];
+        this.fieldWidth = v[186];
     }
 
     static CbNames forMinecraftClass(String className) {
@@ -613,6 +615,7 @@ final class CbNames {
             "IlIlIllIIllIIlIllIIlIllII", // fieldPrevRotationYaw
             "IlllIIIIllIIIIIlIllllIIII", // fieldPrevRotationPitch
             "IllIllllIIlllIlIIIlllIlII", // fieldMouseSensitivity
+            "IlIlIIIIlIIIIIllllIlIIIII", // fieldWidth
     });
 
     /** CheatBreaker 1.8.9 build 2026.12.3. */
@@ -803,5 +806,6 @@ final class CbNames {
             "IllllIllIIlIIlIIlllIIIIIl", // fieldPrevRotationYaw
             "IlIllIIIlIlllIIlllIlIllIl", // fieldPrevRotationPitch
             "IlIlllIIlIlIlllIIIIllllII", // fieldMouseSensitivity
+            "IllIIlIllllIIIIllllIIIlII", // fieldWidth
     });
 }

@@ -1,5 +1,6 @@
 package dev.aac.core.modules;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -40,6 +41,47 @@ class ReachModuleTest {
         for (int i = 0; i < 100; i++) {
             double reach = module.effectiveReach();
             assertTrue(reach >= 3.1 && reach <= 3.6);
+        }
+    }
+
+    @Test
+    void rayReachHonorsConditionsAndSamplesLegitRange() {
+        ReachModule module = new ReachModule();
+        FakeGame game = new FakeGame();
+        module.setting("mode").setMode("STATIC");
+        module.setting("range").setNumber(3.4);
+        assertEquals(-1.0, module.rayReach(game), 1e-9);
+        module.setEnabled(true);
+        assertEquals(3.4, module.rayReach(game), 1e-9);
+
+        module.setting("sprint_only").setBool(true);
+        game.sprinting = false;
+        assertEquals(-1.0, module.rayReach(game), 1e-9);
+        game.sprinting = true;
+        assertEquals(3.4, module.rayReach(game), 1e-9);
+        module.setting("sprint_only").setBool(false);
+
+        module.setting("moving_only").setBool(true);
+        game.sprinting = false;
+        game.forwardKey = false;
+        assertEquals(-1.0, module.rayReach(game), 1e-9);
+        game.forwardKey = true;
+        assertEquals(3.4, module.rayReach(game), 1e-9);
+        module.setting("moving_only").setBool(false);
+
+        module.setting("weapon_only").setBool(true);
+        game.holdingWeapon = false;
+        assertEquals(-1.0, module.rayReach(game), 1e-9);
+        game.holdingWeapon = true;
+        assertEquals(3.4, module.rayReach(game), 1e-9);
+
+        module.setting("mode").setMode("LEGIT");
+        module.setting("min").setNumber(3.1);
+        module.setting("max").setNumber(3.5);
+        module.setRngForTests(new Rng(77L));
+        for (int i = 0; i < 40; i++) {
+            double d = module.rayReach(game);
+            assertTrue(d >= 3.1 && d <= 3.5);
         }
     }
 

@@ -10,7 +10,7 @@ AAC 已有较完整的人性化基础设施（`AimNoise`、`ClickTiming`、`Rota
 | 优先级 | 项目 | RavenXD 做法 | AAC 现状 | 结论 |
 | --- | --- | --- | --- | --- |
 | P0 | 鼠标灵敏度 / GCD 对齐 | `RotationUtils.fixSensitivity` 把每次 yaw/pitch 增量量化到 `mouseSensitivity` 对应的最小步长，并可加 jitter | 已接入 `RotationUtil.fixYaw/fixPitch`；`GameApi.mouseSensitivity()` 由 Vanilla/CB 桥读取 GameSettings；用于 AimAssist 与 SilentAura 可见旋转 | 已对齐基础量化；仍缺 RavenXD 的随机 jitter 步进 |
-| P0 | Reach | `ReachModule` 重写 `getMouseOver`/`rayTrace(min,max)`，按 `weaponOnly`/`movingOnly`/`sprintOnly`/`hitThroughBlocks` 扩展准星并随机采样距离 | `ReachModule.canReach` 只在 `leftClick` 中限制自动点击距离；不扩展原版 `objectMouseOver` 射线，手动攻击完全不受益 | 功能未真正实现，且只“限近”不扩展 |
+| P0 | Reach | `ReachModule` 重写 `getMouseOver`/`rayTrace(min,max)`，按 `weaponOnly`/`movingOnly`/`sprintOnly`/`hitThroughBlocks` 扩展准星并随机采样距离 | 已补 Vanilla/Forge/Lunar/CB `getMouseOver` BEFORE_RETURN 钩子、`ReachTrace` 实体射线与 `objectMouseOver`/`pointedEntity` 覆写；`rayReach` 接入 min/max、概率、移动/冲刺/仅武器门控，保留 `canReach` 自动点击门控 | 已对齐核心射线扩展；仍缺 `getCollisionBorderSize` 动态值与物品展示框等非 Living 目标细节 |
 | P0 | KillAura / SilentAura | RavenXD KillAura 1482 行：静默旋转、瞄准点选择、命中概率/延迟、自动格挡、目标过滤、发包顺序、随机化 | AAC `SilentAuraModule` 仅 range/fov/delay/chance/rotation/swing/aimInvisible/throughWalls；无 sensitivity 量化、无多模式、无自动格挡/目标过滤整合 | 差距大，隐蔽性不足 |
 | P1 | AutoClicker 长周期节奏 | RavenXD 增加 0.7-2.2s 慢速阶段（80% 概率、1.1-1.25x 慢化）与 50-90ms 额外延迟（75% 概率），并随机 min/max CPS | 已加入 HUMAN+burst 模式的 0.7-2.2s 慢速相位与 50-90ms 额外延迟段；保留 LINEAR 模式的确定性 | 已对齐长周期波形 |
 | P1 | Velocity | RavenXD 17 种模式（Normal/Standard/Jump/AAC5/AACZero/Buffer/Cancel/Reverse/Intave/Matrix/...），支持包级取消、buffer、jump、reverse、boost | 已补 CANCEL/REVERSE/JUMP 模式与 Vanilla `only_while_targeting` 门控；仍缺包级 Buffer/AACZero/Intave/Matrix 等 | 部分对齐 |

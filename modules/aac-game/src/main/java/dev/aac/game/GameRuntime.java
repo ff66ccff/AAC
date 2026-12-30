@@ -90,6 +90,8 @@ public final class GameRuntime implements java.util.function.BiConsumer<String, 
             onGuiRender(arg);
         } else if ("worldRender".equals(name)) {
             CoreBridge.worldRender(arg);
+        } else if ("mouseOverReturn".equals(name)) {
+            CoreBridge.mouseOver(arg);
         }
     }
 

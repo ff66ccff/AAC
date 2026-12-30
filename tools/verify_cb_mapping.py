@@ -80,6 +80,7 @@ ROLE_FIELD = {
     "posX": "fieldPosX",
     "posY": "fieldPosY",
     "posZ": "fieldPosZ",
+    "width": "fieldWidth",
     "rotationYaw": "fieldYaw",
     "rotationPitch": "fieldPitch",
     "onGround": "fieldOnGround",

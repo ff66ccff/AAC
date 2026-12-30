@@ -178,6 +178,7 @@ motionY	field	IllIllIIllllIllIIlIllllIl	IlIlIIIIlllIlIIIlIIllIlll	D	IlIIIlIllIll
 motionZ	field	IllIllIIllllIllIIlIllllIl	IlIlIIIIIllllIlllIlIlllII	D	IlIIIlIllIlllllIlIllIIlIl	IlIIIIIlllIllIIllllIlIIIl	D	confirmed	Entity.motionZ (moveEntity web/reset writes)
 fallDistance	field	IllIllIIllllIllIIlIllllIl	IllIIIlIlIIIlIlIllIIllllI	F	IlIIIlIllIlllllIlIllIIlIl	IlIllIlIlIlIlIlIllIllllII	F	confirmed	Entity.fallDistance (moveEntity landing/walk step)
 height	field	IllIllIIllllIllIIlIllllIl	IlIIIlllIIlllIllllIIllIlI	F	IlIIIlIllIlllllIlIllIIlIl	IllIllIIlIlIIlllIIllIllll	F	confirmed	Entity.height (constructor 1.8F)
+width	field	IllIllIIllllIllIIlIllllIl	IlIlIIIIlIIIIIllllIlIIIII	F	IlIIIlIllIlllllIlIllIIlIl	IllIIlIllllIIIIllllIIIlII	F	confirmed	Entity.width (constructor 0.6F)
 isInvisible	method	IllIllIIllllIllIIlIllllIl	IlIIlIIllIllIlIIlIlIlIlIl	()Z	IlIIIlIllIlllllIlIllIIlIl	IlIlllIIlllllIIlIllIlIlll	()Z	confirmed	Entity.isInvisible reads flag 5
 attackEntity	method	IllIIIlIIlIlIIIIIlIIIIllI	IlIIIlIllIlIlIlIlIIIIIIll	(LIlIIlllIIIIlIllllIIlIIllI;LIllIllIIllllIllIIlIllllIl;)V	IlIlllIIllllIIllIlllIIIll	IlIIIllllIIlIlIllIllllIII	(LIlIIlllIIlIllIIIIlIllIIII;LIlIIIlIllIlllllIlIllIIlIl;)V	confirmed	PlayerControllerMP.attackEntity(EntityPlayer,Entity) 56-byte
 getWorldTime	method	IlIlIIIIIlIllIIlllIIIIlll	IlIIIllIIIllIlllIlIIIIIlI	()J	IlIlllllllIIIIIIlIIllIlll	IllIllIIIIlIIIlllIlIIIIIl	()J	confirmed	World.getWorldTime -> WorldInfo time getter
@@ -211,3 +212,4 @@ prevPosZ	field	IllIllIIllllIllIIlIllllIl	IlllIIIIIIlIIllIlllIIIIlI	D	IlIIIlIllIl
 prevRotationYaw	field	IllIllIIllllIllIIlIllllIl	IlIlIllIIllIIlIllIIlIllII	F	IlIIIlIllIlllllIlIllIIlIl	IllllIllIIlIIlIIlllIIIIIl	F	confirmed	Entity prevRotationYaw
 prevRotationPitch	field	IllIllIIllllIllIIlIllllIl	IlllIIIIllIIIIIlIllllIIII	F	IlIIIlIllIlllllIlIllIIlIl	IlIllIIIlIlllIIlllIlIllIl	F	confirmed	Entity prevRotationPitch
 mouseSensitivity	field	IllIlIlIlIllIlllIIIlIlIll	IllIllllIIlllIlIIIlllIlII	F	IlIlIIllIlIlIlIlIlIIIIIIl	IlIlllIIlIlIlllIIIIllllII	F	confirmed	GameSettings mouseSensitivity float (default 0.5)
+getMouseOver	method	IllllIIIIlIIIlIlIlIlllIIl	IlIIllIIIIlIlIllIlIIlIlll	(F)V	IlllIlllllIlIIlllIIllIIll	IllllIllIIIlIlIIllllIIllI	(F)V	confirmed	EntityRenderer getMouseOver(float) writes Minecraft.objectMouseOver

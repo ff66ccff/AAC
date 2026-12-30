@@ -78,6 +78,26 @@ public final class ReachModule extends AacModule {
         return distance <= effectiveReach();
     }
 
+    /** Returns the reach distance for this getMouseOver override, or a negative value to skip. */
+    public double rayReach(GameApi game) {
+        if (!isEnabled() || game == null || !game.inWorld()) {
+            return -1.0;
+        }
+        if (sprintOnly.asBool() && !game.isSprinting()) {
+            return -1.0;
+        }
+        if (movingOnly.asBool() && !game.forwardKeyDown() && !game.isSprinting()) {
+            return -1.0;
+        }
+        if (weaponOnly.asBool() && !game.holdingWeapon()) {
+            return -1.0;
+        }
+        if (!rng.chance(chance.asNumber() / 100.0)) {
+            return -1.0;
+        }
+        return effectiveReach();
+    }
+
     /** Returns true when reach checks should ignore line-of-sight blockers. */
     public boolean reachesThroughWalls() {
         return throughWalls.asBool();

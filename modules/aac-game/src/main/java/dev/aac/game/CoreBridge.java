@@ -22,6 +22,8 @@ public final class CoreBridge {
         default void onRenderEntityReturn(Object entity) {}
         /** Called from EntityRenderer#renderWorldPass inside the 3D world pass. */
         default void onWorldRender(Object renderer) {}
+        /** Called before EntityRenderer#getMouseOver(float) returns, allowing reach extension. */
+        default void onMouseOver(Object renderer) {}
         default void onPacketSend(Object packet) {}
         default boolean cancelPacketSend(Object packet) { return false; }
         default void onPacketReceive(Object packet) {}
@@ -282,6 +284,11 @@ public final class CoreBridge {
     /** Forwards the world render pass hook to the adapter. */
     public static void worldRender(Object renderer) {
         notifyAdapter(renderer, Adapter::onWorldRender);
+    }
+
+    /** Forwards the getMouseOver return hook to the adapter. */
+    public static void mouseOver(Object renderer) {
+        notifyAdapter(renderer, Adapter::onMouseOver);
     }
 
     public static void renderEntity(Object entity) {

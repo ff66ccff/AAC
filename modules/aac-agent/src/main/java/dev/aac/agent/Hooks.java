@@ -30,6 +30,7 @@ public final class Hooks {
     public static final String RENDER_ENTITY = "renderEntity";
     public static final String RENDER_ENTITY_RETURN = "renderEntityReturn";
     public static final String WORLD_RENDER = "worldRender";
+    public static final String MOUSE_OVER_RETURN = "mouseOverReturn";
     public static final String PACKET_SEND = "packetSend";
     public static final String PACKET_CANCEL = "packetCancel";
     public static final String PACKET_RECEIVE = "packetReceive";
@@ -104,6 +105,11 @@ public final class Hooks {
 
     public static void packetSend(Object packet) {
         dispatch(PACKET_SEND, packet);
+    }
+
+    /** Called before EntityRenderer#getMouseOver(float) returns with the renderer instance. */
+    public static void mouseOverReturn(Object renderer) {
+        dispatch(MOUSE_OVER_RETURN, renderer);
     }
 
     /** True skips the body of the single-argument sendPacket method. */

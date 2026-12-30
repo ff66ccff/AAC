@@ -5,6 +5,13 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 吸收 RavenXD Reach 真实射线扩展
+
+- **核心**：`ReachModule.rayReach` 复用 min/max/概率与 sprint/moving/weapon 门控采样扩展距离；保留 `canReach` 作为自动点击附加门控。
+- **桥接**：Vanilla/Forge/Lunar/CB 均新增 `EntityRenderer#getMouseOver(float)` BEFORE_RETURN 钩子；新增 `ReachTrace` 射线-AABB 相交并覆写 `objectMouseOver` / CB `objectHitResult`（Vanilla 同时更新 `pointedEntity`），非 `through_walls` 时遇到方块命中不覆盖。
+- **映射**：CB 映射新增 `getMouseOver` 与 `Entity.width` 行，并同步 `CbNames.fieldWidth`；`verify_cb_mapping.py` 增加 `width` 角色校验。
+- **测试**：新增 `ReachTraceTest` 与 `ReachModuleTest.rayReachHonorsConditionsAndSamplesLegitRange`，扩展 `AgentCoreTest` 覆盖 Vanilla/Forge/Lunar/CB 钩子目标。
+
 ## 2026-12-30 吸收 RavenXD Velocity CANCEL/REVERSE/JUMP 模式
 
 - **模式**：`VelocityModule` 新增 `CANCEL`（清零击退）、`REVERSE`（反转水平击退）、`JUMP`（调用跳跃并清零垂直击退）模式，保留 `LEGIT`/`STATIC` 与既有竖直/水平缩放逻辑。

@@ -85,12 +85,22 @@ public final class HookPlan {
             if (method != null) out.add(new Target("net/minecraft/client/Minecraft", method, "()V", HookSpec.Point.ENTRY, Hooks.CLIENT_TICK));
             Target focus = noArgTarget(namespace, "net/minecraft/client/Minecraft", "setIngameFocus", Hooks.FOCUS_CANCEL, t);
             if (focus != null) out.add(focus);
+            String renderer = "net/minecraft/client/renderer/EntityRenderer";
+            String getMouseOver = t.methodName(renderer, "getMouseOver", "(F)V");
+            if (getMouseOver != null) {
+                out.add(new Target(renderer, getMouseOver, "(F)V", HookSpec.Point.BEFORE_RETURN, Hooks.MOUSE_OVER_RETURN));
+            }
             return out;
         }
         List<Target> out = new ArrayList<>(fromMapping("net/minecraft/client/Minecraft", "runTick", "()V",
                 HookSpec.Point.ENTRY, Hooks.CLIENT_TICK, t));
         Target focus = noArgTarget(namespace, "net/minecraft/client/Minecraft", "setIngameFocus", Hooks.FOCUS_CANCEL, t);
         if (focus != null) out.add(focus);
+        String renderer = t.className("net/minecraft/client/renderer/EntityRenderer");
+        String getMouseOver = t.methodName("net/minecraft/client/renderer/EntityRenderer", "getMouseOver", "(F)V");
+        if (renderer != null && getMouseOver != null) {
+            out.add(new Target(renderer, getMouseOver, "(F)V", HookSpec.Point.BEFORE_RETURN, Hooks.MOUSE_OVER_RETURN));
+        }
         return out;
     }
 
@@ -114,6 +124,8 @@ public final class HookPlan {
         out.add(new Target("net/minecraft/client/Minecraft", "runTick", "()V", HookSpec.Point.ENTRY, Hooks.CLIENT_TICK));
         out.add(new Target("net/minecraft/client/Minecraft", "setIngameFocus", "()V",
                 HookSpec.Point.ENTRY, Hooks.FOCUS_CANCEL));
+        out.add(new Target("net/minecraft/client/renderer/EntityRenderer", "getMouseOver", "(F)V",
+                HookSpec.Point.BEFORE_RETURN, Hooks.MOUSE_OVER_RETURN));
         MappingTable srg = Mappings.forSrg("1.8.9");
         String gui = srg.className("net/minecraft/client/gui/GuiScreen");
         String input = srg.methodName("net/minecraft/client/gui/GuiScreen", "handleInput", "()V");
@@ -326,6 +338,11 @@ public final class HookPlan {
                 HookSpec.Point.ENTRY, Hooks.FOCUS_CANCEL));
         out.add(new Target(CB_MC_CLASS_2026_12_3, CB_MC_SET_INGAME_FOCUS_2026_12_3, "()V",
                 HookSpec.Point.ENTRY, Hooks.FOCUS_CANCEL));
+        // Reach: override the crosshair after EntityRenderer#getMouseOver(float) for both builds.
+        out.add(new Target("IllllIIIIlIIIlIlIlIlllIIl", "IlIIllIIIIlIlIllIlIIlIlll", "(F)V",
+                HookSpec.Point.BEFORE_RETURN, Hooks.MOUSE_OVER_RETURN));
+        out.add(new Target("IlllIlllllIlIIlllIIllIIll", "IllllIllIIIlIlIIllllIIllI", "(F)V",
+                HookSpec.Point.BEFORE_RETURN, Hooks.MOUSE_OVER_RETURN));
         // Network send/receive entries for both builds. The decision hooks share the entry method
         // with the notification hooks and are converted by AacAgent.add().
         addCbNetwork(out, CB_NETWORK_CLASS, CB_NETWORK_SEND, CB_NETWORK_SEND_DESC,
