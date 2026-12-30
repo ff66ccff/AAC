@@ -22,7 +22,9 @@ public final class ClickGuiState {
     private boolean hudEditor;
     private boolean menuKeyListening;
     private boolean profileMenuOpen;
+    private int scrollProfiles;
     private final boolean[] categoryOpen = new boolean[Category.values().length];
+    private final int[] columnOffsets = new int[Category.values().length];
     private String listeningSettingId;
     private String textEditingId;
     private String textEditingBuffer = "";
@@ -37,10 +39,14 @@ public final class ClickGuiState {
     public void setOpen(boolean open) {
         this.open = open;
         menuKeyListening = false;
-        profileMenuOpen = false;
+        setProfileMenuOpen(false);
         listeningSettingId = null;
         endTextEdit();
-        if (!open) { hudEditor = false; scrollModules = 0; scrollSettings = 0; }
+        if (!open) {
+            hudEditor = false;
+            scrollModules = scrollSettings = 0;
+            java.util.Arrays.fill(columnOffsets, 0);
+        }
     }
     public void toggleOpen() { setOpen(!open); }
 
@@ -48,7 +54,21 @@ public final class ClickGuiState {
     public void setMenuKeyListening(boolean on) { this.menuKeyListening = on; }
 
     public boolean isProfileMenuOpen() { return profileMenuOpen; }
-    public void setProfileMenuOpen(boolean open) { this.profileMenuOpen = open; }
+    public void setProfileMenuOpen(boolean open) {
+        profileMenuOpen = open;
+        if (!open) scrollProfiles = 0;
+    }
+
+    public int scrollProfiles() { return scrollProfiles; }
+    public void scrollProfilesBy(int delta, int max) {
+        scrollProfiles = clamp((long) scrollProfiles + delta, 0, Math.max(0, max));
+    }
+
+    public int scrollColumn(Category category) { return columnOffsets[category.ordinal()]; }
+    public void scrollColumnBy(Category category, int delta, int max) {
+        int i = category.ordinal();
+        columnOffsets[i] = clamp((long) columnOffsets[i] + delta, 0, Math.max(0, max));
+    }
 
     public boolean isCategoryOpen(Category category) {
         if (category == null) return false;
@@ -119,6 +139,7 @@ public final class ClickGuiState {
     public void setSearch(String q) {
         search = q == null ? "" : q;
         scrollModules = 0;
+        java.util.Arrays.fill(columnOffsets, 0);
     }
 
     public String selectedModuleId() { return selectedModuleId; }

@@ -8,4 +8,6 @@ Isolated path for the in-game overlay menu (ClickGUI) rendering code.
 
 Keep `ClickGuiView.Host`, the public `HIT_*` constants, and the `render(...)` signature stable. `HIT_*` 0..10 retain their original values; newer kinds are `HIT_MENUKEY=11`, `HIT_EXPAND=12`, `HIT_SETTING_KEY=13`, `HIT_PROFILE_NEW=14`, `HIT_COLOR=15`, `HIT_TEXT=16`.
 
-Input integration: `OverlayRenderer` handles sidebar category toggles, module/expand clicks, profile switch/new, `MENU` key capture, search typing, setting text editing, setting key capture, color cycling and slider dragging. While the ClickGUI is open, CB/Vanilla focus and cursor state are suppressed so mouse movement does not rotate the camera.
+`OverlayRenderer` rebuilds the hit list each frame. `HIT_PANEL=17` marks a panel background and carries an `IntConsumer` for scrolling by rows. The topmost panel under the cursor owns the wheel. The profile dropdown shows up to 15 names and keeps New Profile visible. An outside click dismisses the dropdown without activating the underlying control.
+
+On CB, the overlay consumes queued mouse and keyboard events at tick entry and before drawing while open. Drawing and hit testing share the half-resolution projection and canvas transform. Enter or Escape commits a text edit. Escape cancels key capture or dismisses a dropdown before closing the menu. Right-click restores a setting's default. When a real screen such as chat or inventory opens, the overlay yields without grabbing the cursor.

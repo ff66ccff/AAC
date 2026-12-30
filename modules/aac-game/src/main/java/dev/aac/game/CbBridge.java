@@ -127,7 +127,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private Field fOnGround, fHurtTime, fHealthData;
     private Method mIsSprinting, mSetSprinting, mHealthGetter, mJump, mSwing, mUsingItem;
     private Constructor<?> boundingBox;
-    private Method mBlockCollisions, mPhysicalKey;
+    private Method mBlockCollisions, mPhysicalKey, mUnPressAllKeys;
     private Field fInventory, fCurrentItem, fMainInventory, fStackSize, fItem, fDamage;
     private Field fArmor, fTag, fCursor, fController, fOpenContainer, fPlayerContainer, fWindowId;
     private Method mDisplayName, mMaxDamage, mMaxStackSize, mDamage, mDamageable, mWindowClick;
@@ -278,6 +278,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             fPressed = field(kb, n.fieldPressed);
             mKeyCode = methodWith(kb, n.methodKeyCode, null);
             mPhysicalKey = methodWith(classFor(n.settingsClass), n.methodPhysicalKey, kb);
+            mUnPressAllKeys = method(kb, n.methodUnPressAllKeys);
         }
         Class<?> player = classFor(n.livingBaseClass);
         if (player != null) {
@@ -617,6 +618,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         synchronized (renderedEntities) {
             renderedEntities.clear();
         }
+        // runTick processes queued input even without focus. Let the menu consume it first.
+        if (overlay != null) overlay.pollCbInput();
         if (OverlayRenderer.menuOpen) {
             if (fInGameHasFocus != null) {
                 try {
@@ -624,8 +627,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 } catch (Throwable ignored) {
                 }
             }
-            releaseSneak();
-            releaseUse();
+            releaseMenuKeys();
             return;
         }
         if (Boolean.getBoolean("aac.cbprobe") && !probedInTick && player() != null) {
@@ -1498,6 +1500,19 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         } catch (Throwable t) {
             warnOnce("safe_walk collision query", t);
             return true; // Unknown terrain is not evidence of an edge.
+        }
+    }
+
+    void releaseMenuKeys() {
+        releaseSneak();
+        releaseUse();
+        // These releases can restore physical keys. Clear both held and queued presses last.
+        if (mUnPressAllKeys != null) {
+            try {
+                mUnPressAllKeys.invoke(null);
+            } catch (ReflectiveOperationException e) {
+                warnOnce("menu key release", e);
+            }
         }
     }
 

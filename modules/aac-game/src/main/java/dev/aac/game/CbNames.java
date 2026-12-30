@@ -179,6 +179,8 @@ final class CbNames {
     final String methodSetRainStrength;
     final String methodSetThunderStrength;
     final String entityFireballClass;
+    final String methodUnPressAllKeys;
+    final String mainMenuClass;
 
     // Chat display support (mapping rows IChatComponent, ChatComponentText and addChatMessage).
     static final String CHAT_COMPONENT_2026_11_0 = "IllIlIlIlllIIllllllIlllII";
@@ -351,6 +353,8 @@ final class CbNames {
         this.methodSetRainStrength = v[159];
         this.methodSetThunderStrength = v[160];
         this.entityFireballClass = v[161];
+        this.methodUnPressAllKeys = v[162];
+        this.mainMenuClass = v[163];
     }
 
     static CbNames forMinecraftClass(String className) {
@@ -541,6 +545,8 @@ final class CbNames {
             "IllIIlIlIlllIllIlIlllIlll", // methodSetRainStrength
             "IlIIllIIIIlIlIllIlIIlIlll", // methodSetThunderStrength
             "IllllIIIlIlllllllllIIlIlI", // entityFireballClass
+            "IlllIlIlIllIIIlIIllllIIll", // methodUnPressAllKeys
+            "IlIIIIIlIllIIllllIlIlllll", // mainMenuClass
     });
 
     /** CheatBreaker 1.8.9 build 2026.12.3. */
@@ -707,5 +713,7 @@ final class CbNames {
             "IlIllIllIlIIlIIIIIlIllIll", // methodSetRainStrength
             "IlIIIIIIIlIIIlIlIIIlIIllI", // methodSetThunderStrength
             "IllIIIIlllllllllllIIllIll", // entityFireballClass
+            "IllIIlIIlIllIlIllIlIIlIIl", // methodUnPressAllKeys
+            "IlIIlllIIIlIlIlIIllIllIIl", // mainMenuClass
     });
 }

@@ -87,6 +87,6 @@ public final class HookSpec {
     /** Cancels a no-argument void method when the function stored under {@code key} returns true. */
     public static HookSpec cancelFocus(String owner, String methodName, String key) {
         return new HookSpec(owner, methodName, "()V", Point.ENTRY, Hooks.FOCUS_CANCEL,
-                "(Ljava/lang/Object;)Z", new int[0], false, key);
+                "(Ljava/lang/Object;)Z", new int[0], true, key);
     }
 }

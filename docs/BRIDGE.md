@@ -9,7 +9,7 @@
 | `clientTick` | `Minecraft` 实例 | `onClientTick` 保存实例，首次调用 `CoreBridge.install(mc)`。包括首次在内，每次都递增 `ticks` 并调用 `CoreBridge.tick(mc)`。 |
 | `clientRender` | `Minecraft` 实例 | 递增 `renders`，调用 `CoreBridge.overlay(arg)`。CB 从此入口绘制。 |
 | `guiRender` | `GuiIngame` 或 `GuiScreen` 实例 | `onGuiRender` 递增 `overlays`，调用 `CoreBridge.overlay(arg)`。 |
-| `guiInput` | GUI 接收者 | 只递增 `guiInputs`。ClickGUI 在渲染回调中轮询输入。 |
+| `guiInput` | GUI 接收者 | 只递增 `guiInputs`。ClickGUI 从渲染回调处理输入，CB 还在 `runTick` 入口处理。 |
 | `renderBlock` | 槽位 1 的 `IBlockState` | `CoreBridge.renderBlock(arg)` → `Adapter.onRenderBlock`。Vanilla 累加 `blockRenderCalls`，没有方块坐标。 |
 | `renderEntity` | 槽位 1 的 `Entity` | `CoreBridge.renderEntity(arg)` → `Adapter.onRenderEntity`。Vanilla 按对象身份去重，依渲染顺序保留最多 128 个实体，下次 tick 开始时清空。 |
 
@@ -148,7 +148,7 @@
 | --- | --- | --- | --- |
 | `Minecraft.player` | `IlllllIIlIIIlllIIIllIIIII` | `fPlayer` | 本地玩家 |
 | `Minecraft.world` | `IllIIIIIIllllIlIIIIIllIIl` | `fWorld` | WorldClient，供世界检查和实体遍历使用 |
-| `Minecraft.screen` | `IllIIlIIllIIlIlIIllIlIIll` | `fScreen` | 当前界面，仅在桥接中缓存 |
+| `Minecraft.screen` | `IllIIlIIllIIlIlIIllIlIIll` | `fScreen` | 桥接和覆盖层各自绑定当前界面 |
 | `Minecraft.gameSettings` | `IlIIIllIIIlllIllIlIIIIlIl` | `fSettings` | 按实际设置对象的类型绑定按键 |
 | `Minecraft.fpsCounter` | `IlIllIIlllllIlIlIlIllIlll` | `fFpsCounter` | 直接读帧计数 |
 | `Minecraft.clickMouse` | `IlllllIIlIIIlllIIIllIIIII()` | `mClickMouse` | 左击，与玩家字段同名 |
@@ -205,14 +205,16 @@
 | 渲染分发 | `guiRender` | `guiRender` | `guiRender` | `clientRender` |
 | 字体 | 游戏 `FontRenderer` | 游戏 `FontRenderer` | 游戏 `FontRenderer` | CB 自带 `FontRenderer`，按字段类型和方法签名绑定 |
 | HUD 绘制 | `ScaledResolution` + GL11 | `ScaledResolution` + GL11 | `ScaledResolution` + GL11 | `Display` 宽高各减半，自建 GL11 正交投影 |
-| ClickGUI | 菜单键（默认 ~）切换，Esc 关闭 | 同 Vanilla | 同 Vanilla | 同一套输入和面板，缺少界面阻挡判断 |
+| ClickGUI | 菜单键（默认 ~）切换，Esc 关闭 | 同 Vanilla | 同 Vanilla | 同一套面板，真实界面优先，主菜单例外 |
 | `hit_select` / `no_hit_delay` / `reach` / `lag_range` | 左击门控 | 同 Vanilla | 同 Vanilla | 左击路径未接入 |
 | `fullbright` / `velocity` | 写回亮度与受伤速度 | 同 Vanilla | 同 Vanilla | 无对应字段写入 |
 | `triggerbot` / `aim_assist` | 准星目标驱动，辅助瞄准另可搜索附近玩家 | 同 Vanilla | 同 Vanilla | 未提供目标 |
 
 前三列的两个渲染入口依次对应 `GuiIngame.renderGameOverlay(float)` 与 `GuiScreen.drawScreen(int,int,float)`。`VanillaBridge.renderOverlay` 忽略 `null` 和客户端自身，避免再从 `Minecraft` 接收者绘制。CB 直接转交客户端渲染回调，`overlays=0` 时应查看 `renders` 是否增长。
 
-**界面与输入。** `OverlayRenderer` 在渲染回调中轮询 LWJGL 键鼠。常规 HUD 要求 `inGame()`、`inWorld()` 且 `currentScreen() == null`。ClickGUI 打开时画在 HUD 上方，也可单独绘制。通用路径遇到非空界面会阻止打开并关闭已有面板，简单类名恰为 `GuiMainMenu` 时例外。CB 的 `bindCheatBreaker()` 没有绑定渲染器自己的 `fScreen`，因此其 `currentScreen()` 始终返回 `null`，即使 `CbBridge` 已找到 `screen` 字段。
+**界面与输入。** 常规 HUD 要求 `inGame()`、`inWorld()` 且 `currentScreen() == null`。ClickGUI 是覆盖层。聊天、背包等真实界面会阻止打开并关闭已有面板，标题画面 `GuiMainMenu` 例外。CB 按版本绑定 `currentScreen`、主菜单类名与 `inGameHasFocus`。关闭菜单时仅在没有其他界面且 CB 窗口处于活动状态时恢复游戏焦点与抓取。
+
+CB 的 `runTick` 在点击回焦前已经写入 `KeyBinding` 并处理滚轮。保留 `setIngameFocus` 入口的 `aac.focus` 取消判断，同时从 `CbBridge.tick` 入口和绘制前调用 `OverlayRenderer.pollCbInput()`。菜单打开期间按顺序读取 LWJGL 的鼠标和键盘队列，关闭按键也由菜单消费。打开时和菜单内每 tick 释放潜行及使用键，再调用 `KeyBinding.unPressAllKeys()` 清空按住状态和待处理次数。LWJGL 2 的 `Mouse.setGrabbed` 会重置事件缓冲区，因此只在 `Mouse.isGrabbed()` 为真时解除抓取。菜单关闭期间不读取 CB 的事件队列。
 
 ### hudVisible 映射
 

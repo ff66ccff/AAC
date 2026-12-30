@@ -11,6 +11,7 @@ import dev.aac.core.ui.ClickGuiState;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.IntConsumer;
 
 /**
  * Vape-style in-world ClickGUI: a fixed dark sidebar with category toggles, profile menu,
@@ -35,6 +36,8 @@ public final class ClickGuiView {
     public static final int HIT_PROFILE_NEW = 14;
     public static final int HIT_COLOR = 15;
     public static final int HIT_TEXT = 16;
+    /** Panel background blocks hits below it and routes the wheel to its own viewport. */
+    public static final int HIT_PANEL = 17;
 
     public interface Host {
         void setTransform(float tx, float ty, float scale);
@@ -59,7 +62,7 @@ public final class ClickGuiView {
             List<AacModule> all = state.modules().all();
             String query = gui.search() == null ? "" : gui.search().trim().toLowerCase(Locale.ROOT);
             sidebar(host, state, gui, searching);
-            columns(host, gui, all, query, listeningBind);
+            columns(host, gui, all, query);
             AacModule selected = selectedModule(gui, all);
             if (selected != null) settingsPanel(host, gui, selected, listeningBind);
             if (gui.isProfileMenuOpen()) profileMenu(host, state, gui);
@@ -169,7 +172,7 @@ public final class ClickGuiView {
         g.addHit(HIT_PROFILE, null, x + 8, profileY, w - 16, 20);
     }
 
-    private static void columns(Host g, ClickGuiState gui, List<AacModule> all, String query, boolean listeningBind) {
+    private static void columns(Host g, ClickGuiState gui, List<AacModule> all, String query) {
         float x = COL_X;
         float bottom = COL_Y + 454;
         for (Category cat : Category.ordered()) {
@@ -182,12 +185,18 @@ public final class ClickGuiView {
                 }
                 mods.add(m);
             }
-            if (query.isEmpty() && !gui.isCategoryOpen(cat)) continue;
+            if (!gui.isCategoryOpen(cat)) continue;
             if (!query.isEmpty() && mods.isEmpty()) continue;
             if (x + COL_W > CANVAS_W - 8) break;
 
-            float panelH = Math.min(bottom - COL_Y, 28 + mods.size() * 16 + 6);
+            int capacity = (int) ((bottom - COL_Y - 30) / 16);
+            int max = Math.max(0, mods.size() - capacity);
+            int first = Math.min(gui.scrollColumn(cat), max);
+            float panelH = Math.min(bottom - COL_Y, 34 + Math.max(2, mods.size()) * 16);
             box(g, x, COL_Y, COL_W, panelH, 3, PANEL, PANEL_B);
+            g.addHit(HIT_PANEL, (IntConsumer) delta -> gui.scrollColumnBy(cat, delta, max),
+                    x, COL_Y, COL_W, panelH);
+            scrollThumb(g, x + COL_W - 2, COL_Y + 29, panelH - 34, first, max);
             g.rect(x + 1, COL_Y + 1, COL_W - 2, 25, HEADER);
             g.rect(x + 1, COL_Y + 26, COL_W - 2, 1, LINE);
             categoryIcon(g, cat, x + 8, COL_Y + 7, 11, ACCENT);
@@ -199,10 +208,9 @@ public final class ClickGuiView {
             if (mods.isEmpty()) {
                 center(g, tr("hud.no_modules", "No matches"), x, COL_Y + 45, COL_W, 7.5f, false, DIM);
             }
-            for (int i = 0; i < mods.size(); i++) {
+            for (int i = first; i < Math.min(first + capacity, mods.size()); i++) {
                 AacModule m = mods.get(i);
-                float ry = COL_Y + 29 + i * 16;
-                if (ry + 15 > bottom - 2) break;
+                float ry = COL_Y + 29 + (i - first) * 16;
                 boolean on = m.isEnabled();
                 boolean selected = m.id().equals(gui.selectedModuleId());
                 if (selected) {
@@ -221,7 +229,7 @@ public final class ClickGuiView {
                 }
                 label(g, name, x + 17, ry + 7.5f, right - x - 17, 8.2f, on || selected, on ? WHITE : MUTED);
                 chevron(g, x + COL_W - 8, ry + 7.5f, 2.2f, selected ? ACCENT : DIM);
-                g.addHit(HIT_MODULE, m, x + 3, ry, COL_W - 17, 15);
+                g.addHit(HIT_MODULE, m, x + 3, ry, COL_W - 19, 15);
                 g.addHit(HIT_EXPAND, m, x + COL_W - 16, ry, 13, 15);
             }
             x += COL_W + COL_GAP;
@@ -236,12 +244,22 @@ public final class ClickGuiView {
         for (Setting s : settings) rows += rowHeight(s);
         float headerH = 52;
         float maxRows = 454 - headerH - 10;
-        float factor = rows > maxRows && rows > 0 ? maxRows / rows : 1f;
-        float panelH = Math.min(454, headerH + rows * factor + 10);
+        float panelH = Math.min(454, headerH + Math.max(40, rows) + 10);
+        int lastPage = settings.size();
+        float remaining = maxRows;
+        while (lastPage > 0 && rowHeight(settings.get(lastPage - 1)) <= remaining) {
+            remaining -= rowHeight(settings.get(--lastPage));
+        }
+        final int max = lastPage;
+        // A visibility condition may have shortened the list since the last frame.
+        gui.scrollSettingsBy(0, max);
+        int first = gui.scrollSettings();
 
         // Shadow and panel.
         g.roundRect(x - 2, y - 2, width + 4, panelH + 4, 4, 0x70000000);
         box(g, x, y, width, panelH, 3, PANEL, 0xFF3A3D47);
+        g.addHit(HIT_PANEL, (IntConsumer) delta -> gui.scrollSettingsBy(delta, max), x, y, width, panelH);
+        scrollThumb(g, x + width - 3, y + headerH, maxRows, first, max);
         g.rect(x + 1, y + 1, width - 2, 31, HEADER);
         g.rect(x + 1, y + 32, width - 2, 1, LINE);
 
@@ -275,11 +293,17 @@ public final class ClickGuiView {
             return;
         }
         float sy = y + headerH;
-        for (Setting s : settings) {
-            float rh = rowHeight(s) * factor;
+        for (int i = first; i < settings.size(); i++) {
+            Setting s = settings.get(i);
+            float rh = rowHeight(s);
+            if (sy + rh > y + headerH + maxRows) break;
             settingRow(g, gui, s, x + 6, sy, width - 12, rh);
             sy += rh;
         }
+    }
+
+    private static void scrollThumb(Host g, float x, float y, float height, int first, int max) {
+        if (max > 0) g.rect(x, y + (height - 16) * first / max, 1, 16, ACCENT);
     }
 
     private static float rowHeight(Setting s) {
@@ -373,15 +397,20 @@ public final class ClickGuiView {
 
     private static void profileMenu(Host g, RootState state, ClickGuiState gui) {
         List<String> names = state.profiles() == null ? new ArrayList<String>() : new ArrayList<String>(state.profiles().list());
-        float x = SIDEBAR_X, y = SIDEBAR_Y + SIDEBAR_H - 152;
+        int count = Math.min(15, names.size());
+        int max = names.size() - count;
+        int first = Math.min(gui.scrollProfiles(), max);
+        float x = SIDEBAR_X;
         float w = 150;
-        float h = 26 + (names.size() + 1) * 20 + 8;
-        y = Math.max(SIDEBAR_Y + 8, y - h + 20);
+        float h = 54 + count * 20;
+        float y = SIDEBAR_Y + SIDEBAR_H - 80 - h;
         g.roundRect(x - 1, y - 1, w + 2, h + 2, 3, 0x90000000);
         box(g, x, y, w, h, 3, 0xFF1B1C22, 0xFF3A3D47);
+        g.addHit(HIT_PANEL, (IntConsumer) delta -> gui.scrollProfilesBy(delta, max), x, y, w, h);
+        scrollThumb(g, x + w - 3, y + 24, count * 20, first, max);
         label(g, tr("gui.profile", "Profile").toUpperCase(Locale.ROOT), x + 10, y + 12, w - 20, 6.5f, true, DIM);
         float iy = y + 24;
-        for (String name : names) {
+        for (String name : names.subList(first, first + count)) {
             boolean active = name.equals(state.activeProfile());
             if (active) g.roundRect(x + 5, iy, w - 10, 18, 2, CARD);
             dot(g, x + 14, iy + 9, 2.2f, active ? ACCENT : DIM);

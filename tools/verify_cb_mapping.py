@@ -216,6 +216,8 @@ ROLE_FIELD = {
     "setRainStrength": "methodSetRainStrength",
     "setThunderStrength": "methodSetThunderStrength",
     "EntityFireball": "entityFireballClass",
+    "unPressAllKeys": "methodUnPressAllKeys",
+    "GuiMainMenu": "mainMenuClass",
 }
 
 
@@ -380,6 +382,8 @@ def check_sources(rows, names_path):
         "CB_MC_RUN_GAME_LOOP_2026_12_3": by_role["runGameLoop"]["new_name"],
         "CB_MC_UPDATE_DISPLAY": by_role["updateDisplay"]["old_name"],
         "CB_MC_UPDATE_DISPLAY_2026_12_3": by_role["updateDisplay"]["new_name"],
+        "CB_MC_SET_INGAME_FOCUS": by_role["setIngameFocus"]["old_name"],
+        "CB_MC_SET_INGAME_FOCUS_2026_12_3": by_role["setIngameFocus"]["new_name"],
         "CB_CHAT_CLASS_2026_12_3": by_role["sendChatMessage"]["new_owner"],
         "CB_CHAT_SEND_2026_12_3": by_role["sendChatMessage"]["new_name"],
         "CB_NETWORK_CLASS": by_role["NetworkManager"]["old_name"],

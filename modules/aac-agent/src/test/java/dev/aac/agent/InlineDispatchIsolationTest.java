@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -19,8 +20,52 @@ class InlineDispatchIsolationTest {
     private static final String OWNER = "test/InlineDispatchFixture";
 
     @Test
+    void bothCbBuildsUseAnEntryDecisionForFocus() {
+        assertFocus(HookPlan.CB_MC_CLASS, HookPlan.CB_MC_SET_INGAME_FOCUS);
+        assertFocus(HookPlan.CB_MC_CLASS_2026_12_3, HookPlan.CB_MC_SET_INGAME_FOCUS_2026_12_3);
+    }
+
+    private static void assertFocus(String owner, String method) {
+        List<HookSpec> specs = AacAgent.buildSpecs().get(owner);
+        assertEquals(1, specs.stream().filter(s -> Hooks.FOCUS_CANCEL.equals(s.hookName)
+                && method.equals(s.methodName) && "()V".equals(s.descriptor)
+                && s.point == HookSpec.Point.ENTRY && s.returnsBoolean
+                && s.objectArgs.length == 0 && Hooks.FOCUS_KEY.equals(s.cancelFunctionKey)).count());
+    }
+
+    @Test
+    void focusConsumesOnlyTrueAndFailsOpenWithoutAWorkingBridge() throws Exception {
+        List<HookSpec> specs = Arrays.asList(HookSpec.cancelFocus(OWNER, "focus", Hooks.FOCUS_KEY));
+        byte[] bytes = BytecodePatcher.patch(fixtureBytes(true), specs);
+        assertNotNull(bytes);
+        assertTrue(BytecodePatcher.isPatched(bytes));
+        assertNull(BytecodePatcher.patch(bytes, specs));
+        Class<?> type = new ClassLoader(null) {
+            Class<?> loadFixture() { return defineClass(null, bytes, 0, bytes.length); }
+        }.loadFixture();
+        Object receiver = type.getConstructor().newInstance();
+        Object previous = System.getProperties().remove(Hooks.FOCUS_KEY);
+        try {
+            type.getMethod("focus").invoke(receiver);
+            assertEquals(1, type.getField("calls").getInt(null));
+            System.getProperties().put(Hooks.FOCUS_KEY, (Function<Object, Boolean>) arg -> arg == null);
+            type.getMethod("focus").invoke(receiver);
+            assertEquals(1, type.getField("calls").getInt(null));
+            for (Object value : Arrays.asList("invalid", (Function<Object, Boolean>) arg -> false,
+                    (Function<Object, Boolean>) arg -> { throw new IllegalStateException(); })) {
+                System.getProperties().put(Hooks.FOCUS_KEY, value);
+                type.getMethod("focus").invoke(receiver);
+            }
+            assertEquals(4, type.getField("calls").getInt(null));
+        } finally {
+            if (previous == null) System.getProperties().remove(Hooks.FOCUS_KEY);
+            else System.getProperties().put(Hooks.FOCUS_KEY, previous);
+        }
+    }
+
+    @Test
     void inlineDispatchReferencesOnlyJdkTypesAndPreservesFixture() throws Exception {
-        byte[] originalBytes = fixtureBytes();
+        byte[] originalBytes = fixtureBytes(false);
         byte[] originalSnapshot = originalBytes.clone();
         List<HookSpec> specs = Arrays.asList(
                 HookSpec.chatSend(OWNER, "sendChatMessage"),
@@ -118,7 +163,7 @@ class InlineDispatchIsolationTest {
         return scan;
     }
 
-    private static byte[] fixtureBytes() {
+    private static byte[] fixtureBytes(boolean focus) {
         org.objectweb.asm.ClassWriter cw = new org.objectweb.asm.ClassWriter(0);
         cw.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, OWNER, null, "java/lang/Object", null);
         cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "calls", "I", null, null).visitEnd();
@@ -129,8 +174,12 @@ class InlineDispatchIsolationTest {
         ctor.visitInsn(Opcodes.RETURN);
         ctor.visitMaxs(1, 1);
         ctor.visitEnd();
-        addCounterMethod(cw, "sendChatMessage", "(Ljava/lang/String;)V", 2);
-        addCounterMethod(cw, "accept", "(Ljava/lang/Object;)V", 2);
+        if (focus) {
+            addCounterMethod(cw, "focus", "()V", 1);
+        } else {
+            addCounterMethod(cw, "sendChatMessage", "(Ljava/lang/String;)V", 2);
+            addCounterMethod(cw, "accept", "(Ljava/lang/Object;)V", 2);
+        }
         cw.visitEnd();
         return cw.toByteArray();
     }

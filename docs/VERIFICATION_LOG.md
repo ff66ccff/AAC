@@ -493,3 +493,16 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 映射 | `mapping/1.8.9/cb_2026_12_3.tsv` 新增 `setIngameFocus`（旧 `IlIIIIIIIllIllIIIllIIlIll` / 新 `IlIlllllIlIIIllIlIIIIlIIl`）；`verify_cb_mapping.py` PASS（187 行 / 58 类 / 129 成员） |
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
+
+## 2026-12-30 CB ClickGUI 输入隔离与交互复核
+
+| 项目 | 验证结果 |
+| --- | --- |
+| 旧版 2026.11.0 / 新版 2026.12.3 | 本地 `javap -c -p` 核对两版 `runTick`。鼠标写键状态位于偏移 497 / 501，按下计数在 540 / 544，滚轮在 622 / 626，回焦在 867 / 871，键盘循环在 938 / 942。新版 Minecraft、KeyBinding、GuiScreen 与官方 patch 内同名类逐字节一致。 |
+| 其他输入路径 | 两版 `setIngameNotInFocus` 仅在已有焦点时重置按键并解除抓取。移动输入读取六个 KeyBinding 状态。EntityRenderer 的窗口外重抓和转向均检查焦点。随 CB 安装的 LWJGL 2.9.4 在 `setGrabbed` 末尾调用 `resetMouse`，清空滚轮和待读事件。 |
+| JVM 离线校验 | 使用构建的 `aac-agent.jar`、两版 class 目录与本地 CB 依赖，以 `java -Xverify:all` 定义修改后的 Minecraft 类并解析回焦方法。每版 3 个 spec，旧版 66185 → 66801 字节，新版 66196 → 66812 字节，均为 `()V`，重复 patch 返回空。未启动客户端。 |
+| 输入与界面 | `ClickGuiInputTest` 10 项通过。模拟 LWJGL 事件，使用实际视图、奇数分辨率 1657×957 和 1280×720 缩放坐标、临时档案目录。覆盖队列消费和放行、真实界面与失活窗口、跨帧拖动、按键释放、档案创建与切换、折叠与遮挡、长列表末行、文本编辑、键捕获、颜色与右键重置。 |
+| 钩子 | `InlineDispatchIsolationTest` 3 项通过。初次共用计数样本使原有测试读到 3 个方法，已分开样本并保留原断言。新增两版入口决策检查及无参方法运行测试，只有返回 true 才取消，回调缺失、类型错误、返回 false 或抛异常时原方法继续。 |
+| 构建 | `.\gradlew.bat :aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar --rerun-tasks --console=plain` 成功，23 个任务全部执行。JUnit XML 合计 1842 项，core 1537、game 246、agent 43、api 11、mapping 5，失败、错误、跳过均为 0。 |
+| 仓库校验 | `python tools/verify_cb_mapping.py` 和指定旧目录及官方 patch 的 `--strict` 校验均通过，189 行（59 类、130 成员）。`python tools/check_all.py` 首次因 GBK 解码子进程输出失败，设置 `PYTHONUTF8=1` 后通过。30 项工具测试、99 个模块、740 个翻译键、435 个设置 ID。报告模式仍列出 7 项待处理，`EventDetector.java` 第 9–11 行已有非 ASCII 注释未修改。 |
+| 实机待验 | 官方 CB 内连续点按、拖动、滚动、编辑与关闭时观察光标、视角、攻击、使用、移动、快捷栏和暂停菜单。核对切换窗口、真实界面抢占、主菜单与不同分辨率下的显示和手感。本次未重打包原生启动器或执行实机注入。 |

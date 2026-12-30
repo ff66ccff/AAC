@@ -1,3 +1,10 @@
+## 2026-12-30 补齐 CB ClickGUI 输入隔离与面板交互
+
+- 保留两版 CB 的回焦钩子。菜单在 tick 入口和绘制前消费键鼠事件，清除残留按键，避免点击、滚轮和编辑键同时触发游戏操作。仅在鼠标被抓取时释放，避免 LWJGL 2 清空事件缓冲。
+- 绑定 CB 当前界面与主菜单。聊天、背包等界面优先，关闭菜单时不抢其他界面或非活动窗口的焦点。关闭时仍按住的快捷键需松开后再按才会激活。
+- 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
+- 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
+
 ## 2026-12-30 修复 CB ClickGUI 左键后焦点/光标被游戏抢回
 
 - **根因**：CB `Minecraft.runTick()` 在 `currentScreen == null && !inGameHasFocus && Mouse.getEventButtonState()` 时会调用 `setIngameFocus()`，重新 `grabMouseCursor()` 并把 `inGameHasFocus=true`；因此首次左键点击 ClickGUI 后光标消失、视角恢复跟随鼠标。
