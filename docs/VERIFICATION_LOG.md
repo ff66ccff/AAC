@@ -408,3 +408,17 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 - 合并 ClickGUI 交互修复：`Mouse.getDWheel()` 驱动模块/设置列表滚动、`visibleSettingsWindow` 设置分页窗口（保序与边界 clamp）、ESC 仅在非搜索/非 keybind 捕获时关闭、`pollTextInput` 从 key code 1 开始以支持 ESC/Delete 清空 keybind；保留原 10 个公共 `HIT_*` 常量。
 - 验证：Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`verify_cb_mapping.py` PASS（186 行 / 58 类 / 128 成员）；`check_all.py` PASS；`python tools/native_inject.py --package` 更新 `dist/AacInjector/`（`aac-agent.jar` 2,809,361 bytes）。
 - 注入器 `--list-out` 空列表实测 exit 0，输出表头 `name\tpid\tstatus\tdetail`。
+
+
+## 2026-12-30 主仓 Injector 5 客户端与 CB 离线注入冒烟
+
+### Injector CLI（主仓 `dist/AacInjector/`）
+
+- 启动 5 个带客户端标识的 Java 测试进程后运行 `AacInjector.exe --list-out E:\personal\Temp\opencode\aac_main_list5.tsv`：exit 0，输出表头 `name\tpid\tstatus\tdetail` 与 5 行真实分类结果：`CheatBreaker 1.8.9`、`Lunar Client 1.8.9`、`Minecraft 1.8.9`、`Minecraft 1.8.9 (Forge)`、`Minecraft 1.8.9 (OptiFine)`，PID/命令行完整，状态为 `未注入`。
+- 对第一个目标运行 `AacInjector.exe --inject <pid> --result-out <file>`：exit 0，结果文件以 `OK` 开头；测试进程全部结束后确认已清理。
+- 空列表运行同样 exit 0，仅输出 23 字节表头。
+
+### CB 2026.12.3 离线进程诊断（非官方启动器验收）
+
+- 使用 `tools/run_cb_1889.py --seconds 0` 启动离线进程后以 `AacInjector.exe --inject <pid>` 注入：exit 0、结果 `OK`；`~/.aac/logs/agent.log` 记录 `detected environment: CHEATBREAKER (java 25)`、native agent installed、patched CB 渲染/网络类。
+- 该离线脚本进程在启动阶段出现既有 `SocketTimeoutException`/`NullPointerException` 且统计行 `started=false mc=null`，**不能作为进世界验收**；官方 CB 启动器 + 原生注入进世界回归仍按 [人工验收清单](MANUAL_IN_WORLD_CHECKLIST_2026_12_30.md) 待做。
