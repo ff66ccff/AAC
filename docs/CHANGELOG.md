@@ -5,6 +5,12 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 接入 CB scaffold / block_in 放置路径
+
+- **问题**：`CbBridge` 未接入 `scaffold` 与 `block_in`，CB 上这两个模块完全没有放置动作。
+- **修复**：`CbBridge` 通过运行时枚举结构识别 `MovingObjectPosition` 的朝向字段（UP/DOWN 枚举），计算点击方块面的目标放置坐标；tick 中新增 `applyBlockPlace(active)`：按 `scaffold` 的脚下/扩展偏移与 `block_in` 的环绕偏移校验目标位置，调用模块 `shouldPlace`，查找快捷栏 `ItemBlock` 槽位并右键放置。新增 `matchesOffset` 与快捷栏方块槽位扫描。
+- **测试**：新增 `CbBridgeBlockPlaceTest`，覆盖 scaffold 脚下放置与 block_in 侧方放置、槽位切换与右键触发；全模块测试与 `check_all.py` 通过；重新打包 `dist/AacInjector/`。
+
 ## 2026-12-30 接入 CB MLG 模块路径
 
 - **问题**：`CbBridge` 未调用 `MLGModule`，也没有水桶切换/放置逻辑，CB 上 `mlg` 模块完全无效果。

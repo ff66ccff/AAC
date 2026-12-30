@@ -27,6 +27,8 @@ import dev.aac.core.modules.AutoWeaponModule;
 import dev.aac.core.modules.BacktrackModule;
 import dev.aac.core.modules.BlinkModule;
 import dev.aac.core.modules.BlockOverlayModule;
+import dev.aac.core.modules.ScaffoldModule;
+import dev.aac.core.modules.BlockInModule;
 import dev.aac.core.modules.BridgeAssistModule;
 import dev.aac.core.modules.ChamsModule;
 import dev.aac.core.modules.ChatFilterModule;
@@ -146,7 +148,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private Method mAddChatMessage, mChatSend;
     private Constructor<?> ctChatText;
     private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
-    private Field fHitResult, fHitKind, fBlockHit, fPlayers, fActiveEffects;
+    private Field fHitResult, fHitKind, fBlockHit, fSideHit, fPlayers, fActiveEffects;
     private Method mHitPos, mStateAt, mBlock, mMaterial, mToolOptional, mSpeed, mHarvest;
     private Method mSpectator, mTeammate, mVisible;
     private Method mItemId, mFoodStats, mFoodLevel, mEffects, mEffectId;
@@ -543,6 +545,18 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         if (fHitResult == null || fWorld == null) return;
         fHitKind = field(fHitResult.getType(), n.fieldTypeOfHit);
         if (fHitKind != null) fBlockHit = field(fHitKind.getType(), n.fieldHitTypeBlock);
+        for (Field f : allFields(fHitResult.getType())) {
+            if (!f.getType().isEnum()) continue;
+            Object[] constants = f.getType().getEnumConstants();
+            if (constants == null) continue;
+            boolean up = false, down = false;
+            for (Object c : constants) {
+                String name = ((Enum<?>) c).name();
+                if ("UP".equals(name)) up = true;
+                else if ("DOWN".equals(name)) down = true;
+            }
+            if (up && down) { f.setAccessible(true); fSideHit = f; break; }
+        }
         mHitPos = method(fHitResult.getType(), n.methodGetBlockPos);
         if (mHitPos != null) mStateAt = methodWith(fWorld.getType(), n.methodGetBlockState, mHitPos.getReturnType());
         if (mStateAt != null) mBlock = method(mStateAt.getReturnType(), n.methodStateGetBlock);
@@ -709,6 +723,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             warnOnce("block delays", t);
         }
         boolean active = inWorld() && mcField(fScreen) == null && focused();
+        try {
+            applyBlockPlace(active);
+        } catch (Throwable t) {
+            warnOnce("block place", t);
+        }
         try {
             applySafeWalk(active);
         } catch (Throwable t) {
@@ -1556,6 +1575,97 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         } catch (Throwable t) {
             warnOnce("strafe motion", t);
         }
+    }
+
+    /** Scaffold / BlockIn: click the aimed block face when it creates a target placement. */
+    private boolean applyBlockPlace(boolean active) throws ReflectiveOperationException {
+        if (!active || OverlayRenderer.menuOpen || mcField(fScreen) != null) return false;
+        ScaffoldModule scaffold = enabled("scaffold", ScaffoldModule.class);
+        BlockInModule surround = enabled("block_in", BlockInModule.class);
+        if (scaffold == null && surround == null) return false;
+        if (lastRightClickTick == tickCount() || attackKeyDown() || useKeyDown()) return false;
+        if (usingItem()) return false;
+        if (blockOverlayTarget() == null) return false;
+        int[] dest = placementDestination();
+        if (dest == null) return false;
+        double x = playerX(), y = playerY(), z = playerZ();
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return false;
+        int[] below = ScaffoldModule.blockBelow(x, y, z);
+        int dx = dest[0] - below[0];
+        int dy = dest[1] - below[1];
+        int dz = dest[2] - below[2];
+        boolean under = scaffold != null && dy == 0;
+        if (under && (dx != 0 || dz != 0)) {
+            under = matchesOffset(dx, dz, ScaffoldModule.expandOffsets(scaffold.setting("expand").asInt()));
+        }
+        int[] around = surround == null ? null : surround.orderedOffsets();
+        boolean beside = around != null && dy == 1 && matchesOffset(dx, dz, around);
+        if (!under && !beside) return false;
+        boolean useScaffold = under && scaffold.shouldPlace(this);
+        if (!useScaffold && !(beside && surround.shouldPlace(this))) return false;
+        int slot = findHotbarBlockSlot();
+        if (slot < 0) return false;
+        if (selectedSlot() != slot) setSelectedSlot(slot);
+        if (fInventory != null && fCurrentItem != null) {
+            Object inv = fInventory.get(player());
+            if (inv == null || fCurrentItem.getInt(inv) != slot) return false;
+        }
+        rightClick();
+        return lastRightClickTick == tickCount();
+    }
+
+    private int[] placementDestination() {
+        if (fSideHit == null || mHitPos == null || fHitResult == null) return null;
+        try {
+            Object hit = mcField(fHitResult);
+            if (hit == null) return null;
+            Object pos = mHitPos.invoke(hit);
+            int[] base = blockPos(pos);
+            if (base == null) return null;
+            Object side = fSideHit.get(hit);
+            if (!(side instanceof Enum)) return null;
+            String name = ((Enum<?>) side).name();
+            if ("UP".equals(name)) base[1]++;
+            else if ("DOWN".equals(name)) base[1]--;
+            else if ("NORTH".equals(name)) base[2]--;
+            else if ("SOUTH".equals(name)) base[2]++;
+            else if ("WEST".equals(name)) base[0]--;
+            else if ("EAST".equals(name)) base[0]++;
+            else return null;
+            return base;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private int findHotbarBlockSlot() {
+        try {
+            if (blockItemClass == null || fInventory == null || fMainInventory == null || fItem == null) return -1;
+            Object self = player();
+            if (self == null) return -1;
+            Object inventory = fInventory.get(self);
+            if (inventory == null) return -1;
+            Object raw = fMainInventory.get(inventory);
+            if (!(raw instanceof Object[])) return -1;
+            Object[] stacks = (Object[]) raw;
+            for (int slot = 0; slot < 9 && slot < stacks.length; slot++) {
+                Object stack = stacks[slot];
+                if (stack == null || (fStackSize != null && fStackSize.getInt(stack) <= 0)) continue;
+                Object item = fItem.get(stack);
+                if (item != null && blockItemClass.isInstance(item)) return slot;
+            }
+        } catch (Throwable t) {
+            return -1;
+        }
+        return -1;
+    }
+
+    private static boolean matchesOffset(int dx, int dz, int[] offsets) {
+        if (offsets == null) return false;
+        for (int i = 0; i + 1 < offsets.length; i += 2) {
+            if (offsets[i] == dx && offsets[i + 1] == dz) return true;
+        }
+        return false;
     }
 
     /** MLG: switch to a water bucket and place it on the block directly below while falling. */

@@ -494,6 +494,15 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 CB scaffold / block_in 放置路径接入
+
+| 项 | 结果 |
+| --- | --- |
+| 根因 | `CbBridge` 未接入 `scaffold` / `block_in`，两个模块在 CB 上无放置动作 |
+| 实现 | 结构识别 MOP 朝向枚举字段并计算点击面目标坐标；tick 中 `applyBlockPlace(active)` 校验 scaffold 脚下/扩展与 block_in 环绕偏移、调用 `shouldPlace`、查找快捷栏 ItemBlock 槽位并右键放置 |
+| 测试 | 新增 `CbBridgeBlockPlaceTest`（scaffold 与 block_in 各一例）；全模块 Gradle 测试 PASS；`verify_cb_mapping.py` PASS（198 行 / 61 类 / 137 成员）；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 官方 CB 进世界验证 scaffold/block_in 实际放置、朝向与槽位行为；cape/freecam/freelook/chest_stealer 等仍待接入 |
+
 ## 2026-12-30 CB MLG 模块路径接入
 
 | 项 | 结果 |
