@@ -180,3 +180,7 @@ Vanilla、Forge 和 Lunar 的 `renderWorldPass` 入口通过 `worldRender` 回�
 ## 2026-12-30 12zx 增量 1-2
 
 ESP/渲染快照元数据（stack count/name、容器打开、LOS/可见性、独立 limit、fireball/trident、bed 距离/缩放、Nametags 血量/护甲/边框、Hitboxes 深度/填充、共享 WorldGl 世界 pass）已接入 VanillaBridge/CbBridge/OverlayRenderer/WorldGl；HUD anchors/指南针条/TargetIndicator 角度等仍在后续增量。
+
+## 2026-12-30 12zx 增量 3
+
+HUD anchors 已通过共享定位助手接入（HUD 编辑器保存坐标优先于模块 anchor），指南针条/刻度/目标标记、TargetIndicator 小数/方向与 Armor 耐久着色已进入实际渲染路径；对应 `OverlayRendererTest`/`WorldMarkersTest`/`ArmorStatusModelTest` 覆盖。
