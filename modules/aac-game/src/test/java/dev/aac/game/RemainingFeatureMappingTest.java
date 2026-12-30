@@ -56,6 +56,10 @@ final class RemainingFeatureMappingTest {
             requireFields(names, "net/minecraft/client/entity/EntityPlayerSP", "serverSprintState");
             assertNotNull(names.className("net/minecraft/network/play/client/C0BPacketEntityAction"),
                     names.mode() + " C0BPacketEntityAction");
+            assertNotNull(names.className("net/minecraft/network/play/client/C03PacketPlayer"),
+                    names.mode() + " C03PacketPlayer");
+            assertNotNull(names.className("net/minecraft/network/play/client/C03PacketPlayer$C05PacketPlayerLook"),
+                    names.mode() + " C05PacketPlayerLook");
         }
     }
 

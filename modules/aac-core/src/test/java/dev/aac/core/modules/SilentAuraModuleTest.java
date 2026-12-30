@@ -39,6 +39,7 @@ class SilentAuraModuleTest {
         assertTrue(module.setting("players_only").asBool());
         assertArrayEquals(new String[] {"SILENT", "VISIBLE"}, module.setting("rotation").modes());
         assertEquals("SILENT", module.setting("rotation").asModeName());
+        assertTrue(module.rotationSilent());
         assertTrue(module.aimsInvisible());
         assertTrue(!module.hitsThroughWalls());
     }

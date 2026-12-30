@@ -217,6 +217,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private boolean antiAfkMoveHeld;
     private long antiAfkMoveReleaseTick = -1L;
     private boolean mlgPickupPending;
+    private final SilentRotationPacket silentRotation = new SilentRotationPacket();
+    private boolean silentRotationBound;
     private Constructor<?> ctVec3, ctEntityHit;
     private Method mCanBeCollidedWith;
 
@@ -1095,6 +1097,13 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (!aura.shouldAttack(best.name, best.x, best.y, best.z, best.health, best.player,
                     ex, ey, ez, yaw(), pitch(), this)) return;
+            if (aura.rotationSilent()) {
+                float[] rot = aura.aimRotation(best.x, best.y, best.z, ex, ey, ez, yaw(), pitch(), this);
+                bindSilentRotation();
+                boolean onGround = fOnGround != null && fOnGround.getBoolean(self);
+                Object look = silentRotation.look(rot[0], rot[1], onGround);
+                if (look != null) sendSilentRotationPacket(look);
+            }
             mAttackEntity.invoke(controller, self, target);
             applySilentAutoBlock(target, distance);
         } catch (Throwable failure) {
@@ -1745,12 +1754,41 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         return true;
     }
 
+    private int findSwordSlot() {
+        try {
+            Object[] inv = mainInventory();
+            if (inv == null) return -1;
+            for (int i = 0; i < 9 && i < inv.length; i++) {
+                if (inv[i] == null) continue;
+                String name = stackName(inv[i]);
+                if (name != null && name.toLowerCase(Locale.ROOT).endsWith("sword")) return i;
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1;
+    }
+
+    private void applyAutoBlockDecision(AutoBlockModule ab, Object target, double distance,
+                                        boolean holdingSword) {
+        if (ab == null || target == null) return;
+        Class<?> playerType = runtimeClass(PLAYER);
+        if (ab.isPlayersOnly() && (playerType == null || !playerType.isInstance(target))) return;
+        boolean canBlock = holdingSword;
+        int swordSlot = -1;
+        if (!canBlock && ab.isSwapMode()) {
+            swordSlot = findSwordSlot();
+            if (swordSlot >= 0) canBlock = true;
+        }
+        if (!ab.shouldBlock(canBlock, distance, useKeyDown(), this)) return;
+        if (swordSlot >= 0 && selectedSlot() != swordSlot) setSelectedSlot(swordSlot);
+        rightClick();
+        if (ab.isInteractMode() || ab.isDualMode()) swing();
+    }
+
     private void applySilentAutoBlock(Object target, double distance) {
         try {
             AutoBlockModule ab = enabled(RootState.get().modules().get("auto_block"), AutoBlockModule.class);
             if (ab == null || target == null) return;
-            Class<?> playerType = runtimeClass(PLAYER);
-            if (ab.isPlayersOnly() && (playerType == null || !playerType.isInstance(target))) return;
             boolean holdingSword = false;
             Object[] inv = mainInventory();
             if (inv != null) {
@@ -1760,8 +1798,31 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                     holdingSword = held != null && held.endsWith("Sword");
                 }
             }
-            if (ab.shouldBlock(holdingSword, distance, useKeyDown(), this)) rightClick();
+            applyAutoBlockDecision(ab, target, distance, holdingSword);
         } catch (Throwable ignored) {
+        }
+    }
+
+    private void bindSilentRotation() {
+        if (silentRotationBound) return;
+        silentRotationBound = true;
+        silentRotation.bind(runtimeClass("net/minecraft/network/play/client/C03PacketPlayer"),
+                runtimeClass("net/minecraft/network/play/client/C03PacketPlayer$C05PacketPlayerLook"));
+    }
+
+    private void sendSilentRotationPacket(Object packet) {
+        if (packet == null || network == null) return;
+        boolean previousFlush = flushing;
+        boolean previousInject = injectingNoSlow;
+        try {
+            if (!checkPacketConnection() || !network.available()) return;
+            flushing = true;
+            injectingNoSlow = true;
+            network.send.invoke(packetManager, packet);
+        } catch (Throwable ignored) {
+        } finally {
+            flushing = previousFlush;
+            injectingNoSlow = previousInject;
         }
     }
 
@@ -2128,7 +2189,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 if (slot >= 0 && slot < inv.length && inv[slot] != null) held = stackName(inv[slot]);
             }
             boolean holdingSword = held != null && held.endsWith("Sword");
-            if (ab.shouldBlock(holdingSword, dist, useKeyDown(), this)) rightClick();
+            applyAutoBlockDecision(ab, target, dist, holdingSword);
         } catch (Throwable ignored) {
         }
     }

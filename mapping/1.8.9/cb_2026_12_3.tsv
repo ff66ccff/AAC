@@ -219,3 +219,5 @@ MovementInputFromOptions	class		IlllIllIlIlIlIlIlIlIIIIII			IlIIlIlIIIllIIIlIllI
 updatePlayerMoveState	method	IlllIllIlIlIlIlIlIlIIIIII	IlIIllllIIIIIlIIIIllIIIll	()V	IlIIlIlIIIllIIIlIllIllllI	IlIlllIlIllIIIIlIlllIIIII	()V	confirmed	MovementInputFromOptions updatePlayerMoveState
 C07PacketPlayerDigging	class		IlIllIlIllIIIIllllIIlIllI			IlIlllIIIIIIlIlIIlIIlIIll		confirmed	C07 digging packet with position/facing/status
 C08PacketPlayerBlockPlacement	class		IllIIIlllIIlIIIllIllIIIlI			IlIlllIIlIIlllIIllIIlIlll		confirmed	C08 block placement packet
+C03PacketPlayer	class		IlIIlIlllIlIllIllllIlIlll			IlIlIlllllIlIlIIllIIlIIlI		confirmed	C03 player movement packet
+C05PacketPlayerLook	class		IlIlIllIlIllIIIlIlIllIIlI			IlllIllIIlIllIIIlIIlIllll		confirmed	C05 player look subclass

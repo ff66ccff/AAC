@@ -5,6 +5,13 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 吸收 RavenXD SilentAura 服务端旋转包注入与 AutoBlock 多模式
+
+- **SilentAura 静默旋转**：新增 `SilentRotationPacket`，在 SILENT 模式下攻击前构造并发送 `C05PacketPlayerLook`（`aimRotation` 计算出的 yaw/pitch/onGround），客户端视角不改变；VISIBLE 模式仍走本地旋转。Vanilla 通过 `C03PacketPlayer$C05PacketPlayerLook`，CB 通过新增映射 `C03PacketPlayer`/`C05PacketPlayerLook`。
+- **发包顺序**：静默旋转包在 `mAttackEntity` 之前发送，保持 swing→server-rotation→C02 attack 的隐蔽顺序。
+- **AutoBlock 多模式**：`AutoBlockModule.mode` 扩展为 `LEGIT/STATIC/INTERACT/SWAP/DUAL`；SWAP 自动查找并切换到剑槽，INTERACT/DUAL 触发额外 swing，DUAL 允许 useKeyDown 时触发；Vanilla/CB 的 `applyAutoBlock` 与 SilentAura 联动路径共用 `applyAutoBlockDecision`。
+- **测试**：新增 `SilentRotationPacketTest`、`AutoBlockModuleTest` 多模式/DUAL 门控；扩展 `RemainingFeatureMappingTest`（三命名空间 C03/C05 解析）、`SilentAuraBridgeTest`（Vanilla/CB SWAP 切剑槽与格挡）；全模块测试、映射校验、`check_all.py`、打包通过。
+
 ## 2026-12-30 接通 Scaffold/FastPlace/FastBreak/MLG/AntiAFK 桥接设置
 
 - **Scaffold**：新增核心访问器；Vanilla/CB 接通 `rotation`（STATIC 写 pitch）、`tower`/`mode` 门控、`auto_switch`（关闭时要求当前槽为方块）、`swing` 显式挥臂、`timer` 乘入 Timer 速度；BlockIn 也遵守 `auto_switch`。

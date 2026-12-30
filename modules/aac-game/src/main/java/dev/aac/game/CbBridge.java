@@ -213,6 +213,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private boolean antiAfkMoveHeld;
     private long antiAfkMoveReleaseTick = -1L;
     private boolean mlgPickupPending;
+    private final SilentRotationPacket silentRotation = new SilentRotationPacket();
+    private boolean silentRotationBound;
     // Reach getMouseOver override helpers.
     private boolean rayBound;
     private Constructor<?> ctVec3, ctEntityHit;
@@ -1304,14 +1306,74 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         return true;
     }
 
+    private int findSwordSlot() {
+        try {
+            Object self = player();
+            if (self == null || fInventory == null || fMainInventory == null || fItem == null
+                    || mItemId == null) return -1;
+            Object inv = fInventory.get(self);
+            if (inv == null) return -1;
+            Object raw = fMainInventory.get(inv);
+            if (!(raw instanceof Object[])) return -1;
+            Object[] stacks = (Object[]) raw;
+            for (int slot = 0; slot < 9 && slot < stacks.length; slot++) {
+                Object stack = stacks[slot];
+                if (stack == null || (fStackSize != null && fStackSize.getInt(stack) <= 0)) continue;
+                Object item = fItem.get(stack);
+                if (item == null) continue;
+                Object id = mItemId.invoke(null, item);
+                if (id instanceof Number && isSwordId(((Number) id).intValue())) return slot;
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1;
+    }
+
+    private void applyAutoBlockDecision(AutoBlockModule ab, Object target, double distance,
+                                        boolean holdingSword) {
+        if (ab == null || target == null) return;
+        if (ab.isPlayersOnly()
+                && (entityPlayerType == null || !entityPlayerType.isInstance(target))) return;
+        boolean canBlock = holdingSword;
+        int swordSlot = -1;
+        if (!canBlock && ab.isSwapMode()) {
+            swordSlot = findSwordSlot();
+            if (swordSlot >= 0) canBlock = true;
+        }
+        if (!ab.shouldBlock(canBlock, distance, useKeyDown(), this)) return;
+        if (swordSlot >= 0 && selectedSlot() != swordSlot) setSelectedSlot(swordSlot);
+        rightClick();
+        if (ab.isInteractMode() || ab.isDualMode()) swing();
+    }
+
     private void applySilentAutoBlock(Object target, double distance) {
         try {
             AutoBlockModule ab = enabled("auto_block", AutoBlockModule.class);
             if (ab == null || target == null) return;
-            if (ab.isPlayersOnly()
-                    && (entityPlayerType == null || !entityPlayerType.isInstance(target))) return;
-            if (ab.shouldBlock(heldSword(), distance, useKeyDown(), this)) rightClick();
+            applyAutoBlockDecision(ab, target, distance, heldSword());
         } catch (Throwable ignored) {
+        }
+    }
+
+    private void bindSilentRotation() {
+        if (silentRotationBound) return;
+        silentRotationBound = true;
+        silentRotation.bind(classFor(n.c03PacketClass), classFor(n.c05PacketClass));
+    }
+
+    private void sendSilentRotationPacket(Object packet) {
+        if (packet == null) return;
+        boolean previousFlush = flushing;
+        boolean previousInject = injectingNoSlow;
+        try {
+            if (!checkPacketConnection() || mNetSendPacket == null) return;
+            flushing = true;
+            injectingNoSlow = true;
+            mNetSendPacket.invoke(packetManager, packet);
+        } catch (Throwable ignored) {
+        } finally {
+            flushing = previousFlush;
+            injectingNoSlow = previousInject;
         }
     }
 
@@ -2163,8 +2225,16 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                     ex, ey, ez, yaw(), pitch(), this)) return;
             Object controller = fController == null ? null : fController.get(minecraft);
             if (controller == null) return;
+            if (aura.rotationSilent()) {
+                float[] rot = aura.aimRotation(best.x, best.y, best.z, ex, ey, ez, yaw(), pitch(), this);
+                bindSilentRotation();
+                boolean onGround = fOnGround != null && onGround(self);
+                Object look = silentRotation.look(rot[0], rot[1], onGround);
+                if (look != null) sendSilentRotationPacket(look);
+            }
             mAttackEntity.invoke(controller, self, target);
             lastLeftClickTick = tickCount();
+            applySilentAutoBlock(target, distance);
         } catch (Throwable t) {
             warnOnce("silent_aura attack", t);
         }
@@ -2514,7 +2584,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 }
             }
         }
-        if (module.shouldBlock(heldSword(), distance, useKeyDown(), this)) rightClick();
+        applyAutoBlockDecision(module, target, distance, heldSword());
     }
 
     private void applySafeWalk(boolean active) throws IllegalAccessException {

@@ -157,6 +157,11 @@ public final class SilentAuraModule extends AacModule {
         return true;
     }
 
+    /** Returns true when attacks should send server-only rotation packets. */
+    public boolean rotationSilent() {
+        return rotation.asMode() == 0;
+    }
+
     /** Returns true when invisible targets remain eligible for attack selection. */
     public boolean aimsInvisible() {
         return aimInvisible.asBool();

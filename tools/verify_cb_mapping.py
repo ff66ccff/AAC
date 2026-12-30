@@ -85,6 +85,8 @@ ROLE_FIELD = {
     "C0BPacketEntityAction": "entityActionPacketClass",
     "C07PacketPlayerDigging": "c07PacketClass",
     "C08PacketPlayerBlockPlacement": "c08PacketClass",
+    "C03PacketPlayer": "c03PacketClass",
+    "C05PacketPlayerLook": "c05PacketClass",
     "rotationYaw": "fieldYaw",
     "rotationPitch": "fieldPitch",
     "onGround": "fieldOnGround",

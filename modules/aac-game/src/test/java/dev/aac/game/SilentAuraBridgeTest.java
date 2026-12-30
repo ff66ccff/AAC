@@ -20,7 +20,7 @@ class SilentAuraBridgeTest {
 
     static final class Inventory {
         int currentItem = 0;
-        final Object[] main = new Object[] { new Stack(new Item()) };
+        Object[] main = new Object[] { new Stack(new Item()), new Stack(new Item()) };
     }
 
     static final class Player {
@@ -127,4 +127,64 @@ class SilentAuraBridgeTest {
             if (created) root.modules().unregister("auto_block");
         }
     }
+    @Test
+    void swapModeSelectsSwordSlotBeforeBlocking() throws Exception {
+        RootState root = RootState.get();
+        AutoBlockModule existing = (AutoBlockModule) root.modules().get("auto_block");
+        boolean created = existing == null;
+        boolean was = existing != null && existing.isEnabled();
+        String wasMode = existing == null ? "LEGIT" : existing.setting("mode").asModeName();
+        AutoBlockModule block = enableAutoBlock(created);
+        try {
+            block.setting("mode").setMode("SWAP");
+            for (int pass = 0; pass < 2; pass++) {
+                Client client = new Client();
+                client.thePlayer.inventory.main[0] = null;
+                client.thePlayer.inventory.currentItem = 0;
+                Object bridge;
+                if (pass == 0) {
+                    VanillaBridge v = new VanillaBridge();
+                    set(v, "minecraft", client);
+                    set(v, "fPlayer", Client.class.getDeclaredField("thePlayer"));
+                    set(v, "fWorld", Client.class.getDeclaredField("theWorld"));
+                    set(v, "names", new NameResolver(NameResolver.Mode.NAMED, null));
+                    set(v, "playerClass", Player.class);
+                    set(v, "extrasBound", true);
+                    set(v, "invBound", true);
+                    set(v, "fInventoryPlayer", Player.class.getDeclaredField("inventory"));
+                    set(v, "fCurrentItem", Inventory.class.getDeclaredField("currentItem"));
+                    set(v, "fMainInventory", Inventory.class.getDeclaredField("main"));
+                    set(v, "fStackItem", Stack.class.getDeclaredField("item"));
+                    set(v, "mGetUnlocalizedName", Item.class.getDeclaredMethod("getUnlocalizedName"));
+                    set(v, "mRightClickMouse", Client.class.getDeclaredMethod("rightClickMouse"));
+                    bridge = v;
+                } else {
+                    CbBridge c = new CbBridge();
+                    set(c, "minecraft", client);
+                    set(c, "fPlayer", Client.class.getDeclaredField("thePlayer"));
+                    set(c, "fWorld", Client.class.getDeclaredField("theWorld"));
+                    set(c, "fScreen", Client.class.getDeclaredField("currentScreen"));
+                    set(c, "fInventory", Player.class.getDeclaredField("inventory"));
+                    set(c, "fCurrentItem", Inventory.class.getDeclaredField("currentItem"));
+                    set(c, "fMainInventory", Inventory.class.getDeclaredField("main"));
+                    set(c, "fItem", Stack.class.getDeclaredField("item"));
+                    set(c, "mItemId", Helper.class.getDeclaredMethod("itemId", Object.class));
+                    set(c, "mRightClickMouse", Client.class.getDeclaredMethod("rightClickMouse"));
+                    set(c, "fRightClickDelayTimer", Client.class.getDeclaredField("rightClickDelayTimer"));
+                    bridge = c;
+                }
+                Class<?> type = pass == 0 ? VanillaBridge.class : CbBridge.class;
+                Method invoke = type.getDeclaredMethod("applySilentAutoBlock", Object.class, double.class);
+                invoke.setAccessible(true);
+                invoke.invoke(bridge, new Object(), 2.0);
+                assertEquals(1, client.thePlayer.inventory.currentItem);
+                assertEquals(1, client.rightClicks);
+            }
+        } finally {
+            block.setEnabled(was);
+            if (existing != null) block.setting("mode").setMode(wasMode);
+            if (created) root.modules().unregister("auto_block");
+        }
+    }
+
 }

@@ -16,6 +16,7 @@ class AutoBlockModuleTest {
         assertEquals("auto_block", module.id());
         assertEquals(Category.COMBAT, module.category());
         assertEquals("LEGIT", module.setting("mode").asModeName());
+        assertEquals(5, module.setting("mode").modes().length);
         assertEquals(3.5D, module.setting("range").asNumber(), 0.0D);
         assertEquals(100.0D, module.setting("chance").asNumber(), 0.0D);
         assertEquals(1.0D, module.setting("delay").asNumber(), 0.0D);
@@ -105,4 +106,23 @@ class AutoBlockModuleTest {
         module.setEnabled(true);
         return module;
     }
+    @Test
+    void exposesInteractSwapDualModesAndDualAllowsHeldUseKey() {
+        AutoBlockModule module = new AutoBlockModule();
+        module.setEnabled(true);
+        FakeGame game = new FakeGame();
+        module.setting("chance").setNumber(100.0);
+        module.setting("delay").setNumber(0.0);
+        assertFalse(module.shouldBlock(true, 2.0, true, game));
+        module.setting("mode").setMode("INTERACT");
+        assertTrue(module.isInteractMode());
+        assertFalse(module.isSwapMode());
+        assertFalse(module.isDualMode());
+        module.setting("mode").setMode("SWAP");
+        assertTrue(module.isSwapMode());
+        module.setting("mode").setMode("DUAL");
+        assertTrue(module.isDualMode());
+        assertTrue(module.shouldBlock(true, 2.0, true, game));
+    }
+
 }

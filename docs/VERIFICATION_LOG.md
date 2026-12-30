@@ -494,6 +494,15 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 RavenXD SilentAura 服务端旋转包注入与 AutoBlock 多模式
+
+| 项 | 结果 |
+| --- | --- |
+| 实现 | `SilentRotationPacket` 构造 C05 look 包并在 SILENT 攻击前发送；CB 映射新增 C03/C05；`AutoBlockModule` LEGIT/STATIC/INTERACT/SWAP/DUAL 与 Vanilla/CB `applyAutoBlockDecision` |
+| 映射 | `verify_cb_mapping.py` PASS（222 行 / 71 类 / 151 成员） |
+| 测试 | `SilentRotationPacketTest`、`AutoBlockModuleTest` 新用例、`RemainingFeatureMappingTest` C03/C05、`SilentAuraBridgeTest` SWAP 联动；全模块 Gradle PASS；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 四端进世界验证 C05 旋转包服务端接受率/发包时序、AutoBlock SWAP/INTERACT/DUAL 手感 |
+
 ## 2026-12-30 Scaffold/FastPlace/FastBreak/MLG/AntiAFK 桥接设置接通
 
 | 项 | 结果 |
