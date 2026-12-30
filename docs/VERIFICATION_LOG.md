@@ -434,3 +434,17 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | `1a2dab8` | 文档记录已接线/仍 accessor-only 参数范围 | `check_all.py` PASS |
 
 说明：以上验证均为离线单测、映射校验、文档/静态检查与模拟进程 CLI 冒烟；真实官方启动器与进世界画面/操作/联机时序仍按 [人工验收清单](MANUAL_IN_WORLD_CHECKLIST_2026_12_30.md) 待人工完成。
+
+
+## 2026-12-30 最终增量与 Injector 对齐复核
+
+| 项 | 结果 |
+| --- | --- |
+| `55448f8`（t-796 增量 3） | HUD anchor 共享定位（HUD 编辑器保存位置优先）、指南针条/刻度/目标标记、TargetIndicator 小数/方向、Armor 耐久着色已接入并测试 |
+| `8db80f2`（t-798 最终） | ClickGUI `visibleSettingCount`/窗口一致性、避免每帧复制设置列表、footer 范围与溢出安全测试 |
+| `d7ec744`（Injector 对齐） | logo/wordmark 垂直居中（Astra 实测中心误差 1–1.5px）、行/摘要/CTA 统一列、滚动条内居中、Hero +1.3 logical / CTA -1.3 logical 光学居中 |
+| Astra 对齐复核 | `E:\personal\Temp\opencode\aac-injector-align-review\deliverables\ALIGNMENT_REVIEW.md` 确认主要修复生效；残余 1–3px 光学偏移已按建议应用 |
+| 最终打包 | `dist/AacInjector/`：`AacInjector.exe` 945,746 bytes、`aac_inject.dll` 748,754 bytes、`aac-agent.jar` 2,823,454 bytes、`使用说明.txt` 3,397 bytes |
+| 最终校验 | Gradle 全模块测试 + shadowJar PASS；`verify_cb_mapping.py` PASS（186 行 / 58 类 / 128 成员）；`check_all.py` PASS（99 modules / 740 keys / 435 setting IDs） |
+
+仍需用户/桌面人工完成：按 [人工验收清单](MANUAL_IN_WORLD_CHECKLIST_2026_12_30.md) 在官方 CB / Lunar Home / Vanilla / Forge 启动器上进入世界验证真实画面、操作、相机/GL 状态恢复与联机网络时序；这些不能由离线脚本或模拟进程替代。
