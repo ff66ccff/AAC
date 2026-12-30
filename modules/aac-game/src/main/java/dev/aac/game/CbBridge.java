@@ -154,6 +154,9 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private Field fWorldEntities;
     // Optional combat, motion, weather and screen bindings (guarded when absent).
     private Field fMotionX, fMotionY, fMotionZ, fFallDistance, fHeight, fInGameHasFocus;
+    private Field fGammaSetting;
+    private boolean gammaBound;
+    private float originalGamma = Float.NaN;
     private Method mIsInvisible, mAttackEntity, mGetWorldTime, mSetWorldTime,
             mSetRainStrength, mSetThunderStrength;
     private Class<?> fireballType;
@@ -250,6 +253,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         fScreen = field(mcClass, n.fieldScreen);
         fFpsCounter = field(mcClass, n.fieldFps);
         fSettings = field(mcClass, n.fieldSettings);
+        if (fSettings != null) fGammaSetting = field(fSettings.getType(), n.fieldGammaSetting);
         mClickMouse = method(mcClass, n.methodClickMouse);
         mRightClickMouse = method(mcClass, n.methodRightClickMouse);
         targetBinding = null;
@@ -614,6 +618,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     public void tick(Object minecraft) {
         clientThread = Thread.currentThread();
         finishChams();
+        applyFullbright();
         blocks.nextTick();
         synchronized (renderedEntities) {
             renderedEntities.clear();
@@ -1153,6 +1158,36 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             if (needle != null && haystack.contains(needle.toLowerCase(Locale.ROOT))) return true;
         }
         return false;
+    }
+
+    /** Writes the Fullbright module's gamma into CB GameSettings and restores it on disable. */
+    private void applyFullbright() {
+        try {
+            if (!gammaBound) {
+                gammaBound = true;
+                if (fGammaSetting == null && fSettings != null) {
+                    fGammaSetting = field(fSettings.getType(), n.fieldGammaSetting);
+                }
+            }
+            if (fGammaSetting == null || fSettings == null) return;
+            Object gs = fSettings.get(minecraft);
+            if (gs == null) return;
+            dev.aac.core.state.AacModule fb = RootState.get().modules().get("fullbright");
+            if (!(fb instanceof dev.aac.core.modules.FullbrightModule)) return;
+            dev.aac.core.modules.FullbrightModule full = (dev.aac.core.modules.FullbrightModule) fb;
+            float cur = fGammaSetting.getFloat(gs);
+            if (Float.isNaN(originalGamma)) originalGamma = cur;
+            if (full.isEnabled()) {
+                float next = full.smoothGamma()
+                        ? full.applySmoothGamma(cur, originalGamma)
+                        : full.gammaToApply(originalGamma);
+                fGammaSetting.setFloat(gs, next);
+            } else if (full.restoreGamma() && cur != originalGamma) {
+                fGammaSetting.setFloat(gs, originalGamma);
+            }
+        } catch (Throwable t) {
+            warnOnce("fullbright gamma", t);
+        }
     }
 
     private void applyVelocity() {

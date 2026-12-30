@@ -188,3 +188,4 @@ EntityFireball	class		IllllIIIlIlllllllllIIlIlI			IllIIIIlllllllllllIIllIll		con
 setIngameFocus	method	IlIIIlIlIllIllIllIIllIlIl	IlIIIIIIIllIllIIIllIIlIll	()V	IllllIIIIIlIllllIIIlIlIll	IlIlllllIlIIIllIlIIIIlIIl	()V	confirmed	click-to-focus re-grab gate for overlay menu
 unPressAllKeys	method	IlIlIIlllIlIIllIlIllIIlII	IlllIlIlIllIIIlIIllllIIll	()V	IlIIllIIIllIIlIIllIlIlIIl	IllIIlIIlIllIlIllIlIIlIIl	()V	confirmed	static KeyBinding reset of pressed and pressTime in setIngameNotInFocus
 GuiMainMenu	class		IlIIIIIlIllIIllllIlIlllll			IlIIlllIIIlIlIlIIllIllIIl		confirmed	displayGuiScreen(null) when theWorld is null
+gammaSetting	field	IllIlIlIlIllIlllIIIlIlIll	IllIlIlIIIIlllIlllIlIllIl	F	IlIlIIllIlIlIlIlIlIIIIIIl	IlIlIlIlIllIlIIlllIllIIlI	F	confirmed	GameSettings brightness gamma field (vanilla aJ)

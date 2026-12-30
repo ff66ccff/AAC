@@ -218,6 +218,7 @@ ROLE_FIELD = {
     "EntityFireball": "entityFireballClass",
     "unPressAllKeys": "methodUnPressAllKeys",
     "GuiMainMenu": "mainMenuClass",
+    "gammaSetting": "fieldGammaSetting",
 }
 
 

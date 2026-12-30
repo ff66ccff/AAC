@@ -494,6 +494,16 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 CB fullbright 缺失路径修复
+
+| 项 | 结果 |
+| --- | --- |
+| 根因 | `CbBridge` 未绑定 `GameSettings.gammaSetting`、无 `applyFullbright()`；默认档案启用 fullbright 仍无效果 |
+| 映射 | 用 vanilla 1.8.9 `GameSettings`（`avh`）字段 `aJ` 对照旧/新 CB 类，确认 `gammaSetting`：旧 `IllIlIlIIIIlllIlllIlIllIl` / 新 `IlIlIlIlIllIlIIlllIllIIlI`（F）；加入 `cb_2026_12_3.tsv` 与 `CbNames.fieldGammaSetting` |
+| 实现 | `CbBridge` 绑定 `fGammaSetting`，`tick()` 每 tick 执行 `applyFullbright()`：读取原始 gamma、启用时应用 GAMMA/NIGHT_VISION、smooth 过渡、关闭恢复原始值 |
+| 测试 | 新增 `CbBridgeFullbrightTest`（gamma=10 写入、关闭恢复 1、重新启用）；Gradle `:aac-core:test :aac-game:test :aac-agent:test` PASS；`verify_cb_mapping.py` PASS（190 行 / 59 类 / 131 成员）；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 官方 CB 进世界开启/关闭 fullbright，确认亮度切换、夜视模式与恢复 gamma；cape 等其余 CB 缺失路径仍待后续审计 |
+
 ## 2026-12-30 CB ClickGUI 输入隔离与交互复核
 
 | 项目 | 验证结果 |

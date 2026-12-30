@@ -5,6 +5,12 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 修复 CB fullbright 缺失路径
+
+- **问题**：CB 默认档案启用了 `fullbright`，但 `CbBridge` 没有绑定 `GameSettings.gammaSetting` 也没有应用亮度逻辑，导致开启后无效果。
+- **修复**：从旧/新 CB GameSettings 反查 `gammaSetting` 字段（旧 `IllIlIlIIIIlllIlllIlIllIl` / 新 `IlIlIlIlIllIlIIlllIllIIlI`，对应 vanilla `aJ`），加入 `cb_2026_12_3.tsv` 与 `CbNames.fieldGammaSetting`；`CbBridge` 绑定该字段并在 tick 中应用 `FullbrightModule` 的 GAMMA/NIGHT_VISION、smooth 过渡与关闭恢复原亮度逻辑。
+- **测试**：新增 `CbBridgeFullbrightTest`，覆盖启用写入 gamma、关闭恢复原值、再次启用；`verify_cb_mapping.py` 190 行（59 类 / 131 成员）通过；全模块测试与 `check_all.py` PASS；`dist/AacInjector/` 重新打包。
+
 ## 2026-12-30 修复 CB ClickGUI 左键后焦点/光标被游戏抢回
 
 - **根因**：CB `Minecraft.runTick()` 在 `currentScreen == null && !inGameHasFocus && Mouse.getEventButtonState()` 时会调用 `setIngameFocus()`，重新 `grabMouseCursor()` 并把 `inGameHasFocus=true`；因此首次左键点击 ClickGUI 后光标消失、视角恢复跟随鼠标。
