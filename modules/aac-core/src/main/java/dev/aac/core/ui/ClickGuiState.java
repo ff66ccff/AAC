@@ -8,6 +8,7 @@ import dev.aac.core.state.Setting;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Game-independent model behind the ClickGUI: selected category, search query, selected
@@ -25,6 +26,16 @@ public final class ClickGuiState {
     private int scrollProfiles;
     private final boolean[] categoryOpen = new boolean[Category.values().length];
     private final int[] columnOffsets = new int[Category.values().length];
+    private final float[] panelX = new float[Category.values().length];
+    private final float[] panelY = new float[Category.values().length];
+    private float toolbarX;
+    private float toolbarY;
+    private String draggingPanelId;
+    private float dragStartX;
+    private float dragStartY;
+    private float dragOffsetX;
+    private float dragOffsetY;
+    private boolean dragMoved;
     private String listeningSettingId;
     private String textEditingId;
     private String textEditingBuffer = "";
@@ -32,7 +43,13 @@ public final class ClickGuiState {
     private int scrollSettings;
 
     public ClickGuiState() {
-        for (int i = 0; i < categoryOpen.length; i++) categoryOpen[i] = true;
+        for (int i = 0; i < categoryOpen.length; i++) {
+            categoryOpen[i] = true;
+            panelX[i] = 12f + i * 134f;
+            panelY[i] = 44f;
+        }
+        toolbarX = 12f;
+        toolbarY = 6f;
     }
 
     public boolean isOpen() { return open; }
@@ -46,6 +63,7 @@ public final class ClickGuiState {
             hudEditor = false;
             scrollModules = scrollSettings = 0;
             java.util.Arrays.fill(columnOffsets, 0);
+            cancelPanelDrag();
         }
     }
     public void toggleOpen() { setOpen(!open); }
@@ -84,6 +102,150 @@ public final class ClickGuiState {
     public void toggleCategoryOpen(Category category) {
         if (category == null) return;
         categoryOpen[category.ordinal()] = !categoryOpen[category.ordinal()];
+    }
+
+    private static final float CANVAS_WIDTH = 820f;
+    private static final float CANVAS_HEIGHT = 470f;
+    public static final float PANEL_WIDTH = 124f;
+    public static final float PANEL_HEADER_HEIGHT = 22f;
+    public static final float TOOLBAR_WIDTH = 344f;
+    public static final float TOOLBAR_HEIGHT = 26f;
+    public static final String TOOLBAR_ID = "toolbar";
+
+    public static float canvasWidth() { return CANVAS_WIDTH; }
+    public static float canvasHeight() { return CANVAS_HEIGHT; }
+    public static float panelWidth() { return PANEL_WIDTH; }
+    public static float panelHeaderHeight() { return PANEL_HEADER_HEIGHT; }
+
+    public float toolbarX() { return toolbarX; }
+    public float toolbarY() { return toolbarY; }
+    public void setToolbarPosition(float x, float y) {
+        toolbarX = clamp(x, 0f, CANVAS_WIDTH - TOOLBAR_WIDTH);
+        toolbarY = clamp(y, 0f, CANVAS_HEIGHT - TOOLBAR_HEIGHT);
+    }
+
+    public float panelX(Category category) {
+        return category == null ? 0f : panelX[category.ordinal()];
+    }
+
+    public float panelY(Category category) {
+        return category == null ? 0f : panelY[category.ordinal()];
+    }
+
+    public void setPanelPosition(Category category, float x, float y) {
+        if (category == null) return;
+        int i = category.ordinal();
+        panelX[i] = clamp(x, 0f, CANVAS_WIDTH - PANEL_WIDTH);
+        panelY[i] = clamp(y, 0f, CANVAS_HEIGHT - PANEL_HEADER_HEIGHT);
+    }
+
+    /** Resets every floating panel and the toolbar to their rest positions. */
+    public void resetPanelPositions() {
+        for (int i = 0; i < panelX.length; i++) {
+            panelX[i] = 12f + i * 134f;
+            panelY[i] = 44f;
+        }
+        toolbarX = 12f;
+        toolbarY = 6f;
+        draggingPanelId = null;
+        dragMoved = false;
+    }
+
+    public String draggingPanelId() { return draggingPanelId; }
+    public boolean isDraggingPanel() { return draggingPanelId != null; }
+    public boolean dragMoved() { return dragMoved; }
+    public boolean isDraggingPanel(String id) { return draggingPanelId != null && draggingPanelId.equals(id); }
+
+    /** Starts moving a panel header or toolbar; px/py are canvas coordinates. */
+    public void beginPanelDrag(String id, float px, float py) {
+        if (id == null) return;
+        draggingPanelId = id;
+        dragMoved = false;
+        dragStartX = px;
+        dragStartY = py;
+        if (TOOLBAR_ID.equals(id)) {
+            dragOffsetX = px - toolbarX;
+            dragOffsetY = py - toolbarY;
+        } else {
+            Category category = Category.byId(id);
+            if (category == null) {
+                draggingPanelId = null;
+                return;
+            }
+            dragOffsetX = px - panelX(category);
+            dragOffsetY = py - panelY(category);
+        }
+    }
+
+    /** Continues the active drag to canvas coordinates; movement is clamped to the canvas. */
+    public void dragPanel(float px, float py) {
+        if (draggingPanelId == null) return;
+        if (!dragMoved && (Math.abs(px - dragStartX) > 2.5f || Math.abs(py - dragStartY) > 2.5f)) {
+            dragMoved = true;
+        }
+        if (!dragMoved) return;
+        if (TOOLBAR_ID.equals(draggingPanelId)) {
+            setToolbarPosition(px - dragOffsetX, py - dragOffsetY);
+            return;
+        }
+        Category category = Category.byId(draggingPanelId);
+        if (category != null) setPanelPosition(category, px - dragOffsetX, py - dragOffsetY);
+    }
+
+    /** Ends the active drag; returns true when the header actually moved (not a click). */
+    public boolean endPanelDrag() {
+        boolean moved = draggingPanelId != null && dragMoved;
+        draggingPanelId = null;
+        dragMoved = false;
+        return moved;
+    }
+
+    public void cancelPanelDrag() {
+        draggingPanelId = null;
+        dragMoved = false;
+    }
+
+    /** Serialises panel/toolbar positions for config persistence. */
+    public Map<String, Object> layoutToMap() {
+        Map<String, Object> out = new java.util.LinkedHashMap<String, Object>();
+        out.put(TOOLBAR_ID, position(toolbarX, toolbarY));
+        for (Category category : Category.ordered()) {
+            out.put(category.id(), position(panelX[category.ordinal()], panelY[category.ordinal()]));
+        }
+        return out;
+    }
+
+    /** Loads persisted panel/toolbar positions, ignoring malformed or unknown entries. */
+    public void loadLayout(Map<String, Object> in) {
+        if (in == null) return;
+        for (Map.Entry<String, Object> entry : in.entrySet()) {
+            Object value = entry.getValue();
+            if (!(value instanceof List)) continue;
+            List<?> coords = (List<?>) value;
+            if (coords.size() < 2 || !(coords.get(0) instanceof Number) || !(coords.get(1) instanceof Number)) {
+                continue;
+            }
+            float x = ((Number) coords.get(0)).floatValue();
+            float y = ((Number) coords.get(1)).floatValue();
+            if (Float.isNaN(x) || Float.isNaN(y) || Float.isInfinite(x) || Float.isInfinite(y)) continue;
+            if (TOOLBAR_ID.equals(entry.getKey())) {
+                setToolbarPosition(x, y);
+            } else {
+                Category category = Category.byId(entry.getKey());
+                if (category != null) setPanelPosition(category, x, y);
+            }
+        }
+    }
+
+    private static List<Object> position(float x, float y) {
+        List<Object> list = new ArrayList<Object>(2);
+        list.add(Float.valueOf(x));
+        list.add(Float.valueOf(y));
+        return list;
+    }
+
+    private static float clamp(float v, float lo, float hi) {
+        return v < lo ? lo : (v > hi ? hi : v);
     }
 
     public String listeningSettingId() { return listeningSettingId; }

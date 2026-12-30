@@ -142,6 +142,8 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private static final int HIT_PROFILE_NEW = 14;
     private static final int HIT_COLOR = 15;
     private static final int HIT_TEXT = 16;
+    private static final int HIT_DRAG = 18;
+    private static final int HIT_RESET = 19;
     private static final int[] COLOR_PALETTE = {
             0xFFFFFFFF, 0xFFFF5555, 0xFFFF9F43, 0xFFFFE066,
             0xFF7CF29C, 0xFF34D399, 0xFF67E8F9, 0xFF5B9CFF,
@@ -230,6 +232,11 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private boolean guiLogged;
     private boolean textMode;
     private boolean prevLeft, prevRight;
+    private boolean guiDragged;
+    private boolean guiLayoutLoaded;
+    private boolean guiLayoutDirty;
+    private long guiLayoutSavedAt;
+    private int guiDrawW, guiDrawH;
     private boolean menuKeyDown;
     private final java.util.BitSet heldAtClose = new java.util.BitSet(256);
     private int mouseX, mouseY;
@@ -723,7 +730,10 @@ final class OverlayRenderer implements ClickGuiView.Host {
     }
 
     private void escapeMenu() {
-        if (gui.isProfileMenuOpen()) {
+        if (gui.isDraggingPanel()) {
+            gui.cancelPanelDrag();
+            guiDragged = false;
+        } else if (gui.isProfileMenuOpen()) {
             gui.setProfileMenuOpen(false);
             hits.clear();
         } else setOpen(false);
@@ -1025,7 +1035,14 @@ final class OverlayRenderer implements ClickGuiView.Host {
         menuOpen = open;
         hits.clear();
         dragSetting = null;
+        guiDragged = false;
+        gui.cancelPanelDrag();
+        if (!open && guiLayoutDirty) {
+            guiLayoutDirty = false;
+            saveClickGuiLayout();
+        }
         if (open) {
+            loadClickGuiLayout();
             AacLog.info("clickgui opened (mode=" + (cbMode ? "CB" : "VANILLA") + ")");
             prevLeft = false;
             prevRight = false;
@@ -1152,22 +1169,43 @@ final class OverlayRenderer implements ClickGuiView.Host {
             boolean profileOpen = gui.isProfileMenuOpen();
             boolean menuListening = gui.isMenuKeyListening();
             boolean binding = listeningBind;
+            if (profileOpen) {
+                // Clicks outside the dropdown only dismiss it and never activate controls behind it.
+                boolean inside = hit != null && (hit.kind == ClickGuiView.HIT_PROFILE_MENU
+                        || hit.kind == ClickGuiView.HIT_PROFILE_NEW
+                        || (hit.kind == HIT_PROFILE && hit.payload instanceof String)
+                        || (hit.kind == HIT_MENUKEY && Boolean.TRUE.equals(hit.payload)));
+                if (!inside) {
+                    gui.setProfileMenuOpen(false);
+                    hit = null;
+                }
+                hits.clear();
+            }
             clearCaptureState();
-            if (profileOpen) hits.clear();
             if (hit != null) {
-                if (hit.kind == HIT_HUDEDIT) {
+                if (hit.kind == HIT_DRAG && hit.payload instanceof String) {
+                    gui.beginPanelDrag((String) hit.payload, guiCanvasX(), guiCanvasY());
+                    guiDragged = false;
+                } else if (hit.kind == HIT_RESET) {
+                    gui.resetPanelPositions();
+                    guiLayoutDirty = true;
+                    guiLayoutSavedAt = System.currentTimeMillis() - 1000L;
+                } else if (hit.kind == HIT_HUDEDIT) {
                     gui.setHudEditor(true);
                     hits.clear();
                 } else if (hit.kind == HIT_MENUKEY) {
                     gui.setMenuKeyListening(!menuListening);
                 } else if (hit.kind == HIT_PROFILE) {
-                    if (hit.payload instanceof String) switchProfile((String) hit.payload);
-                    else {
+                    if (hit.payload instanceof String) {
+                        switchProfile((String) hit.payload);
+                        gui.setProfileMenuOpen(false);
+                    } else {
                         gui.setProfileMenuOpen(!profileOpen);
                         hits.clear();
                     }
                 } else if (hit.kind == HIT_PROFILE_NEW) {
                     createNextProfile();
+                    gui.setProfileMenuOpen(false);
                 } else if (hit.kind == HIT_SEARCH) {
                     searching = true;
                 } else if (hit.kind == HIT_LANG) {
@@ -1227,12 +1265,26 @@ final class OverlayRenderer implements ClickGuiView.Host {
         }
         if (dragSetting != null) applySlider(dragSetting, mouseX);
         if (!left) dragSetting = null;
+        if (gui.isDraggingPanel()) {
+            if (left) {
+                gui.dragPanel(guiCanvasX(), guiCanvasY());
+                if (gui.dragMoved()) guiDragged = true;
+            } else {
+                boolean moved = gui.endPanelDrag();
+                if (moved || guiDragged) {
+                    guiLayoutDirty = true;
+                    guiLayoutSavedAt = System.currentTimeMillis();
+                }
+                guiDragged = false;
+            }
+        }
         if (right && !prevRight) {
             Hit hit = hitAt(mouseX, mouseY);
             dragSetting = null;
             boolean profileOpen = gui.isProfileMenuOpen();
             clearCaptureState();
             if (profileOpen) {
+                gui.setProfileMenuOpen(false);
                 hits.clear();
                 return;
             }
@@ -1244,6 +1296,16 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 ((AacModule) hit.payload).setKeybind(-1);
             } else if (hit != null && hit.kind == HIT_MENUKEY) {
                 RootState.get().resetMenuKey();
+            } else if (hit != null && hit.kind == HIT_DRAG && hit.payload instanceof String) {
+                // Right-clicking a panel header collapses or expands it (Raven XD style).
+                Category category = Category.byId((String) hit.payload);
+                if (category != null) {
+                    gui.toggleCategoryOpen(category);
+                    AacModule selected = RootState.get().modules().get(gui.selectedModuleId());
+                    if (selected != null && selected.category() == category && !gui.isCategoryOpen(category)) {
+                        gui.selectModule(null);
+                    }
+                }
             } else if (hit != null && hit.kind == HIT_MODULE) {
                 gui.selectModule(((AacModule) hit.payload).id());
             }
@@ -1251,9 +1313,10 @@ final class OverlayRenderer implements ClickGuiView.Host {
     }
 
     private void scrollClickGui(int wheel) {
+        if (gui.isDraggingPanel()) return;
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit hit = hits.get(i);
-            if (hit.kind != ClickGuiView.HIT_PANEL) continue;
+            if (hit.kind != ClickGuiView.HIT_PANEL && hit.kind != ClickGuiView.HIT_PROFILE_MENU) continue;
             if (hit.contains(mouseX, mouseY)) {
                 if (!gui.isProfileMenuOpen()) clearCaptureState();
                 ((java.util.function.IntConsumer) hit.payload).accept(wheel > 0 ? -1 : 1);
@@ -1261,6 +1324,66 @@ final class OverlayRenderer implements ClickGuiView.Host {
             }
             if (gui.isProfileMenuOpen()) return;
         }
+    }
+
+    /** Loads persisted floating panel/toolbar positions exactly once per session. */
+    private void loadClickGuiLayout() {
+        if (guiLayoutLoaded) return;
+        guiLayoutLoaded = true;
+        try {
+            java.io.File f = new java.io.File(dev.aac.core.AacPaths.home(), "config.json");
+            if (!f.isFile()) return;
+            byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
+            Object parsed = dev.aac.core.state.Json.parse(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+            Object layout = dev.aac.core.state.Json.asObject(parsed).get("clickGuiLayout");
+            if (layout instanceof java.util.Map) {
+                gui.loadLayout(dev.aac.core.state.Json.asObject(layout));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Writes the floating panel/toolbar layout into config.json while preserving other fields. */
+    private void saveClickGuiLayout() {
+        try {
+            java.io.File f = new java.io.File(dev.aac.core.AacPaths.home(), "config.json");
+            java.io.File parent = f.getParentFile();
+            if (parent != null) parent.mkdirs();
+            java.util.Map<String, Object> root = new java.util.LinkedHashMap<String, Object>();
+            if (f.isFile()) {
+                try {
+                    byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
+                    root = dev.aac.core.state.Json.asObject(dev.aac.core.state.Json.parse(
+                            new String(bytes, java.nio.charset.StandardCharsets.UTF_8)));
+                } catch (RuntimeException ignored) {
+                }
+            }
+            root.put("clickGuiLayout", gui.layoutToMap());
+            String json = dev.aac.core.state.Json.stringify(root, true);
+            java.nio.file.Path target = f.toPath();
+            java.nio.file.Path tmp = java.nio.file.Files.createTempFile(parent == null ? null : parent.toPath(),
+                    "aac-config-", ".tmp");
+            try {
+                java.nio.file.Files.write(tmp, json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                java.nio.file.Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                java.nio.file.Files.deleteIfExists(tmp);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Converts screen-space mouse pixels into the ClickGUI's virtual canvas coordinates. */
+    private float guiCanvasX() {
+        float scale = ClickGuiView.canvasScale(guiDrawW, guiDrawH);
+        if (scale <= 0.01f) return mouseX;
+        return (mouseX - ClickGuiView.canvasOriginX(guiDrawW, guiDrawH)) / scale;
+    }
+
+    private float guiCanvasY() {
+        float scale = ClickGuiView.canvasScale(guiDrawW, guiDrawH);
+        if (scale <= 0.01f) return mouseY;
+        return (mouseY - ClickGuiView.canvasOriginY(guiDrawW, guiDrawH)) / scale;
     }
 
     private void handleHudEditorMouse(boolean left, boolean right) {
@@ -1351,7 +1474,8 @@ final class OverlayRenderer implements ClickGuiView.Host {
             Hit h = hits.get(i);
             if (h.contains(mx, my)) return h;
             // Clicking outside a dropdown dismisses it without activating a control behind it.
-            if (gui.isProfileMenuOpen() && h.kind == ClickGuiView.HIT_PANEL) return null;
+            if (gui.isProfileMenuOpen() && (h.kind == ClickGuiView.HIT_PROFILE_MENU
+                    || h.kind == ClickGuiView.HIT_PANEL)) return null;
         }
         return null;
     }
@@ -1359,7 +1483,13 @@ final class OverlayRenderer implements ClickGuiView.Host {
     // ---- drawing -----------------------------------------------------------
 
     private void drawClickGui(int w, int h) {
+        guiDrawW = w;
+        guiDrawH = h;
         hits.clear();
+        if (guiLayoutDirty && System.currentTimeMillis() - guiLayoutSavedAt >= 600L) {
+            guiLayoutDirty = false;
+            saveClickGuiLayout();
+        }
         clickGuiView.render(this, gui, listeningBind, searching, w, h, System.currentTimeMillis());
     }
 

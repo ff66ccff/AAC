@@ -3,12 +3,14 @@ package dev.aac.core.ui;
 import dev.aac.core.game.GameApi;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
+import dev.aac.core.state.Json;
 import dev.aac.core.state.Setting;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -258,6 +260,116 @@ class ClickGuiStateTest {
         assertEquals(Category.MOVEMENT, s.selectedCategory());
         s.cycleCategory(Integer.MIN_VALUE);
         assertEquals(Category.HUD, s.selectedCategory());
+    }
+
+    @Test
+    void floatingPanelsStartAtRestAndClampToCanvas() {
+        ClickGuiState s = new ClickGuiState();
+        assertEquals(12f, s.panelX(Category.COMBAT), 0.001f);
+        assertEquals(44f, s.panelY(Category.COMBAT), 0.001f);
+        assertEquals(12f + 5f * 134f, s.panelX(Category.HUD), 0.001f);
+        assertEquals(12f, s.toolbarX(), 0.001f);
+        assertEquals(6f, s.toolbarY(), 0.001f);
+        assertEquals(0f, s.panelX(null), 0.001f);
+        s.setPanelPosition(Category.COMBAT, -50f, 9999f);
+        assertEquals(0f, s.panelX(Category.COMBAT), 0.001f);
+        assertEquals(ClickGuiState.canvasHeight() - ClickGuiState.panelHeaderHeight(), s.panelY(Category.COMBAT), 0.001f);
+        s.setPanelPosition(Category.COMBAT, 9999f, -10f);
+        assertEquals(ClickGuiState.canvasWidth() - ClickGuiState.panelWidth(), s.panelX(Category.COMBAT), 0.001f);
+        assertEquals(0f, s.panelY(Category.COMBAT), 0.001f);
+        s.setPanelPosition(null, 10f, 10f);
+        s.setToolbarPosition(9999f, 9999f);
+        assertEquals(ClickGuiState.canvasWidth() - ClickGuiState.TOOLBAR_WIDTH, s.toolbarX(), 0.001f);
+        assertEquals(ClickGuiState.canvasHeight() - ClickGuiState.TOOLBAR_HEIGHT, s.toolbarY(), 0.001f);
+    }
+
+    @Test
+    void panelDragNeedsMovementPastThresholdAndKeepsGrabOffset() {
+        ClickGuiState s = new ClickGuiState();
+        s.beginPanelDrag(Category.COMBAT.id(), 80f, 55f);
+        assertTrue(s.isDraggingPanel(Category.COMBAT.id()));
+        s.dragPanel(81f, 55f);
+        assertFalse(s.dragMoved());
+        assertEquals(12f, s.panelX(Category.COMBAT), 0.001f);
+        s.dragPanel(140f, 95f);
+        assertTrue(s.dragMoved());
+        assertEquals(140f - 68f, s.panelX(Category.COMBAT), 0.001f);
+        assertEquals(95f - 11f, s.panelY(Category.COMBAT), 0.001f);
+        assertTrue(s.endPanelDrag());
+        assertFalse(s.isDraggingPanel());
+        assertFalse(s.endPanelDrag());
+        // Unknown ids are ignored, a new press resets the movement flag and clicks do not move.
+        s.beginPanelDrag(Category.MOVEMENT.id(), 200f, 60f);
+        s.dragPanel(201f, 60f);
+        assertFalse(s.endPanelDrag());
+        assertEquals(146f, s.panelX(Category.MOVEMENT), 0.001f);
+        s.beginPanelDrag("nope", 1f, 1f);
+        assertFalse(s.isDraggingPanel());
+        s.beginPanelDrag(null, 1f, 1f);
+        assertFalse(s.isDraggingPanel());
+    }
+
+    @Test
+    void toolbarDragClampsAndResetRestoresDefaults() {
+        ClickGuiState s = new ClickGuiState();
+        s.beginPanelDrag(ClickGuiState.TOOLBAR_ID, 50f, 15f);
+        s.dragPanel(100f, 60f);
+        assertEquals(62f, s.toolbarX(), 0.001f);
+        assertEquals(51f, s.toolbarY(), 0.001f);
+        s.dragPanel(2000f, 2000f);
+        assertEquals(ClickGuiState.canvasWidth() - ClickGuiState.TOOLBAR_WIDTH, s.toolbarX(), 0.001f);
+        assertEquals(ClickGuiState.canvasHeight() - ClickGuiState.TOOLBAR_HEIGHT, s.toolbarY(), 0.001f);
+        s.setPanelPosition(Category.RENDER, 300f, 200f);
+        s.setCategoryOpen(Category.COMBAT, false);
+        s.resetPanelPositions();
+        assertEquals(12f, s.toolbarX(), 0.001f);
+        assertEquals(6f, s.toolbarY(), 0.001f);
+        assertEquals(12f + 2f * 134f, s.panelX(Category.RENDER), 0.001f);
+        assertEquals(44f, s.panelY(Category.RENDER), 0.001f);
+        assertFalse(s.isDraggingPanel());
+        assertFalse(s.isCategoryOpen(Category.COMBAT));
+    }
+
+    @Test
+    void layoutMapRoundTripsThroughJsonAndIgnoresMalformedEntries() {
+        ClickGuiState s = new ClickGuiState();
+        s.setPanelPosition(Category.COMBAT, 232.5f, 180.25f);
+        s.setPanelPosition(Category.HUD, 500f, 300f);
+        s.setToolbarPosition(120f, 90f);
+        Object parsed = Json.parse(Json.stringify(s.layoutToMap()));
+        ClickGuiState reloaded = new ClickGuiState();
+        reloaded.loadLayout(Json.asObject(parsed));
+        assertEquals(232.5f, reloaded.panelX(Category.COMBAT), 0.001f);
+        assertEquals(180.25f, reloaded.panelY(Category.COMBAT), 0.001f);
+        assertEquals(500f, reloaded.panelX(Category.HUD), 0.001f);
+        assertEquals(120f, reloaded.toolbarX(), 0.001f);
+        assertEquals(90f, reloaded.toolbarY(), 0.001f);
+
+        Map<String, Object> bad = new java.util.LinkedHashMap<String, Object>();
+        bad.put("combat", "oops");
+        bad.put("movement", Arrays.<Object>asList(Float.valueOf(Float.NaN), Float.valueOf(1f)));
+        bad.put("render", Arrays.<Object>asList("x", Float.valueOf(2f)));
+        bad.put("world", Arrays.<Object>asList(Float.valueOf(99999f), Float.valueOf(-5f)));
+        bad.put("unknown", Arrays.<Object>asList(Float.valueOf(1f), Float.valueOf(2f)));
+        ClickGuiState fresh = new ClickGuiState();
+        fresh.loadLayout(bad);
+        fresh.loadLayout(null);
+        assertEquals(12f, fresh.panelX(Category.COMBAT), 0.001f);
+        assertEquals(146f, fresh.panelX(Category.MOVEMENT), 0.001f);
+        assertEquals(ClickGuiState.canvasWidth() - ClickGuiState.panelWidth(), fresh.panelX(Category.WORLD), 0.001f);
+        assertEquals(0f, fresh.panelY(Category.WORLD), 0.001f);
+    }
+
+    @Test
+    void closingCancelsPanelDragButKeepsPositions() {
+        ClickGuiState s = new ClickGuiState();
+        s.setOpen(true);
+        s.beginPanelDrag(Category.COMBAT.id(), 80f, 55f);
+        s.dragPanel(200f, 120f);
+        s.setOpen(false);
+        assertFalse(s.isDraggingPanel());
+        assertTrue(s.panelX(Category.COMBAT) > 12f);
+        assertTrue(s.panelY(Category.COMBAT) > 44f);
     }
 
     private static List<String> ids(List<Setting> settings) {

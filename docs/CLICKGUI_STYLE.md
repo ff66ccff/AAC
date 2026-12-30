@@ -1,73 +1,63 @@
-# AAC ClickGUI style
+# AAC ClickGUI style (Raven XD-style floating panels)
 
-Design target for the in-game overlay. Use flat charcoal surfaces, fine dividers and compact rows. Let a narrow cyan-to-periwinkle rail mark the current selection. The switch position always tells the player whether the module is running.
+The in-game ClickGUI is a set of independent floating panels rather than a fixed single window. Each category panel can be dragged by its header and collapsed/expanded independently; the selected module expands its settings inline. The layout follows Raven XD's panel model while keeping AAC's charcoal/cyan brand palette.
 
-## Palette
+## Canvas and scale
 
-Colors are straight-alpha `0xAARRGGBB`. Only the backdrop is translucent, so world brightness cannot change text contrast.
+- Logical canvas: `820 x 470`, top-left origin. Uniform scale is `min(2, (w - 8) / 820, (h - 8) / 470)` and the canvas is centered in the scaled screen; a `0x66050709` scrim covers the full screen behind it.
+- All coordinates below are canvas coordinates. Input layers convert mouse pixels with the same origin/scale before starting a drag, while hit rectangles are registered in the same transform as drawing.
+
+## Floating toolbar
+
+- Default rectangle `(12, 6, 344, 26)`, rounded 3, draggable from any non-control area.
+- Content, left to right: AAC mark + `AAC`; search field `(x+48, y+4, 86, 18)`; profile chip `(x+138, 4, 74, 18)` showing active profile; language chip `(x+216, 4, 26, 18)`; `HUD` chip `(x+246, 4, 30, 18)`; menu-key chip `(x+280, 4, 30, 18)`; `R` reset-positions chip `(x+314, 4, 14, 18)`.
+- The profile dropdown opens under the profile chip (clamped inside the canvas), shows up to 8 sorted profiles with wheel scrolling, then `+ New Profile` and a `MENU: <key>` row. Clicking outside dismisses it without activating anything behind it.
+
+## Category panels
+
+- Default positions: `x = 12 + 134 * categoryIndex`, `y = 44`, in `COMBAT, MOVEMENT, RENDER, WORLD, INVENTORY, HUD` order. Positions are clamped so a panel never leaves the canvas; the toolbar clamps to `820 - 344` by `470 - 26`.
+- Width `124`, header height `22`. An open panel's body height is `min(contentHeight, 470 - y - 22 - 12)`; a collapsed panel is header-only.
+- Header: chevron at `px + 10`, category icon at `px + 20`, localized name from `px + 35`, `enabled/total` count right-aligned. The chevron (`px + 2 .. px + 20`) toggles collapse; the rest of the header is a drag surface. Right-clicking a header also toggles collapse. Collapsing a category clears its selected module.
+- When the header is dragged past ~2.5 px the panel follows the pointer offset and stays clamped; a press that does not move is treated as a click and leaves the panel in place.
+- Body rows start at `y + 26` with `5 px` side padding (`bodyWidth = 114`). Wheel over a panel scrolls its rows by 16 px steps and is clamped to `ceil(contentHeight - viewport)`; a 1 px accent thumb tracks the scroll at the right edge. Panels only register hits for fully visible rows.
+- Overlapping panels stack in category order; the panel drawn later owns clicks in the overlap.
+
+## Module rows and inline settings
+
+- Module rows are 17 px high with a 2 px gap. Running modules show a green dot and tinted row; the selected module uses the `selected` fill with a 2 px accent rail. Key-bound modules show a compact key badge before the right chevron.
+- Left-click a module row toggles the module; clicking its right chevron (`x + w - 15 .. x + w`) selects or deselects it without toggling. Right-clicking a module selects it.
+- The selected module renders directly below its row: a key-binding row first, then every visible setting in registration order, then a 4 px spacer. Row heights: boolean/mode/key/color `17`, text `25`, number `27`.
+- Boolean: label + 18x9 capsule switch. Mode: label + 40 px pill that cycles modes. Number: label/value plus a full-body-width 3 px track with the same drag mapping as before (right-click resets). Key: capture pill (`Press key...` while listening). Color: swatch + hex plus palette cycling. Text: inline input box with `|` caret while editing.
+- Text and key captures are exclusive; Escape cancels capture before it can close the menu.
+
+## Palette tokens
 
 | Token | ARGB | Use |
 | --- | --- | --- |
-| scrim | `0x99000000` | Full screen behind the window |
-| root | `0xFF09090B` | Window background, switch thumb |
-| sidebar | `0xFF101013` | Category column, footer |
-| card | `0xFF18181B` | Header, modules, settings rows |
-| card-hover | `0xFF27272A` | Hot row or chip |
-| selected | `0xFF202E39` | Current category and module |
-| border | `0xFF323238` | Decorative 1 px outlines and dividers |
-| input | `0xFF111115` | Search, mode and bind wells |
-| text | `0xFFFAFAFA` | Primary names, labels and values |
-| muted | `0xFFA1A1AA` | Descriptions, hints, inactive labels |
-| accent-start | `0xFF67E8F9` | Gradient start, focus ring |
-| accent-end | `0xFFA5B4FC` | Gradient end |
-| switch-on | `0xFF67E8F9` | Enabled track |
-| switch-off | `0xFF82828E` | Off track, slider remainder, control edges |
+| scrim | `0x66050709` | Full-screen backdrop |
+| panel | `0xF2111828` | Panel and toolbar fill |
+| panel-edge | `0xFF26344C` | 1 px outline and dividers |
+| header | `0xF5192639` | Panel header strip |
+| card | `0xFF17243A` | Key badge, chips |
+| input | `0xFF0B1020` | Search, mode, input wells |
+| text | `0xFFF2F7FF` | Primary text |
+| muted | `0xFFB3C3D9` | Secondary labels |
+| dim | `0xFF7F93AD` | Placeholders and disabled chevrons |
+| accent | `0xFF67E8F9` | Focus, selection rail, slider fill |
+| accent-green | `0xFF34D399` | Enabled dot/tint, gradient start |
+| accent-violet | `0xFFA78BFA` | Gradient end |
+| selected | `0xD92A3B4E` | Selected module row |
 
-## Type and shape
+Accent lines are horizontal emerald → cyan → violet gradients. Text is drawn through `Host.textSmooth` with ellipsis trimming when a label exceeds its slot.
 
-- Use the game's pixel font at 1x. Body, values, hints and chips use 9 px regular (400) in a 12 px line. AAC and the module heading use 9 px bold (700) in a 16 px line. Use built-in bold if available, otherwise regular in `text`. No fractional scaling or shadow.
-- Center glyphs vertically at `y + floor((h - fontHeight) / 2)`. Measure the styled, localized string with the renderer. Trim whole characters to fit with ASCII `...` and expose the full label in the footer on hover or focus. Scroll typed text horizontally to keep the caret visible.
-- Spacing scale in logical px is 2, 4, 6, 8, 12, 16, 24, 32. Use 4 between categories or settings, 6 between modules, 8 between chips and 12 at the outer header edges. Radii are 8 for the shell, 4 for cards and chips, 2 for tracks and half the height for switches and thumbs.
+## Layout persistence
 
-## Reference layout
+- `ClickGuiState.layoutToMap()` serializes `{"toolbar":[x,y],"combat":[x,y],...}`. `OverlayRenderer` stores it under the `clickGuiLayout` key in `<aac.home>/config.json` while preserving other keys such as `menuKey`.
+- Saves are debounced (600 ms after the last drag) while the menu stays open, with an immediate save on release of the reset chip and when the menu closes. Positions load the next time the menu opens; malformed or unknown entries are ignored and clamped.
+- The `R` toolbar chip restores every panel and the toolbar to defaults.
 
-All rectangles are `(x, y, width, height)` in scaled pixels with a top-left origin and exclusive right and bottom edges. At 1280 x 747 the **screen** rectangle is `(330,173,620,400)`. Floor each half-margin. All rectangles below are **window-local**. Add the origin once for drawing and subtract it once for hit testing. Strokes sit inside bounds.
+## Verification
 
-| Region | Rectangle | Content |
-| --- | --- | --- |
-| Header | `(0,0,620,44)` | `AAC` and muted `ClickGUI` in `(12,8,96,28)`, 8 px apart |
-| Search | `(116,8,244,28)` | Left inset 8, muted `Search...` when idle, 1 px caret when active. Query spans categories |
-| HUD chip | `(368,8,44,28)` | Open HUD editor |
-| Profile chip | `(420,8,128,28)` | `P: default`, cycle profiles |
-| Language chip | `(556,8,52,28)` | Locale ID such as `EN_US`, cycle languages |
-| Sidebar | `(0,44,104,324)` | Six categories |
-| Modules | `(104,44,168,324)` | Scroll clip `(112,56,152,300)` |
-| Settings | `(272,44,348,324)` | Fixed summary, scroll clip `(284,104,324,252)` |
-| Footer | `(0,368,620,32)` | Context hint `(12,368,488,32)`, right-aligned `MENU: ~` key pill, then brand string |
-
-Draw 1 px dividers at y = 43 and 368, and at x = 103 and 271 within the body. Center chip text with 8 px horizontal padding. Search and chips use their full rectangles as targets.
-
-### Lists and settings
-
-Use zero-based indices. Subtract the respective pane's pixel scroll only from its rows. Clamp each offset to `0..max(0, contentHeight - clipHeight)`, excluding the last gap. Clip both pixels and targets to that pane. Wheel over a pane scrolls it independently.
-
-- **Categories** use `(8,56 + 36i,88,32)` in Combat, Movement, Render, World, Inventory, HUD order. Inset names 12 from the left and 8 from the right. Click selects.
-- **Modules** use `(112,y,152,28)` where `y = 56 + 34i - moduleScroll`. Nine fit at rest. Place the name in `(124,y,98,28)` and switch at `(230,y+7,26,14)`. Hover selects and keeps the details visible when the pointer leaves. Left-click anywhere in the row toggles once. Show `No matches` in the first slot for an empty list.
-- **Summary** uses title `(284,56,224,16)`, muted description `(284,76,324,16)` and bind chip `(516,52,92,24)`. Replace the key name with `Press key...` during capture. Without a selection show `Select a module` in the title slot and omit controls.
-
-Start `y = 104 - settingsScroll`. Traverse visible settings in registration order, advancing by row height + 4. The following control rectangles share the window origin.
-
-| Kind | Card and label | Control and hit area |
-| --- | --- | --- |
-| Bool | `(284,y,324,32)`, label `(296,y,266,32)` | Switch `(570,y+9,26,14)`. Click row to toggle |
-| Mode | `(284,y,324,32)`, label `(296,y,176,32)` | Center value in `(480,y+4,116,24)`. Click row to cycle. Show muted `-` and disable if empty |
-| Number | `(284,y,324,52)`, label `(296,y+4,204,20)` | Right-align value in `(508,y+4,88,20)`. Track `(296,y+34,300,4)`, drag target `(292,y+24,308,24)` |
-
-Map x = 296..596 to min..max, clamp and snap to the setting step. Fill to `c = 296 + round(300 * fraction)`. Draw a `text` thumb with a 1 px `root` rim at `(c-5,y+31,10,10)`. Lock at the left if max <= min. Right-click any active setting target to reset it. Show the matching action in the footer, for example `Drag to adjust / RMB reset`.
-
-## States and rendering checks
-
-- Idle categories have a transparent fill. Header action chips use `input` with a 1 px `border`. Idle module and setting rows use `card`. Hover uses `card-hover` and primary text. Selection keeps `selected` plus a vertical gradient rail `(x+4,y+6,2,h-12)`, even on hover. Add a 1 px inner `switch-off` outline on selected hover. Focus or capture takes priority with a 2 px `accent-start` outline. Give inputs a 1 px `switch-off` edge at rest.
-- For either switch at `(s,t)`, use a 10 x 10 dark thumb at `(s+2,t+2)` when off and `(s+14,t+2)` when on. Use the matching solid track. Off modules use muted names until hovered or selected. Selection never changes the thumb.
-- Limit gradients to selection rails (top to bottom) and slider fill (left to right). Draw untextured GL11 quads with smooth vertex colors or 1 px interpolated strips. Approximate corners with mirrored, inset horizontal strips. Use integer edges, straight-alpha blending and a scissor per scroll clip. Restore texture, color, shade, blend and scissor state after drawing. Use text and quads only.
-- Target at least 4.5:1 for text and 3:1 for essential controls. On `selected`, text measures 13.31:1, muted 5.42:1 and the off track 3.66:1. The dark thumb reaches 5.24:1 when off and 13.73:1 when on. Verify focus, rail and thumb position in grayscale, long localized names, slider endpoints and the last scrolled row over both bright and dark worlds.
+- `ClickGuiStateTest` covers default/clamped positions, drag threshold and grab offset, toolbar clamping, right-click-independent reset and JSON round-trip.
+- `ClickGuiInputTest` drives the real view/input path: fractional-scale dragging and hit testing, header drag and chevron/right-click collapse, overlap ordering, inline settings editing/slider drag, independent panel/profile scrolling, reset and config persistence.
+- Java2D previews (`oob=0` hit bounds) exercise 300x170 up to 1280x747, Chinese labels, search filtering, scrolled lists and expanded modules.

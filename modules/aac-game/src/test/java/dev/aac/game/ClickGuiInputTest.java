@@ -3,6 +3,7 @@ package dev.aac.game;
 import dev.aac.core.RootState;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
+import dev.aac.core.state.Json;
 import dev.aac.core.state.MenuKeyConfig;
 import dev.aac.core.state.Profile;
 import dev.aac.core.state.ProfileStore;
@@ -15,11 +16,14 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -40,6 +44,8 @@ class ClickGuiInputTest {
     private Object previousMenu;
     private ClickGuiState gui;
     private static Input input;
+    private Path home;
+    private String previousHome;
 
     static class Client {
         boolean focus = true;
@@ -118,6 +124,9 @@ class ClickGuiInputTest {
 
     @BeforeEach
     void open(@TempDir Path temp) throws Exception {
+        home = temp.resolve("home");
+        previousHome = System.getProperty("aac.home");
+        System.setProperty("aac.home", home.toString());
         for (AacModule m : previous) root.modules().unregister(m.id());
         root.modules().register(module);
         previousMenu = field(root, "menuKeyConfig").get(root);
@@ -159,6 +168,8 @@ class ClickGuiInputTest {
         field(root, "profiles").set(root, previousProfiles);
         field(root, "activeProfile").set(root, previousProfile);
         field(root, "menuKeyConfig").set(root, previousMenu);
+        if (previousHome == null) System.clearProperty("aac.home");
+        else System.setProperty("aac.home", previousHome);
     }
 
     private static Field field(Object target, String name) throws Exception {
@@ -217,7 +228,7 @@ class ClickGuiInputTest {
         input.menu = true;
         key(MenuKeyConfig.DEFAULT_KEY, '`');
         key(17, 'w');
-        event(150, 44, 0, 1, 0);
+        event(60, 78, 0, 1, 0);
 
         // VanillaBridge.tick is the injected runTick entry callback.
         vanillaBridge.tick(client);
@@ -231,9 +242,9 @@ class ClickGuiInputTest {
         key(17, 'w');
         key(2, '1');
         key(57, ' ');
-        event(150, 44, 0, 1, 0);
-        event(150, 44, 1, 1, 0);
-        event(150, 44, -1, 0, -120);
+        event(60, 78, 0, 1, 0);
+        event(60, 78, 1, 1, 0);
+        event(60, 78, -1, 0, -120);
         vanillaBridge.tick(client);
         assertTrue(input.keyboard.isEmpty() && input.mouse.isEmpty());
         tick.runTick();
@@ -242,7 +253,7 @@ class ClickGuiInputTest {
 
         client.screen = new GuiChat();
         key(18, 'e');
-        event(150, 44, 0, 1, 0);
+        event(60, 78, 0, 1, 0);
         vanillaOverlay.pollOverlayInput();
         assertFalse(OverlayRenderer.menuOpen);
         assertFalse(client.focus || input.grabbed);
@@ -255,7 +266,7 @@ class ClickGuiInputTest {
 
         client.screen = new GuiInventory();
         key(18, 'e');
-        event(150, 44, 1, 1, 0);
+        event(60, 78, 1, 1, 0);
         vanillaOverlay.pollOverlayInput();
         tick.runTick();
         assertEquals(4, tick.screenKeyboardEvents);
@@ -272,7 +283,7 @@ class ClickGuiInputTest {
         input.grabs = 0;
         input.menu = true;
         key(MenuKeyConfig.DEFAULT_KEY, '`');
-        event(150, 44, 0, 1, 0);
+        event(60, 78, 0, 1, 0);
 
         vanillaOverlay.pollOverlayInput();
 
@@ -323,13 +334,25 @@ class ClickGuiInputTest {
         overlay.pollCbInput();
     }
 
+    private void drag(int x1, int y1, int x2, int y2) {
+        input.left = true;
+        event(x1, y1, 0, 1, 0);
+        overlay.pollCbInput();
+        event(x2, y2, -1, 0, 0);
+        overlay.pollCbInput();
+        input.left = false;
+        event(x2, y2, 0, 0, 0);
+        overlay.pollCbInput();
+    }
+
     private void key(int code, char ch) {
         input.keyboard.add(new int[]{code, ch, 1});
         input.keyboard.add(new int[]{code, 0, 0});
     }
 
     private void select() throws Exception {
-        click(222, 44, 0);
+        // Click the module's expand chevron: selects it without toggling.
+        click(124, 79, 0);
         assertEquals(module.id(), gui.selectedModuleId());
         assertFalse(module.isEnabled());
         draw();
@@ -339,9 +362,9 @@ class ClickGuiInputTest {
     void tickConsumesQueuedClicksWheelAndKeysBeforeGameplay() throws Exception {
         assertEquals(1, input.resets);
         client.focus = true;
-        event(150, 44, 0, 1, 0);
-        event(150, 44, 0, 0, 0);
-        event(150, 44, -1, 0, -120);
+        event(60, 78, 0, 1, 0);
+        event(60, 78, 0, 0, 0);
+        event(60, 78, -1, 0, -120);
         key(17, 'w');
         bridge.tick(client);
         assertTrue(module.isEnabled());
@@ -362,7 +385,7 @@ class ClickGuiInputTest {
     @Test
     void bindingHeldAtCloseRequiresReleaseAndANewPress() throws Exception {
         select();
-        click(790, 48, 0);
+        click(70, 97, 0);
         input.heldKey = 37;
         input.keyboard.add(new int[]{37, 'k', 1});
         key(1, (char) 0);
@@ -386,14 +409,16 @@ class ClickGuiInputTest {
         input.height = 720;
         draw();
         // 640 x 360 projection. Canvas scale 352/470, origin (12.94, 4).
-        input.mouse.add(new int[]{359, 645, 0, 1, 0});
-        input.mouse.add(new int[]{359, 645, 0, 0, 0});
+        // Canvas (60, 79) falls on the first Combat module; raw mouse (116, 592) maps there.
+        input.mouse.add(new int[]{116, 592, 0, 1, 0});
+        input.mouse.add(new int[]{116, 592, 0, 0, 0});
         overlay.pollCbInput();
         assertEquals(module.id(), gui.selectedModuleId());
-        assertFalse(module.isEnabled());
+        assertTrue(module.isEnabled());
         draw();
-        input.mouse.add(new int[]{1059, 501, 0, 1, 0});
-        input.mouse.add(new int[]{1059, 501, 0, 0, 0});
+        // Canvas (74, 185) is the middle of the expanded slider track; raw (136, 434) maps there.
+        input.mouse.add(new int[]{136, 434, 0, 1, 0});
+        input.mouse.add(new int[]{136, 434, 0, 0, 0});
         overlay.pollCbInput();
         assertEquals(50, module.slider.asNumber(), 1);
     }
@@ -402,7 +427,7 @@ class ClickGuiInputTest {
     void realScreenKeepsItsInputAndClosingDoesNotGrab() {
         client.screen = new Object();
         key(18, 'e');
-        event(150, 44, 0, 1, 0);
+        event(60, 78, 0, 1, 0);
         overlay.pollCbInput();
         input.menu = true;
         overlay.pollCbInput();
@@ -433,34 +458,42 @@ class ClickGuiInputTest {
 
     @Test
     void profilesSaveSwitchAndDismissWithoutClickingThrough() throws Exception {
-        click(50, 395, 0);
+        // Open the profile dropdown from the toolbar chip.
+        click(180, 19, 0);
         draw();
         assertTrue(gui.isProfileMenuOpen());
-        click(45, 366, 0);
+        // With one profile the "New Profile" row sits at y = 80..98.
+        click(180, 89, 0);
         assertEquals("profile-2", root.activeProfile());
+        assertFalse(gui.isProfileMenuOpen());
         module.text.setText("second");
         draw();
-        click(50, 395, 0);
+        // Reopen: two rows (default at 56..74, profile-2 at 74..92).
+        click(180, 19, 0);
         draw();
-        click(50, 321, 0);
+        click(180, 65, 0);
         assertEquals("default", root.activeProfile());
         assertEquals("", module.text.asText());
+        assertFalse(gui.isProfileMenuOpen());
         draw();
-        click(50, 395, 0);
+        click(180, 19, 0);
         draw();
-        click(50, 341, 0);
+        click(180, 83, 0);
+        assertEquals("profile-2", root.activeProfile());
         assertEquals("second", module.text.asText());
         draw();
-        click(50, 395, 0);
+        // Clicking outside the dropdown dismisses it without toggling the module behind it.
+        click(180, 19, 0);
         draw();
-        click(150, 44, 0);
+        click(60, 78, 0);
         assertFalse(gui.isProfileMenuOpen() || module.isEnabled());
     }
 
     @Test
     void textAndKeyCapturesAreExclusiveAndEscapeStaysInMenu() throws Exception {
         select();
-        click(650, 77, 0);
+        // Inline TEXT row sits at y = 107..132.
+        click(60, 119, 0);
         key(17, 'W');
         key(18, 'e');
         key(14, (char) 8);
@@ -469,84 +502,146 @@ class ClickGuiInputTest {
         overlay.pollCbInput();
         assertEquals("W" + (char) 0x4E2D, module.text.asText());
         assertFalse(gui.isEditingText());
-        click(650, 77, 0);
+        click(60, 119, 0);
         key(14, (char) 8);
         key(1, (char) 0);
         overlay.pollCbInput();
         assertTrue(gui.isOpen());
         assertEquals("W", module.text.asText());
-        click(650, 77, 1);
+        click(60, 119, 1);
         assertEquals("", module.text.asText());
-        click(650, 95, 0);
+        // KEY row sits at y = 132..149.
+        click(60, 140, 0);
         key(30, 'a');
         overlay.pollCbInput();
         assertEquals(30, module.key.asKey());
-        click(650, 95, 0);
+        click(60, 140, 0);
         key(1, (char) 0);
         overlay.pollCbInput();
         assertTrue(gui.isOpen());
         assertFalse(gui.isListeningSetting(module.key));
         assertEquals(30, module.key.asKey());
-        click(650, 95, 1);
+        click(60, 140, 1);
         assertEquals(19, module.key.asKey());
     }
 
     @Test
     void sliderDragClampsAndResetsAndColorsCycle() throws Exception {
         select();
-        click(650, 114, 0);
+        // COLOR row at y = 149..166.
+        click(60, 157, 0);
         assertEquals(0xFFFF5555, module.color.asColor());
-        click(650, 114, 1);
+        click(60, 157, 1);
         assertEquals(0xFFFFFFFF, module.color.asColor());
-        click(690, 140, 0);
+        // NUMBER row at y = 166..193, track y = 185, x = 23..125 inside the panel body.
+        click(74, 185, 0);
         assertEquals(50, module.slider.asNumber());
         input.left = true;
-        event(690, 140, 0, 1, 0);
+        event(74, 185, 0, 1, 0);
         overlay.pollCbInput();
         draw();
-        event(380, 210, -1, 0, 0);
+        event(0, 185, -1, 0, 0);
         overlay.pollCbInput();
         assertEquals(0, module.slider.asNumber());
         input.left = false;
-        event(817, 250, 0, 0, 0);
+        event(150, 185, 0, 0, 0);
         overlay.pollCbInput();
         assertEquals(100, module.slider.asNumber());
-        click(690, 140, 1);
+        click(74, 185, 1);
         assertEquals(25, module.slider.asNumber());
-        click(690, 155, 0);
-        click(690, 176, 0);
+        // BOOL row at y = 193..210, MODE row at y = 210..227.
+        click(60, 201, 0);
+        click(60, 218, 0);
         assertTrue(module.flag.asBool());
         assertEquals(1, module.mode.asMode());
-        click(690, 155, 1);
-        click(690, 176, 1);
+        click(60, 201, 1);
+        click(60, 218, 1);
         assertFalse(module.flag.asBool());
         assertEquals(0, module.mode.asMode());
     }
 
     @Test
-    void collapseDropsStaleHitsAndPanelBlocksCoveredColumns() throws Exception {
-        for (Category c : Category.ordered()) {
-            if (c != Category.COMBAT) root.modules().register(new Module(c.id(), c));
-        }
+    void panelsCollapseDragAndResetByHeader() throws Exception {
+        root.modules().register(new Module("movement", Category.MOVEMENT));
         select();
-        click(607, 44, 0);
-        assertFalse(root.modules().get("inventory").isEnabled());
-        assertEquals("one", gui.selectedModuleId());
-        click(50, 95, 0);
+        draw();
+        // Combat: chevron hit is (px+2..px+20, py+2..py+20) -> click (22, 54).
+        click(20, 55, 0);
         draw();
         assertFalse(gui.isCategoryOpen(Category.COMBAT));
         assertNull(gui.selectedModuleId());
-        click(150, 44, 1);
-        assertEquals("movement", gui.selectedModuleId());
-        click(50, 115, 0);
-        draw();
-        click(150, 44, 1);
-        assertEquals("render", gui.selectedModuleId());
-        gui.setSearch("unmatched");
-        draw();
-        click(150, 44, 0);
+        // Collapsed panel renders no body, so the old row position no longer toggles anything.
+        click(60, 78, 0);
         assertFalse(module.isEnabled());
-        assertFalse(root.modules().get("render").isEnabled());
+        // Right-click the Movement module to select it without toggling.
+        draw();
+        assertTrue(gui.isCategoryOpen(Category.MOVEMENT));
+        click(160, 78, 1);
+        assertEquals("movement", gui.selectedModuleId());
+        assertFalse(root.modules().get("movement").isEnabled());
+        // Drag the Combat header from (80, 55) to (420, 400); grab offset is (68, 11).
+        drag(80, 55, 420, 400);
+        draw();
+        assertEquals(352f, gui.panelX(Category.COMBAT), 1.5f);
+        assertEquals(389f, gui.panelY(Category.COMBAT), 1.5f);
+        float movedX = gui.panelX(Category.COMBAT);
+        float movedY = gui.panelY(Category.COMBAT);
+        // Reopen Combat at its new location via the moved chevron.
+        click(Math.round(movedX + 10f), Math.round(movedY + 11f), 0);
+        draw();
+        assertTrue(gui.isCategoryOpen(Category.COMBAT));
+        // Its module row moved with the panel: body x = panelX + 5, first row top = panelY + 26.
+        click(Math.round(movedX + 30f), Math.round(movedY + 35f), 0);
+        assertTrue(module.isEnabled());
+        assertEquals("one", gui.selectedModuleId());
+        // Reset chip (toolbar x + 314..328, y + 4..22) restores all defaults.
+        click(333, 19, 0);
+        draw();
+        assertEquals(12f, gui.panelX(Category.COMBAT), 0.01f);
+        assertEquals(44f, gui.panelY(Category.COMBAT), 0.01f);
+        click(60, 78, 0);
+        assertFalse(module.isEnabled());
+        // Right-clicking a header collapses it without starting a drag.
+        click(80, 55, 1);
+        draw();
+        assertFalse(gui.isCategoryOpen(Category.COMBAT));
+        assertNull(gui.selectedModuleId());
+    }
+
+    @Test
+    void overlappingPanelsDeliverClicksToTopmostPanel() throws Exception {
+        Module movement = new Module("movement", Category.MOVEMENT);
+        root.modules().register(movement);
+        gui.setPanelPosition(Category.MOVEMENT, 12f, 44f);
+        draw();
+        // Both panels now occupy the same rectangle; Movement renders last so it wins.
+        click(60, 78, 0);
+        assertTrue(movement.isEnabled());
+        assertFalse(module.isEnabled());
+        assertEquals("movement", gui.selectedModuleId());
+    }
+
+    @Test
+    void searchFiltersFloatingPanelsAndEscapeStaysOpen() throws Exception {
+        root.modules().register(new Module("movement", Category.MOVEMENT));
+        click(80, 19, 0); // search field hit (toolbar x 60..146)
+        key(18, 'e');
+        key(31, 's');
+        key(25, 'p');
+        overlay.pollCbInput();
+        draw();
+        assertEquals("esp", gui.search());
+        // Escape leaves search capture first without closing the menu.
+        key(1, (char) 0);
+        overlay.pollCbInput();
+        assertTrue(gui.isOpen());
+        // Combat has no match, so its panel is omitted and the old module position is inert.
+        click(60, 78, 0);
+        assertFalse(module.isEnabled());
+        // The filter is still active; a second Escape now closes the menu.
+        key(1, (char) 0);
+        overlay.pollCbInput();
+        assertFalse(gui.isOpen());
     }
 
     @Test
@@ -554,26 +649,62 @@ class ClickGuiInputTest {
         for (int i = 1; i < 30; i++) root.modules().register(new Module("m" + i, Category.COMBAT));
         module.addRows();
         draw();
-        for (int i = 0; i < 25; i++) event(160, 44, -1, 0, -120);
+        for (int i = 0; i < 25; i++) event(60, 200, -1, 0, -120);
         overlay.pollCbInput();
         draw();
-        click(150, 444, 1);
+        assertEquals(178, gui.scrollColumn(Category.COMBAT));
+        // With 30 modules and a 392 px viewport the last row (m29) is at y = 443..462.
+        click(60, 452, 1);
         assertEquals("m29", gui.selectedModuleId());
+        // Expanded settings scroll with the same panel; jump to the last TEXT row of "one".
         gui.selectModule(module.id());
+        gui.scrollColumnBy(Category.COMBAT, -10000, 10000);
+        gui.scrollColumnBy(Category.COMBAT, 368, 10000);
         draw();
-        for (int i = 0; i < 25; i++) event(650, 140, -1, 0, -120);
-        overlay.pollCbInput();
-        draw();
-        click(650, 427, 0);
+        // extra19 sits at content y = 632..657, so with scroll 368 it is at y = 334..359.
+        click(60, 345, 0);
         assertTrue(gui.isEditingText(module.setting("extra19")));
-        assertEquals(4, gui.scrollColumn(Category.COMBAT));
+        key(1, (char) 0);
+        overlay.pollCbInput();
+    }
+
+    @Test
+    void profileDropdownScrollsAndDismissesWithoutClickingThrough() throws Exception {
         for (int i = 10; i < 30; i++) root.profiles().save(new Profile("p" + i, root.modules().saveState()));
-        click(50, 395, 0);
+        click(180, 19, 0);
         draw();
-        for (int i = 0; i < 25; i++) event(55, 96, -1, 0, -120);
+        assertTrue(gui.isProfileMenuOpen());
+        // 8 of 21 entries are visible; wheel over the list scrolls the dropdown only.
+        for (int i = 0; i < 25; i++) event(180, 100, -1, 0, -120);
         overlay.pollCbInput();
         draw();
-        click(55, 341, 0);
+        assertEquals(13, gui.scrollProfiles());
+        assertEquals(0, gui.scrollColumn(Category.COMBAT));
+        // Scrolled to the end shows p21..p29; the last row is at y = 182..200.
+        click(180, 191, 0);
         assertEquals("p29", root.activeProfile());
+        assertFalse(gui.isProfileMenuOpen());
+    }
+
+    @Test
+    void draggedPanelLayoutPersistsInConfigAndReloads() throws Exception {
+        drag(80, 55, 300, 150);
+        draw();
+        assertTrue(gui.panelX(Category.COMBAT) > 200f);
+        float expectedX = gui.panelX(Category.COMBAT);
+        float expectedY = gui.panelY(Category.COMBAT);
+        Method setOpen = OverlayRenderer.class.getDeclaredMethod("setOpen", boolean.class);
+        setOpen.setAccessible(true);
+        setOpen.invoke(overlay, false);
+        Path config = home.resolve(MenuKeyConfig.FILE_NAME);
+        assertTrue(Files.isRegularFile(config));
+        Map<String, Object> rootJson = Json.asObject(Json.parse(
+                new String(Files.readAllBytes(config), StandardCharsets.UTF_8)));
+        Map<String, Object> layout = Json.asObject(rootJson.get("clickGuiLayout"));
+        assertNotNull(layout.get(Category.COMBAT.id()));
+        ClickGuiState reloaded = new ClickGuiState();
+        reloaded.loadLayout(layout);
+        assertEquals(expectedX, reloaded.panelX(Category.COMBAT), 0.01f);
+        assertEquals(expectedY, reloaded.panelY(Category.COMBAT), 0.01f);
     }
 }
