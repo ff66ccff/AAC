@@ -5,6 +5,12 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 接入 CB cape 纹理覆盖路径
+
+- **问题**：`CbBridge` 未接入 `cape` 模块，CB 上自定义披风/保留原披风/关闭恢复均无效果。
+- **修复**：新增 CB 映射 `ResourceLocation`、`DynamicTexture`、`TextureManager` 类，`NetworkPlayerInfo.locationCape` 字段，`Minecraft.getTextureManager` 与 `TextureManager.loadTexture` 方法；`CbBridge` 通过现有 `playerInfoMap` + UUID 结构定位本地 NetworkPlayerInfo，在 tick 中 `applyCape()` 应用缓存纹理/下载纹理、保留原披风并在关闭/离世界时恢复原值。
+- **测试**：新增 `CbBridgeCapeTest`，验证缓存纹理写入 `locationCape` 与关闭模块恢复原值；`verify_cb_mapping.py` 204 行（64 类 / 140 成员）通过；全模块测试与 `check_all.py` 通过；重新打包 `dist/AacInjector/`。
+
 ## 2026-12-30 合入 Astra 注入器进度条微调（t-810）
 
 - **来源**：Astra `t-810` 在隔离副本中完成的桌面工具 UI 精修（18 轮 qualified）。

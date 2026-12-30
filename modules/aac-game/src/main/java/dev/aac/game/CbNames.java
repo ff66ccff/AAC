@@ -189,6 +189,12 @@ final class CbNames {
     final String fieldBlockHitDelay;
     final String fieldTimer;
     final String fieldTimerSpeed;
+    final String resourceLocationClass;
+    final String dynamicTextureClass;
+    final String textureManagerClass;
+    final String fieldLocationCape;
+    final String methodGetTextureManager;
+    final String methodLoadTexture;
 
     // Chat display support (mapping rows IChatComponent, ChatComponentText and addChatMessage).
     static final String CHAT_COMPONENT_2026_11_0 = "IllIlIlIlllIIllllllIlllII";
@@ -371,6 +377,12 @@ final class CbNames {
         this.fieldBlockHitDelay = v[169];
         this.fieldTimer = v[170];
         this.fieldTimerSpeed = v[171];
+        this.resourceLocationClass = v[172];
+        this.dynamicTextureClass = v[173];
+        this.textureManagerClass = v[174];
+        this.fieldLocationCape = v[175];
+        this.methodGetTextureManager = v[176];
+        this.methodLoadTexture = v[177];
     }
 
     static CbNames forMinecraftClass(String className) {
@@ -571,6 +583,12 @@ final class CbNames {
             "IlIIllIIIIlIlIllIlIIlIlll", // fieldBlockHitDelay
             "IlIIlIIIllIIIlIllIIllIIlI", // fieldTimer
             "IllllIIlIIIlllllIIIlIlIlI", // fieldTimerSpeed
+            "IllIIIllllIlIlllIllllIIIl", // resourceLocationClass
+            "IlllIlllIIIIlIIllIIIlIlll", // dynamicTextureClass
+            "IlIIlIIllIlllIIllIllIllII", // textureManagerClass
+            "IlIIllIIIIlIlIllIlIIlIlll", // fieldLocationCape
+            "IllIIlIlIlllIllIlIlllIlll", // methodGetTextureManager
+            "IlIIIlIllIlIlIlIlIIIIIIll", // methodLoadTexture
     });
 
     /** CheatBreaker 1.8.9 build 2026.12.3. */
@@ -747,5 +765,11 @@ final class CbNames {
             "IlIIIIIIIIllllllIIlIllIll", // fieldBlockHitDelay
             "IlIIllIlllIIllIllIIIIlIll", // fieldTimer
             "IlIllIIlIIIlIIIIIIIIllllI", // fieldTimerSpeed
+            "IlIIllIIIIlIlIIlIllIlllll", // resourceLocationClass
+            "IlIIlIIlIlllllIlllIIlllll", // dynamicTextureClass
+            "IlIllIllIllIlIIlIIlIIIlIl", // textureManagerClass
+            "IlIllIIlIIIlIIIIIIIIllllI", // fieldLocationCape
+            "IlIllIlllIIIlIIllIllllllI", // methodGetTextureManager
+            "IlIIIllllIIlIlIllIllllIII", // methodLoadTexture
     });
 }

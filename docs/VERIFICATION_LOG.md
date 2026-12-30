@@ -494,6 +494,16 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 CB cape 模块路径接入
+
+| 项 | 结果 |
+| --- | --- |
+| 根因 | `CbBridge` 未映射/接入披风纹理路径，`cape` 模块在 CB 上无效果 |
+| 映射 | 新增 `ResourceLocation` / `DynamicTexture` / `TextureManager` 类，`locationCape` 字段，`getTextureManager` / `loadTexture` 方法 |
+| 实现 | 复用 `playerInfoMap` + UUID 查找本地 NetworkPlayerInfo；`applyCape()` 支持缓存/下载纹理、替换 locationCape、保留原披风、关闭及离世界恢复 |
+| 测试 | 新增 `CbBridgeCapeTest`；全模块 Gradle 测试 PASS；`verify_cb_mapping.py` PASS（204 行 / 64 类 / 140 成员）；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 官方 CB 进世界验证自定义披风 URL 下载/纹理显示/关闭恢复；freecam/freelook 等仍待接入 |
+
 ## 2026-12-30 CB chest_stealer 路径接入
 
 | 项 | 结果 |

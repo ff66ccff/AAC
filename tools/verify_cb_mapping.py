@@ -226,6 +226,12 @@ ROLE_FIELD = {
     "blockHitDelay": "fieldBlockHitDelay",
     "timer": "fieldTimer",
     "timerSpeed": "fieldTimerSpeed",
+    "ResourceLocation": "resourceLocationClass",
+    "DynamicTexture": "dynamicTextureClass",
+    "TextureManager": "textureManagerClass",
+    "locationCape": "fieldLocationCape",
+    "getTextureManager": "methodGetTextureManager",
+    "loadTexture": "methodLoadTexture",
 }
 
 

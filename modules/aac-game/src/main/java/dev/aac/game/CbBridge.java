@@ -1,5 +1,12 @@
 package dev.aac.game;
 
+import javax.imageio.ImageIO;
+import java.net.URL;
+import java.net.HttpURLConnection;
+import java.io.InputStream;
+import java.awt.image.BufferedImage;
+import dev.aac.core.modules.hud.CapeModel;
+import dev.aac.core.modules.CapeModule;
 import dev.aac.api.Environment;
 import dev.aac.api.Namespace;
 import dev.aac.core.AacLog;
@@ -151,6 +158,13 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
     private Field fHitResult, fHitKind, fBlockHit, fSideHit, fPlayers, fActiveEffects;
     private Class<?> stackClass;
+    private Field fLocationCape;
+    private Method mGetTextureManager;
+    private Object capeInfo, capeOriginalLocation, capeActiveLocation;
+    private String capeActiveUrl;
+    private final Map<String, Object> capeTextures = new LinkedHashMap<String, Object>();
+    private final Map<String, CapeDownload> capeDownloads = new LinkedHashMap<String, CapeDownload>();
+    private final Set<String> capeFailedUrls = new HashSet<String>();
     private Method mHitPos, mStateAt, mBlock, mMaterial, mToolOptional, mSpeed, mHarvest;
     private Method mSpectator, mTeammate, mVisible;
     private Method mItemId, mFoodStats, mFoodLevel, mEffects, mEffectId;
@@ -275,6 +289,9 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         if (fTimer != null) fTimerSpeed = field(fTimer.getType(), n.fieldTimerSpeed);
         mClickMouse = method(mcClass, n.methodClickMouse);
         mRightClickMouse = method(mcClass, n.methodRightClickMouse);
+        mGetTextureManager = method(mcClass, n.methodGetTextureManager);
+        Class<?> npiClass = classFor(n.networkPlayerInfoClass);
+        if (npiClass != null) fLocationCape = field(npiClass, n.fieldLocationCape);
         targetBinding = null;
         nextTargetScan = 0;
         Class<?> entity = classFor(n.entityClass);
@@ -656,6 +673,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         clientThread = Thread.currentThread();
         finishChams();
         applyFullbright();
+        applyCape();
         blocks.nextTick();
         synchronized (renderedEntities) {
             renderedEntities.clear();
@@ -1264,6 +1282,215 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             if (needle != null && haystack.contains(needle.toLowerCase(Locale.ROOT))) return true;
         }
         return false;
+    }
+
+    /** Applies the Cape module's texture override to the local NetworkPlayerInfo entry. */
+    private void applyCape() {
+        try {
+            if (!inWorld()) {
+                restoreCape();
+                return;
+            }
+            CapeModule cape = enabled("cape", CapeModule.class);
+            if (cape == null || !cape.isEnabled(false) || !cape.isVisibleFor(false, true)) {
+                restoreCape();
+                return;
+            }
+            Object player = player();
+            if (player == null || fLocationCape == null) {
+                restoreCape();
+                return;
+            }
+            Object info = localPlayerInfo();
+            if (info == null) {
+                restoreCape();
+                return;
+            }
+            if (capeInfo != info) {
+                restoreCape();
+                capeInfo = info;
+                try {
+                    capeOriginalLocation = fLocationCape.get(info);
+                } catch (Throwable ignored) {
+                    capeOriginalLocation = null;
+                }
+            }
+            CapeModel.Cape type = cape.capeType();
+            if (type == CapeModel.Cape.NONE) {
+                restoreCape();
+                return;
+            }
+            if (CapeModel.keepExistingCape(type, capeOriginalLocation != null)) {
+                fLocationCape.set(info, capeOriginalLocation);
+                capeActiveLocation = null;
+                capeActiveUrl = null;
+                return;
+            }
+            String url = cape.textureUrlForPlayer(entityName(player));
+            if (url == null) url = "";
+            url = url.trim();
+            if (url.isEmpty() || (!url.startsWith("http://") && !url.startsWith("https://"))) {
+                restoreCape();
+                return;
+            }
+            Object location = capeTextures.get(url);
+            if (location == null) {
+                location = loadCapeTexture(url);
+                if (location != null) capeTextures.put(url, location);
+            }
+            if (location == null) {
+                restoreCape();
+                return;
+            }
+            fLocationCape.set(info, location);
+            capeActiveLocation = location;
+            capeActiveUrl = url;
+        } catch (Throwable t) {
+            warnOnce("cape", t);
+        }
+    }
+
+    private Object localPlayerInfo() {
+        try {
+            if (mGetNetHandler == null || fPlayerInfoMap == null) return null;
+            Object self = player();
+            if (self == null) return null;
+            Method uuidMethod = UUID_METHODS.get(self.getClass()).method;
+            if (uuidMethod == null) return null;
+            Object uuid = uuidMethod.invoke(self);
+            if (!(uuid instanceof UUID)) return null;
+            Object handler = mGetNetHandler.invoke(minecraft);
+            if (handler == null) return null;
+            Object raw = fPlayerInfoMap.get(handler);
+            if (!(raw instanceof Map)) return null;
+            return ((Map<?, ?>) raw).get(uuid);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private void restoreCape() {
+        try {
+            if (fLocationCape != null && capeInfo != null) fLocationCape.set(capeInfo, capeOriginalLocation);
+        } catch (Throwable ignored) {
+        }
+        capeInfo = null;
+        capeOriginalLocation = null;
+        capeActiveLocation = null;
+        capeActiveUrl = null;
+    }
+
+    private Object createCapeResourceLocation(String url) {
+        try {
+            Class<?> type = classFor(n.resourceLocationClass);
+            if (type == null) return null;
+            Constructor<?> ctor = type.getConstructor(String.class, String.class);
+            ctor.setAccessible(true);
+            String hash = Integer.toHexString(url.hashCode()) + "_"
+                    + Integer.toHexString((url + "#" + url.length()).hashCode());
+            return ctor.newInstance("aac", "cape_" + hash);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static final class CapeDownload {
+        volatile BufferedImage image;
+        volatile boolean failed;
+    }
+
+    private Object loadCapeTexture(String url) {
+        try {
+            if (capeFailedUrls.contains(url)) return null;
+            CapeDownload download = capeDownloads.get(url);
+            if (download == null) {
+                download = new CapeDownload();
+                capeDownloads.put(url, download);
+                final String targetUrl = url;
+                final CapeDownload task = download;
+                Thread thread = new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        downloadCapeImage(targetUrl, task);
+                    }
+                }, "AAC-Cape-Download");
+                thread.setDaemon(true);
+                thread.start();
+                return null;
+            }
+            if (download.failed) {
+                capeDownloads.remove(url);
+                capeFailedUrls.add(url);
+                return null;
+            }
+            BufferedImage image = download.image;
+            if (image == null) return null;
+            Object resource = createCapeResourceLocation(url);
+            if (resource == null) return null;
+            Object manager = mGetTextureManager == null ? null : mGetTextureManager.invoke(minecraft);
+            if (manager == null) return null;
+            Class<?> textureClass = classFor(n.dynamicTextureClass);
+            if (textureClass == null) return null;
+            Constructor<?> ctor = textureClass.getConstructor(BufferedImage.class);
+            ctor.setAccessible(true);
+            Object texture = ctor.newInstance(image);
+            Method load = null;
+            for (Method candidate : manager.getClass().getMethods()) {
+                if (!candidate.getName().equals(n.methodLoadTexture)) continue;
+                Class<?>[] params = candidate.getParameterTypes();
+                if (params.length == 2 && candidate.getReturnType() == boolean.class
+                        && params[0].isInstance(resource) && params[1].isInstance(texture)) {
+                    candidate.setAccessible(true);
+                    load = candidate;
+                    break;
+                }
+            }
+            if (load == null) return null;
+            Object ok = load.invoke(manager, resource, texture);
+            if (!Boolean.TRUE.equals(ok)) {
+                capeDownloads.remove(url);
+                capeFailedUrls.add(url);
+                return null;
+            }
+            capeDownloads.remove(url);
+            return resource;
+        } catch (Throwable t) {
+            capeDownloads.remove(url);
+            capeFailedUrls.add(url);
+            return null;
+        }
+    }
+
+    private static void downloadCapeImage(String url, CapeDownload task) {
+        HttpURLConnection connection = null;
+        InputStream stream = null;
+        try {
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(10000);
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0");
+            connection.setInstanceFollowRedirects(true);
+            if (connection.getResponseCode() / 100 != 2) {
+                task.failed = true;
+                return;
+            }
+            stream = connection.getInputStream();
+            BufferedImage image = ImageIO.read(stream);
+            if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0
+                    || image.getWidth() > 1024 || image.getHeight() > 1024) {
+                task.failed = true;
+                return;
+            }
+            task.image = image;
+        } catch (Throwable ignored) {
+            task.failed = true;
+        } finally {
+            try {
+                if (stream != null) stream.close();
+            } catch (Throwable ignored) {
+            }
+            if (connection != null) connection.disconnect();
+        }
     }
 
     /** Writes the Fullbright module's gamma into CB GameSettings and restores it on disable. */
