@@ -31,6 +31,8 @@ import dev.aac.core.modules.ChamsModule;
 import dev.aac.core.modules.ChatFilterModule;
 import dev.aac.core.modules.ChatSpammerModule;
 import dev.aac.core.modules.FakeLagModule;
+import dev.aac.core.modules.FastBreakModule;
+import dev.aac.core.modules.FastPlaceModule;
 import dev.aac.core.modules.HitColorModule;
 import dev.aac.core.modules.HitSelectModule;
 import dev.aac.core.modules.HitboxesModule;
@@ -131,7 +133,10 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private Field fInventory, fCurrentItem, fMainInventory, fStackSize, fItem, fDamage;
     private Field fArmor, fTag, fCursor, fController, fOpenContainer, fPlayerContainer, fWindowId;
     private Field fIsHittingBlock;
+    private Field fLeftClickCounter, fRightClickDelayTimer, fBlockHitDelay;
     private Class<?> blockItemClass;
+    private int previousUseDelay, previousMineDelay;
+    private long lastRightClickTick;
     private Method mDisplayName, mMaxDamage, mMaxStackSize, mDamage, mDamageable, mWindowClick;
     private boolean chatBound;
     private Method mAddChatMessage, mChatSend;
@@ -256,6 +261,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         fFpsCounter = field(mcClass, n.fieldFps);
         fSettings = field(mcClass, n.fieldSettings);
         if (fSettings != null) fGammaSetting = field(fSettings.getType(), n.fieldGammaSetting);
+        fLeftClickCounter = field(mcClass, n.fieldLeftClickCounter);
+        fRightClickDelayTimer = field(mcClass, n.fieldRightClickDelayTimer);
         mClickMouse = method(mcClass, n.methodClickMouse);
         mRightClickMouse = method(mcClass, n.methodRightClickMouse);
         targetBinding = null;
@@ -497,7 +504,10 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         mDamageable = method(stack, n.methodDamageable);
 
         fController = field(mcClass, n.fieldController);
-        if (fController != null) fIsHittingBlock = field(fController.getType(), n.fieldIsHittingBlock);
+        if (fController != null) {
+            fIsHittingBlock = field(fController.getType(), n.fieldIsHittingBlock);
+            fBlockHitDelay = field(fController.getType(), n.fieldBlockHitDelay);
+        }
         blockItemClass = classFor(n.blockItemClass);
         fOpenContainer = field(player, n.fieldOpenContainer);
         fPlayerContainer = field(player, n.fieldPlayerContainer);
@@ -686,6 +696,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             applyWorldTweaks();
         } catch (Throwable t) {
             warnOnce("world tweaks", t);
+        }
+        try {
+            applyBlockDelays();
+        } catch (Throwable t) {
+            warnOnce("block delays", t);
         }
         boolean active = inWorld() && mcField(fScreen) == null && focused();
         try {
@@ -2794,6 +2809,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 }
             }
             if (mClickMouse != null) {
+                if (fLeftClickCounter != null) fLeftClickCounter.setInt(minecraft, 0);
                 mClickMouse.invoke(minecraft);
                 lastLeftClickTick = tickCount();
                 if (clickDelay != null) clickDelay.onClick(now);
@@ -2808,6 +2824,44 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 }
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    private void applyBlockDelays() throws IllegalAccessException {
+        FastPlaceModule place = enabled("fast_place", FastPlaceModule.class);
+        FastBreakModule mine = enabled("fastbreak", FastBreakModule.class);
+        if (place == null && mine == null) {
+            previousUseDelay = previousMineDelay = 0;
+            return;
+        }
+        if (!inWorld() || mcField(fScreen) != null || !hitIsBlock()) {
+            previousUseDelay = previousMineDelay = 0;
+            return;
+        }
+        if (place != null && useKeyDown() && fRightClickDelayTimer != null
+                && (!place.blocksOnly() || holdingBlock())) {
+            int delay = fRightClickDelayTimer.getInt(minecraft);
+            if (delay > previousUseDelay && lastRightClickTick != tickCount()) place.onUse(this);
+            if (delay > 0 && place.canPlace(this)) {
+                fRightClickDelayTimer.setInt(minecraft, 0);
+                delay = 0;
+            }
+            previousUseDelay = delay;
+        } else {
+            previousUseDelay = 0;
+        }
+        if (mine != null && attackKeyDown() && fBlockHitDelay != null && fController != null) {
+            Object control = fController.get(minecraft);
+            if (control == null) return;
+            int delay = fBlockHitDelay.getInt(control);
+            if (delay > previousMineDelay && lastLeftClickTick != tickCount()) mine.onMine(this);
+            if (delay > 0 && mine.canMine(this)) {
+                fBlockHitDelay.setInt(control, 0);
+                delay = 0;
+            }
+            previousMineDelay = delay;
+        } else {
+            previousMineDelay = 0;
         }
     }
 
@@ -2828,8 +2882,10 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             RightClickerModule rightClicker = enabled("right_clicker", RightClickerModule.class);
             if (rightClicker != null && rightClicker.isBlocksOnly() && useKeyDown() && !hitIsBlock()) return;
             if (mRightClickMouse != null) {
+                if (fRightClickDelayTimer != null) fRightClickDelayTimer.setInt(minecraft, 0);
                 // Match CB's four-tick rightClickDelayTimer, including other users of GameApi.
                 nextUseTick = tickCount() + 4;
+                lastRightClickTick = tickCount();
                 mRightClickMouse.invoke(minecraft);
             }
         } catch (Throwable t) {

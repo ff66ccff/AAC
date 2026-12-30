@@ -1,0 +1,153 @@
+package dev.aac.game;
+
+import dev.aac.core.RootState;
+import dev.aac.core.modules.FastBreakModule;
+import dev.aac.core.modules.FastPlaceModule;
+import org.junit.jupiter.api.Test;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class CbBridgeFastPlaceBreakTest {
+    static final class KeyBinding {
+        boolean pressed;
+    }
+
+    static final class Settings {
+        KeyBinding attackKey = new KeyBinding();
+        KeyBinding useKey = new KeyBinding();
+    }
+
+    static final class Controller {
+        int blockHitDelay;
+    }
+
+    static final class HitType {
+        static final Object BLOCK = new Object();
+    }
+
+    static final class Hit {
+        Object kind = HitType.BLOCK;
+    }
+
+    static final class Client {
+        Object thePlayer = new Object();
+        Object theWorld = new Object();
+        Object currentScreen;
+        Settings gameSettings = new Settings();
+        Controller playerController = new Controller();
+        int leftClickCounter = 10;
+        int rightClickDelayTimer = 4;
+        int leftClicks;
+        int rightClicks;
+        Hit hitResult;
+
+        void click() {
+            leftClicks++;
+        }
+
+        void rightClickMouse() {
+            rightClicks++;
+        }
+    }
+
+    @Test
+    void applyBlockDelaysClearsFastPlaceAndFastBreakDelays() throws Exception {
+        RootState root = RootState.get();
+        FastPlaceModule place = (FastPlaceModule) root.modules().get("fast_place");
+        FastBreakModule mine = (FastBreakModule) root.modules().get("fastbreak");
+        boolean placeAdded = false;
+        boolean mineAdded = false;
+        if (place == null) {
+            place = new FastPlaceModule();
+            root.modules().register(place);
+            placeAdded = true;
+        }
+        if (mine == null) {
+            mine = new FastBreakModule();
+            root.modules().register(mine);
+            mineAdded = true;
+        }
+        boolean placeWas = place.isEnabled();
+        boolean mineWas = mine.isEnabled();
+        boolean blocksOnly = place.setting("blocks_only").asBool();
+        try {
+            place.setting("blocks_only").setBool(false);
+            place.setEnabled(true);
+            mine.setEnabled(true);
+
+            Client client = new Client();
+            CbBridge bridge = bridge(client);
+            client.gameSettings.useKey.pressed = true;
+            client.gameSettings.attackKey.pressed = true;
+            client.rightClickDelayTimer = 4;
+            client.playerController.blockHitDelay = 3;
+            set(bridge, "fHitResult", Client.class.getDeclaredField("hitResult"));
+            client.hitResult = new Hit();
+            set(bridge, "fHitKind", Hit.class.getDeclaredField("kind"));
+            set(bridge, "fBlockHit", HitType.class.getDeclaredField("BLOCK"));
+            set(bridge, "lastRightClickTick", -1L);
+            set(bridge, "lastLeftClickTick", -1L);
+
+            invoke(bridge, "applyBlockDelays");
+            assertEquals(0, client.rightClickDelayTimer);
+            assertEquals(0, client.playerController.blockHitDelay);
+        } finally {
+            place.setEnabled(placeWas);
+            place.setting("blocks_only").setBool(blocksOnly);
+            mine.setEnabled(mineWas);
+            if (placeAdded) root.modules().unregister("fast_place");
+            if (mineAdded) root.modules().unregister("fastbreak");
+        }
+    }
+
+    @Test
+    void clicksClearVanillaDelayCounters() throws Exception {
+        Client client = new Client();
+        CbBridge bridge = bridge(client);
+        set(bridge, "mClickMouse", Client.class.getDeclaredMethod("click"));
+        set(bridge, "mRightClickMouse", Client.class.getDeclaredMethod("rightClickMouse"));
+        set(bridge, "fLeftClickCounter", Client.class.getDeclaredField("leftClickCounter"));
+        set(bridge, "fRightClickDelayTimer", Client.class.getDeclaredField("rightClickDelayTimer"));
+        client.leftClickCounter = 10;
+        client.rightClickDelayTimer = 4;
+
+        bridge.leftClick();
+        bridge.rightClick();
+        assertEquals(0, client.leftClickCounter);
+        assertEquals(0, client.rightClickDelayTimer);
+        assertEquals(1, client.leftClicks);
+        assertEquals(1, client.rightClicks);
+    }
+
+    private static CbBridge bridge(Client client) throws Exception {
+        CbBridge bridge = new CbBridge();
+        set(bridge, "minecraft", client);
+        set(bridge, "fPlayer", Client.class.getDeclaredField("thePlayer"));
+        set(bridge, "fWorld", Client.class.getDeclaredField("theWorld"));
+        set(bridge, "fScreen", Client.class.getDeclaredField("currentScreen"));
+        set(bridge, "fSettings", Client.class.getDeclaredField("gameSettings"));
+        set(bridge, "fController", Client.class.getDeclaredField("playerController"));
+        set(bridge, "fLeftClickCounter", Client.class.getDeclaredField("leftClickCounter"));
+        set(bridge, "fRightClickDelayTimer", Client.class.getDeclaredField("rightClickDelayTimer"));
+        set(bridge, "fBlockHitDelay", Controller.class.getDeclaredField("blockHitDelay"));
+        set(bridge, "fPressed", KeyBinding.class.getDeclaredField("pressed"));
+        set(bridge, "fUseKey", Settings.class.getDeclaredField("useKey"));
+        set(bridge, "fAttackKey", Settings.class.getDeclaredField("attackKey"));
+        return bridge;
+    }
+
+    private static void invoke(Object target, String name) throws Exception {
+        Method m = target.getClass().getDeclaredMethod(name);
+        m.setAccessible(true);
+        m.invoke(target);
+    }
+
+    private static void set(Object target, String name, Object value) throws Exception {
+        Field f = target.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        f.set(target, value);
+    }
+}

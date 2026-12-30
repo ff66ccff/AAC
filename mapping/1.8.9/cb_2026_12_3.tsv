@@ -191,3 +191,6 @@ GuiMainMenu	class		IlIIIIIlIllIIllllIlIlllll			IlIIlllIIIlIlIlIIllIllIIl		confir
 gammaSetting	field	IllIlIlIlIllIlllIIIlIlIll	IllIlIlIIIIlllIlllIlIllIl	F	IlIlIIllIlIlIlIlIlIIIIIIl	IlIlIlIlIllIlIIlllIllIIlI	F	confirmed	GameSettings brightness gamma field (vanilla aJ)
 ItemBlock	class		IllllllIllIIIIlIIIllIlIIl			IlIIllIlIllIIllIlIIllIlII		confirmed	ItemBlock class (subclass of Item with Block field); used for holdingBlock
 isHittingBlock	field	IllIIIlIIlIlIIIIIlIIIIllI	IlIIIllIlIlIlllIlIlIIllII	Z	IlIlllIIllllIIllIlllIIIll	IlIllIllIlIIlIIIIIlIllIll	Z	confirmed	PlayerControllerMP isHittingBlock boolean field (vanilla h)
+leftClickCounter	field	IlIIIlIlIllIllIllIIllIlIl	IlIIIIIllIlIIlIIIlIlllIlI	I	IllllIIIIIlIllllIIIlIlIll	IlIlIIllllllIIlIlIllllIII	I	confirmed	Minecraft leftClickCounter int field (runTick reset 10000/0)
+rightClickDelayTimer	field	IlIIIlIlIllIllIllIIllIlIl	IllIIlIIIIIlllIIlllllIlll	I	IllllIIIIIlIllllIIIlIlIll	IlIlllIIIlIlIllIIllllIIlI	I	confirmed	Minecraft rightClickDelayTimer int field (decremented per tick; set 4 on use)
+blockHitDelay	field	IllIIIlIIlIlIIIIIlIIIIllI	IlIIllIIIIlIlIllIlIIlIlll	I	IlIlllIIllllIIllIlllIIIll	IlIIIIIIIIllllllIIlIllIll	I	confirmed	PlayerControllerMP blockHitDelay int field (decremented in onPlayerDamageBlock)

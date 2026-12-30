@@ -5,6 +5,12 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 补齐 CB fast_place / fastbreak 并清除原版点击延迟
+
+- **问题**：`CbBridge` 未绑定 `Minecraft.leftClickCounter` / `rightClickDelayTimer` 与 `PlayerControllerMP.blockHitDelay`，`leftClick()`/`rightClick()` 调用原版点击方法前也未清零计数器。CB 上自动点击可能被原版 10 tick 计数器压制，`fast_place`/`fastbreak` 完全未接入。
+- **修复**：新增 CB 映射 `leftClickCounter`、`rightClickDelayTimer`、`blockHitDelay`（旧/新字段均已核对）；`CbBridge` 绑定三个字段，`leftClick()` 前置零 `leftClickCounter`，`rightClick()` 前置零 `rightClickDelayTimer` 并记录 `lastRightClickTick`；tick 中接入 `applyBlockDelays()`，按 `fast_place` / `fastbreak` 配置清零右键/挖掘延迟。
+- **测试**：新增 `CbBridgeFastPlaceBreakTest`，覆盖 fast_place/fastbreak 延迟清零与左右键清零原版计数器；`verify_cb_mapping.py` 195 行（60 类 / 135 成员）通过；全模块测试与 `check_all.py` 通过；重新打包 `dist/AacInjector/`。
+
 ## 2026-12-30 补齐 CB GameApi 缺失项 holdingBlock/breakingBlock/containerOpen
 
 - **问题**：`CbBridge` 实现了 `GameApi`，但缺少 `holdingBlock()`、`breakingBlock()`、`containerOpen()` 三个覆写，落到接口默认 `false`。CB 上 `right_clicker` 的 `blocks_only` 永远认为没拿方块、`auto_clicker` 的 `break_blocks=false` 无法在挖方块时暂停、`right_clicker` 在打开容器/背包时不会切到 `inventory_cps`。

@@ -221,6 +221,9 @@ ROLE_FIELD = {
     "gammaSetting": "fieldGammaSetting",
     "ItemBlock": "blockItemClass",
     "isHittingBlock": "fieldIsHittingBlock",
+    "leftClickCounter": "fieldLeftClickCounter",
+    "rightClickDelayTimer": "fieldRightClickDelayTimer",
+    "blockHitDelay": "fieldBlockHitDelay",
 }
 
 

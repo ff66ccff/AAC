@@ -494,6 +494,16 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 CB fast_place/fastbreak 与点击延迟清零修复
+
+| 项 | 结果 |
+| --- | --- |
+| 根因 | `CbBridge` 未映射/绑定 `leftClickCounter`、`rightClickDelayTimer`、`blockHitDelay`；`leftClick`/`rightClick` 未清零原版计数器；`fast_place`/`fastbreak` 完全未接线 |
+| 映射 | 新增 `leftClickCounter`（旧 `IlIIIIIllIlIIlIIIlIlllIlI` / 新 `IlIlIIllllllIIlIlIllllIII`）、`rightClickDelayTimer`（旧 `IllIIlIIIIIlllIIlllllIlll` / 新 `IlIlllIIIlIlIllIIllllIIlI`）、`blockHitDelay`（旧 `IlIIllIIIIlIlIllIlIIlIlll` / 新 `IlIIIIIIIIllllllIIlIllIll`），均为 I |
+| 实现 | `CbBridge` 绑定字段并在 `leftClick`/`rightClick` 前清零计数器；tick 中 `applyBlockDelays()` 对 `fast_place`/`fastbreak` 按配置清零延迟并记录 onUse/onMine |
+| 测试 | 新增 `CbBridgeFastPlaceBreakTest`；全模块 Gradle 测试 PASS；`verify_cb_mapping.py` PASS（195 行 / 60 类 / 135 成员）；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 官方 CB 进世界验证自动点击频率提升、快速放置、快速破坏及模块开关恢复；界面视觉对齐仍待人工确认 |
+
 ## 2026-12-30 CB GameApi 缺失项修复（holdingBlock / breakingBlock / containerOpen）
 
 | 项 | 结果 |
