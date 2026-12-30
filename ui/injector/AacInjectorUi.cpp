@@ -1823,7 +1823,7 @@ static void paintHeroBrand(gp::Graphics& g) {
     const float gap = 14.0f;
     float wordW = measureSpacedWidth(g, L"AAC", wordSize, true, spacing, true);
     float total = markSize + gap + wordW;
-    float startX = kWinW * 0.5f - total * 0.5f;
+    float startX = kWinW * 0.5f - total * 0.5f + 1.3f;
     float markX = startX;
     float wordX = startX + markSize + gap;
 
@@ -1999,7 +1999,7 @@ static void paintClientList(gp::Graphics& g) {
 
     // Neutral slim scrollbar aligned to the list's right padding when over four clients.
     if (hasScroll) {
-        float trackX = kListX + kListW - 6.0f, trackW = 3.0f;
+        float trackX = kListX + kListW - 8.5f, trackW = 3.0f;
         float trackY = kListY + 1.0f;
         float trackH = currentListH() - 2.0f;
         fillRound(g, trackX, trackY, trackW, trackH, 2.0f, 0xFF1B293F);
@@ -2138,7 +2138,7 @@ static void paintCta(gp::Graphics& g, const std::wstring& label, bool enabled, b
     float arrowW = enabled ? 15.0f : 0.0f;
     float arrowGap = enabled ? 12.0f : 0.0f;
     float total = tw + arrowGap + arrowW;
-    float startX = x + (w - total) * 0.5f;
+    float startX = x + (w - total) * 0.5f - 1.3f;
     float cy = y + h * 0.5f + yoff;
     drawText(g, label, startX, y + yoff + 1.2f, tw + 8.0f, h, tsize, ink, true);
     if (enabled) {
