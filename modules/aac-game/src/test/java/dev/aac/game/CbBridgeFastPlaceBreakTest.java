@@ -104,6 +104,54 @@ class CbBridgeFastPlaceBreakTest {
     }
 
     @Test
+    void fastPlaceHonorsMinHoldAndStartDelayWithClock() throws Exception {
+        RootState root = RootState.get();
+        FastPlaceModule place = (FastPlaceModule) root.modules().get("fast_place");
+        boolean added = false;
+        if (place == null) {
+            place = new FastPlaceModule();
+            root.modules().register(place);
+            added = true;
+        }
+        boolean wasEnabled = place.isEnabled();
+        boolean blocksOnly = place.setting("blocks_only").asBool();
+        double minHold = place.setting("min_hold_time").asNumber();
+        double startDelay = place.setting("start_delay").asNumber();
+        try {
+            place.setting("blocks_only").setBool(false);
+            place.setting("min_hold_time").setNumber(500.0);
+            place.setting("start_delay").setNumber(1000.0);
+            place.setEnabled(true);
+            Client client = new Client();
+            long[] now = {1_000_000_000L};
+            CbBridge bridge = bridge(client);
+            set(bridge, "nanoClock", (java.util.function.LongSupplier) () -> now[0]);
+            client.gameSettings.useKey.pressed = true;
+            client.rightClickDelayTimer = 4;
+            set(bridge, "fHitResult", Client.class.getDeclaredField("hitResult"));
+            client.hitResult = new Hit();
+            set(bridge, "fHitKind", Hit.class.getDeclaredField("kind"));
+            set(bridge, "fBlockHit", HitType.class.getDeclaredField("BLOCK"));
+            set(bridge, "lastRightClickTick", -1L);
+
+            invoke(bridge, "applyBlockDelays");
+            assertEquals(4, client.rightClickDelayTimer);
+            now[0] += 600_000_000L;
+            invoke(bridge, "applyBlockDelays");
+            assertEquals(4, client.rightClickDelayTimer);
+            now[0] += 600_000_000L;
+            invoke(bridge, "applyBlockDelays");
+            assertEquals(0, client.rightClickDelayTimer);
+        } finally {
+            place.setEnabled(wasEnabled);
+            place.setting("blocks_only").setBool(blocksOnly);
+            place.setting("min_hold_time").setNumber(minHold);
+            place.setting("start_delay").setNumber(startDelay);
+            if (added) root.modules().unregister("fast_place");
+        }
+    }
+
+    @Test
     void clicksClearVanillaDelayCounters() throws Exception {
         Client client = new Client();
         CbBridge bridge = bridge(client);

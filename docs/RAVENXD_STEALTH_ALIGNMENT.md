@@ -17,10 +17,10 @@ AAC 已有较完整的人性化基础设施（`AimNoise`、`ClickTiming`、`Rota
 | P1 | WTap | RavenXD 支持 `silent` 模式（拦截 `C0BPacketEntityAction.START_SPRINTING`）与复位延迟、之间延迟、chance | 已新增 `SILENT` 模式（复用 mode 设置，保持 435 setting ID 不变）；`WtapSilentPacket` 在 `NetworkManager.sendPacket` 入口将客户端首个 START_SPRINTING 重写为 STOP_SPRINTING，并清/恢复 `EntityPlayerSP.serverSprintState` 让下一 tick 自然重发 START_SPRINTING；客户端保持疾跑不闪烁；复位延迟/between-reset/概率门控沿用既有逻辑；CB 映射新增 `C0BPacketEntityAction` 与 `serverSprintState` | 已对齐 silent 包级重置；仍缺 `players_only`/`disable_while_chasing` 目标过滤接线 |
 | P1 | NoSlow | RavenXD VANILLA/NCP/INTERACT 模式 + bow/edibles/potions/sword 分类 + slow 百分比 | 已补 mode 选项 `NCP`/`INTERACT` 与 `slow_amount` 写入：`MovementInputFromOptions#updatePlayerMoveState` RETURN 钩子按 `(100-slow)/100 / 0.2` 预补偿原版物品使用减速；NCP 模式每 tick 发送 C07 RELEASE_USE_ITEM + C08 空 use 包；INTERACT 模式拦截准星指向方块时的 C08 use-item 包并重发真实方块放置 C08；CB 映射新增 MovementInputFromOptions/updatePlayerMoveState/C07/C08 | 已对齐核心减速写入与 NCP/INTERACT 基础帧；仍缺 RavenXD INTERACT 无方块时的静默旋转搜索与 placedOnBlock 多 tick 流程 |
 | P1 | Timer | RavenXD 有 disableChatMenu、disableOnTeleport、resetOnInput、strafeOnly、随机 multiplier | AAC 有 LEGIT/STATIC、pulse/chance/onlyMoving/onlyCombat/pauseOnUse，但缺 chat/menu/teleport 保护 | 部分对齐，需补 stealth guard |
-| P2 | Scaffold / BlockIn | RavenXD Scaffold 1301 行：rotation/tower/autoSwap/onlyMoving/放置校验/发包细节；BlockIn 也有顺序/rotation/filter | AAC 简化实现：只校验目标偏移后右键；`delay`/`tower`/`only_while_moving`/`auto_switch`/`block_filter`/`swing` 等在 CB/Vanilla 桥接中未完整使用 | 明显简化，隐蔽性与稳定性不足 |
-| P2 | FastPlace / FastBreak | RavenXD FastPlace 用 delay/minHoldTime/blocksOnly/pitchCheck/allowLadders/autoSwap；FastMine 用 breakDelay/breakSpeed/ignoreShears | AAC 桥接只使用部分字段（blocksOnly/canPlace/canMine）；`min_hold_time`/`start_delay`/`apply_to`/`item_filter`/`tool_filter`/`break_damage` 等未完整接入 | 参数多但行为未对齐 |
-| P2 | MLG / WaterBucket | RavenXD WaterBucket 有 silentAim（aimPitch 随机 81-84）、pickupWater、switchToItem | AAC 有 silent_aim/aim_pitch/restore_rotation/pickup_water 设置；CB/Vanilla 桥接目前只在已瞄准脚下时右键 | 设置与桥接未对齐 |
-| P2 | AntiAFK | RavenXD 有随机间隔/随机 pitch/delta、随机方向、随机点击/切槽、碰撞检测跳跃 | AAC `AntiAfkModule` 有 interval/chance/pitch_range/swap_slot/move 等；CB/Vanilla 桥接主要只用 `shouldAct` + yaw/swing/jump | 部分设置闲置 |
+| P2 | Scaffold / BlockIn | RavenXD Scaffold 1301 行：rotation/tower/autoSwap/onlyMoving/放置校验/发包细节；BlockIn 也有顺序/rotation/filter | 桥接已接通 scaffold `mode/rotation/tower/swing/auto_switch/timer/expand/delay/chance/only_while_moving/allow_air`：rotation 写 pitch、tower 门控、auto_switch=false 要求当前手持方块、swing 显式挥臂、timer 乘入 Timer 速度；BlockIn 也遵守 auto_switch | 主要设置已接通；仍缺 RavenXD 完整放置校验/发包顺序细节 |
+| P2 | FastPlace / FastBreak | RavenXD FastPlace 用 delay/minHoldTime/blocksOnly/pitchCheck/allowLadders/autoSwap；FastMine 用 breakDelay/breakSpeed/ignoreShears | 桥接已接通 FastPlace `item_filter/apply_to/blocks_only/pitch_check/only_while_holding/min_hold_time/start_delay/delay/chance`（Vanilla/CB 共享判定）；FastBreak 已接通 `only_while_mining/only_while_holding/tool_filter/block_filter/start_delay/break_damage`（break_damage<1 时清零 blockHitDelay） | 主要设置已接通；break_damage 语义与 RavenXD 有差异 |
+| P2 | MLG / WaterBucket | RavenXD WaterBucket 有 silentAim（aimPitch 随机 81-84）、pickupWater、switchToItem | 已接通 `min_fall/delay/chance/auto_switch/aim_pitch/silent_aim/restore_rotation/pickup_water`：auto_switch 控制换槽、aimPitch 写入与恢复、pickup_water 落地后右键拾水；still mode 字段未区分 LEGIT/STATIC | 大部分已接通；仍缺随机 81-84 pitch 与 packet 级静默瞄准 |
+| P2 | AntiAFK | RavenXD 有随机间隔/随机 pitch/delta、随机方向、随机点击/切槽、碰撞检测跳跃 | 已接通 `interval/max_interval/chance/jump/swing/rotate/pitch_range/swap_slot/move`：`nextYaw`+`nextPitch` 写入、切槽、一 tick 前进键脉冲；mode 在 nextYaw/nextPitch 生效 | 主要设置已接通；仍缺碰撞检测跳跃与完整路径巡逻 |
 | P2 | 缺失 stealth/disabler 模块 | RavenXD 有 `Disabler`（254 行）、`AntiCheat`（465 行）、`GhostHand`、`InvMove`、`Criticals`、`NoRotate` 等 | AAC 99 模块中无对应注册模块 | 结构缺口，需评估是否引入（尤其 Disabler/AntiCheat 的版本依赖很强） |
 
 ## 逐类对照要点
@@ -35,12 +35,12 @@ AAC 已有较完整的人性化基础设施（`AimNoise`、`ClickTiming`、`Rota
 
 ### Movement
 - `SprintModule`/`NoSlowModule`/`StrafeModule`/`SafeWalkModule`：AAC 核心判定较完整；NoSlow 已写入 `slow_amount` 并提供 NCP/INTERACT 包路径；SilentAura 已补随机步进与自动格挡联动但静默服务端旋转仍待加强。
-- `ScaffoldModule`/`BlockInModule`：CB 已有目标偏移校验与右键放置，Vanilla 有更多世界方块检查；但 rotation/tower/onlyMoving/autoSwitch/timer/blockFilter/swing 未完整接通。
+- `ScaffoldModule`/`BlockInModule`：rotation/tower/onlyMoving/autoSwitch/timer/swing 已接入 Vanilla/CB；BlockIn 仍只有基础偏移/放置。
 - `TimerModule`：AAC 有随机范围与脉冲，缺 chat/menu/teleport/input 防护；CB/Vanilla 均只写 Timer.timerSpeed。
 
 ### Player / Network
-- `FastPlaceModule`/`FastBreakModule`：桥接只清零右键/方块延迟，未按 RavenXD 的 minHoldTime/startDelay/applyTo/blockFilter/toolFilter/breakDamage 限定。
-- `MLGModule`：AAC 设置丰富，桥接简化；RavenXD 的 silent aim 瞄准角度与拾水流程未对齐。
+- `FastPlaceModule`/`FastBreakModule`：min_hold_time/start_delay/apply_to/item_filter/pitch_check/tool_filter/block_filter/break_damage 已接入桥接判定。
+- `MLGModule`：已接入 auto_switch/aim_pitch/silent_aim/restore_rotation/pickup_water；随机 pitch 与 packet 级静默瞄准仍待后续。
 - `BacktrackModule`/`BlinkModule`/`FakeLagModule`/`LagRangeModule`：AAC 已有包队列/暂停/概率等基础设施，但 RavenXD 的 `only_while_combat`/`flush_on_attack`/`pulse`/`max_packets` 等有部分未在桥接完整使用；需要逐项核对包级时序。
 
 ### 视觉 / HUD / UI

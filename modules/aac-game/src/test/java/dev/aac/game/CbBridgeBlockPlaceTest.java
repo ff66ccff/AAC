@@ -9,6 +9,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CbBridgeBlockPlaceTest {
@@ -95,6 +96,7 @@ class CbBridgeBlockPlaceTest {
         boolean wasEnabled = scaffold.isEnabled();
         try {
             scaffold.setEnabled(true);
+            scaffold.setting("auto_switch").setBool(true);
             Client client = new Client();
             Stack block = new Stack();
             block.item = new BlockItem();
@@ -124,6 +126,7 @@ class CbBridgeBlockPlaceTest {
         boolean wasEnabled = surround.isEnabled();
         try {
             surround.setEnabled(true);
+            surround.setting("auto_switch").setBool(true);
             Client client = new Client();
             Stack block = new Stack();
             block.item = new BlockItem();
@@ -139,6 +142,53 @@ class CbBridgeBlockPlaceTest {
             if (added) root.modules().unregister("block_in");
         }
     }
+
+    @Test
+    void scaffoldRequiresAutoSwitchOrSelectedBlockAndTowerFlag() throws Exception {
+        RootState root = RootState.get();
+        ScaffoldModule scaffold = (ScaffoldModule) root.modules().get("scaffold");
+        boolean added = false;
+        if (scaffold == null) {
+            scaffold = new ScaffoldModule();
+            root.modules().register(scaffold);
+            added = true;
+        }
+        boolean wasEnabled = scaffold.isEnabled();
+        boolean wasAuto = scaffold.setting("auto_switch").asBool();
+        String wasMode = scaffold.setting("mode").asModeName();
+        boolean wasTower = scaffold.setting("tower").asBool();
+        try {
+            scaffold.setEnabled(true);
+            scaffold.setting("auto_switch").setBool(false);
+            Client client = new Client();
+            Stack block = new Stack();
+            block.item = new BlockItem();
+            client.thePlayer.inventory.main[2] = block;
+            client.hitResult = new Hit(new Pos(4, 59, 7));
+            CbBridge bridge = bridge(client);
+            assertEquals(false, invoke(bridge, "applyBlockPlace", true));
+            assertingTrue(invoke(bridge, "applyBlockPlace", true) == false);
+            client.thePlayer.inventory.currentItem = 2;
+            assertTrue(invoke(bridge, "applyBlockPlace", true));
+
+            scaffold.setting("mode").setMode("TOWER");
+            scaffold.setting("tower").setBool(false);
+            client.thePlayer.inventory.currentItem = 2;
+            set(bridge, "lastRightClickTick", -1L);
+            assertFalse(invoke(bridge, "applyBlockPlace", true));
+            scaffold.setting("tower").setBool(true);
+            set(bridge, "lastRightClickTick", -1L);
+            assertTrue(invoke(bridge, "applyBlockPlace", true));
+        } finally {
+            scaffold.setEnabled(wasEnabled);
+            scaffold.setting("auto_switch").setBool(wasAuto);
+            scaffold.setting("mode").setMode(wasMode);
+            scaffold.setting("tower").setBool(wasTower);
+            if (added) root.modules().unregister("scaffold");
+        }
+    }
+
+    private static void assertingTrue(boolean value) { assertTrue(value); }
 
     private static CbBridge bridge(Client client) throws Exception {
         CbBridge bridge = new CbBridge();

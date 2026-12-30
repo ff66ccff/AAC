@@ -209,6 +209,14 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private boolean noSlowPacketsBound;
     private long lastNcpTick = -1L;
     private boolean injectingNoSlow;
+    private long fastPlaceUseSinceNanos;
+    private long fastPlaceActiveSinceNanos;
+    private boolean fastPlaceWasEnabled;
+    private long fastBreakActiveSinceTick = Long.MIN_VALUE;
+    private boolean fastBreakWasEnabled;
+    private boolean antiAfkMoveHeld;
+    private long antiAfkMoveReleaseTick = -1L;
+    private boolean mlgPickupPending;
     private Constructor<?> ctVec3, ctEntityHit;
     private Method mCanBeCollidedWith;
 
@@ -1601,9 +1609,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         try {
             InventoryActions inv = inventoryActions();
             ensureKeys();
+            tickBlockModuleTimers(place, mine);
             if (place != null || mine != null) inv.updateBlockDelays(place, mine);
             if ((scaffold != null || surround != null) && lastRightClickTick != tickCount() && !hasTarget()
-                    && !attackKeyDown() && !useKeyDown() && (place == null || place.canPlace(this))) {
+                    && !attackKeyDown() && !useKeyDown()
+                    && (place == null || (place.canPlace(this) && fastPlaceAllows(place)))) {
                 inv.placeBlock(scaffold, surround);
             }
         } catch (Throwable failure) {
@@ -1661,6 +1671,78 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    private void tickBlockModuleTimers(FastPlaceModule place, FastBreakModule mine) {
+        long now = nanoClock.getAsLong();
+        if (place != null) {
+            if (!fastPlaceWasEnabled) {
+                fastPlaceWasEnabled = true;
+                fastPlaceActiveSinceNanos = now;
+                fastPlaceUseSinceNanos = 0L;
+            }
+            if (useKeyDown()) {
+                if (fastPlaceUseSinceNanos == 0L) fastPlaceUseSinceNanos = now;
+            } else {
+                fastPlaceUseSinceNanos = 0L;
+            }
+        } else {
+            fastPlaceWasEnabled = false;
+            fastPlaceActiveSinceNanos = 0L;
+            fastPlaceUseSinceNanos = 0L;
+        }
+        if (mine != null) {
+            if (!fastBreakWasEnabled) {
+                fastBreakWasEnabled = true;
+                fastBreakActiveSinceTick = tickCount();
+            }
+        } else {
+            fastBreakWasEnabled = false;
+            fastBreakActiveSinceTick = Long.MIN_VALUE;
+        }
+    }
+
+    private boolean fastPlaceAllows(FastPlaceModule place) {
+        if (place == null || !inWorld()) return false;
+        boolean block = holdingBlock();
+        String apply = place.applyTo();
+        if ("BLOCKS".equalsIgnoreCase(apply) && !block) return false;
+        if ("PROJECTILES".equalsIgnoreCase(apply) && block) return false;
+        if (place.blocksOnly() && !block) return false;
+        String held = heldRawItemName();
+        if (!matchesFilter(place.itemFilter(), held)) return false;
+        if (place.pitchCheck() && pitch() < 0.0f) return false;
+        if (place.onlyWhileHolding() && !useKeyDown()) return false;
+        long now = nanoClock.getAsLong();
+        if (place.minHoldTime() > 0.0) {
+            if (!useKeyDown() || fastPlaceUseSinceNanos == 0L) return false;
+            if (now - fastPlaceUseSinceNanos < (long) (place.minHoldTime() * 1_000_000.0)) return false;
+        }
+        if (place.startDelayValue() > 0.0) {
+            if (fastPlaceActiveSinceNanos == 0L) return false;
+            if (now - fastPlaceActiveSinceNanos < (long) (place.startDelayValue() * 1_000_000.0)) return false;
+        }
+        return true;
+    }
+
+    private boolean fastBreakAllows(FastBreakModule mine) {
+        if (mine == null || !inWorld()) return false;
+        if (mine.onlyWhileMining() && !attackKeyDown()) return false;
+        String held = heldRawItemName();
+        if (mine.onlyWhileHolding()) {
+            if (held == null || !matchesFilter(mine.toolFilter(), held)) return false;
+        } else if (!mine.toolFilter().trim().isEmpty() && !matchesFilter(mine.toolFilter(), held)) {
+            return false;
+        }
+        if (!mine.blockFilter().trim().isEmpty()) {
+            String blockId = inventoryActions().targetBlockId();
+            if (!matchesFilter(mine.blockFilter(), blockId)) return false;
+        }
+        if (mine.startDelayTicks() > 0) {
+            if (fastBreakActiveSinceTick == Long.MIN_VALUE
+                    || tickCount() - fastBreakActiveSinceTick < mine.startDelayTicks()) return false;
+        }
+        return true;
     }
 
     private void applySilentAutoBlock(Object target, double distance) {
@@ -1752,6 +1834,13 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (!gameplayFocused()) return false;
             Object self = player();
             ensurePlayer(self);
+            if (mlgPickupPending) {
+                if (fOnGround != null && fOnGround.getBoolean(self)) {
+                    mlgPickupPending = false;
+                    rightClick();
+                }
+                return false;
+            }
             if (!available(fOnGround != null && fFallDistance != null && fMotionY != null,
                     "mlg fall state") || fOnGround.getBoolean(self)) return false;
             double fall = fFallDistance.getDouble(self), vy = fMotionY.getDouble(self);
@@ -2315,9 +2404,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 previousUseDelay = previousMineDelay = 0;
                 return;
             }
-            boolean placeHeld = place != null && (!place.blocksOnly() || holdingBlock())
-                    && matchesFilter(place.itemFilter(), heldRawItemName())
-                    && (!place.pitchCheck() || pitch() >= 0f);
+            tickBlockModuleTimers(place, mine);
+            boolean placeHeld = place != null && fastPlaceAllows(place);
             if (place != null && useKeyDown() && available(fRightClickDelayTimer != null, "rightClickDelayTimer")
                     && placeHeld) {
                 int delay = fRightClickDelayTimer.getInt(minecraft);
@@ -2336,9 +2424,11 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 if (control == null) return;
                 int delay = blockHitDelay.getInt(control);
                 if (delay > previousMineDelay && lastLeftClickTick != tickCount()) mine.onMine(VanillaBridge.this);
-                if (delay > 0 && mine.canMine(VanillaBridge.this)) {
-                    blockHitDelay.setInt(control, 0);
-                    delay = 0;
+                if (delay > 0 && fastBreakAllows(mine) && mine.canMine(VanillaBridge.this)) {
+                    if (mine.breakDamage() < 1.0) {
+                        blockHitDelay.setInt(control, 0);
+                        delay = 0;
+                    }
                 }
                 previousMineDelay = delay;
             } else {
@@ -2385,8 +2475,16 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                         || !(Boolean) placeable.invoke(fStackItem.get(stacks[slot]), w, base, face, player(), stacks[slot])) return;
             }
             boolean useScaffold = under && scaffold.shouldPlace(VanillaBridge.this);
+            if (useScaffold && scaffold.isTowerMode() && !scaffold.towerEnabled()) return;
             if (!useScaffold && !(beside && surround.shouldPlace(VanillaBridge.this))) return;
-            if (!useScaffold || "STATIC".equals(scaffold.setting("rotation").asModeName())) {
+            boolean autoSwitch = useScaffold ? scaffold.autoSwitch()
+                    : surround != null && surround.autoSwitch();
+            if (!autoSwitch) {
+                int current = selectedSlot();
+                if (current < 0 || current >= stacks.length || !isBlockStack(stacks[current])) return;
+                slot = current;
+            }
+            if (!useScaffold || scaffold.rotationStatic()) {
                 int bx = dest != null ? dest.x : below[0] + (useScaffold ? 0 : around[0]);
                 int by = dest != null ? dest.y : below[1] + (useScaffold ? 0 : 1);
                 int bz = dest != null ? dest.z : below[2] + (useScaffold ? 0 : around[1]);
@@ -2395,8 +2493,10 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                     applyPitchLock();
                 }
             }
-            if (click && fObjectMouseOver.get(minecraft) == hit) useSlot(slot);
-            else if (!click) setSelectedSlot(slot); // Missing hit bindings: prepare only, never blind-click.
+            if (click && fObjectMouseOver.get(minecraft) == hit) {
+                useSlot(slot);
+                if (useScaffold && scaffold.swingEnabled()) swing();
+            } else if (!click) setSelectedSlot(slot); // Missing hit bindings: prepare only, never blind-click.
         }
 
         private boolean matchesOffset(int dx, int dz, int[] offsets) {
@@ -2507,6 +2607,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             Object bucket = waterBucket.get(null);
             if (bucket == null) return false;
             for (int slot = 0; slot < 9; slot++) {
+                if (!module.autoSwitch() && slot != selectedSlot()) continue;
                 Object stack = stacks[slot];
                 if (stack == null || count.getInt(stack) <= 0 || fStackItem.get(stack) != bucket) continue;
                 // Filled buckets ray-trace again on use. The view may have changed since objectMouseOver.
@@ -2515,11 +2616,19 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                         || !base.equals(hitPos.invoke(trace)) || fObjectMouseOver.get(minecraft) != hit
                         || !module.shouldMLG(false, fall, true, VanillaBridge.this)) return false;
                 int previous = selectedSlot();
+                float previousPitch = pitch();
+                float aimPitch = module.aimPitch();
+                if (aimPitch >= 60.0f && aimPitch <= 90.0f && fPitch != null) setPitch(aimPitch);
+                boolean placed = false;
                 try {
-                    return useSlot(slot) && lastRightClickTick == tickCount();
+                    placed = useSlot(slot) && lastRightClickTick == tickCount();
+                    if (placed && module.pickupWater()) mlgPickupPending = true;
                 } finally {
-                    if (player() == self && selectedSlot() == slot) setSelectedSlot(previous);
+                    if ((module.silentAim() || module.restoreRotation()) && fPitch != null) setPitch(previousPitch);
+                    if (player() == self && selectedSlot() == slot
+                            && (!placed || !module.pickupWater())) setSelectedSlot(previous);
                 }
+                return placed;
             }
             return false;
         }
@@ -3203,6 +3312,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 Object t = fTimer.get(minecraft);
                 if (t != null) {
                     float mult = timer.isEnabled() ? timer.speedMultiplier(this) : 1.0f;
+                    dev.aac.core.modules.ScaffoldModule scaffold = enabled(
+                            RootState.get().modules().get("scaffold"), dev.aac.core.modules.ScaffoldModule.class);
+                    if (scaffold != null) mult *= scaffold.timerSpeed();
                     if (mult <= 0f) mult = 1.0f;
                     fTimerSpeed.setFloat(t, mult);
                 }
@@ -3257,11 +3369,40 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             dev.aac.core.state.AacModule aam = RootState.get().modules().get("anti_afk");
             if (!(aam instanceof dev.aac.core.modules.AntiAfkModule) || !aam.isEnabled()) return;
             dev.aac.core.modules.AntiAfkModule aa = (dev.aac.core.modules.AntiAfkModule) aam;
+            releaseAntiAfkMove();
             if (aa.shouldAct(System.nanoTime(), this)) {
-                setYaw(aa.nextYaw(yaw()));
+                double rotate = aa.setting("rotate").asNumber();
+                if (rotate > 0) {
+                    setYaw(aa.nextYaw(yaw()));
+                    setPitch(aa.nextPitch(pitch()));
+                }
                 if (aa.setting("swing").asBool()) swing();
                 if (aa.setting("jump").asBool()) jump();
+                if (aa.setting("swap_slot").asBool()) setSelectedSlot((selectedSlot() + 1) % 9);
+                if (aa.moveEnabled()) pressAntiAfkMove();
             }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void pressAntiAfkMove() {
+        try {
+            ensureKeys();
+            if (kbForward != null && fKeyPressed != null) {
+                fKeyPressed.setBoolean(kbForward, true);
+                antiAfkMoveHeld = true;
+                antiAfkMoveReleaseTick = tickCount();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void releaseAntiAfkMove() {
+        if (!antiAfkMoveHeld || antiAfkMoveReleaseTick != tickCount()) return;
+        antiAfkMoveHeld = false;
+        antiAfkMoveReleaseTick = -1L;
+        try {
+            if (kbForward != null && fKeyPressed != null) fKeyPressed.setBoolean(kbForward, false);
         } catch (Throwable ignored) {
         }
     }

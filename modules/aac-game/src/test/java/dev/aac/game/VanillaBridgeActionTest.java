@@ -194,6 +194,7 @@ class VanillaBridgeActionTest extends BridgeTestFixture {
     @Test
     void mlgUsesWaterFromHotbarAndRestoresSelectionWithCooldown() {
         MLGModule mlg = enable(new MLGModule());
+        mlg.setting("auto_switch").setBool(true);
         mlg.setting("delay").setNumber(2);
         bridge.tick(client);
         assertEquals(1, client.uses);
@@ -206,8 +207,18 @@ class VanillaBridgeActionTest extends BridgeTestFixture {
     }
 
     @Test
+    void mlgRequiresAutoSwitchWhenBucketIsInAnotherSlot() {
+        MLGModule mlg = enable(new MLGModule());
+        bridge.tick(client);
+        assertEquals(0, client.uses);
+        mlg.setting("auto_switch").setBool(true);
+        bridge.tick(client);
+        assertEquals(1, client.uses);
+    }
+
+    @Test
     void bucketUseTakesPriorityOverConsumablesOnlyForThatTick() {
-        enable(new MLGModule());
+        enable(new MLGModule()).setting("auto_switch").setBool(true);
         enable(new AutoGapModule());
         player.inventory.mainInventory[1] = new Stack(new Item("item.appleGold"));
         bridge.tick(client);
@@ -221,7 +232,7 @@ class VanillaBridgeActionTest extends BridgeTestFixture {
 
     @Test
     void failedBucketClickRestoresSelectionAndAllowsLaterUse() {
-        enable(new MLGModule());
+        enable(new MLGModule()).setting("auto_switch").setBool(true);
         client.failUse = true;
         bridge.tick(client);
         assertEquals(8, client.usedSlot);
@@ -261,7 +272,8 @@ class VanillaBridgeActionTest extends BridgeTestFixture {
 
     @Test
     void mlgRejectsUnsafeOrStaleHitsBeforeConsumingCooldown() {
-        enable(new MLGModule()).setting("delay").setNumber(5);
+        enable(new MLGModule()).setting("auto_switch").setBool(true);
+        ((MLGModule) RootState.get().modules().get("mlg")).setting("delay").setNumber(5);
         Hit hit = client.objectMouseOver;
         hit.typeOfHit = Type.MISS;
         bridge.tick(client);

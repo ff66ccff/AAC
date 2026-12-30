@@ -120,6 +120,26 @@ public final class ScaffoldModule extends AacModule {
         return autoSwitch.asBool();
     }
 
+    /** Returns whether tower mode is permitted. */
+    public boolean towerEnabled() {
+        return tower.asBool();
+    }
+
+    /** Returns true when the selected mode is TOWER. */
+    public boolean isTowerMode() {
+        return mode.asMode() == MODE_TOWER;
+    }
+
+    /** Returns whether placement should use the static face rotation. */
+    public boolean rotationStatic() {
+        return rotation.asMode() == ROTATION_STATIC;
+    }
+
+    /** Returns whether placement should send an explicit swing. */
+    public boolean swingEnabled() {
+        return swing.asBool();
+    }
+
     @Override
     protected void onDisable() {
         hasPlaceTick = false;

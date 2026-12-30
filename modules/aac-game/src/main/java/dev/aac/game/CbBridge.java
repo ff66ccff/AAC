@@ -205,6 +205,14 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private boolean noSlowPacketsBound;
     private long lastNcpTick = -1L;
     private boolean injectingNoSlow;
+    private long fastPlaceUseSinceNanos;
+    private long fastPlaceActiveSinceNanos;
+    private boolean fastPlaceWasEnabled;
+    private long fastBreakActiveSinceTick = Long.MIN_VALUE;
+    private boolean fastBreakWasEnabled;
+    private boolean antiAfkMoveHeld;
+    private long antiAfkMoveReleaseTick = -1L;
+    private boolean mlgPickupPending;
     // Reach getMouseOver override helpers.
     private boolean rayBound;
     private Constructor<?> ctVec3, ctEntityHit;
@@ -1199,6 +1207,103 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         }
     }
 
+    private void tickBlockModuleTimers(FastPlaceModule place, FastBreakModule mine) {
+        long now = nanoClock.getAsLong();
+        if (place != null) {
+            if (!fastPlaceWasEnabled) {
+                fastPlaceWasEnabled = true;
+                fastPlaceActiveSinceNanos = now;
+                fastPlaceUseSinceNanos = 0L;
+            }
+            if (useKeyDown()) {
+                if (fastPlaceUseSinceNanos == 0L) fastPlaceUseSinceNanos = now;
+            } else {
+                fastPlaceUseSinceNanos = 0L;
+            }
+        } else {
+            fastPlaceWasEnabled = false;
+            fastPlaceActiveSinceNanos = 0L;
+            fastPlaceUseSinceNanos = 0L;
+        }
+        if (mine != null) {
+            if (!fastBreakWasEnabled) {
+                fastBreakWasEnabled = true;
+                fastBreakActiveSinceTick = tickCount();
+            }
+        } else {
+            fastBreakWasEnabled = false;
+            fastBreakActiveSinceTick = Long.MIN_VALUE;
+        }
+    }
+
+    private String heldRawItemName() {
+        try {
+            Object stack = heldStack();
+            if (stack == null) return null;
+            return itemName(stack, itemId(stack));
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private boolean fastPlaceAllows(FastPlaceModule place) {
+        if (place == null || !inWorld()) return false;
+        boolean block = holdingBlock();
+        String apply = place.applyTo();
+        if ("BLOCKS".equalsIgnoreCase(apply) && !block) return false;
+        if ("PROJECTILES".equalsIgnoreCase(apply) && block) return false;
+        if (place.blocksOnly() && !block) return false;
+        if (!place.itemFilter().trim().isEmpty()) {
+            String held = heldRawItemName();
+            if (!matchesFilter(held, place.itemFilter())) return false;
+        }
+        if (place.pitchCheck() && pitch() < 0.0f) return false;
+        if (place.onlyWhileHolding() && !useKeyDown()) return false;
+        long now = nanoClock.getAsLong();
+        if (place.minHoldTime() > 0.0) {
+            if (!useKeyDown() || fastPlaceUseSinceNanos == 0L) return false;
+            if (now - fastPlaceUseSinceNanos < (long) (place.minHoldTime() * 1_000_000.0)) return false;
+        }
+        if (place.startDelayValue() > 0.0) {
+            if (fastPlaceActiveSinceNanos == 0L) return false;
+            if (now - fastPlaceActiveSinceNanos < (long) (place.startDelayValue() * 1_000_000.0)) return false;
+        }
+        return true;
+    }
+
+    private String targetBlockId() {
+        try {
+            if (fHitResult == null || mHitPos == null || mStateAt == null) return null;
+            Object hit = mcField(fHitResult);
+            if (hit == null) return null;
+            Object pos = mHitPos.invoke(hit);
+            if (pos == null) return null;
+            Object state = mStateAt.invoke(mcField(fWorld), pos);
+            return state == null ? null : stateName(state);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private boolean fastBreakAllows(FastBreakModule mine) {
+        if (mine == null || !inWorld()) return false;
+        if (mine.onlyWhileMining() && !attackKeyDown()) return false;
+        String held = heldRawItemName();
+        if (mine.onlyWhileHolding()) {
+            if (held == null || !matchesFilter(held, mine.toolFilter())) return false;
+        } else if (!mine.toolFilter().trim().isEmpty() && !matchesFilter(held, mine.toolFilter())) {
+            return false;
+        }
+        if (!mine.blockFilter().trim().isEmpty()) {
+            if (!matchesFilter(targetBlockId(), mine.blockFilter())) return false;
+        }
+        if (mine.startDelayTicks() > 0) {
+            if (fastBreakActiveSinceTick == Long.MIN_VALUE
+                    || tickCount() - fastBreakActiveSinceTick < mine.startDelayTicks()) return false;
+        }
+        return true;
+    }
+
     private void applySilentAutoBlock(Object target, double distance) {
         try {
             AutoBlockModule ab = enabled("auto_block", AutoBlockModule.class);
@@ -1220,10 +1325,44 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
 
     private void applyAntiAfk() {
         AntiAfkModule afk = enabled("anti_afk", AntiAfkModule.class);
-        if (afk == null || !afk.shouldAct(System.nanoTime(), this)) return;
-        if (afk.setting("rotate").asNumber() > 0) setYaw(afk.nextYaw(yaw()));
+        if (afk == null) return;
+        releaseAntiAfkMove();
+        if (!afk.shouldAct(System.nanoTime(), this)) return;
+        if (afk.setting("rotate").asNumber() > 0) {
+            setYaw(afk.nextYaw(yaw()));
+            setPitch(afk.nextPitch(pitch()));
+        }
         if (afk.setting("swing").asBool()) swing();
         if (afk.setting("jump").asBool() && onGround(player())) jump();
+        if (afk.setting("swap_slot").asBool()) setSelectedSlot((selectedSlot() + 1) % 9);
+        if (afk.moveEnabled()) pressAntiAfkMove();
+    }
+
+    private void pressAntiAfkMove() {
+        try {
+            if (fSettings == null || fForwardKey == null || fPressed == null) return;
+            Object settings = fSettings.get(minecraft);
+            Object forward = settings == null ? null : fForwardKey.get(settings);
+            if (forward != null) {
+                fPressed.setBoolean(forward, true);
+                antiAfkMoveHeld = true;
+                antiAfkMoveReleaseTick = tickCount();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void releaseAntiAfkMove() {
+        if (!antiAfkMoveHeld || antiAfkMoveReleaseTick != tickCount()) return;
+        antiAfkMoveHeld = false;
+        antiAfkMoveReleaseTick = -1L;
+        try {
+            if (fSettings == null || fForwardKey == null || fPressed == null) return;
+            Object settings = fSettings.get(minecraft);
+            Object forward = settings == null ? null : fForwardKey.get(settings);
+            if (forward != null) fPressed.setBoolean(forward, false);
+        } catch (Throwable ignored) {
+        }
     }
 
     private boolean onGround(Object entity) {
@@ -1895,6 +2034,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 if (timerObj != null) {
                     TimerModule timer = (TimerModule) tm;
                     float mult = timer.isEnabled() ? timer.speedMultiplier(this) : 1.0f;
+                    ScaffoldModule scaffold = enabled("scaffold", ScaffoldModule.class);
+                    if (scaffold != null) mult *= scaffold.timerSpeed();
                     if (mult <= 0f) mult = 1.0f;
                     fTimerSpeed.setFloat(timerObj, mult);
                 }
@@ -2178,16 +2319,31 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         boolean beside = around != null && dy == 1 && matchesOffset(dx, dz, around);
         if (!under && !beside) return false;
         boolean useScaffold = under && scaffold.shouldPlace(this);
+        if (useScaffold && scaffold.isTowerMode() && !scaffold.towerEnabled()) return false;
         if (!useScaffold && !(beside && surround.shouldPlace(this))) return false;
-        int slot = findHotbarBlockSlot();
+        boolean autoSwitch = useScaffold ? scaffold.autoSwitch()
+                : surround != null && surround.autoSwitch();
+        int slot;
+        if (!autoSwitch) {
+            if (!holdingBlock()) return false;
+            slot = selectedSlot();
+        } else {
+            slot = findHotbarBlockSlot();
+        }
         if (slot < 0) return false;
+        if (useScaffold && scaffold.rotationStatic()) {
+            double[] face = ScaffoldModule.facingYawPitch(x, y, z, dest[0], dest[1], dest[2]);
+            setPitch((float) face[1]);
+        }
         if (selectedSlot() != slot) setSelectedSlot(slot);
         if (fInventory != null && fCurrentItem != null) {
             Object inv = fInventory.get(player());
             if (inv == null || fCurrentItem.getInt(inv) != slot) return false;
         }
         rightClick();
-        return lastRightClickTick == tickCount();
+        boolean placed = lastRightClickTick == tickCount();
+        if (placed && useScaffold && scaffold.swingEnabled()) swing();
+        return placed;
     }
 
     private int[] placementDestination() {
@@ -2251,7 +2407,13 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         if (mlg == null || lastRightClickTick == tickCount()) return false;
         Object self = player();
         if (self == null || fOnGround == null || fFallDistance == null || fMotionY == null) return false;
-        if (onGround(self)) return false;
+        if (onGround(self)) {
+            if (mlgPickupPending) {
+                mlgPickupPending = false;
+                rightClick();
+            }
+            return false;
+        }
         double fall = readNumeric(fFallDistance, self);
         double vy = readNumeric(fMotionY, self);
         if (!Double.isFinite(fall) || fall < mlg.setting("min_fall").asNumber()) return false;
@@ -2272,6 +2434,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             if (!(raw instanceof Object[]) || ((Object[]) raw).length < 9) return false;
             Object[] stacks = (Object[]) raw;
             for (int slot = 0; slot < 9; slot++) {
+                if (!mlg.autoSwitch() && slot != selectedSlot()) continue;
                 Object stack = stacks[slot];
                 if (stack == null || fStackSize.getInt(stack) <= 0) continue;
                 Object item = fItem.get(stack);
@@ -2280,14 +2443,22 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 if (!(id instanceof Number) || ((Number) id).intValue() != 326) continue;
                 if (!mlg.shouldMLG(false, fall, true, this)) return false;
                 int previous = selectedSlot();
+                float previousPitch = pitch();
+                float aimPitch = mlg.aimPitch();
+                boolean placed = false;
+                if (aimPitch >= 60.0f && aimPitch <= 90.0f && fPitch != null) setPitch(aimPitch);
                 try {
                     if (selectedSlot() != slot) setSelectedSlot(slot);
                     if (fCurrentItem.getInt(inventory) != slot) return false;
                     rightClick();
-                    return lastRightClickTick == tickCount();
+                    placed = lastRightClickTick == tickCount();
+                    if (placed && mlg.pickupWater()) mlgPickupPending = true;
                 } finally {
-                    if (player() == self && selectedSlot() == slot) setSelectedSlot(previous);
+                    if ((mlg.silentAim() || mlg.restoreRotation()) && fPitch != null) setPitch(previousPitch);
+                    if (player() == self && selectedSlot() == slot
+                            && (!placed || !mlg.pickupWater())) setSelectedSlot(previous);
                 }
+                return placed;
             }
         } catch (Throwable t) {
             warnOnce("mlg bucket", t);
@@ -3699,6 +3870,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private void applyBlockDelays() throws IllegalAccessException {
         FastPlaceModule place = enabled("fast_place", FastPlaceModule.class);
         FastBreakModule mine = enabled("fastbreak", FastBreakModule.class);
+        tickBlockModuleTimers(place, mine);
         if (place == null && mine == null) {
             previousUseDelay = previousMineDelay = 0;
             return;
@@ -3708,7 +3880,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             return;
         }
         if (place != null && useKeyDown() && fRightClickDelayTimer != null
-                && (!place.blocksOnly() || holdingBlock())) {
+                && fastPlaceAllows(place)) {
             int delay = fRightClickDelayTimer.getInt(minecraft);
             if (delay > previousUseDelay && lastRightClickTick != tickCount()) place.onUse(this);
             if (delay > 0 && place.canPlace(this)) {
@@ -3719,12 +3891,13 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         } else {
             previousUseDelay = 0;
         }
-        if (mine != null && attackKeyDown() && fBlockHitDelay != null && fController != null) {
+        if (mine != null && attackKeyDown() && fBlockHitDelay != null && fController != null
+                && fastBreakAllows(mine)) {
             Object control = fController.get(minecraft);
             if (control == null) return;
             int delay = fBlockHitDelay.getInt(control);
             if (delay > previousMineDelay && lastLeftClickTick != tickCount()) mine.onMine(this);
-            if (delay > 0 && mine.canMine(this)) {
+            if (delay > 0 && mine.canMine(this) && mine.breakDamage() < 1.0) {
                 fBlockHitDelay.setInt(control, 0);
                 delay = 0;
             }

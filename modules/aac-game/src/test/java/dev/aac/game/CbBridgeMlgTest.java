@@ -88,6 +88,7 @@ class CbBridgeMlgTest {
         boolean wasEnabled = mlg.isEnabled();
         try {
             mlg.setEnabled(true);
+            mlg.setting("auto_switch").setBool(true);
             Client client = new Client();
             Stack bucket = new Stack();
             bucket.item = new Item();
@@ -101,6 +102,39 @@ class CbBridgeMlgTest {
             assertEquals(3, client.thePlayer.inventory.currentItem);
         } finally {
             mlg.setEnabled(wasEnabled);
+            if (added) root.modules().unregister("mlg");
+        }
+    }
+
+    @Test
+    void mlgRequiresAutoSwitchToUseAnotherSlot() throws Exception {
+        RootState root = RootState.get();
+        MLGModule mlg = (MLGModule) root.modules().get("mlg");
+        boolean added = false;
+        if (mlg == null) {
+            mlg = new MLGModule();
+            root.modules().register(mlg);
+            added = true;
+        }
+        boolean wasEnabled = mlg.isEnabled();
+        boolean wasAuto = mlg.setting("auto_switch").asBool();
+        try {
+            mlg.setEnabled(true);
+            mlg.setting("auto_switch").setBool(false);
+            Client client = new Client();
+            Stack bucket = new Stack();
+            bucket.item = new Item();
+            client.thePlayer.inventory.main[5] = bucket;
+            client.hitResult = new Hit();
+            CbBridge bridge = bridge(client);
+            assertTrue(!invoke(bridge, "applyMLG", true));
+            mlg.setting("auto_switch").setBool(true);
+            client.thePlayer.inventory.currentItem = 3;
+            assertTrue(invoke(bridge, "applyMLG", true));
+            assertEquals(1, client.rightClicks);
+        } finally {
+            mlg.setEnabled(wasEnabled);
+            mlg.setting("auto_switch").setBool(wasAuto);
             if (added) root.modules().unregister("mlg");
         }
     }

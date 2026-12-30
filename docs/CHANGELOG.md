@@ -5,6 +5,15 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 接通 Scaffold/FastPlace/FastBreak/MLG/AntiAFK 桥接设置
+
+- **Scaffold**：新增核心访问器；Vanilla/CB 接通 `rotation`（STATIC 写 pitch）、`tower`/`mode` 门控、`auto_switch`（关闭时要求当前槽为方块）、`swing` 显式挥臂、`timer` 乘入 Timer 速度；BlockIn 也遵守 `auto_switch`。
+- **FastPlace**：Vanilla/CB 新增共享 `fastPlaceAllows` 与计时器，接通 `item_filter`、`apply_to`（BLOCKS/PROJECTILES/BOTH）、`blocks_only`、`pitch_check`、`only_while_holding`、`min_hold_time`、`start_delay`、`delay/chance`。
+- **FastBreak**：接通 `only_while_mining`、`only_while_holding`、`tool_filter`、`block_filter`（CB 新增目标方块 id 查询）、`start_delay` 与 `break_damage`（<1 时清零 blockHitDelay）。
+- **MLG**：`auto_switch` 控制是否自动换水桶槽；`aim_pitch` 写入并在 `silent_aim/restore_rotation` 时恢复；`pickup_water` 触发落地后右键拾水并保留空桶槽。
+- **AntiAFK**：桥接改为 `nextYaw + nextPitch`、`swap_slot` 循环切槽、`move` 一 tick 前进键脉冲；interval/max/chance 继续由 `shouldAct` 管理。
+- **测试**：新增/更新 `CbBridgeBlockPlaceTest`（auto_switch/tower）、`CbBridgeMlgTest`/`VanillaBridgeActionTest`（auto_switch 门控）、`CbBridgeFastPlaceBreakTest`（min_hold_time/start_delay 时钟门控）；全模块测试、映射校验、`check_all.py`、打包均通过。
+
 ## 2026-12-30 吸收 RavenXD SilentAura 目标过滤随机步进与自动格挡
 
 - **目标过滤**：`SilentAuraModule.isTargetEligible` 统一检查启用/世界/playersOnly/血量上下限；Vanilla/CB 在 `SilentAuraModel.pick` 前预过滤候选，避免最近但不合格目标阻断其他可攻击目标。
