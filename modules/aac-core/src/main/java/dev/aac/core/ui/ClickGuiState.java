@@ -107,6 +107,15 @@ public final class ClickGuiState {
         return out;
     }
 
+    /** Returns a bounded settings window while preserving registration order. */
+    public List<Setting> visibleSettingsWindow(AacModule module, int first, int limit) {
+        List<Setting> all = visibleSettings(module, 0);
+        int size = Math.max(0, limit);
+        int start = clamp(first, 0, Math.max(0, all.size() - size));
+        int end = Math.min(all.size(), start + size);
+        return new ArrayList<>(all.subList(start, end));
+    }
+
     /** Index of the selected module inside {@code list}, or -1. */
     public int selectedIndex(List<AacModule> list) {
         if (list == null || selectedModuleId == null) return -1;

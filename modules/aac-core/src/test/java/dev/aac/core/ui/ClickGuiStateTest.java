@@ -184,4 +184,21 @@ class ClickGuiStateTest {
         assertEquals("range", visible.get(1).id());
         assertTrue(s.visibleSettings(null, 8).isEmpty());
     }
+
+    @Test
+    void visibleSettingsWindowClampsAndPreservesOrder() {
+        DummyModule module = new DummyModule("aim_assist", Category.COMBAT);
+        module.setting("mode").setMode(1);
+        ClickGuiState s = new ClickGuiState();
+
+        assertEquals(Arrays.asList("mode"), ids(s.visibleSettingsWindow(module, -5, 1)));
+        assertEquals(Arrays.asList("range"), ids(s.visibleSettingsWindow(module, 50, 1)));
+        assertTrue(s.visibleSettingsWindow(module, 0, 0).isEmpty());
+    }
+
+    private static List<String> ids(List<Setting> settings) {
+        List<String> ids = new ArrayList<>();
+        for (Setting setting : settings) ids.add(setting.id());
+        return ids;
+    }
 }

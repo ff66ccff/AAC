@@ -309,7 +309,8 @@ public final class ClickGuiView {
             hero(g, m, x, y, w, h, pulse);
             y += h;
             // The state supplies the current window of settings in registration order.
-            List<Setting> settings = gui.visibleSettings(m, 10);
+            List<Setting> allSettings = gui.visibleSettings(m, 0);
+            List<Setting> settings = allSettings;
             float metaH = small ? 26 : 42;
             float cy = y + metaH / 2;
             float bindX = bind(g, m, listening, x + w, cy, pulse);
@@ -331,7 +332,7 @@ public final class ClickGuiView {
             for (int i = 0; i < settings.size(); i++) {
                 if (settings.get(i).kind() == Setting.Kind.NUMBER) numbers++;
             }
-            int count = settings.size();
+            int count = allSettings.size();
             float gap = small ? 3 : count > 7 ? 3 : 5;
             boolean stacked = !small && count * (29 + gap) - gap + numbers * 12 <= available;
             float extra = stacked ? 12 : 0;
@@ -342,6 +343,13 @@ public final class ClickGuiView {
                 room -= small ? 15 : 20;
                 shown = (int) ((room + gap) / (min + gap));
             }
+            if (shown <= 0) {
+                center(g, tr("gui.no_settings", "No settings"), x, (y + bottom) / 2, w, body, false, MUTED);
+                return;
+            }
+            int start = Math.min(Math.max(0, count - shown), Math.max(0, gui.scrollSettings()));
+            gui.scrollSettingsBy(0, Math.max(0, count - shown));
+            settings = gui.visibleSettingsWindow(m, start, shown);
             float base = Math.min(small ? 23 : 38, (room + gap) / shown - gap);
             for (int i = 0; i < shown; i++) {
                 Setting setting = settings.get(i);
@@ -350,7 +358,8 @@ public final class ClickGuiView {
                 y += row + gap;
             }
             if (shown < count) {
-                String more = "+" + (count - shown) + " " + tr("gui.more", "more");
+                String more = (start > 0 ? "-" + start + "  " : "")
+                        + "+" + (count - start - shown) + " " + tr("gui.more", "more");
                 center(g, more, x, bottom - note / 2, w, note, true, LILAC);
             }
         }

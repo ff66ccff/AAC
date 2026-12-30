@@ -181,7 +181,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
 
     private Method glPush, glPop, glEnable, glDisable, glIsEnabled, glBlendFunc, glColor4f, glBegin, glEnd, glVertex2f;
     private Method glLineWidth;
-    private Method kIsKeyDown, mIsButtonDown, mGetMouseX, mGetMouseY, mSetGrabbed;
+    private Method kIsKeyDown, mIsButtonDown, mGetMouseX, mGetMouseY, mGetDWheel, mSetGrabbed;
     private Method dGetWidth, dGetHeight;
     // CheatBreaker path: font renderer + custom ortho (no ScaledResolution/GuiIngame hooks).
     private boolean cbMode;
@@ -368,6 +368,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
             mIsButtonDown = ms.getMethod("isButtonDown", int.class);
             mGetMouseX = ms.getMethod("getX");
             mGetMouseY = ms.getMethod("getY");
+            mGetDWheel = ms.getMethod("getDWheel");
             mSetGrabbed = ms.getMethod("setGrabbed", boolean.class);
             Class<?> display = Class.forName("org.lwjgl.opengl.Display", false, loader);
             dGetWidth = display.getMethod("getWidth");
@@ -450,6 +451,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
             mIsButtonDown = ms.getMethod("isButtonDown", int.class);
             mGetMouseX = ms.getMethod("getX");
             mGetMouseY = ms.getMethod("getY");
+            mGetDWheel = ms.getMethod("getDWheel");
             mSetGrabbed = ms.getMethod("setGrabbed", boolean.class);
             Class<?> display = Class.forName("org.lwjgl.opengl.Display", false, loader);
             dGetWidth = display.getMethod("getWidth");
@@ -502,7 +504,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
         if (!blockingScreen && home && !homeDown) {
             setOpen(!gui.isOpen());
         }
-        if (gui.isOpen() && esc && !escDown) {
+        if (gui.isOpen() && esc && !escDown && !listeningBind && !searching) {
             setOpen(false);
         }
         homeDown = home;
@@ -605,7 +607,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
 
     /** Polls printable keys for the search box and keybind capture (edge-triggered). */
     private void pollTextInput() {
-        for (int code = 2; code < 256; code++) {
+        for (int code = 1; code < 256; code++) {
             boolean down = keyDown(code);
             boolean prev = textKeyPrev[code];
             textKeyPrev[code] = down;
@@ -749,7 +751,8 @@ final class OverlayRenderer implements ClickGuiView.Host {
             mouseH = sh;
             boolean left = ((Boolean) mIsButtonDown.invoke(null, Integer.valueOf(0))).booleanValue();
             boolean right = ((Boolean) mIsButtonDown.invoke(null, Integer.valueOf(1))).booleanValue();
-            if (gui.isOpen()) handleMouse(left, right);
+            int wheel = mGetDWheel == null ? 0 : ((Integer) mGetDWheel.invoke(null)).intValue();
+            if (gui.isOpen()) handleMouse(left, right, wheel);
             prevLeft = left;
             prevRight = right;
         } catch (Throwable ignored) {
@@ -758,11 +761,12 @@ final class OverlayRenderer implements ClickGuiView.Host {
 
     private int mouseW, mouseH;
 
-    private void handleMouse(boolean left, boolean right) {
+    private void handleMouse(boolean left, boolean right, int wheel) {
         if (gui.isHudEditor()) {
             handleHudEditorMouse(left, right);
             return;
         }
+        if (wheel != 0) scrollClickGui(wheel);
         if (left && !prevLeft) {
             Hit hit = hitAt(mouseX, mouseY);
             if (hit == null) {
@@ -813,6 +817,59 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 listeningBind = false;
             }
         }
+    }
+
+    private void scrollClickGui(int wheel) {
+        int step = Math.max(1, Math.abs(wheel) / 120);
+        int delta = wheel > 0 ? -step : step;
+        if (inClickGuiModuleRegion()) {
+            List<AacModule> modules = gui.visibleModules(RootState.get().modules().all());
+            gui.scrollModulesBy(delta, Math.max(0, modules.size() - 1));
+        } else if (inClickGuiSettingsRegion()) {
+            AacModule module = RootState.get().modules().get(gui.selectedModuleId());
+            List<Setting> settings = gui.visibleSettings(module, 0);
+            gui.scrollSettingsBy(delta, Math.max(0, settings.size() - 1));
+        }
+    }
+
+    private boolean inClickGuiModuleRegion() {
+        float[] p = clickGuiLocalMouse();
+        boolean small = mouseW < 660 || mouseH < 390;
+        float rail = small ? 105f : 166f;
+        float split = small ? 265f : 432f;
+        float first = small ? 63f : 112f;
+        float bottom = small ? 247f : 444f;
+        float x = rail + (small ? 5f : 10f);
+        float width = split - rail - (small ? 10f : 20f);
+        return p[0] >= x && p[0] <= x + width && p[1] >= first && p[1] <= bottom;
+    }
+
+    private boolean inClickGuiSettingsRegion() {
+        float[] p = clickGuiLocalMouse();
+        boolean small = mouseW < 660 || mouseH < 390;
+        float width = small ? 504f : 832f;
+        float split = small ? 265f : 432f;
+        float pad = small ? 6f : 14f;
+        float header = small ? 38f : 68f;
+        float footer = small ? 253f : 456f;
+        float hero = small ? 55f : 100f;
+        float meta = small ? 26f : 42f;
+        float x = split + pad;
+        float y = header + (small ? 6f : 12f) + hero + meta;
+        return p[0] >= x && p[0] <= width - pad && p[1] >= y && p[1] <= footer;
+    }
+
+    private float[] clickGuiLocalMouse() {
+        boolean small = mouseW < 660 || mouseH < 390;
+        float width = small ? 504f : 832f;
+        float height = small ? 276f : 492f;
+        float margin = small ? 5f : 20f;
+        float scale = Math.min(2f, Math.min(mouseW / (width + 2f * margin),
+                mouseH / (height + 2f * margin)));
+        float tx = (mouseW - width * scale) / 2f;
+        float ty = (mouseH - height * scale) / 2f;
+        if (scale <= 0f) return new float[]{-1f, -1f};
+        return new float[]{(mouseX - tx) / scale, (mouseY - ty) / scale};
     }
 
     private void handleHudEditorMouse(boolean left, boolean right) {
