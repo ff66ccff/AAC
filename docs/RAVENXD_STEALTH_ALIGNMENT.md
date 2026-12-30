@@ -11,7 +11,7 @@ AAC 已有较完整的人性化基础设施（`AimNoise`、`ClickTiming`、`Rota
 | --- | --- | --- | --- | --- |
 | P0 | 鼠标灵敏度 / GCD 对齐 | `RotationUtils.fixSensitivity` 把每次 yaw/pitch 增量量化到 `mouseSensitivity` 对应的最小步长，并可加 jitter | 已接入 `RotationUtil.fixYaw/fixPitch`；`GameApi.mouseSensitivity()` 由 Vanilla/CB 桥读取 GameSettings；用于 AimAssist 与 SilentAura 可见旋转 | 已对齐基础量化；仍缺 RavenXD 的随机 jitter 步进 |
 | P0 | Reach | `ReachModule` 重写 `getMouseOver`/`rayTrace(min,max)`，按 `weaponOnly`/`movingOnly`/`sprintOnly`/`hitThroughBlocks` 扩展准星并随机采样距离 | 已补 Vanilla/Forge/Lunar/CB `getMouseOver` BEFORE_RETURN 钩子、`ReachTrace` 实体射线与 `objectMouseOver`/`pointedEntity` 覆写；`rayReach` 接入 min/max、概率、移动/冲刺/仅武器门控，保留 `canReach` 自动点击门控 | 已对齐核心射线扩展；仍缺 `getCollisionBorderSize` 动态值与物品展示框等非 Living 目标细节 |
-| P0 | KillAura / SilentAura | RavenXD KillAura 1482 行：静默旋转、瞄准点选择、命中概率/延迟、自动格挡、发包顺序、随机化 | 已补目标预过滤、随机步进/抖动/灵敏度量化、AutoBlock 联动、swing→attack 顺序、C05 服务端旋转包；AutoBlock `LEGIT/STATIC/INTERACT/SWAP/DUAL` 接入包级状态（SWAP 10 tick 后恢复槽位，INTERACT/DUAL 追加挥臂）；C05 与 C02 在同一 tick 顺序发送 | 核心链路完整；仍缺更复杂的多包队列/攻击间隔状态机 |
+| P0 | KillAura / SilentAura | RavenXD KillAura 1482 行：静默旋转、瞄准点选择、命中概率/延迟、自动格挡、发包顺序、随机化 | 已补目标预过滤、随机步进/抖动/灵敏度量化、AutoBlock 联动、swing→attack 顺序；新增 `PacketBurstQueue` 保证 SilentAura C05→C02 同 tick 有序队列；AutoBlock `LEGIT/STATIC/INTERACT/SWAP/DUAL` 使用队列执行 swap→rightClick→swing 并维护 10 tick 槽位恢复状态 | 核心队列与状态机已对齐；仍缺更复杂的攻击间隔/连续交互多包节奏 |
 | P1 | AutoClicker 长周期节奏 | RavenXD 增加 0.7-2.2s 慢速阶段（80% 概率、1.1-1.25x 慢化）与 50-90ms 额外延迟（75% 概率），并随机 min/max CPS | 已加入 HUMAN+burst 模式的 0.7-2.2s 慢速相位与 50-90ms 额外延迟段；保留 LINEAR 模式的确定性 | 已对齐长周期波形 |
 | P1 | Velocity | RavenXD 17 种模式（Normal/Standard/Jump/AAC5/AACZero/Buffer/Cancel/Reverse/Intave/Matrix/...），支持包级取消、buffer、jump、reverse、boost | 已补 CANCEL/REVERSE/JUMP 模式与 Vanilla `only_while_targeting` 门控；仍缺包级 Buffer/AACZero/Intave/Matrix 等 | 部分对齐 |
 | P1 | WTap | RavenXD 支持 `silent` 模式（拦截 `C0BPacketEntityAction.START_SPRINTING`）与复位延迟、之间延迟、chance | 已新增 `SILENT` 模式（复用 mode 设置，保持 435 setting ID 不变）；`WtapSilentPacket` 在 `NetworkManager.sendPacket` 入口将客户端首个 START_SPRINTING 重写为 STOP_SPRINTING，并清/恢复 `EntityPlayerSP.serverSprintState` 让下一 tick 自然重发 START_SPRINTING；客户端保持疾跑不闪烁；复位延迟/between-reset/概率门控沿用既有逻辑；CB 映射新增 `C0BPacketEntityAction` 与 `serverSprintState` | 已对齐 silent 包级重置；仍缺 `players_only`/`disable_while_chasing` 目标过滤接线 |
@@ -19,7 +19,7 @@ AAC 已有较完整的人性化基础设施（`AimNoise`、`ClickTiming`、`Rota
 | P1 | Timer | RavenXD 有 disableChatMenu、disableOnTeleport、resetOnInput、strafeOnly、随机 multiplier | AAC 有 LEGIT/STATIC、pulse/chance/onlyMoving/onlyCombat/pauseOnUse，但缺 chat/menu/teleport 保护 | 部分对齐，需补 stealth guard |
 | P2 | Scaffold / BlockIn | RavenXD Scaffold 1301 行：rotation/tower/autoSwap/onlyMoving/放置校验/发包细节；BlockIn 也有顺序/rotation/filter | 桥接已接通 scaffold `mode/rotation/tower/swing/auto_switch/timer/expand/delay/chance/only_while_moving/allow_air`：rotation 写 pitch、tower 门控、auto_switch=false 要求当前手持方块、swing 显式挥臂、timer 乘入 Timer 速度；BlockIn 也遵守 auto_switch | 主要设置已接通；仍缺 RavenXD 完整放置校验/发包顺序细节 |
 | P2 | FastPlace / FastBreak | RavenXD FastPlace 用 delay/minHoldTime/blocksOnly/pitchCheck/ignoreShears；FastMine 用 breakDelay/breakSpeed | 桥接已接通 FastPlace 各设置；FastBreak 过滤/start_delay/break_damage，本轮对齐 `break_damage` 语义：清零 blockHitDelay 并提升 PlayerControllerMP.curBlockDamageMP 到设定进度（current>0 且低于目标时） | 核心接近；RavenXD 的视觉模式与 breakSpeed 公式仍未完全照搬 |
-| P2 | MLG / WaterBucket | RavenXD WaterBucket 有 silentAim（aimPitch 随机 81-84）、pickupWater、switchToItem | 已补 `nextAimPitch`：LEGIT silent_aim 使用 81–84 专用随机区间，STATIC 固定 aim_pitch；silent_aim 时发送 C05PacketPlayerLook（服务端瞄准）而不改客户端视角，LEGIT 非静默/重复配置均按规则恢复视角；pickup_water/auto_switch 已接通 | 核心行为已对齐；仍缺 RavenXD 的 moveForward 分支（非前进时 90°）细节 |
+| P2 | MLG / WaterBucket | RavenXD WaterBucket 有 silentAim（aimPitch 随机 81-84，非直线前进时 90°）、pickupWater、switchToItem | 已补 `nextAimPitch(boolean straightForward)`：LEGIT silent_aim 非前进分支直接 90°，直线前进采样 81–84°；静默瞄准发送 C05 服务端旋转而不改本地视角；STATIC 固定 pitch；pickup_water/auto_switch 已接通 | 已对齐核心分支；仍缺更细的落地水阶段状态机 |
 | P2 | AntiAFK | RavenXD 有随机间隔/随机 pitch/delta、随机方向、随机点击/切槽、碰撞检测跳跃 | 已接通 `interval/max_interval/chance/jump/swing/rotate/pitch_range/swap_slot/move`：`nextYaw`+`nextPitch` 写入、切槽、一 tick 前进键脉冲；mode 在 nextYaw/nextPitch 生效 | 主要设置已接通；仍缺碰撞检测跳跃与完整路径巡逻 |
 | P2 | 缺失 stealth/disabler 模块 | RavenXD 有 `Disabler`（254 行）、`AntiCheat`（465 行）、`GhostHand`、`InvMove`、`Criticals`、`NoRotate` 等 | AAC 99 模块中无对应注册模块 | 结构缺口，需评估是否引入（尤其 Disabler/AntiCheat 的版本依赖很强） |
 
@@ -40,7 +40,7 @@ AAC 已有较完整的人性化基础设施（`AimNoise`、`ClickTiming`、`Rota
 
 ### Player / Network
 - `FastPlaceModule`/`FastBreakModule`：min_hold_time/start_delay/apply_to/item_filter/pitch_check/tool_filter/block_filter/break_damage 已接入桥接判定。
-- `MLGModule`：已接入 LEGIT 81–84 随机静默瞄准、C05 服务端旋转包、STATIC 固定 pitch、auto_switch/pickup_water；仍缺 Cut 非前进分支与更多落地水状态阶段。
+- `MLGModule`：已接入 LEGIT 81–84/非前进 90° 随机静默瞄准、C05 服务端旋转包、STATIC 固定 pitch、auto_switch/pickup_water。
 - `BacktrackModule`/`BlinkModule`/`FakeLagModule`/`LagRangeModule`：AAC 已有包队列/暂停/概率等基础设施，但 RavenXD 的 `only_while_combat`/`flush_on_attack`/`pulse`/`max_packets` 等有部分未在桥接完整使用；需要逐项核对包级时序。
 
 ### 视觉 / HUD / UI

@@ -218,6 +218,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private int autoBlockSwappedSlot = -1;
     private long autoBlockSwapUntilTick = Long.MIN_VALUE;
     private final SilentRotationPacket silentRotation = new SilentRotationPacket();
+    private final PacketBurstQueue silentAuraBurst = new PacketBurstQueue();
+    private final PacketBurstQueue autoBlockBurst = new PacketBurstQueue();
     private boolean silentRotationBound;
     // Reach getMouseOver override helpers.
     private boolean rayBound;
@@ -1345,15 +1347,32 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             if (swordSlot >= 0) canBlock = true;
         }
         if (!ab.shouldBlock(canBlock, distance, useKeyDown(), this)) return;
-        if (swordSlot >= 0 && selectedSlot() != swordSlot) {
+        final int swapSlot = swordSlot >= 0 && selectedSlot() != swordSlot ? swordSlot : -1;
+        if (swapSlot >= 0) {
             int previous = selectedSlot();
-            setSelectedSlot(swordSlot);
             autoBlockSwappedFrom = previous;
-            autoBlockSwappedSlot = swordSlot;
+            autoBlockSwappedSlot = swapSlot;
             autoBlockSwapUntilTick = tickCount() + 10;
         }
-        rightClick();
-        if (ab.isInteractMode() || ab.isDualMode()) swing();
+        final boolean interact = ab.isInteractMode() || ab.isDualMode();
+        autoBlockBurst.clear();
+        if (swapSlot >= 0) {
+            autoBlockBurst.enqueueAction(new PacketBurstQueue.Action() {
+                @Override public void run() { setSelectedSlot(swapSlot); }
+            });
+        }
+        autoBlockBurst.enqueueAction(new PacketBurstQueue.Action() {
+            @Override public void run() { rightClick(); }
+        });
+        if (interact) {
+            autoBlockBurst.enqueueAction(new PacketBurstQueue.Action() {
+                @Override public void run() { swing(); }
+            });
+        }
+        try {
+            autoBlockBurst.tick(null);
+        } catch (Throwable ignored) {
+        }
     }
 
     private void tickAutoBlockState(AutoBlockModule ab) {
@@ -2263,15 +2282,27 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                     ex, ey, ez, yaw(), pitch(), this)) return;
             Object controller = fController == null ? null : fController.get(minecraft);
             if (controller == null) return;
+            Object look = null;
             if (aura.rotationSilent()) {
                 float[] rot = aura.aimRotation(best.x, best.y, best.z, ex, ey, ez, yaw(), pitch(), this);
                 bindSilentRotation();
                 boolean onGround = fOnGround != null && onGround(self);
-                Object look = silentRotation.look(rot[0], rot[1], onGround);
-                if (look != null) sendSilentRotationPacket(look);
+                look = silentRotation.look(rot[0], rot[1], onGround);
             }
-            mAttackEntity.invoke(controller, self, target);
-            lastLeftClickTick = tickCount();
+            final Object controllerRef = controller;
+            final Object selfRef = self;
+            final Object targetRef = target;
+            silentAuraBurst.clear();
+            silentAuraBurst.enqueuePacket(look);
+            silentAuraBurst.enqueueAction(new PacketBurstQueue.Action() {
+                @Override public void run() throws Exception {
+                    mAttackEntity.invoke(controllerRef, selfRef, targetRef);
+                    lastLeftClickTick = tickCount();
+                }
+            });
+            silentAuraBurst.tick(new PacketBurstQueue.PacketSender() {
+                @Override public void send(Object packet) { sendSilentRotationPacket(packet); }
+            });
             applySilentAutoBlock(target, distance);
         } catch (Throwable t) {
             warnOnce("silent_aura attack", t);
@@ -2552,7 +2583,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 if (!mlg.shouldMLG(false, fall, true, this)) return false;
                 int previous = selectedSlot();
                 float previousPitch = pitch();
-                float aimPitch = mlg.nextAimPitch();
+                boolean straightForward = forwardKeyDown() && !backKeyDown();
+                float aimPitch = mlg.nextAimPitch(straightForward);
                 Object silentLook = null;
                 if (mlg.silentAim()) {
                     bindSilentRotation();

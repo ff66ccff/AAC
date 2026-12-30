@@ -84,9 +84,19 @@ public final class MLGModule extends AacModule {
      * offset around aim_pitch; STATIC uses the configured pitch exactly.
      */
     public float nextAimPitch() {
+        return nextAimPitch(true);
+    }
+
+    /**
+     * Returns the next placement pitch. For LEGIT silent aim, not moving straight forward
+     * uses RavenXD's 90 degree branch; otherwise it samples 81-84 degrees.
+     */
+    public float nextAimPitch(boolean straightForward) {
         double configured = aimPitch.asNumber();
         if (staticMode()) return (float) configured;
-        if (silentAim.asBool()) return (float) rng.range(81.0, 84.0);
+        if (silentAim.asBool()) {
+            return straightForward ? (float) rng.range(81.0, 84.0) : 90.0f;
+        }
         double low = Math.max(60.0, configured - 3.0);
         double high = Math.min(90.0, configured + 3.0);
         return (float) rng.range(low, high);

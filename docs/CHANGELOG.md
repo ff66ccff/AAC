@@ -5,6 +5,13 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 补齐 MLG 90° 非前进分支与 SilentAura/AutoBlock 多包队列
+
+- **MLG**：`MLGModule.nextAimPitch(boolean straightForward)` 增加 RavenXD 非前进分支：LEGIT + `silent_aim` 且非直线前进时返回 90°；直线前进时保持 81–84° 随机；STATIC 仍固定 `aim_pitch`。Vanilla/CB 传入 `forwardKeyDown && !backKeyDown`。
+- **SilentAura 同 tick 队列**：新增 `PacketBurstQueue`，`applySilentAura` 通过队列依次执行 `C05 look packet → mAttackEntity(C02)`，保证同 tick 发包顺序并可测试。
+- **AutoBlock 状态机队列**：Vanilla/CB `applyAutoBlockDecision` 使用 `autoBlockBurst` 依次执行 `SWAP 切槽 → rightClick → INTERACT/DUAL swing`；SWAP 槽位恢复继续由 tick 状态机维护。
+- **测试**：新增 `PacketBurstQueueTest`（顺序/延迟/清理）；`MovementSettingsExtensionTest` 增加非前进 90° 与前进 81–84° 断言；全模块测试、映射校验、`check_all.py`、打包通过。
+
 ## 2026-12-30 补齐 MLG 81-84 随机静默瞄准与 AutoBlock 状态收尾
 
 - **MLG 81–84 区间**：`MLGModule.nextAimPitch` 在 LEGIT + `silent_aim` 时采样 RavenXD 的 `81–84°` 专用 pitch 区间；非静默 LEGIT 仍在 `aim_pitch ± 3` 随机，STATIC 固定配置值。

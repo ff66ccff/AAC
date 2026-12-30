@@ -222,6 +222,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private int autoBlockSwappedSlot = -1;
     private long autoBlockSwapUntilTick = Long.MIN_VALUE;
     private final SilentRotationPacket silentRotation = new SilentRotationPacket();
+    private final PacketBurstQueue silentAuraBurst = new PacketBurstQueue();
+    private final PacketBurstQueue autoBlockBurst = new PacketBurstQueue();
     private boolean silentRotationBound;
     private Constructor<?> ctVec3, ctEntityHit;
     private Method mCanBeCollidedWith;
@@ -1101,14 +1103,26 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (!aura.shouldAttack(best.name, best.x, best.y, best.z, best.health, best.player,
                     ex, ey, ez, yaw(), pitch(), this)) return;
+            Object look = null;
             if (aura.rotationSilent()) {
                 float[] rot = aura.aimRotation(best.x, best.y, best.z, ex, ey, ez, yaw(), pitch(), this);
                 bindSilentRotation();
                 boolean onGround = fOnGround != null && fOnGround.getBoolean(self);
-                Object look = silentRotation.look(rot[0], rot[1], onGround);
-                if (look != null) sendSilentRotationPacket(look);
+                look = silentRotation.look(rot[0], rot[1], onGround);
             }
-            mAttackEntity.invoke(controller, self, target);
+            final Object controllerRef = controller;
+            final Object selfRef = self;
+            final Object targetRef = target;
+            silentAuraBurst.clear();
+            silentAuraBurst.enqueuePacket(look);
+            silentAuraBurst.enqueueAction(new PacketBurstQueue.Action() {
+                @Override public void run() throws Exception {
+                    mAttackEntity.invoke(controllerRef, selfRef, targetRef);
+                }
+            });
+            silentAuraBurst.tick(new PacketBurstQueue.PacketSender() {
+                @Override public void send(Object packet) { sendSilentRotationPacket(packet); }
+            });
             applySilentAutoBlock(target, distance);
         } catch (Throwable failure) {
             warnInventoryOnce("silent_aura", failure);
@@ -1784,15 +1798,32 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (swordSlot >= 0) canBlock = true;
         }
         if (!ab.shouldBlock(canBlock, distance, useKeyDown(), this)) return;
-        if (swordSlot >= 0 && selectedSlot() != swordSlot) {
+        final int swapSlot = swordSlot >= 0 && selectedSlot() != swordSlot ? swordSlot : -1;
+        if (swapSlot >= 0) {
             int previous = selectedSlot();
-            setSelectedSlot(swordSlot);
             autoBlockSwappedFrom = previous;
-            autoBlockSwappedSlot = swordSlot;
+            autoBlockSwappedSlot = swapSlot;
             autoBlockSwapUntilTick = tickCount() + 10;
         }
-        rightClick();
-        if (ab.isInteractMode() || ab.isDualMode()) swing();
+        final boolean interact = ab.isInteractMode() || ab.isDualMode();
+        autoBlockBurst.clear();
+        if (swapSlot >= 0) {
+            autoBlockBurst.enqueueAction(new PacketBurstQueue.Action() {
+                @Override public void run() { setSelectedSlot(swapSlot); }
+            });
+        }
+        autoBlockBurst.enqueueAction(new PacketBurstQueue.Action() {
+            @Override public void run() { rightClick(); }
+        });
+        if (interact) {
+            autoBlockBurst.enqueueAction(new PacketBurstQueue.Action() {
+                @Override public void run() { swing(); }
+            });
+        }
+        try {
+            autoBlockBurst.tick(null);
+        } catch (Throwable ignored) {
+        }
     }
 
     private void tickAutoBlockState(AutoBlockModule ab) {
@@ -2720,7 +2751,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                         || !module.shouldMLG(false, fall, true, VanillaBridge.this)) return false;
                 int previous = selectedSlot();
                 float previousPitch = pitch();
-                float aimPitch = module.nextAimPitch();
+                boolean straightForward = forwardKeyDown() && !backKeyDown();
+                float aimPitch = module.nextAimPitch(straightForward);
                 Object silentLook = null;
                 if (module.silentAim()) {
                     bindSilentRotation();

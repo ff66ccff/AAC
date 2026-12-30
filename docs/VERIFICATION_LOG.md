@@ -494,6 +494,14 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 MLG 90° 非前进分支与 SilentAura/AutoBlock 多包队列
+
+| 项 | 结果 |
+| --- | --- |
+| 实现 | MLG `nextAimPitch(straightForward)` 非前进 90°；`PacketBurstQueue` 驱动 SilentAura C05→C02 与 AutoBlock swap→rightClick→swing 同 tick 队列 |
+| 测试 | 新增 `PacketBurstQueueTest`、MLG 非前进分支断言；全模块 Gradle PASS；`verify_cb_mapping.py` PASS（223 行 / 71 类 / 152 成员）；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 官方四端进世界验证 MLG 90°/81–84 分支、SilentAura 发包顺序与 AutoBlock 多模式手感 |
+
 ## 2026-12-30 MLG 81-84 随机静默瞄准与 AutoBlock 状态收尾
 
 | 项 | 结果 |
