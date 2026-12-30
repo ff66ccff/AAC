@@ -18,7 +18,9 @@ import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -32,6 +34,8 @@ class ClickGuiInputTest {
     private final Client client = new Client();
     private final CbBridge bridge = new CbBridge();
     private final OverlayRenderer overlay = new OverlayRenderer(client, Client.class, null, null, bridge);
+    private final VanillaBridge vanillaBridge = new VanillaBridge();
+    private final OverlayRenderer vanillaOverlay = new OverlayRenderer(client, Client.class, null, null, vanillaBridge);
     private final Module module = new Module("one", Category.COMBAT);
     private Object previousMenu;
     private ClickGuiState gui;
@@ -41,6 +45,18 @@ class ClickGuiInputTest {
         boolean focus = true;
         Object screen;
     }
+
+    static class Resolution {
+        final int scaledWidth;
+        final int scaledHeight;
+        Resolution(Client ignored) {
+            scaledWidth = Math.max(1, input.width / 2);
+            scaledHeight = Math.max(1, input.height / 2);
+        }
+    }
+
+    static class GuiChat {}
+    static class GuiInventory {}
 
     static class Module extends AacModule {
         final String id;
@@ -65,8 +81,9 @@ class ClickGuiInputTest {
         final ArrayDeque<int[]> mouse = new ArrayDeque<>();
         final ArrayDeque<int[]> keyboard = new ArrayDeque<>();
         int[] event;
-        boolean active = true, grabbed = true, menu, left;
+        boolean active = true, grabbed = true, menu, left, right;
         int grabs, resets, heldKey, x, y;
+        final Set<Integer> heldKeys = new HashSet<Integer>();
         int width = 1657, height = 957;
         static int dGetWidth() { return input.width; }
         static int dGetHeight() { return input.height; }
@@ -78,9 +95,12 @@ class ClickGuiInputTest {
             input.mouse.clear(); // LWJGL resetMouse, including redundant calls
         }
         static boolean kIsKeyDown(int code) {
-            return code == input.heldKey || (code == MenuKeyConfig.DEFAULT_KEY && input.menu);
+            return code == input.heldKey || input.heldKeys.contains(Integer.valueOf(code))
+                    || (code == MenuKeyConfig.DEFAULT_KEY && input.menu);
         }
-        static boolean mIsButtonDown(int button) { return button == 0 && input.left; }
+        static boolean mIsButtonDown(int button) {
+            return button == 0 ? input.left : button == 1 && input.right;
+        }
         static int mGetMouseX() { return input.x; }
         static int mGetMouseY() { return input.y; }
         static boolean mNext() { return (input.event = input.mouse.poll()) != null; }
@@ -106,15 +126,22 @@ class ClickGuiInputTest {
         field(root, "activeProfile").set(root, "default");
         root.saveActiveProfile();
         input = new Input();
-        for (Method method : Input.class.getDeclaredMethods()) {
-            if (!method.getName().equals("resetKeys")) field(overlay, method.getName()).set(overlay, method);
-        }
+        injectInput(overlay);
         field(overlay, "cbMode").setBoolean(overlay, true);
         field(overlay, "bound").setBoolean(overlay, true);
         field(overlay, "fScreen").set(overlay, field(client, "screen"));
         field(overlay, "fInGameHasFocus").set(overlay, field(client, "focus"));
         field(bridge, "overlay").set(bridge, overlay);
         field(bridge, "mUnPressAllKeys").set(bridge, Input.class.getDeclaredMethod("resetKeys"));
+        injectInput(vanillaOverlay);
+        field(vanillaOverlay, "activeMc").set(vanillaOverlay, client);
+        field(vanillaOverlay, "fScreen").set(vanillaOverlay, field(client, "screen"));
+        field(vanillaOverlay, "fInGameHasFocus").set(vanillaOverlay, field(client, "focus"));
+        field(vanillaOverlay, "ctScaled").set(vanillaOverlay, Resolution.class.getDeclaredConstructor(Client.class));
+        field(vanillaOverlay, "fScaledW").set(vanillaOverlay, field(Resolution.class, "scaledWidth"));
+        field(vanillaOverlay, "fScaledH").set(vanillaOverlay, field(Resolution.class, "scaledHeight"));
+        field(vanillaOverlay, "inputBound").setBoolean(vanillaOverlay, true);
+        field(vanillaBridge, "overlay").set(vanillaBridge, vanillaOverlay);
         gui = (ClickGuiState) field(overlay, "gui").get(overlay);
         input.menu = true;
         key(MenuKeyConfig.DEFAULT_KEY, '`');
@@ -138,6 +165,144 @@ class ClickGuiInputTest {
         Field f = target.getClass().getDeclaredField(name);
         f.setAccessible(true);
         return f;
+    }
+
+    private static Field field(Class<?> type, String name) throws Exception {
+        Field f = type.getDeclaredField(name);
+        f.setAccessible(true);
+        return f;
+    }
+
+    private static void injectInput(OverlayRenderer target) throws Exception {
+        for (Method method : Input.class.getDeclaredMethods()) {
+            if (!method.getName().equals("resetKeys")) field(target, method.getName()).set(target, method);
+        }
+    }
+
+    private static final class RunTickHarness {
+        final Client client;
+        int gameplayKeyboardEvents;
+        int gameplayMouseEvents;
+        int screenKeyboardEvents;
+        int screenMouseEvents;
+        int focusRequests;
+
+        RunTickHarness(Client client) { this.client = client; }
+
+        void runTick() {
+            int[] event;
+            while ((event = input.keyboard.poll()) != null) {
+                if (client.screen != null) screenKeyboardEvents++;
+                else if (client.focus) gameplayKeyboardEvents++;
+            }
+            while ((event = input.mouse.poll()) != null) {
+                if (client.screen != null) screenMouseEvents++;
+                else if (client.focus) gameplayMouseEvents++;
+                else if (event[2] >= 0 && event[3] != 0 && !OverlayRenderer.menuOpen) {
+                    // Models runTick's click-to-focus path. The installed focus hook cancels it
+                    // while the menu is open, as verified against each HookPlan namespace.
+                    focusRequests++;
+                }
+            }
+            if (client.screen == null && !client.focus) {
+                gameplayKeyboardEvents = 0;
+                gameplayMouseEvents = 0;
+            }
+        }
+    }
+
+    @Test
+    void vanillaRunTickInputIsConsumedBeforeGameplayAndScreenInputStillWins() throws Exception {
+        RunTickHarness tick = new RunTickHarness(client);
+        input.menu = true;
+        key(MenuKeyConfig.DEFAULT_KEY, '`');
+        key(17, 'w');
+        event(150, 44, 0, 1, 0);
+
+        // VanillaBridge.tick is the injected runTick entry callback.
+        vanillaBridge.tick(client);
+        assertTrue(OverlayRenderer.menuOpen);
+        assertFalse(client.focus || input.grabbed);
+        assertTrue(input.keyboard.isEmpty() && input.mouse.isEmpty());
+        tick.runTick();
+        assertEquals(0, tick.gameplayKeyboardEvents + tick.gameplayMouseEvents + tick.focusRequests);
+
+        input.menu = false;
+        key(17, 'w');
+        key(2, '1');
+        key(57, ' ');
+        event(150, 44, 0, 1, 0);
+        event(150, 44, 1, 1, 0);
+        event(150, 44, -1, 0, -120);
+        vanillaBridge.tick(client);
+        assertTrue(input.keyboard.isEmpty() && input.mouse.isEmpty());
+        tick.runTick();
+        assertEquals(0, tick.gameplayKeyboardEvents + tick.gameplayMouseEvents + tick.focusRequests);
+        assertFalse(client.focus || input.grabbed);
+
+        client.screen = new GuiChat();
+        key(18, 'e');
+        event(150, 44, 0, 1, 0);
+        vanillaOverlay.pollOverlayInput();
+        assertFalse(OverlayRenderer.menuOpen);
+        assertFalse(client.focus || input.grabbed);
+        assertEquals(2, input.keyboard.size());
+        assertEquals(1, input.mouse.size());
+        tick.runTick();
+        assertEquals(2, tick.screenKeyboardEvents);
+        assertEquals(1, tick.screenMouseEvents);
+        assertEquals(0, tick.gameplayKeyboardEvents + tick.gameplayMouseEvents);
+
+        client.screen = new GuiInventory();
+        key(18, 'e');
+        event(150, 44, 1, 1, 0);
+        vanillaOverlay.pollOverlayInput();
+        tick.runTick();
+        assertEquals(4, tick.screenKeyboardEvents);
+        assertEquals(2, tick.screenMouseEvents);
+        assertEquals(0, tick.gameplayKeyboardEvents + tick.gameplayMouseEvents);
+    }
+
+    @Test
+    void vanillaClickGuiDoesNotOpenOrGrabWhenWindowIsInactive() throws Exception {
+        OverlayRenderer.menuOpen = false;
+        client.focus = true;
+        input.active = false;
+        input.grabbed = true;
+        input.grabs = 0;
+        input.menu = true;
+        key(MenuKeyConfig.DEFAULT_KEY, '`');
+        event(150, 44, 0, 1, 0);
+
+        vanillaOverlay.pollOverlayInput();
+
+        assertFalse(OverlayRenderer.menuOpen);
+        assertTrue(client.focus && input.grabbed);
+        assertEquals(2, input.keyboard.size());
+        assertEquals(1, input.mouse.size());
+    }
+
+    @Test
+    void vanillaCloseWaitsForHeldKeysToReleaseBeforeRestoringGameFocus() throws Exception {
+        input.menu = true;
+        key(MenuKeyConfig.DEFAULT_KEY, '`');
+        vanillaOverlay.pollOverlayInput();
+        assertTrue(OverlayRenderer.menuOpen);
+
+        input.menu = false;
+        input.heldKeys.add(Integer.valueOf(1));
+        input.heldKeys.add(Integer.valueOf(17));
+        key(1, (char) 0);
+        vanillaOverlay.pollOverlayInput();
+        assertFalse(OverlayRenderer.menuOpen);
+        assertFalse(client.focus || input.grabbed);
+
+        input.heldKeys.remove(Integer.valueOf(1));
+        vanillaOverlay.pollOverlayInput();
+        assertFalse(client.focus || input.grabbed);
+        input.heldKeys.remove(Integer.valueOf(17));
+        vanillaOverlay.pollOverlayInput();
+        assertTrue(client.focus && input.grabbed);
     }
 
     private void draw() throws Exception {

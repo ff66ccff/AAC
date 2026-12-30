@@ -192,15 +192,25 @@ class AgentCoreTest {
         assertEquals("func_71381_h", srgFocus.method);
 
         List<HookPlan.Target> lunar = HookPlan.lunar1889();
+        HookPlan.Target lunarTick = null;
+        HookPlan.Target lunarFocusTarget = null;
         boolean lunarFocus = false;
         for (HookPlan.Target t : lunar) {
+            if (Hooks.CLIENT_TICK.equals(t.hook)) lunarTick = t;
             if (Hooks.FOCUS_CANCEL.equals(t.hook)) {
                 lunarFocus = true;
+                lunarFocusTarget = t;
                 assertEquals("net/minecraft/client/Minecraft", t.owner);
                 assertEquals("setIngameFocus", t.method);
             }
         }
         assertTrue(lunarFocus);
+        assertNotNull(lunarTick);
+        assertEquals("net/minecraft/client/Minecraft", lunarTick.owner);
+        assertEquals("runTick", lunarTick.method);
+        assertEquals("()V", lunarTick.descriptor);
+        assertNotNull(lunarFocusTarget);
+        assertEquals("()V", lunarFocusTarget.descriptor);
     }
 
     @Test

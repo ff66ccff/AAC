@@ -811,6 +811,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     @Override
     public void tick(Object minecraft) {
         clientThread = Thread.currentThread();
+        OverlayRenderer inputOverlay = overlay;
+        if (inputOverlay != null) inputOverlay.pollOverlayInput();
         finishChams();
         endCameraFrame();
         updateCameraFeatures(false);

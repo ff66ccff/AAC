@@ -2,8 +2,9 @@
 
 Isolated path for the in-game overlay menu (ClickGUI) rendering code.
 
-- `src/dev/aac/game/ui/ClickGuiView.java`: the Vape V4 style view (2026-12-30 rewrite): fixed dark sidebar (brand, search, category toggles, profile dropdown, HUD/language/menu-key), category module columns, and a floating module settings panel.
-- `reference/current_vape.png`: Java2D preview at 1280x747.
+- `src/dev/aac/game/ui/ClickGuiView.java`: Vape-inspired view with a layered charcoal palette, compact module columns, AAC accent details, and clearer enabled, selected, and settings states.
+- `reference/current_vape.png`: representative Java2D preview at 1280x747.
+- Additional Java2D previews at 427x240, 640x360, 876x536, and 1920x1080 are in `E:\personal\Temp\opencode\AAC_Vape_Previews\`. The folder also contains Chinese, search, and combat-selection states.
 - `reference/external/`: Vape V4 / Drip Lite screenshots and clips used as visual references.
 
 Keep `ClickGuiView.Host`, the public `HIT_*` constants, and the `render(...)` signature stable. `HIT_*` 0..10 retain their original values; newer kinds are `HIT_MENUKEY=11`, `HIT_EXPAND=12`, `HIT_SETTING_KEY=13`, `HIT_PROFILE_NEW=14`, `HIT_COLOR=15`, `HIT_TEXT=16`.

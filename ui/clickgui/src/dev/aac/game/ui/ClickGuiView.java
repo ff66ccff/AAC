@@ -83,20 +83,20 @@ public final class ClickGuiView {
     private static final float COL_GAP = 6f;
     private static final float SET_W = 244f;
 
-    private static final int PANEL = 0xF218191E;
-    private static final int PANEL_B = 0xFF2B2D35;
-    private static final int HEADER = 0xF2202127;
-    private static final int CARD = 0xFF23252C;
+    private static final int PANEL = 0xF218191F;
+    private static final int PANEL_B = 0xFF343640;
+    private static final int HEADER = 0xF5202128;
+    private static final int CARD = 0xFF252730;
     private static final int INPUT = 0xFF111216;
-    private static final int LINE = 0xFF2B2D35;
-    private static final int TEXT = 0xFFE7E9EF;
-    private static final int MUTED = 0xFF9499A4;
-    private static final int DIM = 0xFF6A6F79;
+    private static final int LINE = 0xFF30323B;
+    private static final int TEXT = 0xFFF1F3F7;
+    private static final int MUTED = 0xFFA2A7B2;
+    private static final int DIM = 0xFF747A86;
     private static final int WHITE = 0xFFFFFFFF;
     private static final int ACCENT = 0xFF6EE7D0;
-    private static final int ACCENT_DIM = 0xFF2A6B67;
-    private static final int SELECT = 0xC2323540;
-    private static final int HOVER = 0x18FFFFFF;
+    private static final int ACCENT_VIOLET = 0xFF9587F4;
+    private static final int ACCENT_DIM = 0xFF285E5C;
+    private static final int SELECT = 0xD02A303A;
 
     private static void sidebar(Host g, RootState state, ClickGuiState gui, boolean searching) {
         float x = SIDEBAR_X, y = SIDEBAR_Y, w = SIDEBAR_W, h = SIDEBAR_H;
@@ -105,6 +105,7 @@ public final class ClickGuiView {
         logoMark(g, x + 10, y + 9, 18);
         label(g, "AAC", x + 34, y + 15, 50, 15, true, WHITE);
         label(g, "Aether Assist", x + 34, y + 27, 68, 6.5f, false, MUTED);
+        g.rect(x + 8, y + 35, w - 16, 1, LINE);
 
         // Search box.
         float searchY = y + 40, searchH = 20;
@@ -130,8 +131,8 @@ public final class ClickGuiView {
             float ry = cy + i * 20;
             float rh = 19;
             if (open) {
-                g.roundRect(x + 5, ry, w - 10, rh, 2, 0x26FFFFFF);
-                g.rect(x + 5, ry + 3, 2, rh - 6, ACCENT);
+                g.roundRect(x + 5, ry, w - 10, rh, 2, 0x1D6EE7D0);
+                g.gradientRectH(x + 5, ry + 3, 2, rh - 6, ACCENT, ACCENT_VIOLET);
             }
             categoryIcon(g, cat, x + 13, ry + 3.5f, 12, open ? ACCENT : DIM);
             label(g, I18n.get().tr(cat.labelKey()), x + 31, ry + rh / 2, w - 44, 8.5f, open, open ? WHITE : MUTED);
@@ -198,9 +199,10 @@ public final class ClickGuiView {
                     x, COL_Y, COL_W, panelH);
             scrollThumb(g, x + COL_W - 2, COL_Y + 29, panelH - 34, first, max);
             g.rect(x + 1, COL_Y + 1, COL_W - 2, 25, HEADER);
+            g.gradientRectH(x + 8, COL_Y + 1, COL_W - 16, 1, ACCENT_DIM, 0xFF5C587F);
             g.rect(x + 1, COL_Y + 26, COL_W - 2, 1, LINE);
             categoryIcon(g, cat, x + 8, COL_Y + 7, 11, ACCENT);
-            label(g, I18n.get().tr(cat.labelKey()), x + 23, COL_Y + 13, COL_W - 38, 8.5f, true, WHITE);
+            label(g, I18n.get().tr(cat.labelKey()), x + 23, COL_Y + 13, COL_W - 52, 8.5f, true, WHITE);
             int enabled = 0;
             for (AacModule m : mods) if (m.isEnabled()) enabled++;
             label(g, enabled + "/" + mods.size(), x + COL_W - 29, COL_Y + 13, 22, 6.5f, false, MUTED);
@@ -215,7 +217,9 @@ public final class ClickGuiView {
                 boolean selected = m.id().equals(gui.selectedModuleId());
                 if (selected) {
                     g.roundRect(x + 3, ry, COL_W - 6, 15, 2, SELECT);
-                    g.rect(x + 3, ry + 3, 2, 9, ACCENT);
+                    g.gradientRectH(x + 3, ry + 3, 2, 9, ACCENT, ACCENT_VIOLET);
+                } else if (on) {
+                    g.roundRect(x + 4, ry + 1, COL_W - 8, 13, 2, 0x0D6EE7D0);
                 }
                 if (on) dot(g, x + 10, ry + 7.5f, 1.7f, ACCENT);
                 else dot(g, x + 10, ry + 7.5f, 1.4f, 0xFF4B4F59);
@@ -298,6 +302,7 @@ public final class ClickGuiView {
             float rh = rowHeight(s);
             if (sy + rh > y + headerH + maxRows) break;
             settingRow(g, gui, s, x + 6, sy, width - 12, rh);
+            if (i + 1 < settings.size()) g.rect(x + 8, sy + rh - 1, width - 16, 1, LINE);
             sy += rh;
         }
     }
@@ -351,7 +356,7 @@ public final class ClickGuiView {
                 g.roundRect(tx, ty - 1.5f, tw, 3, 1.5f, 0xFF3B3E48);
                 if (frac > 0.01) g.roundRect(tx, ty - 1.5f, (float) (tw * frac), 3, 1.5f, ACCENT);
                 dot(g, tx + (float) (tw * frac), ty, 3.2f, WHITE);
-                g.addHit(HIT_SLIDER, s, tx, ty - 6, tw, 12);
+                g.addHit(HIT_SLIDER, s, tx - 4, ty - 6, tw + 8, 12);
                 break;
             }
             case KEY: {
@@ -412,7 +417,10 @@ public final class ClickGuiView {
         float iy = y + 24;
         for (String name : names.subList(first, first + count)) {
             boolean active = name.equals(state.activeProfile());
-            if (active) g.roundRect(x + 5, iy, w - 10, 18, 2, CARD);
+            if (active) {
+                g.roundRect(x + 5, iy, w - 10, 18, 2, SELECT);
+                g.gradientRectH(x + 5, iy + 4, 2, 10, ACCENT, ACCENT_VIOLET);
+            }
             dot(g, x + 14, iy + 9, 2.2f, active ? ACCENT : DIM);
             label(g, fit(g, name, w - 36, 8.5f, active, false), x + 22, iy + 9, w - 32, 8.5f, active,
                     active ? WHITE : TEXT);
@@ -436,11 +444,18 @@ public final class ClickGuiView {
     }
 
     private static void logoMark(Host g, float x, float y, float size) {
-        g.roundRect(x, y, size, size, 3, 0xFF262932);
+        g.roundRect(x, y, size, size, 4, 0xFF20232C);
+        g.roundRect(x + 1, y + 1, size - 2, size - 2, 3, 0xFF17191F);
         float cx = x + size / 2;
-        stroke(g, x + 5, y + size - 5, cx, y + 5, 2.2f, ACCENT, ACCENT);
-        stroke(g, cx, y + 5, x + size - 5, y + size - 5, 2.2f, ACCENT, ACCENT);
-        stroke(g, x + 7.5f, y + size - 8, x + size - 7.5f, y + size - 8, 2.0f, ACCENT, ACCENT);
+        stroke(g, x + 5, y + size - 5, cx, y + 5, 2.2f, 0xFF55D8A7, ACCENT);
+        stroke(g, cx, y + 5, x + size - 5, y + size - 5, 2.2f, ACCENT, ACCENT_VIOLET);
+        stroke(g, x + 7, y + size - 8, x + size - 7, y + size - 8, 1.8f, ACCENT, ACCENT_VIOLET);
+        float dy = 1.4f;
+        float diamondY = y + size * .43f;
+        stroke(g, cx, diamondY - dy, cx + dy, diamondY, 1.1f, ACCENT, ACCENT_VIOLET);
+        stroke(g, cx + dy, diamondY, cx, diamondY + dy, 1.1f, ACCENT_VIOLET, ACCENT);
+        stroke(g, cx, diamondY + dy, cx - dy, diamondY, 1.1f, ACCENT, ACCENT_VIOLET);
+        stroke(g, cx - dy, diamondY, cx, diamondY - dy, 1.1f, ACCENT_VIOLET, ACCENT);
     }
 
     private static void categoryIcon(Host g, Category cat, float x, float y, float s, int c) {
@@ -537,7 +552,7 @@ public final class ClickGuiView {
     private static String fit(Host g, String s, float w, float size, boolean bold, boolean tail) {
         if (s == null || w <= 0) return "";
         if (g.measureText(s, size, bold) <= w) return s;
-        float dotW = g.measureText("..", size, bold);
+        float dotW = g.measureText("...", size, bold);
         float room = w - dotW;
         if (room <= 0) return "";
         int n = 0;
@@ -546,8 +561,8 @@ public final class ClickGuiView {
             if (g.measureText(part, size, bold) > room) break;
             n++;
         }
-        if (n <= 0) return tail ? ".." : "..";
-        return tail ? ".." + s.substring(s.length() - n) : s.substring(0, n) + "..";
+        if (n <= 0) return "...";
+        return tail ? "..." + s.substring(s.length() - n) : s.substring(0, n) + "...";
     }
 
     private static String tr(String key, String fallback) {

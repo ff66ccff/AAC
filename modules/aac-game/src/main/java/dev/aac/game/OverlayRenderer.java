@@ -176,12 +176,22 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private final ClickGuiView clickGuiView = new ClickGuiView();
     /** True while the ClickGUI owns input; bridges pause player actions and modules. */
     static volatile boolean menuOpen;
+
+    static boolean blocksGameFocus() {
+        return menuOpen || activeFocusRestorePending;
+    }
+
+    private static volatile boolean activeFocusRestorePending;
     private SmoothFont smoothFont;
     private boolean smoothTried;
     private float tx = 0f, ty = 0f, ts = 1f;
     private final List<Hit> hits = new ArrayList<Hit>();
 
     private boolean bound;
+    private boolean inputBound;
+    private boolean inputBindAttempted;
+    private boolean focusRestorePending;
+    private int mouseHeldAtClose;
     private boolean failed;
     private Object font;
     private Field fScreen, fInGameHasFocus, fFont;
@@ -193,7 +203,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
 
     private Method glPush, glPop, glEnable, glDisable, glIsEnabled, glBlendFunc, glColor4f, glBegin, glEnd, glVertex2f;
     private Method glLineWidth;
-    private Method kIsKeyDown, mIsButtonDown, mGetMouseX, mGetMouseY, mGetDWheel, mSetGrabbed;
+    private Method kIsKeyDown, mIsButtonDown, mGetMouseX, mGetMouseY, mSetGrabbed;
     private Method dGetWidth, dGetHeight, dIsActive, mIsGrabbed;
     private Method kNext, kEventKey, kEventState, kEventChar;
     private Method mNext, mEventButton, mEventState, mEventX, mEventY, mEventWheel;
@@ -220,7 +230,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private boolean guiLogged;
     private boolean textMode;
     private boolean prevLeft, prevRight;
-    private boolean menuKeyDown, escDown;
+    private boolean menuKeyDown;
     private final java.util.BitSet heldAtClose = new java.util.BitSet(256);
     private int mouseX, mouseY;
     private Setting dragSetting;
@@ -313,6 +323,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
         Object mcObj = findMcField(receiver);
         if (mcObj == null) mcObj = mc;
         activeMc = mcObj;
+        bindVanillaInput(mcObj);
         if (mcObj != null) {
             fScreen = find("net/minecraft/client/Minecraft", "currentScreen", mcObj.getClass());
             fInGameHasFocus = find("net/minecraft/client/Minecraft", "inGameHasFocus", mcObj.getClass());
@@ -389,13 +400,23 @@ final class OverlayRenderer implements ClickGuiView.Host {
             mIsButtonDown = ms.getMethod("isButtonDown", int.class);
             mGetMouseX = ms.getMethod("getX");
             mGetMouseY = ms.getMethod("getY");
-            mGetDWheel = ms.getMethod("getDWheel");
             mSetGrabbed = ms.getMethod("setGrabbed", boolean.class);
             Class<?> display = Class.forName("org.lwjgl.opengl.Display", false, loader);
             dGetWidth = display.getMethod("getWidth");
             dGetHeight = display.getMethod("getHeight");
             dIsActive = display.getMethod("isActive");
             mIsGrabbed = ms.getMethod("isGrabbed");
+            mNext = ms.getMethod("next");
+            mEventButton = ms.getMethod("getEventButton");
+            mEventState = ms.getMethod("getEventButtonState");
+            mEventX = ms.getMethod("getEventX");
+            mEventY = ms.getMethod("getEventY");
+            mEventWheel = ms.getMethod("getEventDWheel");
+            kNext = kb.getMethod("next");
+            kEventKey = kb.getMethod("getEventKey");
+            kEventState = kb.getMethod("getEventKeyState");
+            kEventChar = kb.getMethod("getEventCharacter");
+            inputBound = true;
         } catch (Throwable t) {
             failed = true;
             AacLog.error("overlay bind failed (lwjgl not available)", t);
@@ -474,7 +495,6 @@ final class OverlayRenderer implements ClickGuiView.Host {
             mIsButtonDown = ms.getMethod("isButtonDown", int.class);
             mGetMouseX = ms.getMethod("getX");
             mGetMouseY = ms.getMethod("getY");
-            mGetDWheel = ms.getMethod("getDWheel");
             mSetGrabbed = ms.getMethod("setGrabbed", boolean.class);
             Class<?> display = Class.forName("org.lwjgl.opengl.Display", false, loader);
             dGetWidth = display.getMethod("getWidth");
@@ -535,31 +555,166 @@ final class OverlayRenderer implements ClickGuiView.Host {
     // ---- input -------------------------------------------------------------
 
     private void pollInput() {
-        Object screen = currentScreen();
         boolean wasOpen = gui.isOpen();
-        if (cbMode) {
-            pollCbInput();
-        } else {
-            boolean blockingScreen = screen != null && !isMainMenu(screen);
-            boolean menuPressed = keyDown(RootState.get().menuKey());
-            boolean esc = keyDown(KEY_ESCAPE);
-            if (!blockingScreen && menuPressed && !menuKeyDown && !capturing()) setOpen(!wasOpen);
-            if (gui.isOpen() && esc && !escDown && !capturing()) escapeMenu();
-            menuKeyDown = menuPressed;
-            escDown = esc;
-            if (blockingScreen && gui.isOpen()) setOpen(false);
-            if (gui.isOpen()) {
-                updateMouse();
-                pollTextInput();
-            }
-        }
+        pollOverlayInput();
+        Object screen = currentScreen();
         boolean gameKeys = !wasOpen && !gui.isOpen() && screen == null;
-        for (int k = heldAtClose.nextSetBit(1); k >= 0; k = heldAtClose.nextSetBit(k + 1)) {
-            if (!keyDown(k)) heldAtClose.clear(k);
-        }
+        clearReleasedAtCloseKeys();
         pollMacros(gameKeys);
         pollFeatureKeys(gameKeys);
         updateKeystrokes();
+    }
+
+    /** Called at the head of non-CB runTick and again from the draw path. */
+    void pollOverlayInput() {
+        if (failed) return;
+        if (cbMode) {
+            pollCbInput();
+            return;
+        }
+        if (!inputBound) bindVanillaInput(mc);
+        if (inputBound) pollVanillaInput();
+    }
+
+    private void bindVanillaInput(Object client) {
+        if (inputBound || inputBindAttempted || cbMode || client == null || names == null) return;
+        inputBindAttempted = true;
+        try {
+            activeMc = client;
+            if (fScreen == null) fScreen = find("net/minecraft/client/Minecraft", "currentScreen", client.getClass());
+            if (fInGameHasFocus == null) {
+                fInGameHasFocus = find("net/minecraft/client/Minecraft", "inGameHasFocus", client.getClass());
+            }
+            String scaledName = names.className("net/minecraft/client/gui/ScaledResolution");
+            Class<?> scaled = Class.forName(scaledName.replace('/', '.'), false, loader);
+            ctScaled = scaled.getConstructor(client.getClass());
+            fScaledW = findField(scaled, names.fieldName("net/minecraft/client/gui/ScaledResolution", "scaledWidth"));
+            fScaledH = findField(scaled, names.fieldName("net/minecraft/client/gui/ScaledResolution", "scaledHeight"));
+
+            Class<?> keyboard = Class.forName("org.lwjgl.input.Keyboard", false, loader);
+            kIsKeyDown = keyboard.getMethod("isKeyDown", int.class);
+            kNext = keyboard.getMethod("next");
+            kEventKey = keyboard.getMethod("getEventKey");
+            kEventState = keyboard.getMethod("getEventKeyState");
+            kEventChar = keyboard.getMethod("getEventCharacter");
+            Class<?> mouse = Class.forName("org.lwjgl.input.Mouse", false, loader);
+            mIsButtonDown = mouse.getMethod("isButtonDown", int.class);
+            mGetMouseX = mouse.getMethod("getX");
+            mGetMouseY = mouse.getMethod("getY");
+            mSetGrabbed = mouse.getMethod("setGrabbed", boolean.class);
+            mIsGrabbed = mouse.getMethod("isGrabbed");
+            mNext = mouse.getMethod("next");
+            mEventButton = mouse.getMethod("getEventButton");
+            mEventState = mouse.getMethod("getEventButtonState");
+            mEventX = mouse.getMethod("getEventX");
+            mEventY = mouse.getMethod("getEventY");
+            mEventWheel = mouse.getMethod("getEventDWheel");
+            Class<?> display = Class.forName("org.lwjgl.opengl.Display", false, loader);
+            dGetWidth = display.getMethod("getWidth");
+            dGetHeight = display.getMethod("getHeight");
+            dIsActive = display.getMethod("isActive");
+
+            String helperName = names.fieldName("net/minecraft/client/Minecraft", "mouseHelper");
+            Object helper = getField(client, helperName);
+            if (helper != null) {
+                mouseHelper = helper;
+                String grab = names.methodName("net/minecraft/util/MouseHelper", "grabMouseCursor", "()V");
+                String ungrab = names.methodName("net/minecraft/util/MouseHelper", "ungrabMouseCursor", "()V");
+                mGrabCursor = findMethod(helper.getClass(), grab, new Class<?>[0]);
+                mUngrabCursor = findMethod(helper.getClass(), ungrab, new Class<?>[0]);
+            }
+            if (fScreen == null || fInGameHasFocus == null || ctScaled == null
+                    || fScaledW == null || fScaledH == null) {
+                throw new NoSuchFieldException("Minecraft screen/focus or ScaledResolution fields");
+            }
+            inputBound = true;
+        } catch (Throwable failure) {
+            AacLog.warn("overlay input unavailable before runTick: " + failure.getClass().getSimpleName());
+        }
+    }
+
+    private void pollVanillaInput() {
+        Object screen = currentScreen();
+        boolean blockingScreen = screen != null && !isMainMenu(screen);
+        int menuKey = RootState.get().menuKey();
+        boolean menuPressed = keyDown(menuKey);
+        boolean opening = !gui.isOpen() && menuPressed && !menuKeyDown && !capturing();
+        menuKeyDown = menuPressed;
+
+        if (blockingScreen) {
+            focusRestorePending = false;
+            activeFocusRestorePending = false;
+            if (gui.isOpen()) setOpen(false);
+            return;
+        }
+
+        if (!gui.isOpen()) restoreFocusAfterClose();
+        if (!gui.isOpen() && !opening && !focusRestorePending) return;
+        try {
+            if (opening) {
+                if (dIsActive != null && !Boolean.TRUE.equals(dIsActive.invoke(null))) return;
+                setOpen(true);
+            }
+            updateMouse();
+            while (Boolean.TRUE.equals(kNext.invoke(null))) {
+                int code = (Integer) kEventKey.invoke(null);
+                boolean pressed = Boolean.TRUE.equals(kEventState.invoke(null));
+                boolean repeat = code > 0 && code < textKeyPrev.length && textKeyPrev[code];
+                if (code > 0 && code < textKeyPrev.length) textKeyPrev[code] = pressed;
+                if (opening || !gui.isOpen() || !pressed || repeat) continue;
+                if (capturing()) {
+                    char ch = (Character) kEventChar.invoke(null);
+                    handleKey(code, ch >= 32 && ch != 127 ? String.valueOf(ch) : null);
+                } else if (code == menuKey) {
+                    setOpen(false);
+                } else if (code == KEY_ESCAPE) {
+                    escapeMenu();
+                }
+            }
+            menuKeyDown = keyDown(RootState.get().menuKey());
+        } catch (Throwable failure) {
+            if (gui.isOpen()) setOpen(false);
+            AacLog.error("overlay input unavailable", failure);
+        }
+    }
+
+    private void clearReleasedAtCloseKeys() {
+        for (int key = heldAtClose.nextSetBit(1); key >= 0; key = heldAtClose.nextSetBit(key + 1)) {
+            if (!keyDown(key)) heldAtClose.clear(key);
+        }
+    }
+
+    private void restoreFocusAfterClose() {
+        if (!focusRestorePending) return;
+        Object client = activeMc != null ? activeMc : mc;
+        if (currentScreen() != null) {
+            focusRestorePending = false;
+            activeFocusRestorePending = false;
+            return;
+        }
+        try {
+            if (fInGameHasFocus != null && fInGameHasFocus.getBoolean(client)) {
+                focusRestorePending = false;
+                activeFocusRestorePending = false;
+                return;
+            }
+            for (int key = 1; key < 256; key++) {
+                if (keyDown(key)) heldAtClose.set(key);
+            }
+            clearReleasedAtCloseKeys();
+            if (Boolean.TRUE.equals(mIsButtonDown.invoke(null, Integer.valueOf(0)))) mouseHeldAtClose |= 1;
+            else mouseHeldAtClose &= ~1;
+            if (Boolean.TRUE.equals(mIsButtonDown.invoke(null, Integer.valueOf(1)))) mouseHeldAtClose |= 2;
+            else mouseHeldAtClose &= ~2;
+            if (!heldAtClose.isEmpty() || mouseHeldAtClose != 0) return;
+            if (dIsActive != null && !Boolean.TRUE.equals(dIsActive.invoke(null))) return;
+            if (fInGameHasFocus != null) fInGameHasFocus.setBoolean(client, true);
+            if (mGrabCursor != null) mGrabCursor.invoke(mouseHelper);
+            else mSetGrabbed.invoke(null, Boolean.TRUE);
+            focusRestorePending = false;
+            activeFocusRestorePending = false;
+        } catch (Throwable ignored) {
+        }
     }
 
     private boolean capturing() {
@@ -696,17 +851,6 @@ final class OverlayRenderer implements ClickGuiView.Host {
         if (module == null || !module.isEnabled() || module.keybind() != keyCode) return false;
         return module instanceof FreeCamModule || module instanceof FreeLookModule
                 || module instanceof RearviewModule;
-    }
-
-    /** Polls printable keys for the search box, text fields and key capture (edge-triggered). */
-    private void pollTextInput() {
-        for (int code = 1; code < 256; code++) {
-            boolean down = keyDown(code);
-            boolean prev = textKeyPrev[code];
-            textKeyPrev[code] = down;
-            if (!down || prev) continue;
-            if (capturing()) handleKey(code, typedChar(code));
-        }
     }
 
     private void handleKey(int code, String ch) {
@@ -889,12 +1033,27 @@ final class OverlayRenderer implements ClickGuiView.Host {
             if (source instanceof CbBridge) ((CbBridge) source).releaseMenuKeys();
         } else {
             // A key used for capture must be released before its first gameplay activation.
-            for (int k = 1; k < 256; k++) heldAtClose.set(k, keyDown(k));
+            if (!cbMode) {
+                heldAtClose.clear();
+                for (int k = 1; k < 256; k++) heldAtClose.set(k, keyDown(k));
+                mouseHeldAtClose = 0;
+                try {
+                    if (Boolean.TRUE.equals(mIsButtonDown.invoke(null, Integer.valueOf(0)))) mouseHeldAtClose |= 1;
+                    if (Boolean.TRUE.equals(mIsButtonDown.invoke(null, Integer.valueOf(1)))) mouseHeldAtClose |= 2;
+                } catch (Throwable ignored) {
+                }
+            } else {
+                for (int k = 1; k < 256; k++) heldAtClose.set(k, keyDown(k));
+            }
         }
         try {
             Object m = activeMc != null ? activeMc : mc;
-            boolean resume = !open && currentScreen() == null
+            boolean canResume = !open && currentScreen() == null
                     && (dIsActive == null || Boolean.TRUE.equals(dIsActive.invoke(null)));
+            focusRestorePending = canResume && !cbMode
+                    && (!heldAtClose.isEmpty() || mouseHeldAtClose != 0);
+            activeFocusRestorePending = focusRestorePending;
+            boolean resume = canResume && !focusRestorePending;
             if (fInGameHasFocus != null) fInGameHasFocus.setBoolean(m, resume);
             if (open) {
                 if (mUngrabCursor != null) mUngrabCursor.invoke(mouseHelper);
@@ -934,7 +1093,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
             }
             int mx = ((Integer) mGetMouseX.invoke(null)).intValue();
             int my = ((Integer) mGetMouseY.invoke(null)).intValue();
-            if (cbMode) {
+            if (mNext != null) {
                 while (Boolean.TRUE.equals(mNext.invoke(null))) {
                     int button = (Integer) mEventButton.invoke(null);
                     boolean pressed = (Boolean) mEventState.invoke(null);
@@ -945,12 +1104,14 @@ final class OverlayRenderer implements ClickGuiView.Host {
             }
             boolean left = (Boolean) mIsButtonDown.invoke(null, 0);
             boolean right = (Boolean) mIsButtonDown.invoke(null, 1);
-            int wheel = cbMode || mGetDWheel == null ? 0 : (Integer) mGetDWheel.invoke(null);
-            mouseSample(mx, my, dw, dh, sw, sh, left, right, wheel);
+            mouseSample(mx, my, dw, dh, sw, sh, left, right, 0);
         } catch (ReflectiveOperationException e) {
             if (cbMode) {
                 setOpen(false);
                 AacLog.error("CB mouse input unavailable", e);
+            } else {
+                setOpen(false);
+                AacLog.error("overlay mouse input unavailable", e);
             }
         }
     }
