@@ -5,6 +5,13 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 补齐 MLG 81-84 随机静默瞄准与 AutoBlock 状态收尾
+
+- **MLG 81–84 区间**：`MLGModule.nextAimPitch` 在 LEGIT + `silent_aim` 时采样 RavenXD 的 `81–84°` 专用 pitch 区间；非静默 LEGIT 仍在 `aim_pitch ± 3` 随机，STATIC 固定配置值。
+- **MLG packet 级静默瞄准**：`silent_aim` 开启时 Vanilla/CB 不再修改客户端 pitch，改为在落水前发送 `C05PacketPlayerLook(yaw, aimPitch, onGround)`，客户端视角保持不变；非静默路径写入 pitch 并按 LEGIT/STATIC 规则恢复。
+- **AutoBlock 状态机**：`INTERACT/DUAL` 在格挡后追加挥臂；`SWAP` 记录切换前槽位与 10 tick 保护期，在 `applyAutoBlock` tick 中到期恢复槽位并清理状态；Vanilla/CB 对称实现。
+- **测试**：`MovementSettingsExtensionTest` 新增 LEGIT `silent_aim` 81–84 与非静默 `aim_pitch ± 3` 断言；`CbBridgeMlgTest` 新增 `silent_aim` 不改本地 pitch 的桥接测试；全模块测试、映射校验、`check_all.py`、打包通过。
+
 ## 2026-12-30 对齐 MLG mode/随机静默瞄准与 FastBreak break_damage
 
 - **MLG**：`MLGModule` 新增 `staticMode()` 与 `nextAimPitch()`；LEGIT 在 `aim_pitch ± 3` 区间随机采样并始终恢复相机，STATIC 使用固定 `aim_pitch` 且只在 `restore_rotation/silent_aim` 开启时恢复。Vanilla/CB `useWaterBucket`/`applyMLG` 改用 `nextAimPitch` 与对应恢复规则。

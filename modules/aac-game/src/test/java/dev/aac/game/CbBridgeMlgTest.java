@@ -191,6 +191,45 @@ class CbBridgeMlgTest {
         }
     }
 
+    @Test
+    void mlgSilentAimLeavesClientPitchUntouched() throws Exception {
+        RootState root = RootState.get();
+        MLGModule mlg = (MLGModule) root.modules().get("mlg");
+        boolean added = false;
+        if (mlg == null) {
+            mlg = new MLGModule();
+            root.modules().register(mlg);
+            added = true;
+        }
+        boolean was = mlg.isEnabled();
+        boolean wasAuto = mlg.setting("auto_switch").asBool();
+        boolean wasSilent = mlg.setting("silent_aim").asBool();
+        double wasAim = mlg.setting("aim_pitch").asNumber();
+        try {
+            mlg.setEnabled(true);
+            mlg.setting("auto_switch").setBool(true);
+            mlg.setting("silent_aim").setBool(true);
+            mlg.setting("aim_pitch").setNumber(90.0);
+            mlg.setRngForTests(new dev.aac.core.human.Rng(5L));
+            Client client = new Client();
+            Stack bucket = new Stack();
+            bucket.item = new Item();
+            client.thePlayer.inventory.main[5] = bucket;
+            client.thePlayer.rotationPitch = 12.0f;
+            client.hitResult = new Hit();
+            CbBridge bridge = bridge(client);
+            assertTrue(invoke(bridge, "applyMLG", true));
+            assertEquals(12.0f, client.thePlayer.rotationPitch, 1.0e-5f);
+            assertEquals(1, client.rightClicks);
+        } finally {
+            mlg.setEnabled(was);
+            mlg.setting("auto_switch").setBool(wasAuto);
+            mlg.setting("silent_aim").setBool(wasSilent);
+            mlg.setting("aim_pitch").setNumber(wasAim);
+            if (added) root.modules().unregister("mlg");
+        }
+    }
+
     private static CbBridge bridge(Client client) throws Exception {
         CbBridge bridge = new CbBridge();
         set(bridge, "minecraft", client);

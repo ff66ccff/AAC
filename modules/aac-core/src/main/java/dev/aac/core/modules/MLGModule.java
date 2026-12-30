@@ -79,12 +79,14 @@ public final class MLGModule extends AacModule {
     }
 
     /**
-     * Returns the pitch for the next water placement. LEGIT adds a small random offset
-     * around aim_pitch; STATIC uses the configured pitch exactly.
+     * Returns the pitch for the next water placement. In LEGIT silent-aim mode this samples
+     * RavenXD's dedicated 81-84 degree band; other LEGIT placements add a small random
+     * offset around aim_pitch; STATIC uses the configured pitch exactly.
      */
     public float nextAimPitch() {
         double configured = aimPitch.asNumber();
         if (staticMode()) return (float) configured;
+        if (silentAim.asBool()) return (float) rng.range(81.0, 84.0);
         double low = Math.max(60.0, configured - 3.0);
         double high = Math.min(90.0, configured + 3.0);
         return (float) rng.range(low, high);

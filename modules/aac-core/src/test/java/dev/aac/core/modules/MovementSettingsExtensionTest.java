@@ -434,8 +434,18 @@ class MovementSettingsExtensionTest {
         module.setRngForTests(new Rng(33L));
         Rng expected = new Rng(33L);
         for (int i = 0; i < 10; i++) {
-            assertEquals((float) expected.range(72.0, 78.0), module.nextAimPitch(), 1.0e-5f);
+            float pitch = module.nextAimPitch();
+            float want = (float) expected.range(81.0, 84.0);
+            assertEquals(want, pitch, 1.0e-5f);
+            assertTrue(pitch >= 81.0f && pitch <= 84.0f);
         }
+        module.setting("silent_aim").setBool(false);
+        module.setRngForTests(new Rng(34L));
+        Rng expectedNormal = new Rng(34L);
+        for (int i = 0; i < 5; i++) {
+            assertEquals((float) expectedNormal.range(72.0, 78.0), module.nextAimPitch(), 1.0e-5f);
+        }
+        module.setting("silent_aim").setBool(true);
         module.setting("mode").setMode("STATIC");
         assertTrue(module.staticMode());
         assertEquals(75.0f, module.nextAimPitch(), 0.0f);

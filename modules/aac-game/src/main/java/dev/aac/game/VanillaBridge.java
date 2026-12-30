@@ -218,6 +218,9 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private long antiAfkMoveReleaseTick = -1L;
     private boolean mlgPickupPending;
     private Field fCurBlockDamage;
+    private int autoBlockSwappedFrom = -1;
+    private int autoBlockSwappedSlot = -1;
+    private long autoBlockSwapUntilTick = Long.MIN_VALUE;
     private final SilentRotationPacket silentRotation = new SilentRotationPacket();
     private boolean silentRotationBound;
     private Constructor<?> ctVec3, ctEntityHit;
@@ -1781,9 +1784,29 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (swordSlot >= 0) canBlock = true;
         }
         if (!ab.shouldBlock(canBlock, distance, useKeyDown(), this)) return;
-        if (swordSlot >= 0 && selectedSlot() != swordSlot) setSelectedSlot(swordSlot);
+        if (swordSlot >= 0 && selectedSlot() != swordSlot) {
+            int previous = selectedSlot();
+            setSelectedSlot(swordSlot);
+            autoBlockSwappedFrom = previous;
+            autoBlockSwappedSlot = swordSlot;
+            autoBlockSwapUntilTick = tickCount() + 10;
+        }
         rightClick();
         if (ab.isInteractMode() || ab.isDualMode()) swing();
+    }
+
+    private void tickAutoBlockState(AutoBlockModule ab) {
+        if (autoBlockSwappedSlot < 0) return;
+        if (ab != null && tickCount() <= autoBlockSwapUntilTick) return;
+        try {
+            if (selectedSlot() == autoBlockSwappedSlot && autoBlockSwappedFrom >= 0) {
+                setSelectedSlot(autoBlockSwappedFrom);
+            }
+        } catch (Throwable ignored) {
+        }
+        autoBlockSwappedSlot = -1;
+        autoBlockSwappedFrom = -1;
+        autoBlockSwapUntilTick = Long.MIN_VALUE;
     }
 
     private void applyBreakDamage(Object control, double targetProgress) {
@@ -2190,8 +2213,12 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private void applyAutoBlock() {
         try {
             dev.aac.core.state.AacModule abm = RootState.get().modules().get("auto_block");
-            if (!(abm instanceof dev.aac.core.modules.AutoBlockModule) || !abm.isEnabled()) return;
+            if (!(abm instanceof dev.aac.core.modules.AutoBlockModule) || !abm.isEnabled()) {
+                tickAutoBlockState(null);
+                return;
+            }
             dev.aac.core.modules.AutoBlockModule ab = (dev.aac.core.modules.AutoBlockModule) abm;
+            tickAutoBlockState(ab);
             Object target = crosshairEntity();
             if (ab.isPlayersOnly() && target != null) {
                 Class<?> playerType = runtimeClass(PLAYER);
@@ -2694,14 +2721,24 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 int previous = selectedSlot();
                 float previousPitch = pitch();
                 float aimPitch = module.nextAimPitch();
-                if (aimPitch >= 60.0f && aimPitch <= 90.0f && fPitch != null) setPitch(aimPitch);
+                Object silentLook = null;
+                if (module.silentAim()) {
+                    bindSilentRotation();
+                    boolean onGroundNow = fOnGround != null && fOnGround.getBoolean(self);
+                    silentLook = silentRotation.look(yaw(), aimPitch, onGroundNow);
+                } else if (aimPitch >= 60.0f && aimPitch <= 90.0f && fPitch != null) {
+                    setPitch(aimPitch);
+                }
                 boolean placed = false;
                 try {
+                    if (silentLook != null) sendSilentRotationPacket(silentLook);
                     placed = useSlot(slot) && lastRightClickTick == tickCount();
                     if (placed && module.pickupWater()) mlgPickupPending = true;
                 } finally {
-                    if ((module.silentAim() || module.restoreRotation() || !module.staticMode())
-                            && fPitch != null) setPitch(previousPitch);
+                    if (!module.silentAim()
+                            && (module.restoreRotation() || !module.staticMode()) && fPitch != null) {
+                        setPitch(previousPitch);
+                    }
                     if (player() == self && selectedSlot() == slot
                             && (!placed || !module.pickupWater())) setSelectedSlot(previous);
                 }
