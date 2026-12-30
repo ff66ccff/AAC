@@ -494,6 +494,16 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 RavenXD 旋转灵敏度量化与 AutoClicker 慢速相位
+
+| 项 | 结果 |
+| --- | --- |
+| 旋转量化 | `RotationUtil.fixYaw/fixPitch/fixSensitivity`；`GameApi.mouseSensitivity()` 默认 -1，Vanilla/CB 读取 `GameSettings.mouseSensitivity`；接入 AimAssist/SilentAura |
+| AutoClicker | HUMAN+burst 增加 0.7-2.2s 慢速相位与 50-90ms 额外停顿；LINEAR 不变 |
+| 映射 | 新增 CB `mouseSensitivity` 字段（旧 `IllIllllIIlllIlIIIlllIlII` / 新 `IlIlllIIlIlIlllIIIIllllII`） |
+| 校验 | 全模块 Gradle PASS；`verify_cb_mapping.py` PASS（212 行 / 65 类 / 147 成员）；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 官方四端验证旋转手感/灵敏度量化与自动点击节奏 |
+
 ## 2026-12-30 RavenXD 隐蔽性对照审计与 Velocity 目标门控
 
 | 项 | 结果 |

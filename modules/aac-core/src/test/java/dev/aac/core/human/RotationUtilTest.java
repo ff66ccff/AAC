@@ -48,6 +48,17 @@ class RotationUtilTest {
     }
 
     @Test
+    void quantizesRotationsToMouseSensitivityGridWhenKnown() {
+        assertEquals(10.0f, RotationUtil.fixYaw(10.07f, 10.0f, 0.5f), EPSILON);
+        assertEquals(10.15f, RotationUtil.fixYaw(10.16f, 10.0f, 0.5f), EPSILON);
+        assertEquals(10.0f, RotationUtil.fixPitch(10.07f, 10.0f, 0.5f), EPSILON);
+        assertEquals(10.15f, RotationUtil.fixPitch(10.16f, 10.0f, 0.5f), EPSILON);
+        assertEquals(90.0f, RotationUtil.fixPitch(95.0f, 0.0f, 0.5f), EPSILON);
+        // Unknown sensitivity (-1) keeps the legacy continuous rotation path.
+        assertEquals(10.03f, RotationUtil.fixYaw(10.03f, 10.0f, -1f), EPSILON);
+    }
+
+    @Test
     void calculatesGcdOfRoundedAngles() {
         assertEquals(6, RotationUtil.angleGcd(12.4f, 18.4f));
         assertEquals(5, RotationUtil.angleGcd(-15.0f, 10.0f));

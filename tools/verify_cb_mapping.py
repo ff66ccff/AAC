@@ -239,6 +239,7 @@ ROLE_FIELD = {
     "prevPosZ": "fieldPrevPosZ",
     "prevRotationYaw": "fieldPrevRotationYaw",
     "prevRotationPitch": "fieldPrevRotationPitch",
+    "mouseSensitivity": "fieldMouseSensitivity",
 }
 
 

@@ -59,6 +59,10 @@ public final class AutoClickerModule extends AacModule {
     private final long[] recentClicks = new long[HISTORY_SIZE];
     private int recentIndex;
     private int recentFilled;
+    private boolean slowPhase;
+    private double slowFactor = 1.0;
+    private long phaseEndNanos;
+    private long extraEndNanos;
 
     @Override
     public Category category() {
@@ -94,6 +98,10 @@ public final class AutoClickerModule extends AacModule {
         clickCount = 0L;
         recentIndex = 0;
         recentFilled = 0;
+        slowPhase = false;
+        slowFactor = 1.0;
+        phaseEndNanos = 0L;
+        extraEndNanos = 0L;
     }
 
     @Override
@@ -177,7 +185,7 @@ public final class AutoClickerModule extends AacModule {
                 }
             }
             lastClickNanos += nextIntervalNanos;
-            nextIntervalNanos = drawInterval();
+            nextIntervalNanos = drawInterval(now);
             clicks++;
         }
         if (clicks >= MAX_CLICKS_PER_TICK && now - lastClickNanos >= nextIntervalNanos) {
@@ -190,13 +198,14 @@ public final class AutoClickerModule extends AacModule {
                 (int) (HESITATION_MAX_NANOS / 1_000_000L)) * 1_000_000L;
     }
 
-    private long drawInterval() {
+    private long drawInterval(long now) {
         double rate = cps.asNumber();
         double jit = jitter.asNumber() / 100.0;
         long base = Math.max(MIN_DELAY_NANOS, (long) (1.0e9 / rate));
         if (humanize.asMode() == HUMANIZE_LINEAR) {
             return applyJitter(base, base, jit);
         }
+        long interval;
         if (burst.asBool()) {
             if (burstIndex >= burstDelays.length) {
                 int low = Math.min(burstMin.asInt(), burstMax.asInt());
@@ -204,11 +213,36 @@ public final class AutoClickerModule extends AacModule {
                 burstDelays = ClickTiming.burst(rng, base, 0.0, rng.rangeInt(low, high));
                 burstIndex = 0;
             }
-            return applyJitter(burstDelays[burstIndex++], base, jit);
+            interval = applyJitter(burstDelays[burstIndex++], base, jit);
+            interval = applySlowPhase(interval, now);
+        } else {
+            ClickTiming.CpsDistribution distribution = new ClickTiming.CpsDistribution(rate, 0.0);
+            long humanDelay = distribution.nextIntervalNanos(rng);
+            interval = applyJitter(humanDelay, base, jit);
         }
-        ClickTiming.CpsDistribution distribution = new ClickTiming.CpsDistribution(rate, 0.0);
-        long humanDelay = distribution.nextIntervalNanos(rng);
-        return applyJitter(humanDelay, base, jit);
+        return Math.max(MIN_DELAY_NANOS, interval);
+    }
+
+    /** RavenXD-style multi-second slow phase and occasional extra 50-90 ms pause. */
+    private long applySlowPhase(long interval, long now) {
+        if (phaseEndNanos == 0L || now > phaseEndNanos) {
+            if (slowPhase) {
+                slowPhase = false;
+            } else if (rng.rangeInt(0, 99) >= 20) {
+                slowPhase = true;
+                slowFactor = rng.range(1.1, 1.25);
+            }
+            phaseEndNanos = now + rng.rangeInt(700, 2200) * 1_000_000L;
+        }
+        double adjusted = interval;
+        if (slowPhase) adjusted *= slowFactor;
+        if (extraEndNanos == 0L || now > extraEndNanos) {
+            if (rng.rangeInt(0, 99) >= 25) {
+                adjusted += rng.rangeInt(50, 90) * 1_000_000L;
+            }
+            extraEndNanos = now + rng.rangeInt(700, 2200) * 1_000_000L;
+        }
+        return Math.max(MIN_DELAY_NANOS, Math.round(adjusted));
     }
 
     private long applyJitter(long interval, long base, double fraction) {

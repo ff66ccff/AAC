@@ -28,8 +28,10 @@ class AutoClickerModuleTest {
             g.tick();
             m.onTick(g);
         }
-        assertTrue(m.clickCount() >= 15 && m.clickCount() <= 25,
-                "expected 15..25 clicks, got " + m.clickCount());
+        // HUMAN mode adds RavenXD-style slow phases and occasional extra pauses, so the
+        // two-second total can sit slightly below the raw 10 CPS nominal rate.
+        assertTrue(m.clickCount() >= 12 && m.clickCount() <= 25,
+                "expected 12..25 clicks, got " + m.clickCount());
         assertEquals(g.leftClicks, m.clickCount());
     }
 

@@ -202,6 +202,7 @@ final class CbNames {
     final String fieldPrevPosZ;
     final String fieldPrevRotationYaw;
     final String fieldPrevRotationPitch;
+    final String fieldMouseSensitivity;
 
     // Chat display support (mapping rows IChatComponent, ChatComponentText and addChatMessage).
     static final String CHAT_COMPONENT_2026_11_0 = "IllIlIlIlllIIllllllIlllII";
@@ -397,6 +398,7 @@ final class CbNames {
         this.fieldPrevPosZ = v[182];
         this.fieldPrevRotationYaw = v[183];
         this.fieldPrevRotationPitch = v[184];
+        this.fieldMouseSensitivity = v[185];
     }
 
     static CbNames forMinecraftClass(String className) {
@@ -610,6 +612,7 @@ final class CbNames {
             "IlllIIIIIIlIIllIlllIIIIlI", // fieldPrevPosZ
             "IlIlIllIIllIIlIllIIlIllII", // fieldPrevRotationYaw
             "IlllIIIIllIIIIIlIllllIIII", // fieldPrevRotationPitch
+            "IllIllllIIlllIlIIIlllIlII", // fieldMouseSensitivity
     });
 
     /** CheatBreaker 1.8.9 build 2026.12.3. */
@@ -799,5 +802,6 @@ final class CbNames {
             "IlIlllIlllIIIIllIlIIlIIII", // fieldPrevPosZ
             "IllllIllIIlIIlIIlllIIIIIl", // fieldPrevRotationYaw
             "IlIllIIIlIlllIIlllIlIllIl", // fieldPrevRotationPitch
+            "IlIlllIIlIlIlllIIIIllllII", // fieldMouseSensitivity
     });
 }

@@ -74,4 +74,7 @@ public interface GameApi {
 
     /** Whether an inventory/container screen is open. */
     default boolean containerOpen() { return false; }
+
+    /** Mouse sensitivity in [0,1], or a negative value when the bridge does not expose it. */
+    default float mouseSensitivity() { return -1f; }
 }

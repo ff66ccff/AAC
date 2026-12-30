@@ -190,6 +190,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     }
 
     private Field fPlayer, fWorld, fCurrentScreen, fInGameHasFocus, fGameSettings, fFpsCounter;
+    private Field fMouseSensitivity;
     private Field fIsHittingBlock;
     private boolean hitBlockBound;
     private Field fLeftClickCounter, fRightClickDelayTimer, fObjectMouseOver;
@@ -563,6 +564,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         fCurrentScreen = mcField("currentScreen");
         fInGameHasFocus = mcField("inGameHasFocus");
         fGameSettings = mcField("gameSettings");
+        fMouseSensitivity = mappedField("net/minecraft/client/settings/GameSettings", "mouseSensitivity");
         fFpsCounter = mcField("fpsCounter");
         fLeftClickCounter = mcField("leftClickCounter");
         fRightClickDelayTimer = mcField("rightClickDelayTimer");
@@ -3744,6 +3746,18 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         if (aim.ignoresTeams() && sameTeam(self, entity)) return false;
         if (!directCrosshair && !aim.aimsThroughWalls() && !canEntitySee(self, entity)) return false;
         return true;
+    }
+
+    @Override
+    public float mouseSensitivity() {
+        try {
+            Object gs = fGameSettings == null ? null : fGameSettings.get(minecraft);
+            if (gs != null && fMouseSensitivity != null) {
+                return dev.aac.core.human.MouseSensitivity.clampSensitivity(fMouseSensitivity.getFloat(gs));
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1f;
     }
 
     @Override

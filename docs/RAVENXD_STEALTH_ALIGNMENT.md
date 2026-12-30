@@ -9,10 +9,10 @@ AAC 已有较完整的人性化基础设施（`AimNoise`、`ClickTiming`、`Rota
 
 | 优先级 | 项目 | RavenXD 做法 | AAC 现状 | 结论 |
 | --- | --- | --- | --- | --- |
-| P0 | 鼠标灵敏度 / GCD 对齐 | `RotationUtils.fixSensitivity` 把每次 yaw/pitch 增量量化到 `mouseSensitivity` 对应的最小步长，并可加 jitter | `AimAssistModule` 直接写平滑后的 yaw/pitch；`MouseSensitivity`/`RotationUtil` 存在但未接入 | 缺失，易产生非人类可达的旋转增量 |
+| P0 | 鼠标灵敏度 / GCD 对齐 | `RotationUtils.fixSensitivity` 把每次 yaw/pitch 增量量化到 `mouseSensitivity` 对应的最小步长，并可加 jitter | 已接入 `RotationUtil.fixYaw/fixPitch`；`GameApi.mouseSensitivity()` 由 Vanilla/CB 桥读取 GameSettings；用于 AimAssist 与 SilentAura 可见旋转 | 已对齐基础量化；仍缺 RavenXD 的随机 jitter 步进 |
 | P0 | Reach | `ReachModule` 重写 `getMouseOver`/`rayTrace(min,max)`，按 `weaponOnly`/`movingOnly`/`sprintOnly`/`hitThroughBlocks` 扩展准星并随机采样距离 | `ReachModule.canReach` 只在 `leftClick` 中限制自动点击距离；不扩展原版 `objectMouseOver` 射线，手动攻击完全不受益 | 功能未真正实现，且只“限近”不扩展 |
 | P0 | KillAura / SilentAura | RavenXD KillAura 1482 行：静默旋转、瞄准点选择、命中概率/延迟、自动格挡、目标过滤、发包顺序、随机化 | AAC `SilentAuraModule` 仅 range/fov/delay/chance/rotation/swing/aimInvisible/throughWalls；无 sensitivity 量化、无多模式、无自动格挡/目标过滤整合 | 差距大，隐蔽性不足 |
-| P1 | AutoClicker 长周期节奏 | RavenXD 增加 0.7-2.2s 慢速阶段（80% 概率、1.1-1.25x 慢化）与 50-90ms 额外延迟（75% 概率），并随机 min/max CPS | AAC 有 burst/Gaussian/jitter/hesitation（60-130ms），但无多秒慢速阶段与额外延迟段 | 部分对齐，缺长周期波形 |
+| P1 | AutoClicker 长周期节奏 | RavenXD 增加 0.7-2.2s 慢速阶段（80% 概率、1.1-1.25x 慢化）与 50-90ms 额外延迟（75% 概率），并随机 min/max CPS | 已加入 HUMAN+burst 模式的 0.7-2.2s 慢速相位与 50-90ms 额外延迟段；保留 LINEAR 模式的确定性 | 已对齐长周期波形 |
 | P1 | Velocity | RavenXD 17 种模式（Normal/Standard/Jump/AAC5/AACZero/Buffer/Cancel/Reverse/Intave/Matrix/...），支持包级取消、buffer、jump、reverse、boost | AAC 仅 LEGIT/STATIC 的 motion 缩放；`VanillaBridge.applyVelocity` 还未检查 `only_while_targeting` | 差距大；本次已修复 Vanilla `only_while_targeting` 门控 |
 | P1 | WTap | RavenXD 支持 `silent` 模式（拦截 `C0BPacketEntityAction.START_SPRINTING`）与复位延迟、之间延迟、chance | AAC 只调用 `setSprinting(false)` 复位；无 silent 包级处理 | packet 隐蔽性缺口 |
 | P1 | NoSlow | RavenXD VANILLA/NCP/INTERACT 模式 + bow/edibles/potions/sword 分类 + slow 百分比 | AAC 仅按分类判断 `shouldKeepSprinting` 并写 `setSprinting(true)`；`slow_amount` 未在桥接使用；无 NCP/INTERACT 模式 | 部分对齐 |

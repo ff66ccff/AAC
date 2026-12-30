@@ -4,6 +4,7 @@ import dev.aac.core.game.GameApi;
 import dev.aac.core.human.Jitter;
 import dev.aac.core.human.Rng;
 import dev.aac.core.human.RotationPath;
+import dev.aac.core.human.RotationUtil;
 import dev.aac.core.modules.combat.TargetSwitchModel;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
@@ -247,21 +248,25 @@ public final class AimAssistModule extends AacModule {
     private void setSmoothedYaw(GameApi game, double target) {
         smoothingModel.setSpeed(smoothSpeed.asNumber());
         smoothingModel.setMaxStepDegrees(maxStep.asNumber());
-        game.setYaw((float) smoothingModel.stepTowards(game.yaw(), target));
+        float next = (float) smoothingModel.stepTowards(game.yaw(), target);
+        game.setYaw(RotationUtil.fixYaw(next, game.yaw(), game.mouseSensitivity()));
     }
 
     private void setSmoothedPitch(GameApi game, double target) {
         smoothingModel.setSpeed(smoothSpeed.asNumber());
         smoothingModel.setMaxStepDegrees(maxStep.asNumber());
-        game.setPitch((float) Jitter.clamp(smoothingModel.stepTowards(game.pitch(), target), -MAX_PITCH, MAX_PITCH));
+        float next = (float) Jitter.clamp(smoothingModel.stepTowards(game.pitch(), target), -MAX_PITCH, MAX_PITCH);
+        game.setPitch(RotationUtil.fixPitch(next, game.pitch(), game.mouseSensitivity()));
     }
 
     private void snap(GameApi game, double yawErr, double pitchErr) {
         if (Math.abs(yawErr) > 1.0e-9) {
-            game.setYaw((float) Jitter.wrapDegrees(targetYaw));
+            game.setYaw(RotationUtil.fixYaw((float) Jitter.wrapDegrees(targetYaw), game.yaw(),
+                    game.mouseSensitivity()));
         }
         if (vertical.asBool() && Math.abs(pitchErr) > 1.0e-9) {
-            game.setPitch((float) Jitter.clamp(targetPitch, -MAX_PITCH, MAX_PITCH));
+            game.setPitch(RotationUtil.fixPitch((float) Jitter.clamp(targetPitch, -MAX_PITCH, MAX_PITCH),
+                    game.pitch(), game.mouseSensitivity()));
         }
     }
 }

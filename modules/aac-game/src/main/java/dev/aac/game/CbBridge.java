@@ -199,6 +199,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private Field fGammaSetting;
     private boolean gammaBound;
     private float originalGamma = Float.NaN;
+    private Field fMouseSensitivity;
     private Method mIsInvisible, mAttackEntity, mGetWorldTime, mSetWorldTime,
             mSetRainStrength, mSetThunderStrength;
     private Class<?> fireballType;
@@ -295,7 +296,10 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         fScreen = field(mcClass, n.fieldScreen);
         fFpsCounter = field(mcClass, n.fieldFps);
         fSettings = field(mcClass, n.fieldSettings);
-        if (fSettings != null) fGammaSetting = field(fSettings.getType(), n.fieldGammaSetting);
+        if (fSettings != null) {
+            fGammaSetting = field(fSettings.getType(), n.fieldGammaSetting);
+            fMouseSensitivity = field(fSettings.getType(), n.fieldMouseSensitivity);
+        }
         fLeftClickCounter = field(mcClass, n.fieldLeftClickCounter);
         fRenderViewEntity = field(mcClass, n.fieldRenderViewEntity);
         Class<?> cameraClass = classFor(n.entityOtherPlayerClass);
@@ -1082,6 +1086,21 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     @Override
     public boolean holdingWeapon() {
         return heldWeapon();
+    }
+
+    @Override
+    public float mouseSensitivity() {
+        try {
+            if (fSettings != null && fMouseSensitivity != null) {
+                Object gs = fSettings.get(minecraft);
+                if (gs != null) {
+                    return dev.aac.core.human.MouseSensitivity.clampSensitivity(
+                            fMouseSensitivity.getFloat(gs));
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1f;
     }
 
     @Override

@@ -51,6 +51,34 @@ public final class RotationUtil {
         return wrapYawDelta(to - from);
     }
 
+    /** Quantizes a yaw change to the Minecraft sensitivity grid (RavenXD fixSensitivity). */
+    public static float fixYaw(float yaw, float lastYaw, float sensitivity) {
+        if (sensitivity < 0.0f) return wrapYaw(yaw);
+        double step = sensitivityStep(sensitivity);
+        float delta = wrapYawDelta(yaw - lastYaw);
+        return wrapYaw(lastYaw + (float) (Math.round(delta / step) * step));
+    }
+
+    /** Quantizes a pitch change to the Minecraft sensitivity grid. */
+    public static float fixPitch(float pitch, float lastPitch, float sensitivity) {
+        if (sensitivity < 0.0f) return clampPitch(pitch);
+        double step = sensitivityStep(sensitivity);
+        float delta = pitch - lastPitch;
+        return clampPitch(lastPitch + (float) (Math.round(delta / step) * step));
+    }
+
+    /** Quantizes a yaw/pitch pair relative to the last rotation. */
+    public static float[] fixSensitivity(float yaw, float pitch, float lastYaw, float lastPitch,
+                                         float sensitivity) {
+        return new float[] {fixYaw(yaw, lastYaw, sensitivity), fixPitch(pitch, lastPitch, sensitivity)};
+    }
+
+    private static double sensitivityStep(float sensitivity) {
+        float f = MouseSensitivity.clampSensitivity(sensitivity) * 0.6f + 0.2f;
+        double step = (double) f * f * f * 1.2;
+        return Math.max(1.0e-5, step);
+    }
+
     private static long gcd(long a, long b) {
         a = Math.abs(a);
         b = Math.abs(b);

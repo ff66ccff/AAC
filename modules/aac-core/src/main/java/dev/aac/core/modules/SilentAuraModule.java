@@ -113,8 +113,8 @@ public final class SilentAuraModule extends AacModule {
                     Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
             float aimPitch = (float) dev.aac.core.human.Jitter.clamp(
                     -Math.toDegrees(Math.atan2(dy, horizontal)), -90.0, 90.0);
-            game.setYaw(aimYaw);
-            game.setPitch(aimPitch);
+            game.setYaw(dev.aac.core.human.RotationUtil.fixYaw(aimYaw, game.yaw(), game.mouseSensitivity()));
+            game.setPitch(dev.aac.core.human.RotationUtil.fixPitch(aimPitch, game.pitch(), game.mouseSensitivity()));
         }
         if (swing.asBool()) {
             game.swing();
