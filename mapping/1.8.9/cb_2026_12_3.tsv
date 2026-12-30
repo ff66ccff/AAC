@@ -185,3 +185,4 @@ setWorldTime	method	IlIlIIIIIlIllIIlllIIIIlll	IlIIllllIIIIIlIIIIllIIIll	(J)V	IlI
 setRainStrength	method	IlIlIIIIIlIllIIlllIIIIlll	IllIIlIlIlllIllIlIlllIlll	(F)V	IlIlllllllIIIIIIlIIllIlll	IlIllIllIlIIlIIIIIlIllIll	(F)V	confirmed	World.setRainStrength sets rainStrength/prev
 setThunderStrength	method	IlIlIIIIIlIllIIlllIIIIlll	IlIIllIIIIlIlIllIlIIlIlll	(F)V	IlIlllllllIIIIIIlIIllIlll	IlIIIIIIIlIIIlIlIIIlIIllI	(F)V	confirmed	World.setThunderStrength sets thunderStrength/prev
 EntityFireball	class		IllllIIIlIlllllllllIIlIlI			IllIIIIlllllllllllIIllIll		confirmed	extends Entity; 8 fields, onUpdate 785-byte
+setIngameFocus	method	IlIIIlIlIllIllIllIIllIlIl	IlIIIIIIIllIllIIIllIIlIll	()V	IllllIIIIIlIllllIIIlIlIll	IlIlllllIlIIIllIlIIIIlIIl	()V	confirmed	click-to-focus re-grab gate for overlay menu

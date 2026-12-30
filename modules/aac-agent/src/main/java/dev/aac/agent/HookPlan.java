@@ -130,6 +130,9 @@ public final class HookPlan {
     public static final String CB_MC_RUN_GAME_LOOP_2026_12_3 = "IlllIIllIIIlIllllIlllIlIl";
     /** updateDisplay() for 2026.12.3 (same role: Display.update() caller). */
     public static final String CB_MC_UPDATE_DISPLAY_2026_12_3 = "IllllIllIIlIIlIIlllIIIIIl";
+    /** setIngameFocus() re-grabs the cursor on the first mouse click when currentScreen is null. */
+    public static final String CB_MC_SET_INGAME_FOCUS = "IlIIIIIIIllIllIIIllIIlIll";
+    public static final String CB_MC_SET_INGAME_FOCUS_2026_12_3 = "IlIlllllIlIIIllIlIIIIlIIl";
     /** CheatBreaker 2026.12.3 chat send entry (EntityPlayerSP base). */
     public static final String CB_CHAT_CLASS_2026_12_3 = "IllllIllllIlIllIIIIlIlIIl";
     public static final String CB_CHAT_SEND_2026_12_3 = "IllllIllIIIlIlIIllllIIllI";
@@ -293,6 +296,11 @@ public final class HookPlan {
                 HookSpec.Point.ENTRY, Hooks.CLIENT_TICK));
         out.add(new Target(CB_MC_CLASS_2026_12_3, CB_MC_UPDATE_DISPLAY_2026_12_3, "()V",
                 HookSpec.Point.ENTRY, Hooks.CLIENT_RENDER));
+        // Cancel click-to-focus while the AAC overlay owns input.
+        out.add(new Target(CB_MC_CLASS, CB_MC_SET_INGAME_FOCUS, "()V",
+                HookSpec.Point.ENTRY, Hooks.FOCUS_CANCEL));
+        out.add(new Target(CB_MC_CLASS_2026_12_3, CB_MC_SET_INGAME_FOCUS_2026_12_3, "()V",
+                HookSpec.Point.ENTRY, Hooks.FOCUS_CANCEL));
         // Network send/receive entries for both builds. The decision hooks share the entry method
         // with the notification hooks and are converted by AacAgent.add().
         addCbNetwork(out, CB_NETWORK_CLASS, CB_NETWORK_SEND, CB_NETWORK_SEND_DESC,

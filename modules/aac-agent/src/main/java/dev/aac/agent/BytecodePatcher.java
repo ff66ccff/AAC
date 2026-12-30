@@ -42,7 +42,7 @@ public final class BytecodePatcher {
     private static final String FUNCTION = "java/util/function/Function";
     private static final List<String> INLINE_KEYS = Collections.unmodifiableList(Arrays.asList(
             RUNTIME_KEY, CHAT_KEY, BLOCK_CANCEL_KEY, PACKET_SEND_KEY, PACKET_CANCEL_KEY, PACKET_RECEIVE_KEY,
-            CHAT_RECEIVE_KEY));
+            CHAT_RECEIVE_KEY, Hooks.FOCUS_KEY));
 
     private BytecodePatcher() {}
 
@@ -540,7 +540,11 @@ public final class BytecodePatcher {
                         super.visitJumpInsn(Opcodes.GOTO, proceed);
                         super.visitLabel(apply);
                         super.visitFrame(Opcodes.F_SAME1, 0, null, 1, new Object[]{FUNCTION});
-                        super.visitVarInsn(Opcodes.ALOAD, h.objectArgs[0]);
+                        if (h.objectArgs.length > 0) {
+                            super.visitVarInsn(Opcodes.ALOAD, h.objectArgs[0]);
+                        } else {
+                            super.visitInsn(Opcodes.ACONST_NULL);
+                        }
                         super.visitMethodInsn(Opcodes.INVOKEINTERFACE, FUNCTION, "apply",
                                 "(Ljava/lang/Object;)Ljava/lang/Object;", true);
                         super.visitFieldInsn(Opcodes.GETSTATIC, "java/lang/Boolean", "TRUE", "Ljava/lang/Boolean;");

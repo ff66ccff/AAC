@@ -482,3 +482,14 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 设置编辑 | BOOL/MODE/NUMBER 拖条；COLOR 点击轮换调色板、右键重置；KEY 捕获并显示 `Press key...`；TEXT 点击后键盘输入、Backspace、Enter/Esc 提交，右键重置；新增 `HIT_EXPAND/HIT_SETTING_KEY/HIT_PROFILE_NEW/HIT_COLOR/HIT_TEXT`，原 `HIT_*` 0..10 常量值不变 |
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`verify_cb_mapping.py` PASS（186 行 / 58 类 / 128 成员）；`check_all.py` PASS（99 modules / 740 keys / 435 setting IDs）；`native_inject.py --package` 成功；离线 CB 2026.12.3 冷启动原生注入 `RetransformClasses summary: ok=7 failed=0 total=7`、`[AAC] started=true ticks=99 renders=420` |
 | 仍需实机 | 重启 CB 并用新 `dist/AacInjector/AacInjector.exe` 注入后，确认移动鼠标不再转动视角、Profile 下拉/新建档案、分类折叠、设置编辑和 Vape 风格面板在官方 CB 中的实际显示与手感 |
+
+## 2026-12-30 修复 CB ClickGUI 左键后焦点/光标被游戏抢回
+
+| 项 | 结果 |
+| --- | --- |
+| 现场现象 | 仅移动鼠标不再转动视角；在 ClickGUI 内左键后光标消失、焦点回到游戏，视角重新跟随鼠标 |
+| 根因（CB 字节码确认） | CB `Minecraft.runTick()` 中存在 `if (currentScreen == null && !inGameHasFocus && Mouse.getEventButtonState()) setIngameFocus()`；`setIngameFocus()` 会设置 `inGameHasFocus=true` 并调用 `MouseHelper.grabMouseCursor()` |
+| 修复 | `HookPlan.cheatbreaker1889()` 为旧/新 CB 的 `Minecraft.setIngameFocus()` 增加 `focusCancel` 入口钩子（`HookSpec.cancelFocus` + `Hooks.FOCUS_KEY="aac.focus"`）；`CoreBridge` 安装 `Function`，ClickGUI 打开时返回 `true` 直接跳过 `setIngameFocus`；`OverlayRenderer.keepMenuFocus()` 每帧在菜单打开时强制 `inGameHasFocus=false` 且 `Mouse.setGrabbed(false)` |
+| 映射 | `mapping/1.8.9/cb_2026_12_3.tsv` 新增 `setIngameFocus`（旧 `IlIIIIIIIllIllIIIllIIlIll` / 新 `IlIlllllIlIIIllIlIIIIlIIl`）；`verify_cb_mapping.py` PASS（187 行 / 58 类 / 129 成员） |
+| 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
+| 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |

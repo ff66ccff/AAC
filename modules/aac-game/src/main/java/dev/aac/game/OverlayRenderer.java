@@ -544,6 +544,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
             setOpen(false);
         }
         if (gui.isOpen() || guiOpenBefore) {
+            if (gui.isOpen()) keepMenuFocus();
             updateMouse();
             if (gui.isOpen()) pollTextInput();
         }
@@ -842,6 +843,15 @@ final class OverlayRenderer implements ClickGuiView.Host {
         } catch (Throwable ignored) {
         }
         guiWasOpen = open;
+    }
+
+    private void keepMenuFocus() {
+        try {
+            Object m = activeMc != null ? activeMc : mc;
+            if (fInGameHasFocus != null && m != null) fInGameHasFocus.setBoolean(m, false);
+            if (mSetGrabbed != null) mSetGrabbed.invoke(null, Boolean.FALSE);
+        } catch (Throwable ignored) {
+        }
     }
 
     private void updateMouse() {

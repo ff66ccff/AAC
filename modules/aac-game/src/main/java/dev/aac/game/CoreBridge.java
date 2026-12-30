@@ -37,6 +37,7 @@ public final class CoreBridge {
     private static final String PACKET_CANCEL_KEY = keyFromCodes(new int[]{97, 97, 99, 46, 112, 97, 99, 107, 101, 116, 67, 97, 110, 99, 101, 108});
     private static final String CHAT_KEY = keyFromCodes(new int[]{97, 97, 99, 46, 99, 104, 97, 116});
     private static final String CHAT_RECEIVE_KEY = keyFromCodes(new int[]{97, 97, 99, 46, 99, 104, 97, 116, 82, 101, 99, 101, 105, 118, 101});
+    private static final String FOCUS_KEY = keyFromCodes(new int[]{97, 97, 99, 46, 102, 111, 99, 117, 115});
     private static final String PROPERTY_PREFIX = keyFromCodes(new int[]{97, 97, 99, 46});
 
     private static String keyFromCodes(int[] codes) {
@@ -95,6 +96,13 @@ public final class CoreBridge {
             if (!cbClient && System.getProperties().get(BLOCK_CANCEL_KEY) == null) {
                 System.getProperties().put(BLOCK_CANCEL_KEY,
                         (java.util.function.Function<Object, Boolean>) CoreBridge::shouldCancelBlockRender);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            if (System.getProperties().get(FOCUS_KEY) == null) {
+                System.getProperties().put(FOCUS_KEY,
+                        (java.util.function.Function<Object, Boolean>) arg -> OverlayRenderer.menuOpen);
             }
         } catch (Throwable ignored) {
         }

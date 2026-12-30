@@ -1,3 +1,12 @@
+## 2026-12-30 修复 CB ClickGUI 左键后焦点/光标被游戏抢回
+
+- **根因**：CB `Minecraft.runTick()` 在 `currentScreen == null && !inGameHasFocus && Mouse.getEventButtonState()` 时会调用 `setIngameFocus()`，重新 `grabMouseCursor()` 并把 `inGameHasFocus=true`；因此首次左键点击 ClickGUI 后光标消失、视角恢复跟随鼠标。
+- **修复**：
+  - 新增 `focusCancel` 钩子：`BytecodePatcher` 支持无参 void 取消函数（`HookSpec.cancelFocus`），`HookPlan.cheatbreaker1889()` 对旧/新 CB 构建的 `Minecraft.setIngameFocus()` 挂钩，属性 `aac.focus` 由 `CoreBridge` 安装为 `OverlayRenderer.menuOpen`；ClickGUI 打开时直接跳过 `setIngameFocus()`。
+  - `OverlayRenderer.pollInput()` 在菜单打开期间每帧执行 `keepMenuFocus()`：强制 `inGameHasFocus=false` 并 `Mouse.setGrabbed(false)`。
+  - 映射表新增 `setIngameFocus` 行，`verify_cb_mapping.py` 187 行（58 类 / 129 成员）通过。
+- **验证**：Gradle 全模块测试 + shadowJar、`check_all.py`、`native_inject.py --package` 通过；离线 CB 原生注入日志显示 Minecraft 类 `3 hook spec(s)`、7/7 类 retransform OK、`[AAC] started=true ticks=99`。
+
 ## 2026-12-30 ClickGUI Vape V4 风格重写 + CB 菜单鼠标视角修复 + 交互补齐
 
 - **CB 打开 ClickGUI 时视角/准星仍随鼠标转动**：`OverlayRenderer.bindCheatBreaker()` 之前未绑定 `fInGameHasFocus`，`setOpen()` 写不到 CB 的焦点字段；现按 `CbNames.fieldInGameHasFocus` 绑定，并在 `CbBridge.tick()` 的 `menuOpen` 分支每 tick 强制 `inGameHasFocus=false`，同时继续释放潜行/使用键；打开时释放鼠标抓取，关闭时恢复。

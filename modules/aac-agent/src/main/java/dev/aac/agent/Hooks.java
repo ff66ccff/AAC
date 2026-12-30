@@ -41,6 +41,8 @@ public final class Hooks {
     public static final String CHAT_RECEIVE_KEY = reconstruct(new int[]{97, 97, 99, 46, 99, 104, 97, 116, 82, 101, 99, 101, 105, 118, 101});
     public static final String CHAT_KEY = reconstruct(new int[]{97, 97, 99, 46, 99, 104, 97, 116});
     public static final String BLOCK_CANCEL_KEY = reconstruct(new int[]{97, 97, 99, 46, 98, 108, 111, 99, 107, 67, 97, 110, 99, 101, 108});
+    public static final String FOCUS_KEY = reconstruct(new int[]{97, 97, 99, 46, 102, 111, 99, 117, 115});
+    public static final String FOCUS_CANCEL = "focusCancel";
 
     private static final List<String> LOG = Collections.synchronizedList(new ArrayList<String>());
     private static volatile boolean logging;

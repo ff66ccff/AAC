@@ -83,4 +83,10 @@ public final class HookSpec {
     public static HookSpec ret(String owner, String methodName, String descriptor, String hookName, int... slots) {
         return new HookSpec(owner, methodName, descriptor, Point.BEFORE_RETURN, hookName, "(Ljava/lang/Object;)V", slots, false);
     }
+
+    /** Cancels a no-argument void method when the function stored under {@code key} returns true. */
+    public static HookSpec cancelFocus(String owner, String methodName, String key) {
+        return new HookSpec(owner, methodName, "()V", Point.ENTRY, Hooks.FOCUS_CANCEL,
+                "(Ljava/lang/Object;)Z", new int[0], false, key);
+    }
 }

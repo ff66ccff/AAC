@@ -362,6 +362,8 @@ public final class AacAgent {
                 list.add(HookSpec.packetCancel(target.owner, target.method, target.descriptor));
             } else if (Hooks.CHAT_RECEIVE.equals(target.hook)) {
                 list.add(HookSpec.chatReceive(target.owner, target.method, target.descriptor));
+            } else if (Hooks.FOCUS_CANCEL.equals(target.hook)) {
+                list.add(HookSpec.cancelFocus(target.owner, target.method, Hooks.FOCUS_KEY));
             } else {
                 list.add(new HookSpec(target.owner, target.method, target.descriptor, target.point,
                         target.hook, "(Ljava/lang/Object;)V", new int[]{target.argumentSlot}, false));
