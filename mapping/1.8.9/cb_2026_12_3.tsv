@@ -189,3 +189,5 @@ setIngameFocus	method	IlIIIlIlIllIllIllIIllIlIl	IlIIIIIIIllIllIIIllIIlIll	()V	Il
 unPressAllKeys	method	IlIlIIlllIlIIllIlIllIIlII	IlllIlIlIllIIIlIIllllIIll	()V	IlIIllIIIllIIlIIllIlIlIIl	IllIIlIIlIllIlIllIlIIlIIl	()V	confirmed	static KeyBinding reset of pressed and pressTime in setIngameNotInFocus
 GuiMainMenu	class		IlIIIIIlIllIIllllIlIlllll			IlIIlllIIIlIlIlIIllIllIIl		confirmed	displayGuiScreen(null) when theWorld is null
 gammaSetting	field	IllIlIlIlIllIlllIIIlIlIll	IllIlIlIIIIlllIlllIlIllIl	F	IlIlIIllIlIlIlIlIlIIIIIIl	IlIlIlIlIllIlIIlllIllIIlI	F	confirmed	GameSettings brightness gamma field (vanilla aJ)
+ItemBlock	class		IllllllIllIIIIlIIIllIlIIl			IlIIllIlIllIIllIlIIllIlII		confirmed	ItemBlock class (subclass of Item with Block field); used for holdingBlock
+isHittingBlock	field	IllIIIlIIlIlIIIIIlIIIIllI	IlIIIllIlIlIlllIlIlIIllII	Z	IlIlllIIllllIIllIlllIIIll	IlIllIllIlIIlIIIIIlIllIll	Z	confirmed	PlayerControllerMP isHittingBlock boolean field (vanilla h)

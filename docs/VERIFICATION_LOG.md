@@ -494,6 +494,16 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 CB GameApi 缺失项修复（holdingBlock / breakingBlock / containerOpen）
+
+| 项 | 结果 |
+| --- | --- |
+| 根因 | `CbBridge` 未覆写三个可选 `GameApi` 方法，默认返回 false，导致 right_clicker blocks_only、auto_clicker break_blocks、容器内 right_clicker CPS 在 CB 上静默失效 |
+| 映射 | 新增 `ItemBlock` 类映射（旧 `IllllllIllIIIIlIIIllIlIIl` / 新 `IlIIllIlIllIIllIlIIllIlII`）与 `isHittingBlock` 字段映射（旧 `IlIIIllIlIlIlllIlIlIIllII` / 新 `IlIllIllIlIIlIIIIIlIllIll`，Z） |
+| 实现 | `CbBridge` 绑定 `blockItemClass` / `fIsHittingBlock`，实现 `holdingBlock()`（选中栏 ItemBlock 且数量 >0）、`breakingBlock()`（读取控制器字段）、`containerOpen()`（当前 screen 持有 openContainer） |
+| 测试 | 新增 `CbBridgeGameApiTest`；Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`verify_cb_mapping.py` PASS（192 行 / 60 类 / 132 成员）；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 官方 CB 进世界验证 right_clicker blocks_only、auto_clicker 挖方块暂停、打开背包/箱子时 right_clicker 的 inventory_cps 生效 |
+
 ## 2026-12-30 CB fullbright 缺失路径修复
 
 | 项 | 结果 |

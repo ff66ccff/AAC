@@ -5,6 +5,12 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 补齐 CB GameApi 缺失项 holdingBlock/breakingBlock/containerOpen
+
+- **问题**：`CbBridge` 实现了 `GameApi`，但缺少 `holdingBlock()`、`breakingBlock()`、`containerOpen()` 三个覆写，落到接口默认 `false`。CB 上 `right_clicker` 的 `blocks_only` 永远认为没拿方块、`auto_clicker` 的 `break_blocks=false` 无法在挖方块时暂停、`right_clicker` 在打开容器/背包时不会切到 `inventory_cps`。
+- **修复**：新增 CB 映射 `ItemBlock`（旧 `IllllllIllIIIIlIIIllIlIIl` / 新 `IlIIllIlIllIIllIlIIllIlII`）与 `PlayerControllerMP.isHittingBlock`（旧 `IlIIIllIlIlIlllIlIlIIllII` / 新 `IlIllIllIlIIlIIIIIlIllIll`，Z）；`CbBridge` 绑定 `blockItemClass` / `fIsHittingBlock` 并实现三个 GameApi 覆写：按选中快捷栏物品是否 `ItemBlock` 且数量 > 0 判定 `holdingBlock`，读取控制器 `isHittingBlock`，通过当前 screen 是否持有 `openContainer` 判定 `containerOpen`。
+- **测试**：新增 `CbBridgeGameApiTest` 覆盖上述三项；`verify_cb_mapping.py` 192 行（60 类 / 132 成员）通过；全模块测试与 `check_all.py` 通过；重新打包 `dist/AacInjector/`。
+
 ## 2026-12-30 修复 CB fullbright 缺失路径
 
 - **问题**：CB 默认档案启用了 `fullbright`，但 `CbBridge` 没有绑定 `GameSettings.gammaSetting` 也没有应用亮度逻辑，导致开启后无效果。

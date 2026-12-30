@@ -130,6 +130,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private Method mBlockCollisions, mPhysicalKey, mUnPressAllKeys;
     private Field fInventory, fCurrentItem, fMainInventory, fStackSize, fItem, fDamage;
     private Field fArmor, fTag, fCursor, fController, fOpenContainer, fPlayerContainer, fWindowId;
+    private Field fIsHittingBlock;
+    private Class<?> blockItemClass;
     private Method mDisplayName, mMaxDamage, mMaxStackSize, mDamage, mDamageable, mWindowClick;
     private boolean chatBound;
     private Method mAddChatMessage, mChatSend;
@@ -495,6 +497,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         mDamageable = method(stack, n.methodDamageable);
 
         fController = field(mcClass, n.fieldController);
+        if (fController != null) fIsHittingBlock = field(fController.getType(), n.fieldIsHittingBlock);
+        blockItemClass = classFor(n.blockItemClass);
         fOpenContainer = field(player, n.fieldOpenContainer);
         fPlayerContainer = field(player, n.fieldPlayerContainer);
         if (fOpenContainer != null) fWindowId = field(fOpenContainer.getType(), n.fieldWindowId);
@@ -974,6 +978,53 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     @Override
     public boolean holdingWeapon() {
         return heldWeapon();
+    }
+
+    @Override
+    public boolean holdingBlock() {
+        try {
+            if (blockItemClass == null || fInventory == null || fCurrentItem == null
+                    || fMainInventory == null || fItem == null) return false;
+            Object self = player();
+            if (self == null) return false;
+            Object inventory = fInventory.get(self);
+            if (inventory == null) return false;
+            int slot = fCurrentItem.getInt(inventory);
+            Object raw = fMainInventory.get(inventory);
+            if (slot < 0 || slot > 8 || !(raw instanceof Object[])
+                    || slot >= ((Object[]) raw).length) return false;
+            Object stack = ((Object[]) raw)[slot];
+            if (stack == null || (fStackSize != null && fStackSize.getInt(stack) <= 0)) return false;
+            Object item = fItem.get(stack);
+            return item != null && blockItemClass.isInstance(item);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean breakingBlock() {
+        try {
+            Object controller = fController == null ? null : fController.get(minecraft);
+            return controller != null && fIsHittingBlock != null
+                    && fIsHittingBlock.getBoolean(controller);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean containerOpen() {
+        try {
+            Object screen = mcField(fScreen);
+            if (screen == null || fOpenContainer == null) return false;
+            Object self = player();
+            if (self == null) return false;
+            Object container = fOpenContainer.get(self);
+            return container != null && screenShowsContainer(screen, container);
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private boolean heldWeapon() {

@@ -182,6 +182,8 @@ final class CbNames {
     final String methodUnPressAllKeys;
     final String mainMenuClass;
     final String fieldGammaSetting;
+    final String blockItemClass;
+    final String fieldIsHittingBlock;
 
     // Chat display support (mapping rows IChatComponent, ChatComponentText and addChatMessage).
     static final String CHAT_COMPONENT_2026_11_0 = "IllIlIlIlllIIllllllIlllII";
@@ -357,6 +359,8 @@ final class CbNames {
         this.methodUnPressAllKeys = v[162];
         this.mainMenuClass = v[163];
         this.fieldGammaSetting = v[164];
+        this.blockItemClass = v[165];
+        this.fieldIsHittingBlock = v[166];
     }
 
     static CbNames forMinecraftClass(String className) {
@@ -550,6 +554,8 @@ final class CbNames {
             "IlllIlIlIllIIIlIIllllIIll", // methodUnPressAllKeys
             "IlIIIIIlIllIIllllIlIlllll", // mainMenuClass
             "IllIlIlIIIIlllIlllIlIllIl", // fieldGammaSetting
+            "IllllllIllIIIIlIIIllIlIIl", // blockItemClass
+            "IlIIIllIlIlIlllIlIlIIllII", // fieldIsHittingBlock
     });
 
     /** CheatBreaker 1.8.9 build 2026.12.3. */
@@ -719,5 +725,7 @@ final class CbNames {
             "IllIIlIIlIllIlIllIlIIlIIl", // methodUnPressAllKeys
             "IlIIlllIIIlIlIlIIllIllIIl", // mainMenuClass
             "IlIlIlIlIllIlIIlllIllIIlI", // fieldGammaSetting
+            "IlIIllIlIllIIllIlIIllIlII", // blockItemClass
+            "IlIllIllIlIIlIIIIIlIllIll", // fieldIsHittingBlock
     });
 }

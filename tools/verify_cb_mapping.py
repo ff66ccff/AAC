@@ -219,6 +219,8 @@ ROLE_FIELD = {
     "unPressAllKeys": "methodUnPressAllKeys",
     "GuiMainMenu": "mainMenuClass",
     "gammaSetting": "fieldGammaSetting",
+    "ItemBlock": "blockItemClass",
+    "isHittingBlock": "fieldIsHittingBlock",
 }
 
 
