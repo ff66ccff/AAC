@@ -5,6 +5,12 @@
 - 逐帧重建命中区域，修复折叠后旧行可点、浮层空白处点透和长列表越界。分类列、设置与档案按光标所在面板独立滚动，支持同一帧内的按下与释放、跨帧拖动以及键盘字符事件。
 - 新增无窗口交互回归测试和无参回焦钩子测试。映射校验覆盖两版 `setIngameFocus` 常量、`unPressAllKeys` 和 `GuiMainMenu`。
 
+## 2026-12-30 接入 CB MLG 模块路径
+
+- **问题**：`CbBridge` 未调用 `MLGModule`，也没有水桶切换/放置逻辑，CB 上 `mlg` 模块完全无效果。
+- **修复**：`CbBridge` tick 中新增 `applyMLG(active)`：检查下落状态、`min_fall`、速度与目标方块在脚下；在快捷栏查找水桶（id 326），调用 `shouldMLG` 后临时切换槽位并 `rightClick()` 放置水，随后恢复原槽位。
+- **测试**：新增 `CbBridgeMlgTest`，覆盖切换水桶、触发右键、清零右键延迟与恢复原槽位；全模块测试与 `check_all.py` 通过；重新打包 `dist/AacInjector/`。
+
 ## 2026-12-30 接入 CB timer 模块路径
 
 - **问题**：`CbBridge` 未映射/绑定 `Minecraft.timer` 与 `Timer.timerSpeed`，`timer` 模块在 CB 上无任何效果。

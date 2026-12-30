@@ -42,6 +42,7 @@ import dev.aac.core.modules.InventoryManagerModule;
 import dev.aac.core.modules.ItemEspModule;
 import dev.aac.core.modules.JumpResetModule;
 import dev.aac.core.modules.LagRangeModule;
+import dev.aac.core.modules.MLGModule;
 import dev.aac.core.modules.MacrosModule;
 import dev.aac.core.modules.NoClickDelayModule;
 import dev.aac.core.modules.NoFallModule;
@@ -743,6 +744,13 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             applyStrafe(active);
         } catch (Throwable t) {
             warnOnce("strafe", t);
+        }
+        try {
+            if (applyMLG(active)) {
+                // Water placement consumed this tick; skip conflicting hotbar actions below.
+            }
+        } catch (Throwable t) {
+            warnOnce("mlg", t);
         }
         try {
             applyNoFall(active);
@@ -1547,6 +1555,66 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             fMotionZ.setDouble(self, motion[1]);
         } catch (Throwable t) {
             warnOnce("strafe motion", t);
+        }
+    }
+
+    /** MLG: switch to a water bucket and place it on the block directly below while falling. */
+    private boolean applyMLG(boolean active) {
+        if (!active || OverlayRenderer.menuOpen || mcField(fScreen) != null) return false;
+        MLGModule mlg = enabled("mlg", MLGModule.class);
+        if (mlg == null || lastRightClickTick == tickCount()) return false;
+        Object self = player();
+        if (self == null || fOnGround == null || fFallDistance == null || fMotionY == null) return false;
+        if (onGround(self)) return false;
+        double fall = readNumeric(fFallDistance, self);
+        double vy = readNumeric(fMotionY, self);
+        if (!Double.isFinite(fall) || fall < mlg.setting("min_fall").asNumber()) return false;
+        if (!Double.isFinite(vy) || vy >= 0) return false;
+        if (useKeyDown() || attackKeyDown()) return false;
+        int[] target = blockOverlayTarget();
+        if (target == null) return false;
+        double px = playerX(), py = playerY(), pz = playerZ();
+        if (!Double.isFinite(px) || !Double.isFinite(py) || !Double.isFinite(pz)) return false;
+        if (target[0] != Math.floor(px) || target[2] != Math.floor(pz)
+                || target[1] >= Math.floor(py)) return false;
+        if (fInventory == null || fMainInventory == null || fCurrentItem == null
+                || fStackSize == null || fItem == null || mItemId == null) return false;
+        try {
+            Object inventory = fInventory.get(self);
+            if (inventory == null) return false;
+            Object raw = fMainInventory.get(inventory);
+            if (!(raw instanceof Object[]) || ((Object[]) raw).length < 9) return false;
+            Object[] stacks = (Object[]) raw;
+            for (int slot = 0; slot < 9; slot++) {
+                Object stack = stacks[slot];
+                if (stack == null || fStackSize.getInt(stack) <= 0) continue;
+                Object item = fItem.get(stack);
+                if (item == null) continue;
+                Object id = mItemId.invoke(null, item);
+                if (!(id instanceof Number) || ((Number) id).intValue() != 326) continue;
+                if (!mlg.shouldMLG(false, fall, true, this)) return false;
+                int previous = selectedSlot();
+                try {
+                    if (selectedSlot() != slot) setSelectedSlot(slot);
+                    if (fCurrentItem.getInt(inventory) != slot) return false;
+                    rightClick();
+                    return lastRightClickTick == tickCount();
+                } finally {
+                    if (player() == self && selectedSlot() == slot) setSelectedSlot(previous);
+                }
+            }
+        } catch (Throwable t) {
+            warnOnce("mlg bucket", t);
+        }
+        return false;
+    }
+
+    private static double readNumeric(Field f, Object on) {
+        try {
+            Object v = f == null || on == null ? null : f.get(on);
+            return v instanceof Number ? ((Number) v).doubleValue() : 0.0;
+        } catch (Throwable t) {
+            return 0.0;
         }
     }
 

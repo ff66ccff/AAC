@@ -494,6 +494,15 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 校验 | Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`check_all.py` PASS；离线 CB 2026.12.3 冷启动原生注入 `Minecraft` 类显示 `3 hook spec(s)`，`RetransformClasses summary: ok=7 failed=0 total=7`，`[AAC] started=true ticks=99 renders=430` |
 | 仍需实机 | 重启 CB 后用更新后的 `dist/AacInjector` 重新注入，在 ClickGUI 内多次左键/拖动滑块/编辑设置，确认焦点与光标不再被游戏抢回 |
 
+## 2026-12-30 CB MLG 模块路径接入
+
+| 项 | 结果 |
+| --- | --- |
+| 根因 | `CbBridge` 没有 MLG 处理逻辑，`mlg` 在 CB 上无效果 |
+| 实现 | tick 中调用 `applyMLG(active)`：校验下落距离/速度/脚下目标方块，遍历快捷栏找到水桶（326），通过 `MLGModule.shouldMLG` 后临时切换槽位并 `rightClick()`，finally 恢复原槽位 |
+| 测试 | 新增 `CbBridgeMlgTest`；全模块 Gradle 测试 PASS；`verify_cb_mapping.py` PASS（198 行 / 61 类 / 137 成员）；`check_all.py` PASS；`native_inject.py --package` 成功 |
+| 仍需实机 | 官方 CB 进世界验证下落时自动放水与槽位恢复；`cape`、`freecam/freelook`、`block_in`、`scaffold`、`chest_stealer` 等仍待接入 |
+
 ## 2026-12-30 CB timer 模块路径接入
 
 | 项 | 结果 |
