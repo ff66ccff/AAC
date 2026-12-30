@@ -401,3 +401,10 @@ stdout 另有 Lunar 客户端自身的 `[Client thread/ERROR] Couldn't initializ
 | 综合检查 | `python tools/check_all.py` PASS（含 test_tools 30 tests、check_docs 0 issues、check_links、Java ASCII、scan_detection PASS-INFO、verify_agent_jar） |
 | Injector | Astra REVIEW.md P0/P1 精修后实际 GUI 截图 `aac_astra_refined_*.png`（100%/125%/150%）；CLI `--list-out` / `--inject` 通过与 `dist/AacInjector/` 打包通过 |
 | 实机 | **仍待人工**：官方 CB/Lunar Home/Vanilla/Forge 进世界回归、参数实际渲染/操作效果与联机时序手测 |
+
+
+## 2026-12-30 ClickGUI 输入修复与打包复验
+
+- 合并 ClickGUI 交互修复：`Mouse.getDWheel()` 驱动模块/设置列表滚动、`visibleSettingsWindow` 设置分页窗口（保序与边界 clamp）、ESC 仅在非搜索/非 keybind 捕获时关闭、`pollTextInput` 从 key code 1 开始以支持 ESC/Delete 清空 keybind；保留原 10 个公共 `HIT_*` 常量。
+- 验证：Gradle `:aac-core:test :aac-game:test :aac-agent:test :aac-api:test :aac-mapping:test :aac-agent:shadowJar` PASS；`verify_cb_mapping.py` PASS（186 行 / 58 类 / 128 成员）；`check_all.py` PASS；`python tools/native_inject.py --package` 更新 `dist/AacInjector/`（`aac-agent.jar` 2,809,361 bytes）。
+- 注入器 `--list-out` 空列表实测 exit 0，输出表头 `name\tpid\tstatus\tdetail`。

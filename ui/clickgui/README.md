@@ -14,3 +14,5 @@ Only `ClickGuiView.java` needs to be edited for visual/layout work; it has no LW
 Keep `ClickGuiView.Host`, the public `HIT_*` constants, and the `render(...)` signature stable.
 
 Reference material now includes downloaded screenshots and short video clips under `reference/external/`, brand assets under `reference/branding/`, and a full source index in `reference/REFERENCES.md`.
+
+Input integration (2026-12-30): `OverlayRenderer` forwards mouse wheel deltas via `Mouse.getDWheel()` to scroll the module list and the settings window (`ClickGuiState.visibleSettingsWindow`), ESC no longer closes ClickGUI while searching/capturing keybinds and key code 1 is polled so ESC/Delete clear a bind to NONE; public `HIT_*` constants remain unchanged.
