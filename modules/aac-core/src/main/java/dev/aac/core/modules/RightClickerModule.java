@@ -58,15 +58,17 @@ public final class RightClickerModule extends AacModule {
         }
         if (game == null || !game.inWorld()
                 || (onlyWhileUse.asBool() && !game.useKeyDown())
-                || (pauseOnAttack.asBool() && game.attackKeyDown())) {
+                || (pauseOnAttack.asBool() && game.attackKeyDown())
+                || (blocksOnly.asBool() && !game.holdingBlock())) {
             resetTiming();
             return;
         }
 
         long now = nanoClock.getAsLong();
+        double rate = game.containerOpen() ? inventoryCps.asNumber() : cps.asNumber();
         if (lastRight == 0L) {
             lastRight = now;
-            nextInterval = drawInterval();
+            nextInterval = drawInterval(rate);
             return;
         }
 
@@ -76,13 +78,13 @@ public final class RightClickerModule extends AacModule {
                 game.rightClick();
             }
             lastRight += nextInterval;
-            nextInterval = drawInterval();
+            nextInterval = drawInterval(rate);
             clicks++;
         }
     }
 
-    private long drawInterval() {
-        double base = (double) NANOS_PER_SECOND / cps.asNumber();
+    private long drawInterval(double rate) {
+        double base = (double) NANOS_PER_SECOND / rate;
         double fraction = jitter.asNumber() / 100.0;
         return Math.max(1L, (long) (base * rng.range(1.0 - fraction, 1.0 + fraction)));
     }

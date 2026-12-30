@@ -958,6 +958,11 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         }
     }
 
+    @Override
+    public boolean holdingWeapon() {
+        return heldWeapon();
+    }
+
     private boolean heldWeapon() {
         return isWeaponId(heldItemId());
     }

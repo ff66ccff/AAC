@@ -62,4 +62,16 @@ public interface GameApi {
 
     /** Jumps once when the bridge supports it. */
     default void jump() { }
+
+    /** Whether the held item is classified as a weapon (sword/axe). */
+    default boolean holdingWeapon() { return false; }
+
+    /** Whether the held item is classified as a placeable block. */
+    default boolean holdingBlock() { return false; }
+
+    /** Whether the player is currently mining a block. */
+    default boolean breakingBlock() { return false; }
+
+    /** Whether an inventory/container screen is open. */
+    default boolean containerOpen() { return false; }
 }

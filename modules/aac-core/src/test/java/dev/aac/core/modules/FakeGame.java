@@ -19,6 +19,10 @@ final class FakeGame implements GameApi {
     boolean useKey;
     boolean forwardKey;
     boolean jumpKey;
+    boolean holdingWeapon;
+    boolean holdingBlock;
+    boolean breakingBlock;
+    boolean containerOpen;
     int fps = 60;
     long ticks;
     boolean autoTick = true;
@@ -58,6 +62,10 @@ final class FakeGame implements GameApi {
     @Override public boolean useKeyDown() { return useKey; }
     @Override public boolean forwardKeyDown() { return forwardKey; }
     @Override public boolean jumpKeyDown() { return jumpKey; }
+    @Override public boolean holdingWeapon() { return holdingWeapon; }
+    @Override public boolean holdingBlock() { return holdingBlock; }
+    @Override public boolean breakingBlock() { return breakingBlock; }
+    @Override public boolean containerOpen() { return containerOpen; }
     @Override public void leftClick() {
         leftClicks++;
         clickTimes.add(Long.valueOf(nanoTime));

@@ -190,6 +190,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     }
 
     private Field fPlayer, fWorld, fCurrentScreen, fInGameHasFocus, fGameSettings, fFpsCounter;
+    private Field fIsHittingBlock;
+    private boolean hitBlockBound;
     private Field fLeftClickCounter, fRightClickDelayTimer, fObjectMouseOver;
     private Method mClickMouse, mRightClickMouse, mAttackEntity;
 
@@ -3717,7 +3719,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         }
     }
 
-    private boolean holdingWeapon() {
+    @Override
+    public boolean holdingWeapon() {
         try {
             Object[] inv = mainInventory();
             int slot = selectedSlot();
@@ -3738,6 +3741,39 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         if (aim.ignoresTeams() && sameTeam(self, entity)) return false;
         if (!directCrosshair && !aim.aimsThroughWalls() && !canEntitySee(self, entity)) return false;
         return true;
+    }
+
+    @Override
+    public boolean holdingBlock() {
+        try {
+            return inventoryActions().holdingBlock();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean breakingBlock() {
+        try {
+            if (!hitBlockBound) {
+                hitBlockBound = true;
+                fIsHittingBlock = mappedField("net/minecraft/client/multiplayer/PlayerControllerMP", "isHittingBlock");
+            }
+            Object control = mcField("playerController");
+            return control != null && fIsHittingBlock != null && fIsHittingBlock.getBoolean(control);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean containerOpen() {
+        try {
+            Object screen = currentScreen();
+            return screen != null && OverlayRenderer.isInventoryScreen(screen, names);
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private boolean bindCameraEntity() {

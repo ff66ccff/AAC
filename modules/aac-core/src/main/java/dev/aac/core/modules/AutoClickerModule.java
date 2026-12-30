@@ -151,6 +151,8 @@ public final class AutoClickerModule extends AacModule {
         }
         long now = nanoClock.getAsLong();
         boolean active = game.attackKeyDown() || !onlyWhileHolding.asBool();
+        if (weaponOnly.asBool() && !game.holdingWeapon()) active = false;
+        if (!breakBlocks.asBool() && game.breakingBlock()) active = false;
         if (!active) {
             if (holding) {
                 holding = false;
