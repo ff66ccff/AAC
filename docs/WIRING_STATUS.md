@@ -176,3 +176,7 @@ Vanilla、Forge 和 Lunar 的 `renderWorldPass` 入口通过 `worldRender` 回�
 | `hit_color` | 已在 VanillaBridge Chams 可见着色路径中与 Chams 共享状态保存/恢复。 |
 
 所有 99 个注册模块至少已有一种客户端入口，但除单测/离线冒烟外，画面、相机、GL 状态恢复、网络时序和 CB 实机行为仍需按[游戏内验证计划](IN_WORLD_TEST_PLAN.md)进世界手测。
+
+## 2026-12-30 12zx 增量 1-2
+
+ESP/渲染快照元数据（stack count/name、容器打开、LOS/可见性、独立 limit、fireball/trident、bed 距离/缩放、Nametags 血量/护甲/边框、Hitboxes 深度/填充、共享 WorldGl 世界 pass）已接入 VanillaBridge/CbBridge/OverlayRenderer/WorldGl；HUD anchors/指南针条/TargetIndicator 角度等仍在后续增量。

@@ -62,6 +62,12 @@
 
 `renderWorldPass` hook 与 `WorldGl` 已实现 Storage/Item ESP 3D、Hitboxes、Trajectories、Block Overlay、Projectiles 的 3D 绘制及 BedPlates 投影标签，单测覆盖 HookPlan 目标与投影逻辑；CB 也已接入 `renderWorldPass`/`renderEntity`/`renderBlock` Hook。**进世界 GL 画面、区块重建后的 Xray、Chams/HitColor 实际着色、相机模块手感与 GL 状态恢复均未实机验证**，Offscreen/透视深度与坐标偏移需实机确认。
 
+## 渲染快照与可见性接线进展（2026-12-30，12zx 增量 1-2）
+
+- 新增 `RenderFacts`/`RenderRequest`/`EspTarget`/`HudSource` 元数据与 `WorldMarkers` 共享世界绘制路径；Vanilla 与 CB 现共用深度/limit/颜色/淡出/tracer 逻辑。
+- 已接入：Item/Storage 的 stack count/name 与容器打开判定、BedPlates 距离/缩放/透明度/描边、BlockESP 方块列表（含 block state）、Projectiles fireball/命名 trident 过滤、Tracers/PlayerESP 玩家过滤与 health ratio、Nametags 血量/护甲/物品/边框/描边、Hitbox 深度/填充、2D overlay 可选 LOS/可见性读取；Vanilla 自玩家仅在 FreeCam/Rearview 分离相机时显示，CB 未知血量/护甲值不编造。
+- 仍待配合渲染实现或数据的参数：HUD anchor 与 HUD 编辑器布局整合、指南针条/刻度/标记、TargetIndicator 角度/距离格式化、Armor 耐久配色、Potion ICON 配色、部分 Cape/Chams 描边填充/FreeCam 附加项、背包移动模式、AutoClicker/RightClicker 上下文过滤、附魔扫描等。详见后续 HANDOFF/人工进世界清单。
+
 ## 模块参数扩充后的接线范围（2026-12-30）
 
 - 99 个注册模块 + `MisplaceModule` 的参数已按 RavenXD/LiquidBounce 扩充到 1032 次 `Setting.*` 调用、435 个不同 setting ID，均有中英文 `setting.<id>` 标签与单测/默认值保护。
