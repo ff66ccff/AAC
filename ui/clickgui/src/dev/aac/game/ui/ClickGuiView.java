@@ -55,6 +55,10 @@ public final class ClickGuiView {
         void textSmooth(String s, float x, float y, float size, boolean bold, int color);
         float measureText(String s, float size, boolean bold);
         void addHit(int kind, Object payload, float x, float y, float w, float h);
+        /** Canvas-space pointer position for hover feedback; hosts may omit it. */
+        default boolean hasPointer() { return false; }
+        default float pointerX() { return -1f; }
+        default float pointerY() { return -1f; }
     }
 
     private static final float CANVAS_W = 820f;
@@ -81,6 +85,8 @@ public final class ClickGuiView {
     private static final int ACCENT_VIOLET = 0xFFA78BFA;
     private static final int ACCENT_DIM = 0xFF1B5B63;
     private static final int SELECT = 0xD92A3B4E;
+    private static final int CARD_HOVER = 0xFF1F2B40;
+    private static final int HOT_EDGE = 0xFF3A5878;
 
     private static final int ROW_MODULE = 0;
     private static final int ROW_BOOL = 1;
@@ -134,9 +140,12 @@ public final class ClickGuiView {
             String query = gui.search() == null ? "" : gui.search().trim().toLowerCase(Locale.ROOT);
             float pulse = motionPulse(now);
             boolean caretVisible = ((now / 500L) & 1L) == 0L;
-            panels(host, gui, all, query, pulse, listeningBind);
-            toolbar(host, state, gui, searching, pulse, caretVisible);
-            if (gui.isProfileMenuOpen()) profileMenu(host, state, gui, pulse);
+            boolean pointer = host.hasPointer();
+            float hoverX = pointer ? host.pointerX() : -1f;
+            float hoverY = pointer ? host.pointerY() : -1f;
+            panels(host, gui, all, query, pulse, listeningBind, hoverX, hoverY);
+            toolbar(host, state, gui, searching, pulse, caretVisible, hoverX, hoverY);
+            if (gui.isProfileMenuOpen()) profileMenu(host, state, gui, pulse, hoverX, hoverY);
             hint(host);
         } finally {
             host.setTransform(0, 0, 1);
@@ -144,8 +153,11 @@ public final class ClickGuiView {
     }
 
     private static void panels(Host g, ClickGuiState gui, List<AacModule> all, String query, float pulse,
-                               boolean listeningBind) {
-        for (Category cat : Category.ordered()) {
+                               boolean listeningBind, float hoverX, float hoverY) {
+        int[] order = gui.panelOrder();
+        Category[] categories = Category.values();
+        for (int orderIndex = 0; orderIndex < order.length; orderIndex++) {
+            Category cat = categories[order[orderIndex]];
             List<AacModule> mods = new ArrayList<AacModule>();
             for (AacModule m : all) {
                 if (m.category() != cat) continue;
@@ -156,7 +168,8 @@ public final class ClickGuiView {
                 mods.add(m);
             }
             if (!query.isEmpty() && mods.isEmpty()) continue;
-            boolean open = gui.isCategoryOpen(cat);
+            // While searching, matching panels auto-expand even if the player collapsed them.
+            boolean open = gui.isCategoryOpen(cat) || !query.isEmpty();
             float px = gui.panelX(cat);
             float py = gui.panelY(cat);
             AacModule selected = selectedModule(gui, all);
@@ -171,20 +184,23 @@ public final class ClickGuiView {
             gui.scrollColumnBy(cat, 0, maxScroll);
             int scroll = Math.min(gui.scrollColumn(cat), maxScroll);
 
+            boolean hotHeader = inside(hoverX, hoverY, px, py, PANEL_W, PANEL_HEADER_H);
+            boolean hotChevron = inside(hoverX, hoverY, px + 2f, py + 2f, 18f, PANEL_HEADER_H - 4f);
             g.roundRect(px - 1f, py - 1f, PANEL_W + 2f, panelH + 2f, 4f, 0x55000000);
-            box(g, px, py, PANEL_W, panelH, 3, PANEL, PANEL_B);
+            box(g, px, py, PANEL_W, panelH, 3, PANEL, hotHeader ? 0xFF3A5878 : PANEL_B);
             // Header strip, squared off at the bottom when the body is visible.
-            g.roundRect(px + 1f, py + 1f, PANEL_W - 2f, PANEL_HEADER_H, 2f, HEADER);
+            g.roundRect(px + 1f, py + 1f, PANEL_W - 2f, PANEL_HEADER_H, 2f, hotHeader ? 0xF51E2E44 : HEADER);
             accentLine(g, px + 9f, py + 1f, PANEL_W - 18f, 1f, pulse);
             g.rect(px + 1f, py + PANEL_HEADER_H, PANEL_W - 2f, 1f, LINE);
+            if (hotChevron) g.roundRect(px + 3f, py + 3f, 16f, PANEL_HEADER_H - 6f, 2f, 0x1FFFFFFF);
 
             // Header drag surface first; the collapse chevron is added after so it wins clicks.
             g.addHit(HIT_DRAG, cat.id(), px, py, PANEL_W, PANEL_HEADER_H);
             g.addHit(HIT_CATEGORY, cat, px + 2f, py + 2f, 18f, PANEL_HEADER_H - 4f);
-            chevron(g, px + 10f, py + PANEL_HEADER_H / 2f, 3f, open ? ACCENT : MUTED, open);
+            chevron(g, px + 10f, py + PANEL_HEADER_H / 2f, 3f, open ? ACCENT : (hotChevron ? WHITE : MUTED), open);
             categoryIcon(g, cat, px + 20f, py + 5f, 11f, open ? ACCENT : DIM);
             label(g, I18n.get().tr(cat.labelKey()), px + 35f, py + PANEL_HEADER_H / 2f + .5f,
-                    PANEL_W - 66f, 8.5f, true, open ? WHITE : MUTED);
+                    PANEL_W - 66f, 8.5f, true, open ? WHITE : (hotHeader ? TEXT : MUTED));
             int enabled = 0;
             for (AacModule m : mods) if (m.isEnabled()) enabled++;
             label(g, enabled + "/" + mods.size(), px + PANEL_W - 29f, py + PANEL_HEADER_H / 2f + .5f,
@@ -210,9 +226,13 @@ public final class ClickGuiView {
                 y = rowBottom;
                 if (rowBottom <= clipTop + 0.5f || rowTop >= clipBottom - 0.5f) continue;
                 if (rowTop < clipTop - 0.5f || rowBottom > clipBottom + 0.5f) continue;
+                if (row.type != ROW_MODULE && row.type != ROW_SPACER
+                        && inside(hoverX, hoverY, bodyX, rowTop, bodyW, row.height - 1f)) {
+                    g.roundRect(bodyX, rowTop, bodyW, row.height - 1f, 2f, 0x14FFFFFF);
+                }
                 switch (row.type) {
                     case ROW_MODULE:
-                        moduleRow(g, gui, row.module, bodyX, rowTop, bodyW, pulse);
+                        moduleRow(g, gui, row.module, bodyX, rowTop, bodyW, pulse, hoverX, hoverY);
                         break;
                     case ROW_BOOL:
                         boolRow(g, row.setting, bodyX, rowTop, bodyW);
@@ -277,28 +297,33 @@ public final class ClickGuiView {
         }
     }
 
-    private static void moduleRow(Host g, ClickGuiState gui, AacModule m, float x, float y, float w, float pulse) {
+    private static void moduleRow(Host g, ClickGuiState gui, AacModule m, float x, float y, float w, float pulse,
+                                  float hoverX, float hoverY) {
         boolean on = m.isEnabled();
         boolean selected = m.id().equals(gui.selectedModuleId());
+        boolean hot = inside(hoverX, hoverY, x, y + 1f, w, ROW_H - 1f);
         float ry = y + 1f;
         if (selected) {
             g.roundRect(x, ry, w, ROW_H - 1f, 2f, SELECT);
             accentLine(g, x, ry + 3f, 2f, ROW_H - 7f, pulse);
-        } else if (on) {
-            g.roundRect(x + 1f, ry, w - 2f, ROW_H - 1f, 2f, alpha(ACCENT_GREEN, 14 + Math.round(8 * pulse)));
+        } else {
+            if (hot) g.roundRect(x, ry, w, ROW_H - 1f, 2f, 0xFF1E2B40);
+            if (on) g.roundRect(x + 1f, ry, w - 2f, ROW_H - 1f, 2f,
+                    alpha(ACCENT_GREEN, (hot ? 26 : 14) + Math.round(8 * pulse)));
         }
         if (on) dot(g, x + 8f, ry + ROW_H / 2f, 1.7f, ACCENT_GREEN);
-        else dot(g, x + 8f, ry + ROW_H / 2f, 1.4f, 0xFF4D6078);
+        else dot(g, x + 8f, ry + ROW_H / 2f, 1.4f, hot ? 0xFF8EA4C0 : 0xFF4D6078);
         String name = I18n.get().tr(m.nameKey());
         float right = x + w - 14f;
         if (m.keybind() != -1) {
             String key = KeyNames.name(m.keybind());
             float kw = Math.min(24f, g.measureText(key, 5.8f, true) + 4f);
-            badge(g, key, right - kw, ry + ROW_H / 2f, kw, 9f, 5.8f, CARD, MUTED);
+            badge(g, key, right - kw, ry + ROW_H / 2f, kw, 9f, 5.8f, CARD, hot ? WHITE : MUTED);
             right -= kw + 2f;
         }
-        label(g, name, x + 14f, ry + ROW_H / 2f, right - x - 14f, 8.2f, on || selected, on ? WHITE : MUTED);
-        chevron(g, x + w - 7f, ry + ROW_H / 2f, 2.2f, selected ? ACCENT : DIM, selected);
+        label(g, name, x + 14f, ry + ROW_H / 2f, right - x - 14f, 8.2f, on || selected || hot,
+                on || selected || hot ? WHITE : MUTED);
+        chevron(g, x + w - 7f, ry + ROW_H / 2f, 2.2f, selected ? ACCENT : (hot ? MUTED : DIM), selected);
         g.addHit(HIT_MODULE, m, x, ry, w - 14f, ROW_H - 1f);
         g.addHit(HIT_EXPAND, m, x + w - 15f, ry, 15f, ROW_H - 1f);
     }
@@ -392,10 +417,11 @@ public final class ClickGuiView {
     }
 
     private static void toolbar(Host g, RootState state, ClickGuiState gui, boolean searching, float pulse,
-                                boolean caretVisible) {
+                                boolean caretVisible, float hoverX, float hoverY) {
         float x = gui.toolbarX(), y = gui.toolbarY(), w = TOOLBAR_W, h = TOOLBAR_H;
+        boolean hotBar = inside(hoverX, hoverY, x, y, w, h);
         g.roundRect(x - 1f, y - 1f, w + 2f, h + 2f, 4f, 0x66000000);
-        box(g, x, y, w, h, 3, PANEL, PANEL_B);
+        box(g, x, y, w, h, 3, PANEL, hotBar ? 0xFF3A5878 : PANEL_B);
         g.addHit(HIT_DRAG, ClickGuiState.TOOLBAR_ID, x, y, w, h);
         accentLine(g, x + 8f, y + 1f, w - 16f, 1f, pulse);
 
@@ -404,13 +430,14 @@ public final class ClickGuiView {
 
         // Search field.
         float sx = x + 48f, sw = 86f, sy = y + 4f, sh = 18f;
-        box(g, sx, sy, sw, sh, 2f, INPUT, searching ? ACCENT : LINE);
-        magnifier(g, sx + 5f, sy + 5f, 8f, searching ? ACCENT : MUTED);
+        boolean hotSearch = inside(hoverX, hoverY, sx, sy, sw, sh);
+        box(g, sx, sy, sw, sh, 2f, INPUT, searching ? ACCENT : (hotSearch ? HOT_EDGE : LINE));
+        magnifier(g, sx + 5f, sy + 5f, 8f, searching ? ACCENT : (hotSearch ? WHITE : MUTED));
         String q = gui.search() == null ? "" : gui.search();
         String shown = q.isEmpty() ? tr("gui.search", "Search...") : q;
         String fit = fit(g, shown, sw - 26f, 7.2f, false, !q.isEmpty());
         label(g, fit, sx + 17f, sy + sh / 2f, sw - 22f, 7.2f, false,
-                q.isEmpty() ? DIM : (searching ? WHITE : TEXT));
+                q.isEmpty() ? (hotSearch ? MUTED : DIM) : (searching ? WHITE : TEXT));
         if (searching && caretVisible) {
             g.rect(sx + 17f + Math.min(g.measureText(fit, 7.2f, false), sw - 26f) + 1f, sy + 5f, 1f, 8f, ACCENT);
         }
@@ -418,42 +445,50 @@ public final class ClickGuiView {
 
         // Profile chip.
         float px = x + 138f, pw = 74f;
-        box(g, px, sy, pw, sh, 2f, INPUT, gui.isProfileMenuOpen() ? ACCENT : LINE);
+        boolean hotProfile = inside(hoverX, hoverY, px, sy, pw, sh);
+        box(g, px, sy, pw, sh, 2f, INPUT, gui.isProfileMenuOpen() ? ACCENT : (hotProfile ? HOT_EDGE : LINE));
         dot(g, px + 8f, sy + sh / 2f, 2.2f, ACCENT_GREEN);
         String profile = state.activeProfile() == null ? "default" : state.activeProfile();
-        label(g, fit(g, profile, pw - 26f, 7.4f, false, false), px + 14f, sy + sh / 2f, pw - 24f, 7.4f, true, WHITE);
-        chevron(g, px + pw - 7f, sy + sh / 2f, 2.2f, MUTED, true);
+        label(g, fit(g, profile, pw - 26f, 7.4f, false, false), px + 14f, sy + sh / 2f, pw - 24f, 7.4f, true,
+                hotProfile ? WHITE : TEXT);
+        chevron(g, px + pw - 7f, sy + sh / 2f, 2.2f, hotProfile ? WHITE : MUTED, true);
         g.addHit(HIT_PROFILE, null, px, sy, pw, sh);
 
         // Language chip.
         float lx = x + 216f, lw = 26f;
-        box(g, lx, sy, lw, sh, 2f, CARD, LINE);
-        center(g, languageCode(), lx, sy + sh / 2f, lw, 7f, true, TEXT);
+        boolean hotLang = inside(hoverX, hoverY, lx, sy, lw, sh);
+        box(g, lx, sy, lw, sh, 2f, hotLang ? CARD_HOVER : CARD, hotLang ? HOT_EDGE : LINE);
+        center(g, languageCode(), lx, sy + sh / 2f, lw, 7f, true, hotLang ? WHITE : TEXT);
         g.addHit(HIT_LANG, null, lx, sy, lw, sh);
 
         // HUD editor chip.
         float hx = x + 246f, hw = 30f;
-        box(g, hx, sy, hw, sh, 2f, CARD, LINE);
-        center(g, "HUD", hx, sy + sh / 2f, hw, 7f, true, TEXT);
+        boolean hotHud = inside(hoverX, hoverY, hx, sy, hw, sh);
+        box(g, hx, sy, hw, sh, 2f, hotHud ? CARD_HOVER : CARD, hotHud ? HOT_EDGE : LINE);
+        center(g, "HUD", hx, sy + sh / 2f, hw, 7f, true, hotHud ? WHITE : TEXT);
         g.addHit(HIT_HUDEDIT, null, hx, sy, hw, sh);
 
         // Menu key chip.
         float mx = x + 280f, mw = 30f;
         boolean listening = gui.isMenuKeyListening();
-        box(g, mx, sy, mw, sh, 2f, listening ? 0xFF183A43 : INPUT, listening ? ACCENT : LINE);
+        boolean hotMenu = inside(hoverX, hoverY, mx, sy, mw, sh);
+        box(g, mx, sy, mw, sh, 2f, listening ? 0xFF183A43 : INPUT,
+                listening ? ACCENT : (hotMenu ? HOT_EDGE : LINE));
         String keyText = listening ? "..." : KeyNames.menuName(RootState.get().menuKey());
         center(g, fit(g, keyText, mw - 4f, 6.8f, true, false), mx, sy + sh / 2f, mw, 6.8f, true,
-                listening ? ACCENT : MUTED);
+                listening ? ACCENT : (hotMenu ? WHITE : MUTED));
         g.addHit(HIT_MENUKEY, null, mx, sy, mw, sh);
 
         // Reset positions chip.
         float rx = x + 314f, rw = 14f;
-        box(g, rx, sy, rw, sh, 2f, CARD, LINE);
-        center(g, "R", rx, sy + sh / 2f, rw, 7f, true, MUTED);
+        boolean hotReset = inside(hoverX, hoverY, rx, sy, rw, sh);
+        box(g, rx, sy, rw, sh, 2f, hotReset ? CARD_HOVER : CARD, hotReset ? HOT_EDGE : LINE);
+        center(g, "R", rx, sy + sh / 2f, rw, 7f, true, hotReset ? WHITE : MUTED);
         g.addHit(HIT_RESET, null, rx, sy, rw, sh);
     }
 
-    private static void profileMenu(Host g, RootState state, ClickGuiState gui, float pulse) {
+    private static void profileMenu(Host g, RootState state, ClickGuiState gui, float pulse,
+                                    float hoverX, float hoverY) {
         List<String> names = state.profiles() == null ? new ArrayList<String>() : new ArrayList<String>(state.profiles().list());
         int count = Math.min(8, names.size());
         int max = names.size() - count;
@@ -478,30 +513,38 @@ public final class ClickGuiView {
         } else {
             for (String name : names.subList(first, first + count)) {
                 boolean active = name.equals(state.activeProfile());
+                boolean hot = inside(hoverX, hoverY, x + 5f, iy, w - 10f, 18f);
                 if (active) {
                     g.roundRect(x + 5f, iy, w - 10f, 16f, 2f, SELECT);
                     accentLine(g, x + 5f, iy + 4f, 2f, 8f, pulse);
+                } else if (hot) {
+                    g.roundRect(x + 5f, iy, w - 10f, 16f, 2f, 0x14FFFFFF);
                 }
-                dot(g, x + 14f, iy + 9f, 2f, active ? ACCENT_GREEN : DIM);
-                label(g, fit(g, name, w - 34f, 8f, active, false), x + 21f, iy + 9f, w - 30f, 8f, active,
-                        active ? WHITE : TEXT);
+                dot(g, x + 14f, iy + 9f, 2f, active ? ACCENT_GREEN : (hot ? WHITE : DIM));
+                label(g, fit(g, name, w - 34f, 8f, active, false), x + 21f, iy + 9f, w - 30f, 8f, active || hot,
+                        active || hot ? WHITE : TEXT);
                 g.addHit(HIT_PROFILE, name, x + 5f, iy, w - 10f, 18f);
                 iy += 18f;
             }
         }
         g.rect(x + 8f, iy, w - 16f, 1f, LINE);
         iy += 6f;
-        label(g, "+ " + tr("gui.profile.new", "New Profile"), x + 10f, iy + 9f, w - 20f, 7.6f, true, ACCENT);
+        boolean hotNew = inside(hoverX, hoverY, x + 5f, iy, w - 10f, 18f);
+        if (hotNew) g.roundRect(x + 5f, iy, w - 10f, 16f, 2f, 0x14FFFFFF);
+        label(g, "+ " + tr("gui.profile.new", "New Profile"), x + 10f, iy + 9f, w - 20f, 7.6f, true,
+                hotNew ? WHITE : ACCENT);
         g.addHit(HIT_PROFILE_NEW, null, x + 5f, iy, w - 10f, 18f);
         iy += 18f;
         g.rect(x + 8f, iy, w - 16f, 1f, LINE);
         iy += 6f;
         boolean listening = gui.isMenuKeyListening();
+        boolean hotMenu = inside(hoverX, hoverY, x + 6f, iy, w - 12f, 16f);
         String menuText = listening ? tr("gui.binding.press_key", "Press key...")
                 : "MENU: " + KeyNames.menuName(RootState.get().menuKey());
-        box(g, x + 6f, iy, w - 12f, 16f, 2f, listening ? 0xFF183A43 : PANEL, listening ? ACCENT : LINE);
+        box(g, x + 6f, iy, w - 12f, 16f, 2f, listening ? 0xFF183A43 : PANEL,
+                listening ? ACCENT : (hotMenu ? HOT_EDGE : LINE));
         center(g, fit(g, menuText, w - 24f, 7.2f, true, false), x + 6f, iy + 8f, w - 12f, 7.2f, true,
-                listening ? ACCENT : MUTED);
+                listening ? ACCENT : (hotMenu ? WHITE : MUTED));
         g.addHit(HIT_MENUKEY, Boolean.TRUE, x + 6f, iy, w - 12f, 16f);
     }
 
@@ -572,6 +615,10 @@ public final class ClickGuiView {
         if (id == null) return null;
         for (AacModule m : all) if (m.id().equals(id)) return m;
         return RootState.get().modules().get(id);
+    }
+
+    private static boolean inside(float px, float py, float x, float y, float w, float h) {
+        return px >= x && px <= x + w && py >= y && py <= y + h;
     }
 
     private static void box(Host g, float x, float y, float w, float h, float r, int fill, int edge) {

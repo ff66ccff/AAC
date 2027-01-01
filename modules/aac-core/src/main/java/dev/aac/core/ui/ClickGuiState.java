@@ -28,6 +28,7 @@ public final class ClickGuiState {
     private final int[] columnOffsets = new int[Category.values().length];
     private final float[] panelX = new float[Category.values().length];
     private final float[] panelY = new float[Category.values().length];
+    private final int[] panelOrder = new int[Category.values().length];
     private float toolbarX;
     private float toolbarY;
     private String draggingPanelId;
@@ -47,6 +48,7 @@ public final class ClickGuiState {
             categoryOpen[i] = true;
             panelX[i] = 12f + i * 134f;
             panelY[i] = 44f;
+            panelOrder[i] = i;
         }
         toolbarX = 12f;
         toolbarY = 6f;
@@ -110,6 +112,8 @@ public final class ClickGuiState {
     public static final float PANEL_HEADER_HEIGHT = 22f;
     public static final float TOOLBAR_WIDTH = 344f;
     public static final float TOOLBAR_HEIGHT = 26f;
+    /** Vertical room kept below a panel header so a dragged panel always shows part of its body. */
+    public static final float PANEL_BOTTOM_RESERVE = 48f;
     public static final String TOOLBAR_ID = "toolbar";
 
     public static float canvasWidth() { return CANVAS_WIDTH; }
@@ -136,7 +140,28 @@ public final class ClickGuiState {
         if (category == null) return;
         int i = category.ordinal();
         panelX[i] = clamp(x, 0f, CANVAS_WIDTH - PANEL_WIDTH);
-        panelY[i] = clamp(y, 0f, CANVAS_HEIGHT - PANEL_HEADER_HEIGHT);
+        panelY[i] = clamp(y, 0f, CANVAS_HEIGHT - PANEL_HEADER_HEIGHT - PANEL_BOTTOM_RESERVE);
+    }
+
+    /** Category draw order from back to front; the last entry receives clicks first. */
+    public int[] panelOrder() {
+        return java.util.Arrays.copyOf(panelOrder, panelOrder.length);
+    }
+
+    /** Moves a category panel to the front of the stacking order. */
+    public void bringToFront(Category category) {
+        if (category == null) return;
+        int target = category.ordinal();
+        int index = -1;
+        for (int i = 0; i < panelOrder.length; i++) {
+            if (panelOrder[i] == target) {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0 || index == panelOrder.length - 1) return;
+        for (int i = index; i < panelOrder.length - 1; i++) panelOrder[i] = panelOrder[i + 1];
+        panelOrder[panelOrder.length - 1] = target;
     }
 
     /** Resets every floating panel and the toolbar to their rest positions. */
@@ -144,6 +169,7 @@ public final class ClickGuiState {
         for (int i = 0; i < panelX.length; i++) {
             panelX[i] = 12f + i * 134f;
             panelY[i] = 44f;
+            panelOrder[i] = i;
         }
         toolbarX = 12f;
         toolbarY = 6f;

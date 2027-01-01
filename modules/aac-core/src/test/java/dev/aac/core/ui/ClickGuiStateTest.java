@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -273,7 +274,8 @@ class ClickGuiStateTest {
         assertEquals(0f, s.panelX(null), 0.001f);
         s.setPanelPosition(Category.COMBAT, -50f, 9999f);
         assertEquals(0f, s.panelX(Category.COMBAT), 0.001f);
-        assertEquals(ClickGuiState.canvasHeight() - ClickGuiState.panelHeaderHeight(), s.panelY(Category.COMBAT), 0.001f);
+        assertEquals(ClickGuiState.canvasHeight() - ClickGuiState.panelHeaderHeight()
+                - ClickGuiState.PANEL_BOTTOM_RESERVE, s.panelY(Category.COMBAT), 0.001f);
         s.setPanelPosition(Category.COMBAT, 9999f, -10f);
         assertEquals(ClickGuiState.canvasWidth() - ClickGuiState.panelWidth(), s.panelX(Category.COMBAT), 0.001f);
         assertEquals(0f, s.panelY(Category.COMBAT), 0.001f);
@@ -358,6 +360,25 @@ class ClickGuiStateTest {
         assertEquals(146f, fresh.panelX(Category.MOVEMENT), 0.001f);
         assertEquals(ClickGuiState.canvasWidth() - ClickGuiState.panelWidth(), fresh.panelX(Category.WORLD), 0.001f);
         assertEquals(0f, fresh.panelY(Category.WORLD), 0.001f);
+    }
+
+    @Test
+    void bringToFrontReordersPanelsAndResetRestoresDrawOrder() {
+        ClickGuiState s = new ClickGuiState();
+        int[] initial = s.panelOrder();
+        for (int i = 0; i < initial.length; i++) assertEquals(i, initial[i]);
+        s.bringToFront(Category.HUD);
+        assertArrayEquals(initial, s.panelOrder());
+        s.bringToFront(Category.COMBAT);
+        int[] moved = s.panelOrder();
+        assertEquals(Category.COMBAT.ordinal(), moved[moved.length - 1]);
+        assertEquals(Category.MOVEMENT.ordinal(), moved[0]);
+        s.bringToFront(null);
+        assertArrayEquals(moved, s.panelOrder());
+        s.bringToFront(Category.COMBAT);
+        assertArrayEquals(moved, s.panelOrder());
+        s.resetPanelPositions();
+        assertArrayEquals(initial, s.panelOrder());
     }
 
     @Test

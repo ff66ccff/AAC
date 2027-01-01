@@ -29,6 +29,10 @@ The in-game ClickGUI is a set of independent floating panels rather than a fixed
 - The selected module renders directly below its row: a key-binding row first, then every visible setting in registration order, then a 4 px spacer. Row heights: boolean/mode/key/color `17`, text `25`, number `27`.
 - Boolean: label + 18x9 capsule switch. Mode: label + 40 px pill that cycles modes. Number: label/value plus a full-body-width 3 px track with the same drag mapping as before (right-click resets). Key: capture pill (`Press key...` while listening). Color: swatch + hex plus palette cycling. Text: inline input box with `|` caret while editing.
 - Text and key captures are exclusive; Escape cancels capture before it can close the menu.
+- Panels stack in `ClickGuiState.panelOrder()`. Dragging a panel raises it to the front (last in draw order), so it receives clicks above panels it overlaps. Reset restores the default category order.
+- While the search box contains text, panels with matching modules render expanded even if the player collapsed them; clearing the search restores the previous collapsed state.
+- Panel positions keep at least `PANEL_BOTTOM_RESERVE = 48 px` below the header, so an open panel cannot spill past the canvas bottom.
+- Hovering a panel header, toolbar chip, module row, inline setting row or dropdown row brightens that element's surface/edge/label. Pointer coordinates come from optional `Host.hasPointer()/pointerX()/pointerY()` default hooks, so preview and headless hosts need no change.
 
 ## Palette tokens
 

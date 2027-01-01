@@ -622,6 +622,43 @@ class ClickGuiInputTest {
     }
 
     @Test
+    void draggingPanelBringsItToFront() throws Exception {
+        Module movement = new Module("movement", Category.MOVEMENT);
+        root.modules().register(movement);
+        gui.setPanelPosition(Category.MOVEMENT, 12f, 44f);
+        draw();
+        click(60, 78, 0);
+        assertTrue(movement.isEnabled());
+        assertFalse(module.isEnabled());
+        movement.setEnabled(false);
+        gui.selectModule(null);
+        // Partial overlap: Combat spans x = 12..136, Movement x = 60..184 (Movement on top).
+        gui.setPanelPosition(Category.MOVEMENT, 60f, 44f);
+        draw();
+        // Grab Combat's exposed header strip (x 32..60) at (45, 55) and nudge it; the press raises it.
+        drag(45, 55, 55, 60);
+        draw();
+        assertTrue(gui.panelX(Category.COMBAT) > 12f);
+        int[] order = gui.panelOrder();
+        assertEquals(Category.COMBAT.ordinal(), order[order.length - 1]);
+        // (100, 82) lies inside the first module row of both panels; Combat now wins the click.
+        click(100, 82, 0);
+        assertTrue(module.isEnabled());
+        assertFalse(movement.isEnabled());
+    }
+
+    @Test
+    void searchAutoExpandsCollapsedPanels() throws Exception {
+        gui.setCategoryOpen(Category.COMBAT, false);
+        gui.setSearch("one");
+        draw();
+        assertFalse(gui.isCategoryOpen(Category.COMBAT));
+        click(60, 78, 0);
+        assertTrue(module.isEnabled());
+        assertEquals("one", gui.selectedModuleId());
+    }
+
+    @Test
     void searchFiltersFloatingPanelsAndEscapeStaysOpen() throws Exception {
         root.modules().register(new Module("movement", Category.MOVEMENT));
         click(80, 19, 0); // search field hit (toolbar x 60..146)

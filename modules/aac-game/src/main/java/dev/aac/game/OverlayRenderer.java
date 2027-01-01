@@ -1184,7 +1184,10 @@ final class OverlayRenderer implements ClickGuiView.Host {
             clearCaptureState();
             if (hit != null) {
                 if (hit.kind == HIT_DRAG && hit.payload instanceof String) {
-                    gui.beginPanelDrag((String) hit.payload, guiCanvasX(), guiCanvasY());
+                    String dragId = (String) hit.payload;
+                    Category dragCategory = Category.byId(dragId);
+                    if (dragCategory != null) gui.bringToFront(dragCategory);
+                    gui.beginPanelDrag(dragId, guiCanvasX(), guiCanvasY());
                     guiDragged = false;
                 } else if (hit.kind == HIT_RESET) {
                     gui.resetPanelPositions();
@@ -3614,6 +3617,21 @@ final class OverlayRenderer implements ClickGuiView.Host {
     @Override
     public float measureText(String s, float size, boolean bold) {
         return textWidthF(s, size, bold);
+    }
+
+    @Override
+    public boolean hasPointer() {
+        return gui.isOpen() && guiDrawW > 0 && guiDrawH > 0 && !gui.isHudEditor();
+    }
+
+    @Override
+    public float pointerX() {
+        return guiCanvasX();
+    }
+
+    @Override
+    public float pointerY() {
+        return guiCanvasY();
     }
 
     private void ensureSmooth() {
