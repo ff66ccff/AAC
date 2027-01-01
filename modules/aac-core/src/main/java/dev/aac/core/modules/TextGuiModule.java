@@ -70,6 +70,8 @@ public final class TextGuiModule extends AacModule {
         return lowercase.asBool();
     }
 
+    public boolean showCount() { return showCount.asBool(); }
+
     public boolean animate() {
         return animate.asBool();
     }

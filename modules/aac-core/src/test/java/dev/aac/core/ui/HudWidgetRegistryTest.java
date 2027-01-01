@@ -17,12 +17,12 @@ class HudWidgetRegistryTest {
             HudEditorState.ARMOR, HudEditorState.ARRAYLIST, HudEditorState.TARGET_INFO,
             HudEditorState.RADAR, HudEditorState.KEYSTROKES, HudEditorState.CLOCK,
             HudEditorState.COMPASS, HudEditorState.REACH_DISPLAY, HudEditorState.DUEL_INFO,
-            HudEditorState.FRIENDS);
+            HudEditorState.FRIENDS, HudEditorState.SCOREBOARD);
 
     @Test
     void allAndIdsUseStableOrderAndTranslationKeys() {
         List<HudWidgetRegistry.Widget> widgets = HudWidgetRegistry.all();
-        assertEquals(13, widgets.size());
+        assertEquals(14, widgets.size());
         assertEquals(EXPECTED_IDS, HudWidgetRegistry.ids());
         for (int i = 0; i < widgets.size(); i++) {
             assertEquals(EXPECTED_IDS.get(i), widgets.get(i).id);
@@ -45,6 +45,7 @@ class HudWidgetRegistryTest {
         assertWidget(HudEditorState.COMPASS, 4, 52, 64, 12, HudLayout.Anchor.TOP_LEFT);
         assertWidget(HudEditorState.REACH_DISPLAY, 140, 36, 72, 12, HudLayout.Anchor.TOP_LEFT);
         assertWidget(HudEditorState.DUEL_INFO, 140, 52, 120, 38, HudLayout.Anchor.TOP_LEFT);
+        assertWidget(HudEditorState.SCOREBOARD, -4, 84, 100, 12, HudLayout.Anchor.TOP_RIGHT);
         assertWidget(HudEditorState.FRIENDS, 140, 96, 100, 104, HudLayout.Anchor.TOP_LEFT);
     }
 

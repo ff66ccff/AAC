@@ -34,6 +34,7 @@ public final class HudWidgetLayout {
     private static boolean isRightAnchored(String widgetId) {
         return HudEditorState.ARRAYLIST.equals(widgetId)
                 || HudEditorState.ARMOR.equals(widgetId)
+                || HudEditorState.SCOREBOARD.equals(widgetId)
                 || HudEditorState.RADAR.equals(widgetId);
     }
 

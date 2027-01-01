@@ -240,7 +240,7 @@
   "gui.close": "Close",
   "gui.done": "Done",
   "gui.hud_editor": "HUD Editor",
-  "gui.hud_editor.hint": "Drag elements to move them. Scroll to resize.",
+  "gui.hud_editor.hint": "Drag to move or select. Corners resize. RMB settings. G grid. Ctrl+Z/Y undo/redo.",
   "gui.binding": "Key Binding",
   "gui.binding.press_key": "Press a key...",
   "gui.binding.none": "None",

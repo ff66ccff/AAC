@@ -77,6 +77,11 @@ public final class DuelInfoModule extends AacModule {
         model.setShowBars(showBars.asBool());
     }
 
+    /** Static mode keeps a visible idle panel between duels. */
+    public boolean staticMode() { return "STATIC".equals(mode.asModeName()); }
+
+    public boolean inDuel() { return model.inDuel(); }
+
     public boolean showHealth() {
         return showHealth.asBool();
     }
