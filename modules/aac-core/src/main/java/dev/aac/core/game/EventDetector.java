@@ -6,9 +6,9 @@ package dev.aac.core.game;
  * per client tick and this detector reports transitions:
  *
  * <ul>
- *   <li>{@code inWorld} changing false→true / true→false → worldJoin / worldLeave</li>
- *   <li>{@code playerHurtTime()} increasing → damaged</li>
- *   <li>{@code attackKeyDown()} rising edge → attacked</li>
+ *   <li>{@code inWorld} changing false\u2192true / true\u2192false \u2192 worldJoin / worldLeave</li>
+ *   <li>{@code playerHurtTime()} increasing \u2192 damaged</li>
+ *   <li>{@code attackKeyDown()} rising edge \u2192 attacked</li>
  * </ul>
  *
  * <p>The returned {@link Events} object is reused between ticks to avoid per-tick allocation;
