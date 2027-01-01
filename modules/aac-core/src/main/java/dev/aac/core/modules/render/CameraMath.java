@@ -27,14 +27,9 @@ public final class CameraMath {
     /** 4x4 column-major view matrix (world -> camera space, camera looks down -Z). */
     public static float[] viewMatrix(double eyeX, double eyeY, double eyeZ, float yaw, float pitch) {
         double[] f = lookVector(yaw, pitch);
-        double[] r = cross(f, new double[] {0.0, 1.0, 0.0});
-        double rLen = Math.sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
-        if (rLen < 1.0e-6) {
-            // Looking straight up/down: pick an arbitrary right vector to keep the matrix valid.
-            r = new double[] {1.0, 0.0, 0.0};
-            rLen = 1.0;
-        }
-        r[0] /= rLen; r[1] /= rLen; r[2] /= rLen;
+        // The horizontal basis depends only on yaw, even at +/-90 degrees.
+        double heading = Math.toRadians(yaw);
+        double[] r = {-Math.cos(heading), 0.0, -Math.sin(heading)};
         double[] u = cross(r, f);
         return new float[] {
                 (float) r[0], (float) u[0], (float) -f[0], 0f,

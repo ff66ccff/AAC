@@ -98,8 +98,7 @@ public final class CoreBridge {
         }
         try {
             if (!cbClient && System.getProperties().get(BLOCK_CANCEL_KEY) == null) {
-                System.getProperties().put(BLOCK_CANCEL_KEY,
-                        (java.util.function.Function<Object, Boolean>) CoreBridge::shouldCancelBlockRender);
+                System.getProperties().put(BLOCK_CANCEL_KEY, new XrayVisibility(minecraft));
             }
         } catch (Throwable ignored) {
         }

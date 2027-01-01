@@ -93,7 +93,9 @@ class WorldMarkersTest {
                     return null;
                 });
         WorldMarkers.draw(sink, source, 0, 0, 0, items, storage, shots);
-        assertEquals(Arrays.asList("depthTest:true", "line:5.0", "depthTest:false", "box:8.0",
-                "depthTest:true", "box:8.125", "depthTest:false"), calls);
+        // The occluded projectile and item must not displace the HUD's visible targets.
+        assertEquals(Arrays.asList("depthTest:true", "line:8.0", "depthTest:true",
+                "depthTest:false", "box:8.0", "depthTest:true",
+                "depthTest:true", "box:9.125", "depthTest:true"), calls);
     }
 }

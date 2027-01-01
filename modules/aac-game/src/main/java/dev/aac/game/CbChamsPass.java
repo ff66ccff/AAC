@@ -46,7 +46,8 @@ final class CbChamsPass {
     }
 
     void enter(Object entity, ChamsModule module, int hitColor) throws ReflectiveOperationException {
-        if (depth == 0 && module == null && hitColor < 0) return;
+        if (module != null && !module.fill() && !module.outline()) module = null;
+        if (depth == 0 && module == null && hitColor == -1) return;
         if (depth == frames.length) {
             overflow++;
             return;
@@ -57,8 +58,7 @@ final class CbChamsPass {
         frame.entity = entity;
         frame.saved = false;
         frame.lineWidthSaved = false;
-        if (module == null && hitColor < 0) return;
-        if (module != null && !module.fill() && !module.outline()) return;
+        if (module == null && hitColor == -1) return;
         frame.rgba.clear();
         frame.modes.clear();
         getFloat.invoke(null, Integer.valueOf(CURRENT_COLOR), frame.rgba);
@@ -69,7 +69,7 @@ final class CbChamsPass {
         int argb;
         if (module != null) {
             ChamsModel.RenderType type = module.renderType();
-            argb = module.visibleColor();
+            argb = module.renderVisiblePass() ? module.visibleColor() : module.hiddenColor();
             textured = ChamsModel.useTexture(type);
             boolean outlineMode = type == ChamsModel.RenderType.WIREFRAME || module.outline()
                     || !module.fill();
@@ -108,21 +108,29 @@ final class CbChamsPass {
         Frame frame = frames[--depth];
         frame.entity = null;
         if (!frame.saved) return;
+        ReflectiveOperationException failure = null;
         try {
-            polygon.invoke(null, Integer.valueOf(FRONT), Integer.valueOf(frame.modes.get(0)));
-            polygon.invoke(null, Integer.valueOf(BACK), Integer.valueOf(frame.modes.get(1)));
-        } finally {
-            try {
-                (frame.textured ? enable : disable).invoke(null, Integer.valueOf(TEXTURE_2D));
-            } finally {
-                FloatBuffer c = frame.rgba;
-                color.invoke(null, Float.valueOf(c.get(0)), Float.valueOf(c.get(1)),
-                        Float.valueOf(c.get(2)), Float.valueOf(c.get(3)));
-                if (frame.lineWidthSaved) {
-                    lineWidth.invoke(null, Float.valueOf(frame.savedLineWidth));
-                }
-            }
+            polygon.invoke(null, FRONT, frame.modes.get(0));
+        } catch (ReflectiveOperationException e) {
+            failure = e;
         }
+        try {
+            polygon.invoke(null, BACK, frame.modes.get(1));
+        } catch (ReflectiveOperationException e) {
+            failure = e;
+        }
+        try {
+            (frame.textured ? enable : disable).invoke(null, TEXTURE_2D);
+        } catch (ReflectiveOperationException e) {
+            failure = e;
+        }
+        try {
+            FloatBuffer c = frame.rgba;
+            color.invoke(null, c.get(0), c.get(1), c.get(2), c.get(3));
+        } finally {
+            if (frame.lineWidthSaved) lineWidth.invoke(null, frame.savedLineWidth);
+        }
+        if (failure != null) throw failure;
     }
 
     void unwind() {
@@ -131,7 +139,7 @@ final class CbChamsPass {
             try {
                 pop();
             } catch (Throwable ignored) {
-                depth = 0;
+                // pop already released this slot. Keep unwinding the outer frames.
             }
         }
     }

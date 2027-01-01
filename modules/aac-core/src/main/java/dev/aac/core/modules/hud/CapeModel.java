@@ -28,7 +28,15 @@ public final class CapeModel {
             case NONE:
                 return "";
             case CUSTOM:
-                return customUrl == null || customUrl.trim().isEmpty() ? "" : customUrl;
+                if (customUrl == null) return "";
+                try {
+                    java.net.URI uri = java.net.URI.create(customUrl.trim());
+                    if (uri.getHost() == null || uri.getUserInfo() != null) return "";
+                    String scheme = uri.getScheme();
+                    return "https".equals(scheme) || "http".equals(scheme) ? uri.toString() : "";
+                } catch (IllegalArgumentException invalid) {
+                    return "";
+                }
             case MOJANG:
                 return MOJANG_URL;
             case OPTIFINE:

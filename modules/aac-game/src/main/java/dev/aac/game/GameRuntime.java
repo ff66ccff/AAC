@@ -16,6 +16,8 @@ public final class GameRuntime implements java.util.function.BiConsumer<String, 
 
     private static final GameRuntime FALLBACK = new GameRuntime();
 
+    private final CameraKeys.Movement cameraMovement = new CameraKeys.Movement();
+    private final XrayRefresh xrayRefresh = new XrayRefresh();
     private volatile boolean started;
     private volatile int ticks;
     private volatile Object minecraft;
@@ -72,28 +74,42 @@ public final class GameRuntime implements java.util.function.BiConsumer<String, 
         } else if ("renderBlockPos".equals(name)) {
             CoreBridge.renderBlockPos(arg);
         } else if ("renderEntity".equals(name)) {
+            EntityTint.enter(minecraft, arg);
             CoreBridge.renderEntity(arg);
+            if (arg != null) EntityTint.apply();
         } else if ("renderEntityReturn".equals(name)) {
-            CoreBridge.renderEntityReturn(arg);
+            try {
+                CoreBridge.renderEntityReturn(arg);
+            } finally {
+                if (arg != null) EntityTint.exit(arg);
+            }
         } else if ("packetSend".equals(name)) {
             CoreBridge.packetSend(arg);
         } else if ("packetReceive".equals(name)) {
             CoreBridge.packetReceive(arg);
         } else if ("clientTick".equals(name)) {
+            EntityTint.unwind();
+            WorldFrame.discard();
             onClientTick(arg);
         } else if ("clientRender".equals(name)) {
+            EntityTint.unwind();
             renders++;
             CoreBridge.overlay(arg);
         } else if ("guiInput".equals(name)) {
             guiInputs++;
         } else if ("guiRender".equals(name)) {
+            EntityTint.unwind();
             onGuiRender(arg);
         } else if ("worldRender".equals(name)) {
-            CoreBridge.worldRender(arg);
+            EntityTint.unwind();
+            WorldFrame.prepare(arg);
+        } else if ("worldGeometry".equals(name) && arg instanceof Float) {
+            WorldFrame.draw(minecraft, (Float) arg);
         } else if ("mouseOverReturn".equals(name)) {
             CoreBridge.mouseOver(arg);
         } else if ("moveInputReturn".equals(name)) {
             CoreBridge.moveInput(arg);
+            cameraMovement.isolate(minecraft, arg);
         }
     }
 
@@ -120,6 +136,7 @@ public final class GameRuntime implements java.util.function.BiConsumer<String, 
         lastTickAt = now;
         ticks++;
         CoreBridge.tick(mc);
+        xrayRefresh.tick(mc);
     }
 
     /** Starts the daemon stats thread (idempotent). */

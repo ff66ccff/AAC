@@ -22,7 +22,7 @@
 | Blink / FakeLag 真实延迟与重发 | Vanilla、Forge、Lunar 私有测试服 | 服务端包时间或可核对序号：原发送取消、延迟到期后按 FIFO 重发一次、关闭模块后的释放 | 单参数 `sendPacket(Packet)`、客户端 tick 线程和最多 512 个队列项已实现；CB 没有通用 packet hook；回调次数不能代替服务端收包证据 |
 | CB hotbar 动作 | CB 1.8.9 构建 2026.11.0；无 Screen 进世界 | 自动切槽、右击使用、四 tick 使用冷却，以及 `auto_gap`、`auto_heal`、`throw_pot`、`auto_eat`、`auto_item`、`throw_debuff`、`auto_pearl`、`auto_tool`、`auto_weapon` 的实际效果 | `CbBridge.applyHotbar()` 已接执行路径；字段绑定、真实按键和世界效果仍需逐项手测 |
 | CB 护甲更换 / Refill | CB；预置更好护甲、低耐久护甲和低于阈值的快捷栏物品及背包候选 | 分别单独启用 `auto_armor`、`armor_switch`、`refill`；先在玩家自身容器状态观察，再打开箱子作安全对照，记录装备、背包和快捷栏变化 | `manageInventory()` 已有 `auto_armor`/`armor_switch` 的玩家容器护甲扫描和 shift-click 路径，实际绑定及更换仍待验证；其他容器不得被点击。`refill` 没有自动执行路径，预期不补货 |
-| Xray / Chams 进世界 | Vanilla、Forge、Lunar 与 CB | Xray 的白名单、遮挡矿石、区块重建和关闭恢复；Chams 的颜色、模式、后续实体和 HUD 是否残留 | Xray cancel 和 Chams 单次可见 pass 已接入；Xray 不会自动重建区块，Chams 没有 `hidden_color` 第二遍，异常退出只做兜底清理 |
+| Xray / Chams 进世界 | Vanilla、Forge、Lunar 与 CB | Xray 的白名单、遮挡矿石、区块重建和关闭恢复；Chams 的颜色、模式、后续实体和 HUD 是否残留 | Xray cancel 和 Chams 单次可见 pass 已接入；非 CB 已接入自动重载，Chams 仍没有 `hidden_color` 第二遍 |
 | Block ESP 2D 投影进世界 | Vanilla、Forge、Lunar；准备已知方块、矿石和刷怪笼 | `OUTLINE`、`FILL`、`BOTH` 或 tracer 的屏幕位置随相机移动、距离和视口裁剪变化 | `Block ESP`、Search、Spawner Finder 只根据近期 `renderBlock` 记录投影屏幕 2D 标记；没有世界空间 3D 方框；CB 没有方块数据源 |
 
 P0 项目的具体操作、失败排查和证据要求见下文对应章节。已实现的接线、未完成的端到端行为和明确的未实现项必须分别填写，不能把 `patched`、回调计数或模块注册数写成游戏功能通过。
@@ -32,20 +32,20 @@ P0 项目的具体操作、失败排查和证据要求见下文对应章节。�
 ### Xray：白名单、cancel 和地形恢复
 
 - **前置：** Vanilla、Forge 或 Lunar；关闭其他渲染模块。做一面含石头和裸露钻石矿的测试墙，另放一块被完全包住的矿石；记录方块坐标、ID、初始画面和碰撞。CB 已接入 `aac.blockCancel`（实际效果待实测）。
-- **操作：** 先在关闭状态截图。打开 `xray`，设 `show_all=false`，手动重载区块（如客户端支持可用 F3+A，否则重进测试世界），回原位对照石头和裸露矿石。再设 `show_all=true` 后重建，随后将其改回 `false` 并关闭 Xray、重建区块，复核画面、同坐标方块及碰撞。包围矿石另记。
-- **期望：** `show_all=false` 时白名单外的测试石头不再写入渲染几何，白名单内的裸露矿石仍显示；`show_all=true` 时取消过滤，关闭并重建后恢复原有地形外观。取消的是 `renderBlock`，并不修改世界方块状态：ID、坐标、原有碰撞应始终不变。完全包住的矿石仍可能因原版邻面剔除而缺面。
-- **失败排查：** 核对 [Xray 接线](RENDER_HOOKS.md)、`agent.log` 中方块类改写和本轮 bridge 初始化。开关或设置改变**不会自动重建区块**；先排除旧网格，再核对方块 ID、`show_all` 和捕获的状态。只有通知 hook 命中，不能认定 cancel 生效。
+- **操作**　先在关闭状态截图。开启 Xray，保持 `show_all=false`，原地等待网格刷新。依次更改列表、黑名单和 `show_all`，最后恢复过滤再关闭。每步核对画面、同坐标方块及碰撞。非 CB 首轮不要手动重载。CB 单独记录手动重载前后的差异。
+- **期望**　石头被过滤时，裸露和包围矿石朝向石头的面均可见。沿视线放两块保留矿石，前方应遮挡后方。开启 `show_all` 或关闭模块后地形恢复。全程 ID、坐标和碰撞不变。
+- **失败排查**　按[渲染记录](RENDER_HOOKS.md)核对过滤 ID、相邻面判定及区块重载。自动重载失败时先截图，再手动重载对照。记录自定义模型、视距、卡顿和客户端版本。
 
 ### Chams：颜色、实体返回和退出恢复
 
 - **前置：** Vanilla、Forge 或 Lunar；安排一个可直视的测试玩家和一个非玩家实体，关闭其他染色模块。对照 [VanillaBridge](../modules/aac-game/src/main/java/dev/aac/game/VanillaBridge.java) 的实现；[渲染 Hook 记录](RENDER_HOOKS.md)中的设计段也保留了较早的接入状态。
-- **操作：** 在 `players_only=true` 下先跑 `FLAT`，将 `visible_color` 从一种高对比色换成另一种，再分别对照 `TEXTURED`、`WIREFRAME`；检查非玩家、手部和 HUD。关闭模块观察下一帧；再启用后退出到菜单，关闭模块并重进世界，对比原始纹理和颜色。
-- **期望：** 符合筛选条件的实体在单次绘制中应用可见色及模式。正常 `renderEntityReturn` 恢复颜色、纹理开关和正反面多边形模式；后续实体、HUD、菜单以及关闭模块后重进的画面无残留。`hidden_color` 双通道、穿墙着色未实现，且异常退出不触发正常返回回调；tick / Overlay 处有兜底清理，不能据此宣称异常路径已实测。
+- **操作：** 在 `players_only=true` 下先跑 `FLAT`，将 `visible_color` 从一种高对比色换成另一种，再分别对照 `TEXTURED`、`WIREFRAME`；检查非玩家、手部和 HUD。关闭模块观察下一帧；再启用后退出到菜单，关闭模块并重进世界，对比原始纹理和颜色。 同开填充与描边，切换线宽和半透明度，再开 HitColor，对比受伤前、中、后的颜色。
+- **期望**　单次绘制描边优先，命中反馈保留线框。检查正常与异常退出后后续实体、HUD、手部和菜单是否残留颜色或线宽。没有遮挡色第二遍。
 - **失败排查：** 对照 `renderEntity` 与 `renderEntityReturn` 的目标和 GL 日志，确认玩家类型可识别、`visible_color` 的 alpha 非零；部分实体渲染器可能覆盖颜色。若出现染色或线框污染，记下首次受影响的实体、HUD 或退出步骤，查 `Chams disabled for this bridge`。
 
 ### Block ESP / Search / Spawner Finder：屏幕 2D 投影
 
-共同前置：在 Vanilla、Forge 或 Lunar 的测试区准备已知矿石、非匹配方块和刷怪笼，目标近且在相机前方。关 Xray 和另外两个方块标记模块，`chance=100`，必要时重载附近区块。数据来自 `renderBlock` / `renderBlockPos` 的近期记录（覆盖当前及前一 tick，最多 4096 条），并非遍历全部已加载区块；CB 没有这个方块数据源。
+共同前置：在 Vanilla、Forge 或 Lunar 的测试区准备已知矿石、非匹配方块和刷怪笼，目标近且在相机前方。关 Xray 和另外两个方块标记模块，`chance=100`，必要时重载附近区块。数据来自 `renderBlock` / `renderBlockPos` 的近期记录（覆盖当前及前一 tick，最多 4096 条），并非遍历全部已加载区块。CB 需单独验证记录完整性。
 
 | 项目 | 前置 | 操作 | 期望 | 失败排查 |
 | --- | --- | --- | --- | --- |
@@ -141,7 +141,7 @@ python tools\attach_agent.py --pid 12345 --jar .\modules\aac-agent\build\libs\aa
 | FPS 基线 | 固定客户端、画质、分辨率、视距、站位、朝向、FPS 上限和场景。 | 模块关闭、单开、再关闭各测多轮，同样时长（例如每轮 60 秒）。 | 记录 FPS 区间及可取得的中位数、最低值或卡顿，只有可复现的差异才写入结果。 | 排除后台负载、区块重建、垂直同步和场景变化；性能数据不代表功能通过。 |
 
 - **已接线待实机：** Item/Storage ESP 的 2D Overlay（`OverlayRenderer.itemStorageMarkers`）、3D 世界通道（`renderWorldPass` → `WorldGl`：Storage/Item ESP 3D、Hitboxes、Trajectories）与 BedPlates 投影标签（`OverlayRenderer.bedMarkers`）均已实现，进世界画面尚未实测；Block ESP / Search / Spawner Finder 目前只走屏幕 2D。注册、设置、纯逻辑模型或世界渲染回调存在，不等于已经有绘制结果。见 [渲染 Hook 记录](RENDER_HOOKS.md)。
-- **局部未实现：** Xray 自动重建区块、Chams 遮挡色双通道、NameProtect 原版聊天/Tab 接线与真实名自动填充、Friends 名单自动填充、ChatFilter 的 CENSOR 组件改写和 CB Refill 动作。CB `auto_armor`/`armor_switch` 已有源码动作路径，但实际槽位绑定和游戏内更换结果仍待验证；CB 已接 `chatReceive`（含 CENSOR 组件改写）。Reach Display 的实际命中距离和 Duel Info 的对决数据也尚无游戏侧供数。CB 已接通用网络及上述世界渲染 hook；不从其他客户端的结果外推。
+- **局部未实现：** CB Xray 自动重建区块与相邻面补全、Chams 遮挡色双通道、NameProtect 原版聊天/Tab 接线与真实名自动填充、Friends 名单自动填充、ChatFilter 的 CENSOR 组件改写和 CB Refill 动作。CB `auto_armor`/`armor_switch` 已有源码动作路径，但实际槽位绑定和游戏内更换结果仍待验证；CB 已接 `chatReceive`（含 CENSOR 组件改写）。Reach Display 的实际命中距离和 Duel Info 的对决数据也尚无游戏侧供数。CB 已接通用网络及上述世界渲染 hook；不从其他客户端的结果外推。
 - 1.7.10、Fabric 和其它未列客户端或版本不纳入本轮计划。
 
 ## 验证记录模板

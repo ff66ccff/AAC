@@ -91,6 +91,12 @@ public final class BlockEspModule extends AacModule {
         return shouldDraw(distance);
     }
 
+    /** Stable sampling for a specific world block. */
+    public boolean shouldDrawAt(String blockId, double distance, long key) {
+        return isEnabled() && distance > 0 && distance <= maxDistance.asNumber() && matchesBlock(blockId)
+                && dev.aac.core.modules.render.RenderCullingModel.sample(key, chance.asNumber());
+    }
+
     /** Returns the maximum number of blocks to draw. */
     public int maxBlocks() {
         return limit.asInt();

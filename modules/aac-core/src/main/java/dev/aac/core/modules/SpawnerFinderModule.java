@@ -50,13 +50,22 @@ public final class SpawnerFinderModule extends AacModule {
 
     /** Returns whether a matching spawner should be rendered at the given distance. */
     public boolean shouldDraw(String blockId, double distance) {
+        return eligible(blockId, distance) && rng.chance(chance.asNumber() / 100.0);
+    }
+
+    public boolean shouldDrawAt(String blockId, double distance, long key) {
+        return eligible(blockId, distance)
+                && dev.aac.core.modules.render.RenderCullingModel.sample(key, chance.asNumber());
+    }
+
+    private boolean eligible(String blockId, double distance) {
         if (!isEnabled() || !(distance > 0.0) || distance > this.distance.asNumber()) {
             return false;
         }
         if (blockId == null || !blockId.toLowerCase(Locale.ROOT).contains("spawner")) {
             return false;
         }
-        return rng.chance(chance.asNumber() / 100.0);
+        return true;
     }
 
     /** Returns whether the selected mode draws a box. */

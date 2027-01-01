@@ -282,6 +282,14 @@ public final class HookPlan {
         return out;
     }
 
+    /** BlockPos is the adjacent cell already selected by the model renderer. */
+    static List<Target> xraySides1889(Namespace namespace) {
+        Target side = entryTarget(namespace, "net/minecraft/block/Block", "shouldSideBeRendered",
+                "(Lnet/minecraft/world/IBlockAccess;Lnet/minecraft/util/BlockPos;Lnet/minecraft/util/EnumFacing;)Z",
+                "(Ladq;Lcj;Lcq;)Z", HookSpec.EXPOSE_SIDE);
+        return side == null ? java.util.Collections.emptyList() : java.util.Collections.singletonList(side);
+    }
+
     /** Single-argument send and inbound play chat. Both pass the packet in slot 1. */
     public static List<Target> network1889(Namespace namespace) {
         List<Target> out = new ArrayList<>();

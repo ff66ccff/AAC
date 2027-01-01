@@ -32,7 +32,7 @@ public final class HitColorModule extends AacModule {
 
     /** Returns the overlay color, or -1 when this module does not override it. */
     public int colorFor(boolean recentlyHit) {
-        if (!isEnabled() || mode.asMode() == MODE_NORMAL) {
+        if (!isEnabled() || !fill() || mode.asMode() == MODE_NORMAL) {
             return -1;
         }
         return applyOpacity(recentlyHit ? hurtColor.asColor() : color.asColor());
@@ -40,7 +40,7 @@ public final class HitColorModule extends AacModule {
 
     /** Returns the overlay color blended by remaining hurt ticks when blending is enabled. */
     public int colorFor(boolean recentlyHit, int hurtTicks) {
-        if (!isEnabled() || mode.asMode() == MODE_NORMAL) {
+        if (!isEnabled() || !fill() || mode.asMode() == MODE_NORMAL) {
             return -1;
         }
         int normal = color.asColor();

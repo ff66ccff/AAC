@@ -68,6 +68,13 @@ public final class HookSpec {
                 Hooks.CHAT_RECEIVE, "(Ljava/lang/Object;)Z", new int[]{1}, true, Hooks.CHAT_RECEIVE_KEY);
     }
 
+    static final String EXPOSE_SIDE = "exposeBlockSide";
+
+    static HookSpec exposeSide(String owner, String name, String descriptor) {
+        return new HookSpec(owner, name, descriptor, Point.ENTRY,
+                EXPOSE_SIDE, "(Ljava/lang/Object;Ljava/lang/Object;)Z", new int[]{1, 2}, true, Hooks.BLOCK_CANCEL_KEY);
+    }
+
     public static HookSpec renderBlockCancel(String owner, String methodName, String descriptor) {
         if (!descriptor.startsWith("(L") || !descriptor.endsWith(")Z")) {
             throw new IllegalArgumentException("Expected a block state argument and boolean return: " + descriptor);

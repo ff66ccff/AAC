@@ -18,12 +18,12 @@
 
 - **客户端 tick**　`GameRuntime.onClientTick()` 首次调用 `CoreBridge.install()`，随后每 tick 调用桥接的 `tick()`。两种 bridge 都设置 GameApi 并启动/驱动 RootState；`RootState.tick()` 轮询世界加入/离开、受伤和攻击事件，再分发启用模块的 `onTick()`。
 - **聊天命令**　CoreBridge 安装 `aac.chat`；Agent 的 `chatSend` 回调把消息交给 `RootState.handleChatMessage()`。只有去空白后长度至少为 2、以 `.` 开头的消息作为本地命令；处理成功时取消原发送，解析异常或普通聊天则放行。VanillaBridge 的聊天输出有效；CbBridge 的 `chat()` 为空，因此 CB 的命令反馈、通知和 Chat Spammer 没有实际输出。
-- **世界和网络回调**　GameRuntime 将 `renderBlock`、`renderBlockPos`、实体进入/返回和包通知转给 CoreBridge；CoreBridge 再调用 Adapter。方块记录由 VanillaBridge 的成对状态/位置回调采集，每 tick 清理并保留当前与上一 tick 的快照，容量上限 4096；实体对象按身份去重，每 tick 最多 128 个。CB 不实现世界方块、实体或网络 Adapter 回调。
+- **世界和网络回调**　GameRuntime 将 `renderBlock`、`renderBlockPos`、实体进入/返回和包通知转给 CoreBridge；CoreBridge 再调用 Adapter。方块记录由 VanillaBridge 的成对状态/位置回调采集，每 tick 清理并保留当前与上一 tick 的快照，容量上限 4096；实体对象按身份去重，每 tick 最多 128 个。CB 的接线范围见下方能力表。
 - **HUD 转发**　VanillaBridge 与 CbBridge 都把覆盖层转给 OverlayRenderer。VanillaBridge 拒绝 null 和 Minecraft 主对象接收方，避免把 CB 每帧入口误当 HUD 或重复绘制；CB 的 `clientRender` 每帧直接绘制 Overlay。
 
-## Agent Hook 清单（按 Hook 名去重，15 个）
+## Agent Hook 清单（按用途分组）
 
-HookPlan 与 Hooks 共定义并装配 15 个不同名称；此数不按 OBF、SRG、NAMED 或客户端拆分。入站聊天包同时触发 `packetReceive` 通知和 `chatReceive` 取消判定。
+下表合并不同命名空间的同类入口。入站聊天包同时触发 `packetReceive` 通知和 `chatReceive` 取消判定。
 
 | Hook | 当前注册情况 |
 | --- | --- |
@@ -33,8 +33,9 @@ HookPlan 与 Hooks 共定义并装配 15 个不同名称；此数不按 OBF、SR
 | `guiInput` | Lunar NAMED 的 `GuiScreen#handleInput`。 |
 | `chatSend` | Vanilla/OptiFine OBF、Forge SRG 的玩家聊天方法，以及 CB 专用聊天目标；Lunar 无目标。 |
 | `renderBlock`、`renderBlockPos`、`renderBlockCancel` | OBF、SRG、NAMED 与 CB 2026.11.0/12.3 的 `BlockRendererDispatcher#renderBlock` 入口；前两者传方块状态/位置，第三者按判定结果提前返回 false。 |
-| `renderEntity`、`renderEntityReturn` | OBF、SRG、NAMED 与 CB 的 `RenderManager#doRenderEntity` 入口与正常返回前。异常退出不会触发返回 Hook。 |
-| `worldRender` | OBF、SRG、NAMED 与 CB 的 `EntityRenderer#renderWorldPass(IFJ)V` 入口。 |
+| `renderEntity`、`renderEntityReturn` | OBF、SRG、NAMED 与 CB 的 `RenderManager#doRenderEntity` 入口、正常返回与异常向外传播时的清理。 |
+| `worldRender`、`worldGeometry` | `renderWorldPass(IFJ)V` 入口准备相机，在 `hand` 区段前提交世界标记。 |
+| `exposeBlockSide` | OBF、SRG、NAMED 的 `Block.shouldSideBeRendered` 在相邻方块被过滤时允许补面。 |
 | `packetSend`、`packetCancel`、`packetReceive` | OBF、SRG、NAMED 与 CB；发送通知与取消共用 NetworkManager 单参数 `sendPacket` 入口，`packetReceive` 在客户端聊天包 `handleChat` 上通知。 |
 | `chatReceive` | OBF、SRG、NAMED 与 CB；与 `packetReceive` 共用 `NetHandlerPlayClient#handleChat` 入口，调用独立 `aac.chatReceive` 判定，返回 true 时取消原 `handleChat`。 |
 
@@ -65,7 +66,7 @@ HookPlan 与 Hooks 共定义并装配 15 个不同名称；此数不按 OBF、SR
 | `anti_debuff` | 读取药水 HUD 时按设置隐藏效果。 |
 | `chat_filter` | `filterReceivedChat` 读取入站聊天包组件；启用 `filter_own` 且匹配 HIDE 规则时，由 CoreBridge 安装的 `chatReceive` 判定取消原 `handleChat`。 |
 | `anti_bot` | ESP 玩家快照采集 ticks、ping/护甲/UUID 等事实，再调用 `AntiBotModule.isBot` 过滤目标。 |
-| `chams` | 实体进入/正常返回 Hook 成对保存、应用并恢复单次可见模型着色状态；异常退出另在 tick/HUD 前兜底清理。 |
+| `chams` | 单次绘制着色，返回或发生未捕获异常时配对清理，另有 tick/HUD 兜底。 |
 | `item_esp`、`storage_esp` | `onWorldRender` 读取物品和容器快照，交给 `WorldGl` 绘制 3D 包围框。 |
 | `hitboxes`、`trajectories` | 同一入口绘制实体包围框和预测轨迹的折线或采样点。Hitboxes 只扩展绘制框，轨迹设置 `only_while_holding` 只检查手中是否有物品。 |
 
@@ -91,7 +92,7 @@ Chams 只对可见部分着色一次，没有遮挡后的第二次绘制。Xray 
 | --- | --- |
 | `watermark`、`coords_fps`、`potion_status`、`armor_status`、`text_gui`、`target_indicator`、`radar`、`keystrokes`、`clock`、`compass`、`reach_display`、`duel_info`、`friends` | 由 `HudVisibilityModel` 的 13 项控件映射门控；编辑器模式放行已知控件，实际内容仍取决于对应数据。 |
 | `tracers`、`player_esp`、`nametags` | `drawEsp` 直接检查启用状态，投影目标并绘制二维框、线或名称/血量。 |
-| `block_esp`、`search`、`spawner_finder` | 从 VanillaBridge 方块快照构造二维标记，按距离、查询词、概率及各模块绘制设置筛选。CB 不提供该记录来源。 |
+| `block_esp`、`search`、`spawner_finder` | 从近期方块记录构造二维标记，按位置稳定抽样，使用同帧相机矩阵。 |
 | `item_esp`、`storage_esp` | `itemStorageMarkers` 过滤并投影掉落物和容器快照，由 `drawEsp` 绘制 2D 框、标签和可选连线。 |
 | `bed_plates` | `bedMarkers` 从近期方块记录识别床并投影 `Bed` 标签，仅在 2D 覆盖层绘制。 |
 | `name_protect` | 对目标信息、决斗信息、好友列表和 nametag 标签文字调用替换逻辑；本地玩家真名未由 GameApi 提供，聊天/Tab 文本也没有接线。 |
@@ -117,15 +118,15 @@ HUD 映射与注册控件逐一对应：
 
 `friends` 会显示名单，并在启用高亮时给雷达 blip 和 nametag 着色。`name_protect` 只替换模块已知真名的文本，当前没有游戏侧设置该真名的调用；其 `protect_chat`、`protect_tab` 配置尚未用于聊天或 Tab Hook。ReachDisplay 和 DuelInfo 可以绘制模块模型数据，但游戏侧没有把攻击距离写入 `ReachDisplayModule.onAttack(double, long)`，也没有更新 DuelInfo 的对战数据。
 
-ESP 先做距离（至多 64 格）和相机前方剔除，再投影包围框。Tracers 的可见性参数固定为 true，没有方块遮挡检测；`player_esp` 当前绘制二维框，Nametags 根据目标名称、正距离和生命值绘制标签。方块记录是渲染调用采样，不是区块完整扫描；CB 因缺记录无法显示方块标记。
+ESP 先做距离（至多 64 格）和相机前方剔除，再投影包围框。Tracers 的可见性参数固定为 true，没有方块遮挡检测；`player_esp` 当前绘制二维框，Nametags 根据目标名称、正距离和生命值绘制标签。方块记录是渲染调用采样，不是区块完整扫描。
 
 ### 世界渲染验证范围
 
-Vanilla、Forge 和 Lunar 的 `renderWorldPass` 入口通过 `worldRender` 回调转到 `VanillaBridge.onWorldRender`。Item/Storage ESP 的 2D 投影与 3D 包围框各有独立绘制路径。Bed Plates 依赖方块记录，走 2D 投影。已有[单元测试记录](VERIFICATION_LOG.md)覆盖 Hook 目标、采集、筛选和投影。实际画面、相机移动时的位置、深度关系及 GL 状态恢复都待进世界实测，详见[渲染记录](RENDER_HOOKS.md)。
+`WorldFrame` 在世界几何提交时获取相机矩阵。Item/Storage/Projectiles 两层共用目标快照，Bed Plates 依赖方块记录并走 2D 投影。实际画面、位置跟随、深度关系及 GL 状态仍待进世界实测，详见[渲染记录](RENDER_HOOKS.md)。
 
 ### CoreBridge 方块取消接线（1）
 
-非 CB 安装时，CoreBridge 在 `aac.blockCancel` 空缺时发布判定函数。Agent 在 `renderBlock` 通知和位置通知后同步调用判定；仅返回 Boolean.TRUE 才让原方法提前返回 false。CoreBridge 要求 Xray 已启用、玩家在世界中并成功解析方块 ID，再调用白名单模型；失败默认继续原渲染。切换设置后的区块重建仍未接入，实际可见效果未作客户端验证。
+非 CB 安装时，CoreBridge 在 `aac.blockCancel` 空缺时发布判定函数。Agent 在 `renderBlock` 通知和位置通知后同步调用判定；仅返回 Boolean.TRUE 才让原方法提前返回 false。CoreBridge 要求 Xray 已启用、玩家在世界中并成功解析方块 ID，再调用白名单模型；失败默认继续原渲染。非 CB 路径按过滤规则变化重建区块，实际效果待客户端验证。
 
 ## 新通路（按当前源码）
 
@@ -134,8 +135,8 @@ Vanilla、Forge 和 Lunar 的 `renderWorldPass` 入口通过 `worldRender` 回�
 | `packetCancel` | HookPlan 在 NetworkManager 单参数 `sendPacket(Packet)` 入口先通知 `packetSend`，再同步调用 `aac.packetCancel`。CoreBridge 安装函数并委托 Adapter；VanillaBridge 客户端线程上按连接和队列状态判定，入队成功才取消原方法。CB 的网络 Hook 计划为空。 |
 | `blink` | VanillaBridge 暂存真实包引用并在客户端 tick FIFO 重发；模型到期/最大包数释放前缀。关闭、换世界或连接失效时清队列。 |
 | `fake_lag` | 以受伤或准星目标且攻击键/本 tick 攻击判定 combat，再按 FakeLag 设置采样延迟；与 Blink 同时启用时一包只入队一次，必须同时解除等待才重发。队列容量 512，满时新包放行；仅静态源码确认，实机线程和联机时序未验证。 |
-| `chams` | VanillaBridge 在实体渲染进入时收集实体并保存颜色、纹理开关和 polygon mode，按模块可见颜色/样式应用单次 pass；实体正常返回时恢复，异常退出在后续 tick/HUD 入口兜底。CB 没有世界实体 Hook。 |
-| `xray` | CoreBridge 的 `aac.blockCancel` 解析方块注册名（回退旧版名称）并调用白名单；不可见时取消该方块渲染。配置变化没有触发区块重建。 |
+| `chams` | 两端在实体进入时应用单次 pass。描边优先，HitColor 可覆盖受伤颜色。正常与异常退出均恢复保存状态。 |
+| `xray` | 依据方块 ID 决定是否跳过渲染。非 CB 另有相邻面判定和客户端 tick 触发的网格重载。 |
 | `anti_bot` | 只在 VanillaBridge 的玩家 ESP 快照上收集规则事实并过滤目标；不会取消实体渲染、网络包或聊天。CB ESP 枚举没有 AntiBot 过滤。 |
 | `name_protect` | OverlayRenderer 对已知名称的 HUD/nametag 文本做替换；缺少设置本地真名的桥接调用，因此默认可能无替换结果。聊天与 Tab 不接线。 |
 | `friends` | OverlayRenderer 绘制好友 HUD，并在雷达/nametag 颜色路径按名单高亮；无游戏事件警报接线。 |

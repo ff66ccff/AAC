@@ -47,4 +47,14 @@ public final class RenderCullingModel {
         int upper = Math.max(0, max);
         return Math.max(0, Math.min(requested, upper));
     }
+
+    /** Stable per-position sampling prevents per-frame chance flicker. */
+    public static boolean sample(long key, double percent) {
+        if (percent >= 100) return true;
+        if (!(percent > 0)) return false;
+        long bits = key + 0x9E3779B97F4A7C15L;
+        bits = (bits ^ (bits >>> 30)) * 0xBF58476D1CE4E5B9L;
+        bits = (bits ^ (bits >>> 27)) * 0x94D049BB133111EBL;
+        return ((bits ^ (bits >>> 31)) >>> 11) * 0x1.0p-53 < percent / 100;
+    }
 }
