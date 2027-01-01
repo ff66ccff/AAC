@@ -1,0 +1,15 @@
+viewport 320x120 en_us active=clock layoutEmpty=false
+rect 281.0 22.0 40.0 1.0 #FF7C8CFF
+rect 281.0 35.0 40.0 1.0 #FF7C8CFF
+rect 281.0 22.0 1.0 14.0 #FF7C8CFF
+rect 320.0 22.0 1.0 14.0 #FF7C8CFF
+hit 9 clock 282.0 23.0 38.0 12.0
+label 9.0 Clock
+rect 3.0 19.0 109.0 1.0 #FF7C8CFF
+rect 3.0 37.0 109.0 1.0 #FF7C8CFF
+rect 3.0 19.0 1.0 19.0 #FF7C8CFF
+rect 111.0 19.0 1.0 19.0 #FF7C8CFF
+hit 9 coords 4.0 20.0 107.0 17.0
+label 13.5 Coordinates
+rect 1.0 104.0 318.0 13.0 #E8121620
+text 7.0 107.0 9.0 bold=false #FF7C8CFF HUD editor: drag widgets  |  RMB reset  |  F4 close

@@ -151,7 +151,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
     };
 
     /** One clickable rectangle recorded while drawing. */
-    private static final class Hit {
+    static final class Hit {
         final int kind;
         final Object payload;
         final float x, y, w, h;
@@ -2029,11 +2029,14 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private void drawHudEditor(int w, int h) {
         hits.clear();
         drawHudInternal(w, h, true);
-        String hint = "HUD editor: drag widgets  |  RMB reset  |  "
-                + KeyNames.menuName(RootState.get().menuKey()) + " close";
-        int hw = textWidth(hint);
-        rect((w - hw) / 2 - 6, h - 16, hw + 12, 13, C_BG);
-        text(hint, (w - hw) / 2, h - 13, C_ACCENT);
+        drawHudEditorHint(this, w, h, KeyNames.menuName(RootState.get().menuKey()));
+    }
+
+    static void drawHudEditorHint(ClickGuiView.Host host, int w, int h, String menuKey) {
+        String hint = "HUD editor: drag widgets  |  RMB reset  |  " + menuKey + " close";
+        int hw = Math.round(host.measureText(hint, 9f, false));
+        host.rect((w - hw) / 2 - 6, h - 16, hw + 12, 13, C_BG);
+        host.textSmooth(hint, (w - hw) / 2, h - 13, 9f, false, C_ACCENT);
     }
 
     static HudLayout.Box placeWidget(HudEditorState state, String id, int screenW, int screenH,
@@ -2079,11 +2082,15 @@ final class OverlayRenderer implements ClickGuiView.Host {
 
     private void widgetOutline(boolean editor, String id, int x, int y, int ww, int wh) {
         if (!editor) return;
-        rect(x - 1, y - 1, ww + 2, 1, C_ACCENT);
-        rect(x - 1, y + wh, ww + 2, 1, C_ACCENT);
-        rect(x - 1, y - 1, 1, wh + 2, C_ACCENT);
-        rect(x + ww, y - 1, 1, wh + 2, C_ACCENT);
-        hits.add(new Hit(HIT_HUD, id, x, y, ww, wh));
+        hits.add(drawWidgetOutline(this, id, x, y, ww, wh));
+    }
+
+    static Hit drawWidgetOutline(ClickGuiView.Host host, String id, int x, int y, int ww, int wh) {
+        host.rect(x - 1, y - 1, ww + 2, 1, C_ACCENT);
+        host.rect(x - 1, y + wh, ww + 2, 1, C_ACCENT);
+        host.rect(x - 1, y - 1, 1, wh + 2, C_ACCENT);
+        host.rect(x + ww, y - 1, 1, wh + 2, C_ACCENT);
+        return new Hit(HIT_HUD, id, x, y, ww, wh);
     }
 
     private void drawHudInternal(int w, int h, boolean editor) {
