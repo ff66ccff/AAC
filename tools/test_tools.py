@@ -15,9 +15,10 @@ from unittest.mock import patch
 
 with patch.object(sys, "dont_write_bytecode", True):
     if __package__:
-        from . import cb_remap, check_i18n, check_links, native_inject, verify_cb_mapping
+        from . import cb_remap, check_all, check_i18n, check_links, native_inject, verify_cb_mapping
     else:
         import cb_remap
+        import check_all
         import check_i18n
         import check_links
         import native_inject
@@ -40,6 +41,71 @@ class TemporaryRepoTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
         return path
+
+
+class CheckAllTests(TemporaryRepoTest):
+    def test_run_gradle_uses_wrapper_and_all_module_test_tasks(self):
+        wrapper_name = "gradlew.bat" if os.name == "nt" else "gradlew"
+        wrapper = self.write(wrapper_name, "")
+        completed = subprocess.CompletedProcess([], 0)
+        output = io.StringIO()
+        with (
+            patch.object(check_all, "ROOT", self.root),
+            patch.object(check_all.subprocess, "run", return_value=completed) as run,
+            redirect_stdout(output),
+        ):
+            self.assertTrue(check_all.run_gradle())
+
+        command = run.call_args.args[0]
+        self.assertEqual(command[0], str(wrapper))
+        self.assertEqual(command[1], "--no-daemon")
+        self.assertEqual(command[2:], list(check_all.GRADLE_TEST_TASKS))
+        self.assertIn("Gradle 子模块测试: PASS (exit 0)", output.getvalue())
+
+    def test_run_gradle_reports_nonzero_exit(self):
+        wrapper_name = "gradlew.bat" if os.name == "nt" else "gradlew"
+        self.write(wrapper_name, "")
+        output = io.StringIO()
+        with (
+            patch.object(check_all, "ROOT", self.root),
+            patch.object(
+                check_all.subprocess,
+                "run",
+                return_value=subprocess.CompletedProcess([], 17),
+            ),
+            redirect_stdout(output),
+        ):
+            self.assertFalse(check_all.run_gradle())
+
+        self.assertIn("Gradle 子模块测试: FAIL (exit 17)", output.getvalue())
+
+    def test_run_tool_tests_preserves_skipped_count_in_summary(self):
+        completed = subprocess.CompletedProcess(
+            [], 0, stdout="Ran 30 tests in 1.0s\n\nOK (skipped=2)\n", stderr=""
+        )
+        output = io.StringIO()
+        with patch.object(check_all.subprocess, "run", return_value=completed), redirect_stdout(output):
+            self.assertTrue(check_all.run_tool_tests())
+
+        self.assertIn("test_tools.py: OK (skipped=2)", output.getvalue())
+
+    def test_main_returns_one_and_marks_failed_gradle_step(self):
+        output = io.StringIO()
+        with (
+            patch.object(sys, "argv", ["check_all.py", "--run-gradle"]),
+            patch.object(check_all, "check_python_syntax", return_value=True),
+            patch.object(check_all, "run_tool_tests", return_value=True),
+            patch.object(check_all, "run_script", return_value=True),
+            patch.object(check_all, "check_java_source", return_value=(True, 0)),
+            patch.object(check_all, "run_detection_scan", return_value=None),
+            patch.object(check_all, "run_gradle", return_value=False),
+            redirect_stdout(output),
+        ):
+            self.assertEqual(check_all.main(), 1)
+
+        summary = output.getvalue()
+        self.assertIn("FAIL  Gradle 子模块测试", summary)
+        self.assertIn("结果: FAIL", summary)
 
 
 class I18nTests(TemporaryRepoTest):

@@ -14,6 +14,14 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
+GRADLE_TEST_TASKS = (
+    ":aac-api:test",
+    ":aac-core:test",
+    ":aac-mapping:test",
+    ":aac-agent:test",
+    ":aac-game:test",
+    ":aac-launcher:test",
+)
 JAVA_ROOT = ROOT / "modules/aac-core/src/main/java"
 MODULES_FILE = JAVA_ROOT / "dev/aac/core/modules/Modules.java"
 MODULES_TEST_FILE = ROOT / "modules/aac-core/src/test/java/dev/aac/core/modules/ModulesTest.java"
@@ -65,10 +73,15 @@ def run_tool_tests() -> bool:
             "测试完成",
         )
         print(summary)
-        print("test_tools.py: " + next(
-            (line for line in output.splitlines() if line in {"OK", "OK (skipped=1)"}),
+        status = next(
+            (
+                line
+                for line in output.splitlines()
+                if re.fullmatch(r"OK(?: \(skipped=\d+\))?", line)
+            ),
             "OK",
-        ))
+        )
+        print("test_tools.py: " + status)
         print(f"{label}: PASS (exit {result.returncode})")
         return True
 
@@ -266,20 +279,38 @@ def check_java_source() -> tuple[bool, int]:
 
 def run_gradle() -> bool:
     configured = os.environ.get("GRADLE")
-    command = [configured] if configured else ["gradle"]
+    if configured:
+        command = [configured]
+        source = "GRADLE 环境变量"
+    else:
+        wrapper_name = "gradlew.bat" if os.name == "nt" else "gradlew"
+        wrapper = ROOT / wrapper_name
+        if wrapper.is_file():
+            command = [str(wrapper)]
+            source = "Gradle Wrapper"
+        else:
+            command = ["gradle"]
+            source = "PATH 中的 Gradle"
+
     executable = command[0] if command else ""
     if not executable or (shutil.which(executable) is None and not Path(executable).is_file()):
-        print("FAIL: 找不到 Gradle。请将 GRADLE 环境变量设为 Gradle 可执行文件路径后重试。")
+        print("FAIL: 找不到 Gradle。请提交 Gradle Wrapper，或将 GRADLE 环境变量设为可执行文件路径后重试。")
         return False
 
-    print("\n== Gradle :aac-core:test ==", flush=True)
+    label = "Gradle 子模块测试"
+    print(f"\n== {label} ==", flush=True)
+    print(f"使用: {source}")
     try:
-        result = subprocess.run(command + [":aac-core:test"], cwd=ROOT, check=False)
+        result = subprocess.run(
+            command + ["--no-daemon", *GRADLE_TEST_TASKS],
+            cwd=ROOT,
+            check=False,
+        )
     except OSError as exc:
         print(f"FAIL: 无法启动 Gradle: {exc}")
         return False
     passed = result.returncode == 0
-    print(f"Gradle :aac-core:test: {'PASS' if passed else 'FAIL'} (exit {result.returncode})")
+    print(f"{label}: {'PASS' if passed else 'FAIL'} (exit {result.returncode})")
     return passed
 
 
@@ -287,7 +318,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="运行 AAC 的轻量检查汇总。")
     gradle_group = parser.add_mutually_exclusive_group()
     gradle_group.add_argument("--skip-gradle", action="store_true", help="跳过 Gradle 测试（默认）")
-    gradle_group.add_argument("--run-gradle", action="store_true", help="运行 gradle :aac-core:test")
+    gradle_group.add_argument(
+        "--run-gradle",
+        action="store_true",
+        help="使用 Gradle Wrapper 运行所有子模块的 test 任务",
+    )
     args = parser.parse_args()
 
     results: list[tuple[str, bool | None | str]] = []
@@ -311,9 +346,9 @@ def main() -> int:
         results.append(("verify_agent_jar.py", None))
 
     if args.run_gradle:
-        results.append(("Gradle :aac-core:test", run_gradle()))
+        results.append(("Gradle 子模块测试", run_gradle()))
     else:
-        print("\nGradle :aac-core:test: SKIP（默认跳过；使用 --run-gradle 启用）")
+        print("\nGradle 子模块测试: SKIP（默认跳过；使用 --run-gradle 启用）")
 
     print("\n== 汇总 ==")
     for label, passed in results:
