@@ -1,0 +1,91 @@
+{
+  "format": "ui-frame-v1",
+  "recordedUtc": "2027-01-01T18:46:48+00:00",
+  "environment": {
+    "os": "Windows",
+    "osVersion": "10.0.26100",
+    "arch": "AMD64",
+    "cpu": "AMD Ryzen 9 8945HX with Radeon Graphics",
+    "python": "3.13.14",
+    "javaRuntime": "21.0.11+10-LTS",
+    "vm": "OpenJDK 64-Bit Server VM",
+    "javaFlags": [
+      "-Djava.awt.headless=true",
+      "-Xms256m",
+      "-Xmx256m"
+    ],
+    "allocationSource": "ThreadMXBean.getThreadAllocatedBytes (current thread)"
+  },
+  "config": {
+    "opsPerSample": 8192,
+    "warmupRounds": 6,
+    "samples": 9
+  },
+  "thresholds": {
+    "timePercent": 25,
+    "allocationPercent": 15,
+    "allocationFloorBytes": 16
+  },
+  "metrics": {
+    "clickgui.list_scroll": {
+      "checksum": -788296064,
+      "nsPerOp": 816.516,
+      "minNsPerOp": 696.838,
+      "maxNsPerOp": 885.864,
+      "madPercent": 6.488,
+      "bytesPerOp": 1376.0,
+      "minBytesPerOp": 1376.0,
+      "maxBytesPerOp": 1376.0
+    },
+    "hud.layout": {
+      "checksum": 869531648,
+      "nsPerOp": 215.515,
+      "minNsPerOp": 205.591,
+      "maxNsPerOp": 220.984,
+      "madPercent": 1.92,
+      "bytesPerOp": 880.0,
+      "minBytesPerOp": 880.0,
+      "maxBytesPerOp": 880.0
+    },
+    "hud.measure_truncate": {
+      "checksum": -2002165760,
+      "nsPerOp": 3984.998,
+      "minNsPerOp": 3542.151,
+      "maxNsPerOp": 5123.035,
+      "madPercent": 6.538,
+      "bytesPerOp": 15232.0,
+      "minBytesPerOp": 15232.0,
+      "maxBytesPerOp": 15232.0
+    },
+    "render.project_2d": {
+      "checksum": -2095713920,
+      "nsPerOp": 1503.186,
+      "minNsPerOp": 1487.903,
+      "maxNsPerOp": 1608.386,
+      "madPercent": 1.017,
+      "bytesPerOp": 4096.0,
+      "minBytesPerOp": 4096.0,
+      "maxBytesPerOp": 4096.0
+    },
+    "render.rect_batch": {
+      "checksum": -1495269376,
+      "nsPerOp": 1503.455,
+      "minNsPerOp": 1398.755,
+      "maxNsPerOp": 1692.065,
+      "madPercent": 5.723,
+      "bytesPerOp": 0.0,
+      "minBytesPerOp": 0.0,
+      "maxBytesPerOp": 0.0
+    },
+    "ui.frame": {
+      "checksum": -1216946176,
+      "nsPerOp": 8391.65,
+      "minNsPerOp": 7384.717,
+      "maxNsPerOp": 10315.698,
+      "madPercent": 5.087,
+      "bytesPerOp": 21584.0,
+      "minBytesPerOp": 21584.0,
+      "maxBytesPerOp": 21584.0
+    }
+  }
+}
