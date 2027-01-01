@@ -13,8 +13,8 @@
 
 ## 渲染接线与剩余缺口
 
-- **[Xray](RENDER_HOOKS.md)**：Vanilla、Forge、Lunar 与 CB 已有 `renderBlockCancel` 接线，按方块白名单决定是否跳过原渲染。切换开关或修改设置后尚不会自动重建区块；白名单过滤、被包围矿石的显示和关闭后的地形恢复均待进世界核对。
-- **Chams / HitColor**：`VanillaBridge` 与 CB 的 `renderEntity` 入口保存并应用单次可见着色，在 `renderEntityReturn` 正常返回时恢复颜色、纹理开关和多边形模式；异常退出依赖后续 tick/覆盖层兜底。仍需实测后续实体与 HUD 是否受影响。
+- **[Xray](RENDER_HOOKS.md)**　非 CB 路径已接入生效过滤规则变化后的全量区块重载及相邻面判定。CB 仍需手动重建。完全包围矿石、相邻保留块的遮挡、切换卡顿和关闭恢复待实测。
+- **Chams / HitColor**　单次绘制优先描边，受伤时可叠加 HitColor 色调。正常与异常退出都有恢复回调。实体渲染器中途改色、真实 GL 状态及后续 HUD 是否受影响仍待实测。
 - **方块标记**：Block ESP、Search 和 Spawner Finder 已在 `OverlayRenderer` 中筛选方块并投影为 2D 屏幕标记；CB 已接入方块记录数据源。位置跟随与 CB 数据完整性待实测。
 - **3D 渲染**：Storage/Item ESP、Bed Plates、Trajectories、Hitboxes、Block Overlay、Projectiles 的世界空间绘制已通过 `renderWorldPass` + `WorldGl` 实现；**画面、深度关系、坐标偏移和 GL 状态恢复仍待进世界实测**。CB 已通过 174 行映射接入 Item/Storage/Projectiles/Scoreboard 数据源，但同样待进世界实测画面。
 - **AntiBot**：启用后 Vanilla 与 CB ESP 都会按已收集事实过滤玩家；CB 已接入 `ticksExisted` 与玩家列表 ping，缺失字段使用安全默认值。过滤结果待实测。

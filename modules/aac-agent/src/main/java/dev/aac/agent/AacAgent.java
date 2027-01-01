@@ -331,6 +331,9 @@ public final class AacAgent {
         add(specs, HookPlan.worldRender1889(Namespace.OBF));
         add(specs, HookPlan.worldRender1889(Namespace.SRG));
         add(specs, HookPlan.worldRender1889(Namespace.NAMED));
+        add(specs, HookPlan.xraySides1889(Namespace.OBF));
+        add(specs, HookPlan.xraySides1889(Namespace.SRG));
+        add(specs, HookPlan.xraySides1889(Namespace.NAMED));
         add(specs, HookPlan.network1889(Namespace.OBF));
         add(specs, HookPlan.network1889(Namespace.SRG));
         add(specs, HookPlan.network1889(Namespace.NAMED));
@@ -358,6 +361,8 @@ public final class AacAgent {
             if (duplicate) continue;
             if (Hooks.RENDER_BLOCK_CANCEL.equals(target.hook)) {
                 list.add(HookSpec.renderBlockCancel(target.owner, target.method, target.descriptor));
+            } else if (HookSpec.EXPOSE_SIDE.equals(target.hook)) {
+                list.add(HookSpec.exposeSide(target.owner, target.method, target.descriptor));
             } else if (Hooks.PACKET_CANCEL.equals(target.hook)) {
                 list.add(HookSpec.packetCancel(target.owner, target.method, target.descriptor));
             } else if (Hooks.CHAT_RECEIVE.equals(target.hook)) {

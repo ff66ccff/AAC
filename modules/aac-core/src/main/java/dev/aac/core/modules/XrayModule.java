@@ -30,6 +30,18 @@ public final class XrayModule extends AacModule {
         return "xray";
     }
 
+    public boolean filtering() {
+        return isEnabled() && !showAll.asBool();
+    }
+
+    /** Empty means vanilla meshes. Only settings consumed by shouldShow affect compiled chunks. */
+    public String meshFilter() {
+        if (!filtering()) return "";
+        String custom = list.asText().trim();
+        if (custom.isEmpty()) return "ores";
+        return (blacklist() ? "exclude:" : "include:") + custom;
+    }
+
     /** Returns whether the given block should be rendered by the enabled module. */
     public boolean shouldShow(String blockId, boolean isOpaqueBlock) {
         if (!isEnabled()) {

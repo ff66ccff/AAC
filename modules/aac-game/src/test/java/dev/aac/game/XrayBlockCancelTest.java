@@ -42,6 +42,38 @@ class XrayBlockCancelTest extends BridgeTestFixture {
         cacheCleanup.forEach(Runnable::run);
     }
 
+    static class Access {
+        int reads;
+        public State getBlockState(Object neighbor) {
+            reads++;
+            if (neighbor instanceof String) return new State(new Block((String) neighbor));
+            throw new IllegalArgumentException();
+        }
+    }
+
+    @Test
+    void exposesOnlyFacesAgainstFilteredNeighborsAndKeepsOrdinaryOcclusion() throws Exception {
+        XrayVisibility rule = new XrayVisibility(Access.class.getMethod("getBlockState", Object.class));
+        Access access = new Access();
+        assertFalse(rule.test(access, "minecraft:stone"));
+        assertEquals(0, access.reads);
+        xray.setEnabled(true);
+        assertTrue(rule.test(access, "minecraft:stone"));
+        assertFalse(rule.test(access, "minecraft:iron_ore"));
+        assertFalse(rule.test(access, new Object()));
+        assertFalse(rule.test(null, "minecraft:stone"));
+        xray.setting("list").setText("stone");
+        assertFalse(rule.test(access, "minecraft:stone"));
+        assertTrue(rule.test(access, "minecraft:iron_ore"));
+        xray.setting("blacklist").setBool(true);
+        assertTrue(rule.test(access, "minecraft:stone"));
+        xray.setting("show_all").setBool(true);
+        assertFalse(rule.test(access, "minecraft:stone"));
+        xray.setting("show_all").setBool(false);
+        game.inWorld = false;
+        assertFalse(rule.test(access, "minecraft:stone"));
+    }
+
     @Test
     void nullAndBrokenStatesFailOpen() {
         xray.setEnabled(true);

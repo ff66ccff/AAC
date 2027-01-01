@@ -40,7 +40,7 @@ public final class ClearWaterModule extends AacModule {
 
     /** Returns whether this module is active for rendering. */
     public boolean enabledForRender() {
-        return isEnabled();
+        return isEnabled() && affectFog();
     }
 
     /** Returns whether fog modification is enabled. */

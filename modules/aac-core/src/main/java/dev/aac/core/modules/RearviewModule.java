@@ -42,6 +42,11 @@ public final class RearviewModule extends AacModule {
         }
     }
 
+    /** Release both hold and toggle modes when the camera loses input ownership. */
+    public void cancelView() {
+        active = false;
+    }
+
     /** Returns whether the rear-view camera is active. */
     public boolean isActive() {
         return active;

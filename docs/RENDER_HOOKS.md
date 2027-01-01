@@ -1,6 +1,6 @@
 # AAC 1.8.9 渲染 Hook
 
-当前 agent 除 HUD、GUI 和 CB 主循环外，也在 Vanilla/Forge 的 1.8.9 世界渲染路径接入 Xray 方块取消与 Chams 实体通知。Block ESP、Storage ESP 等世界标记仍需独立的相机矩阵绘制点。下文分别说明现有入口和后续方向。
+世界渲染分为相机准备和几何提交两个阶段。下文记录 1.8.9 的目标映射、实际接线与离线验证边界。四端进世界验收仍待完成。
 
 ## 已注册的渲染入口
 
@@ -98,29 +98,40 @@ Select-String -LiteralPath $tables -CaseSensitive -Pattern $patterns |
 
 ## 可行性与风险
 
-- **当前 ASM 能力。** [BytecodePatcher][patcher] 使用 `COMPUTE_MAXS` 保留原栈映射帧。现有计划只在方法头加无返回值调用。补丁器也支持 `BEFORE_RETURN`，但它只覆盖正常返回，不覆盖异常退出。只传 `objectArgs[0]`，即使多填槽位也不会传出多个值。`AacAgent.add` 按同一 owner 下的方法名和描述符去重，注册一对入口和出口前还要把插入点纳入去重条件。
-- **条件返回与方法内部插入。** P0 要增加布尔结果和分支，P1 的异常清理可能增加异常处理器，P2 需要传出浮点参数。单靠 `COMPUTE_MAXS` 不会生成新分支目标所需的帧。应显式维护帧，或用能解析目标加载器类层次的方案重算帧。热重转换仍须保持类结构，避免新增字段、方法和对 AAC 类的直接引用。
+- [BytecodePatcher][patcher] 使用 `COMPUTE_MAXS`，保留宿主的栈映射帧。方块判定的分支和实体异常处理器显式提供帧。实体处理器排在宿主处理器之后，只清理向外传播的异常，并重新抛出原异常。
 - **命名空间。** `HookPlan.named1889` 目前直接沿用传入描述符。现有 GUI 签名只有基本类型，新目标包含对象，OBF 下必须同时换算 owner 和描述符。不要用 `*` 匹配多组同名的 `a`。例如 `biu#a(Lpk;DDDFF)Z` 和 `biu#a(Lpk;DDDFFZ)Z` 是不同方法。
 - **Lunar。** Mixin 可能重写方法体、增加提前返回或重定向调用。按实际送入 transformer 的字节码检查调用目标、描述符、匹配次数及前后矩阵状态。无法唯一定位时停用该项，保留现有 HUD。避免依赖固定指令偏移或假定局部变量表与原版相同。
 - **CB。** 混淆类名和成员名可能每个构建都变。按 [CB 核对记录](CB_FINDINGS.md) 对照对应构建的补丁和字节码重新定位。现有 `runGameLoop` 只能提供帧入口，不能据此确认 3D 相机已就绪，也不能套用原版 OBF 名。
 
-## 建议接入顺序与最小实现
+## P0.2 渲染接线与验证边界
 
-后续世界标记仍需在 `HookPlan` 定义目标并由 `AacAgent.buildSpecs` 装配；按[架构分层](ARCHITECTURE.md)，由 game 桥接解析游戏对象和绘制，core 负责模块决策。以下 P2 为尚未接入的建议，需客户端验证。
+### 世界几何与屏幕投影
 
-### 已接入 · Xray 方块过滤
+`worldRender` 在 `renderWorldPass(IFJ)V` 开头更新临时相机。`WorldFrame` 暂存绘制命令，等方法体进入 `hand` 分析区段时，通过 `worldGeometry` 传入槽 2 的 `partialTicks`。此处需要世界矩阵和地形深度仍然有效。每个 pass 最多提交一次。缺少该标记、视点字段不可用或矩阵已经正交化时跳过 3D，HUD 回退到 `CameraMath`。各客户端的实际插入位置还需核对。
 
-`BlockRendererDispatcher#renderBlock` 入口收到槽 1 的 `IBlockState` 后，`aac.blockCancel` 判定函数会在 Xray 启用、玩家处于世界中且方块 ID 可解析时调用 `!xray.shouldShow(id, true)`。命中时原方法直接返回 `false`。ID 解析失败或 Xray 未启用则放行。配置变化后的区块重建尚未接入；需验证暴露矿石、遮挡矿石以及关闭 Xray 后地形恢复。
+- 先用双精度计算桥接眼点和插值渲染原点的差值。3D 顶点加上这个差值，HUD 使用做了同样平移的 modelview 和同帧 projection。CB 用已映射的 `prevPos` 近似上一帧位置。移动目标仍受桥接快照更新频率限制。
+- Item、Storage、Projectiles 两层共用当帧目标列表和框尺寸。可见性、视口及重复容器筛选先于数量限制。Block ESP、Search、Spawner Finder 按坐标稳定抽样，同一位置采用最新记录。Bed Plates 仍为床两半中点上方的投影标签。方块记录过期后标记会消失。
+- `WorldGl` 通过兼容模式属性栈保存颜色、点线、混合、深度及开关。标记不写深度。按模块切换透视，轨迹与 Xray 标记使用地形深度。顶点提交异常时配对结束图元，初始化失败也回滚已保存的属性。
 
-### 已接入 · Chams 单次可见绘制
+### 区块过滤与重建
 
-`renderEntity` 在 `RenderManager#doRenderEntity` 入口使 VanillaBridge 按 `ChamsModule.shouldRender` 筛选实体，并应用模块的可见颜色和渲染类型。`renderEntityReturn` 恢复颜色、纹理启用状态和多边形模式，并同步 `GlStateManager` 缓存。该实现没有遮挡色的第二次绘制；异常退出不会触发返回 hook，桥接层在后续清理点兜底恢复状态。
+OBF、SRG、NAMED 的 `renderBlockCancel` 过滤方块。`Block.shouldSideBeRendered` 的 `exposeBlockSide` 只在相邻状态被同一过滤规则排除时强制显示该面。相邻矿石均保留、状态不可读、关闭或 `show_all` 时交给原方法。该路径不改方块和碰撞。自定义模型若绕过该方法，仍可能缺面。
 
-### P2 · 实体盒子与命中箱
+`XrayRefresh` 在客户端 tick 比对世界身份和生效的过滤规则。开关、`show_all`、自定义列表和有效黑名单变化触发 `RenderGlobal.loadRenderers()`。过滤影响全部已编译区块，因此使用全量重载，切换时可能卡顿。纯标记样式不触发重载。调用失败后跳过 20 tick 再试。CB 目前只有方块过滤，缺少重载和相邻面判定映射，仍需手动重建。
 
-先在世界绘制点画一个已知实体的轴对齐包围盒（AABB）。取 `renderWorldPass` 的 `partialTicks` 插值实体位置，将当前 AABB 平移到插值位置，再减去同帧渲染原点一次。可复用 `RenderGlobal#drawOutlinedBoundingBox` 绘制。按世界渲染 pass 区分视图，避免每个实体回调都重画整批盒子。
+### 实体着色与退出
 
-接入 `HitboxesModule.shouldDraw` 和 `expandAmount()` 时只扩展绘制副本，保持游戏碰撞与命中判定不变。移动相机和目标检查框体是否跟随，再复用同一绘制点接入 Item ESP、Block ESP、Storage ESP、Bed Plates 和 Trajectories。离开世界时清空缓存，确认重进世界后无旧标记。
+单次绘制中，Chams 同开填充和描边时优先线框，使用配置线宽。HitColor 开启填充且目标通过过滤时，受伤色覆盖基础色，沿用 Chams 的几何模式。单独使用 HitColor 时也处理高位为 1 的 ARGB。半透明颜色使用源 alpha 与一减源 alpha 混合。未实现遮挡色第二遍。原版实体渲染器仍可能在绘制中改色。
+
+正常返回及未捕获异常均触发 `renderEntityReturn`。桥接恢复纹理、颜色与多边形模式，`EntityTint` 恢复属性栈。CB 某一层恢复失败时继续清理外层。检查后续实体、手部与 HUD，尤其是嵌套渲染和模块中途关闭。
+
+### 相机、披风与背包
+
+相机键按 FreeCam、Rearview、Freelook 顺序互斥。失焦、打开界面或重绑时退出，持续按住的键须释放后再按。FreeCam 在可解析移动字段时清空玩家最终移动采样。CB 仍使用已有按键释放逻辑。未验证鼠标边缘点击。关闭 `affect_fog` 后不再请求水雾相机效果。缺失有效玩家名的 OptiFine 披风和无效自定义地址回退到原披风。CB 使用容器身份判定背包，和无 FBO 的路径一样回退为暗化。实际颜色、暗化层次、在线纹理与水下雾效均待实机确认。
+
+### 离线证据与手测
+
+`RenderLifecycleTest` 执行改写后的测试类，覆盖手部阶段、原方法自行捕获和向外抛出的异常、相邻面判定与回退。`WorldFrameTest` 使用模拟 GL 验证插值原点、远坐标投影、遮挡筛选、颜色混合和失败清理。`XrayRefreshTest` 与 `XrayBlockCancelTest` 验证重载请求和邻面规则。`RenderFallbackTest` 与 `RenderBoundariesTest` 覆盖输入与降级条件。上述测试没有创建真实 GL 上下文。按[进世界计划](IN_WORLD_TEST_PLAN.md)分别记录四个客户端的版本、同机位开关前后截图、移动录像、失败步骤及恢复情况。
 
 [plan]: ../modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java
 [agent]: ../modules/aac-agent/src/main/java/dev/aac/agent/AacAgent.java
@@ -130,17 +141,11 @@ Select-String -LiteralPath $tables -CaseSensitive -Pattern $patterns |
 [obf]: ../mapping/1.8.9/mcp_to_obf.tsv
 [mapping]: ../tools/build_mappings.py
 
-## Agent 与游戏侧实现状态
+## 历史接线记录
 
-Agent 已为 Vanilla/Forge 的 OBF、SRG、NAMED 目标注册 `renderBlock`、`renderBlockPos`、`renderBlockCancel`，以及 `renderEntity`、`renderEntityReturn`。`renderBlock` 的三次入口分发按计划顺序执行，分别传状态槽 1、位置槽 2、状态槽 1；取消判定为 `aac.blockCancel` 上的 `Function<Object, Boolean>`，仅 `Boolean.TRUE` 会让原布尔方法返回 `false`。CB 当前没有这些世界渲染目标。
+以下保留最初的模块接线范围。当前提交时机、深度和异常处理见上文 P0.2。
 
-`CoreBridge.install` 在非 CB 客户端且属性尚未设置时发布 Xray 判定函数。它要求 Xray 模块启用、玩家处于世界中，并能把状态解析为方块 ID；随后以 `!xray.shouldShow(id, true)` 决定取消。无法解析或出现异常时放行。设置变化后的区块重建尚未接入，仍需实机核验地形更新。
-
-`renderEntity` 和 `renderEntityReturn` 都通过 `aac.runtime` 到达 `GameRuntime`，再由 `CoreBridge` 转发给 VanillaBridge。VanillaBridge 在入口收集实体并按 `ChamsModule.shouldRender` 决定是否应用单次可见 pass；使用模块颜色与渲染类型控制颜色、纹理和多边形模式。返回通知按实体和嵌套层级恢复保存的颜色、纹理启用状态及多边形模式，并同步游戏的 `GlStateManager` 缓存。通知只发生在正常返回点；异常退出不会触发 `BEFORE_RETURN`，桥接层会在后续清理点尝试清空遗留帧。当前实现没有遮挡色第二次绘制，且 Chams 反射/GL 操作失败后会停用该 bridge 实例上的 Chams。
-
-`renderEntityReturn` 的回调描述符为 `(Ljava/lang/Object;)V`，参数仍是局部槽 1 的 `Entity`。返回布尔值留在操作数栈中，由原始 `IRETURN` 返回。异常离开 `doRenderEntity` 时不会发出该通知。
-
-## 2026-12-30：Item/Storage ESP Overlay 已接线
+## 2026-12-30：Item/Storage## 2026-12-30：Item/Storage ESP Overlay 已接线
 
 `OverlayRenderer.itemStorageMarkers()` 从 `HudSource.itemTargets()/storageTargets()` 取数据并投影为 2D 屏幕框/标签/tracer；`VanillaBridge.itemTargetsFrom()` 通过 Item 注册表补充物品 id（回退为显示名归一化），`storageTargetsFrom()` 补充 `minecraft:*` 方块 id。Item ESP 按 `item_esp` 的 mode/distance/color/tracers 过滤；Storage ESP 按 `storage_esp` 的 BOX/OUTLINE/BOTH、distance/chance、颜色与 tracers 绘制。`OverlayRendererTest` 覆盖投影、过滤与容错；进世界画面实测仍待 Phase 5。
 

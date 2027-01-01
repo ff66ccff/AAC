@@ -68,7 +68,6 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
 
 /**
@@ -217,11 +216,12 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private Method glMatrixMode, glLoadIdentity, glOrtho;
     private Method glBindTexture, glTexCoord2f;
     private boolean blurBound, blurUnavailable, blurErrorLogged;
+    private GlAttributes screenAttributes;
     private Method mGetFramebuffer, mFbBind, mFbSetFilter, mFbDelete;
     private Constructor<?> ctFramebuffer;
     private Field fFbWidth, fFbHeight, fFbTexture;
     private Object[] blurFbs = new Object[0];
-    private int blurBufferW, blurBufferH, blurBufferLevels;
+    private int blurBufferW, blurBufferH;
     private static final int GL_PROJECTION = 0x1701;
     private static final int GL_MODELVIEW = 0x1700;
     private static final int GL_TEXTURE = 0x1702;
@@ -281,7 +281,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
             new dev.aac.core.modules.hud.TargetInfoModel();
     private final ScoreboardModel scoreboard = new ScoreboardModel();
     private final boolean[] macroKeyPrev = new boolean[256];
-    private final java.util.Map<String, Boolean> featureKeyPrev = new java.util.HashMap<String, Boolean>();
+    private final CameraKeys cameraKeys = new CameraKeys();
     private String lastTargetName;
     private int lastHurt;
     private long hudTicks;
@@ -818,31 +818,12 @@ final class OverlayRenderer implements ClickGuiView.Host {
     /** Polls the activation keys of freecam/freelook/rearview when they are enabled. */
     private void pollFeatureKeys(boolean allowed) {
         try {
-            dev.aac.core.state.ModuleManager modules = RootState.get().modules();
-            pollFeatureKey(modules.get("freecam"), allowed);
-            pollFeatureKey(modules.get("freelook"), allowed);
-            pollFeatureKey(modules.get("rearview"), allowed);
+            RootState root = RootState.get();
+            dev.aac.core.game.GameApi game = root.game();
+            boolean focused = dIsActive == null || Boolean.TRUE.equals(dIsActive.invoke(null));
+            cameraKeys.poll(root.modules(), game, root.menuKey(),
+                    allowed && focused && game != null && game.inWorld(), this::keyDown);
         } catch (Throwable ignored) {
-        }
-    }
-
-    private void pollFeatureKey(AacModule module, boolean allowed) {
-        if (module == null) return;
-        int code = module.keybind();
-        if (code < 1 || code >= 256 || code == RootState.get().menuKey() || code == KEY_ESCAPE) return;
-        String token = module.id() + ":" + code;
-        boolean down = allowed && !heldAtClose.get(code) && keyDown(code);
-        boolean prev = Boolean.TRUE.equals(featureKeyPrev.get(token));
-        if (down == prev) return;
-        featureKeyPrev.put(token, Boolean.valueOf(down));
-        if (!module.isEnabled()) return;
-        dev.aac.core.game.GameApi game = RootState.get().game();
-        if (module instanceof FreeCamModule) {
-            ((FreeCamModule) module).onKey(down);
-        } else if (module instanceof RearviewModule) {
-            ((RearviewModule) module).onKey(down);
-        } else if (module instanceof FreeLookModule) {
-            if (game != null) ((FreeLookModule) module).onKey(down, game);
         }
     }
 
@@ -1628,15 +1609,24 @@ final class OverlayRenderer implements ClickGuiView.Host {
                     InventoryBlurModule.class);
             if (module == null) return;
             Object screen = currentScreen();
-            if (!isInventoryScreen(screen, names)) return;
-            if (module.blurAlpha() > 0f && module.blurRadius() > 0f) {
-                if (drawFramebufferBlur(module)) return;
+            if (!inventoryScreen(screen, names, cbMode, RootState.get().game())) return;
+            if (screenAttributes == null) screenAttributes = new GlAttributes(glBegin.getDeclaringClass());
+            boolean previousMode = textMode;
+            screenAttributes.push(GlAttributes.SCREEN);
+            try {
+                if (module.blurAlpha() > 0f && module.blurRadius() > 0f && drawFramebufferBlur(module)) return;
+                int argb = inventoryOverlayArgb(module);
+                if ((argb >>> 24) != 0) drawFullscreenOverlay(argb);
+            } finally {
+                screenAttributes.pop();
+                textMode = previousMode;
             }
-            int argb = inventoryOverlayArgb(module);
-            if ((argb >>> 24) == 0) return;
-            drawFullscreenOverlay(argb);
         } catch (Throwable ignored) {
         }
+    }
+
+    static boolean inventoryScreen(Object screen, NameResolver names, boolean cb, dev.aac.core.game.GameApi game) {
+        return screen != null && (isInventoryScreen(screen, names) || (cb && game != null && game.containerOpen()));
     }
 
     /** True for GuiInventory/GuiChest/GuiContainer style screens across obfuscated names. */
@@ -1704,7 +1694,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
                     "framebufferHeight"));
             fFbTexture = findField(fb, names.fieldName("net/minecraft/client/shader/Framebuffer",
                     "framebufferTexture"));
-            if (mGetFramebuffer == null || mFbBind == null || mFbSetFilter == null
+            if (mGetFramebuffer == null || mFbBind == null || mFbSetFilter == null || mFbDelete == null
                     || fFbWidth == null || fFbHeight == null || fFbTexture == null) {
                 blurUnavailable = true;
                 return false;
@@ -1718,49 +1708,44 @@ final class OverlayRenderer implements ClickGuiView.Host {
 
     private boolean ensureBlurBuffers(int width, int height, int levels) {
         if (blurFbs.length == levels && blurBufferW == width && blurBufferH == height) return true;
+        Object[] fresh = new Object[levels];
         try {
-            Object[] oldBuffers = blurFbs;
-            blurFbs = new Object[0];
-            blurBufferW = blurBufferH = blurBufferLevels = 0;
-            for (Object old : oldBuffers) {
-                if (old != null && mFbDelete != null) {
-                    try {
-                        mFbDelete.invoke(old);
-                    } catch (Throwable ignored) {
-                    }
-                }
-            }
-            Object[] fresh = new Object[levels];
             for (int i = 0; i < levels; i++) {
                 int w = InventoryBlurModule.scaledDimension(width, i + 1);
                 int h = InventoryBlurModule.scaledDimension(height, i + 1);
-                Object fb = ctFramebuffer.newInstance(Integer.valueOf(w), Integer.valueOf(h),
-                        Boolean.FALSE);
-                mFbSetFilter.invoke(fb, Integer.valueOf(9729));
-                if (fFbTexture.getInt(fb) < 0) {
+                fresh[i] = ctFramebuffer.newInstance(w, h, false);
+                mFbSetFilter.invoke(fresh[i], 9729);
+                if (fFbTexture.getInt(fresh[i]) <= 0) {
                     blurUnavailable = true;
                     return false;
                 }
-                fresh[i] = fb;
             }
+            deleteBuffers(blurFbs);
             blurFbs = fresh;
             blurBufferW = width;
             blurBufferH = height;
-            blurBufferLevels = levels;
             return true;
-        } catch (Throwable t) {
-            blurFbs = new Object[0];
-            blurBufferW = blurBufferH = blurBufferLevels = 0;
+        } catch (Throwable ignored) {
             return false;
+        } finally {
+            if (blurFbs != fresh) deleteBuffers(fresh);
+        }
+    }
+
+    private void deleteBuffers(Object[] buffers) {
+        for (Object buffer : buffers) {
+            if (buffer == null || mFbDelete == null) continue;
+            try {
+                mFbDelete.invoke(buffer);
+            } catch (ReflectiveOperationException ignored) {
+            }
         }
     }
 
     private boolean drawFramebufferBlur(InventoryBlurModule module) {
         if (!ensureBlurBindings()) return false;
         Object main = null;
-        boolean blendWas = false, textureWas = false, depthWas = false;
-        boolean cullWas = false, alphaWas = false, lightWas = false, fogWas = false;
-        boolean pushed = false, stateSaved = false;
+        boolean projectionPushed = false, modelPushed = false;
         try {
             Object mcObj = activeMc != null ? activeMc : mc;
             if (mcObj == null) return false;
@@ -1769,7 +1754,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
             int fbW = fFbWidth.getInt(main);
             int fbH = fFbHeight.getInt(main);
             int mainTexture = fFbTexture.getInt(main);
-            if (fbW <= 1 || fbH <= 1 || mainTexture < 0) return false;
+            if (fbW <= 1 || fbH <= 1 || mainTexture <= 0) return false;
             int levels = module.blurLevels();
             if (levels <= 0 || !ensureBlurBuffers(fbW, fbH, levels)) return false;
             if (ctScaled == null || fScaledW == null || fScaledH == null) return false;
@@ -1777,14 +1762,6 @@ final class OverlayRenderer implements ClickGuiView.Host {
             int screenW = fScaledW.getInt(res);
             int screenH = fScaledH.getInt(res);
             if (screenW <= 0 || screenH <= 0) return false;
-            blendWas = glFlag(GL_BLEND, false);
-            textureWas = glFlag(GL_TEXTURE_2D, false);
-            depthWas = glFlag(GL_DEPTH_TEST, false);
-            cullWas = glFlag(GL_CULL_FACE, false);
-            alphaWas = glFlag(GL_ALPHA_TEST, false);
-            lightWas = glFlag(GL_LIGHTING, false);
-            fogWas = glFlag(GL_FOG, false);
-            stateSaved = true;
             disableIf(GL_CULL_FACE);
             disableIf(GL_ALPHA_TEST);
             disableIf(GL_LIGHTING);
@@ -1793,9 +1770,10 @@ final class OverlayRenderer implements ClickGuiView.Host {
             disableIf(GL_BLEND);
             glMatrixMode.invoke(null, Integer.valueOf(GL_PROJECTION));
             glPush.invoke(null);
+            projectionPushed = true;
             glMatrixMode.invoke(null, Integer.valueOf(GL_MODELVIEW));
             glPush.invoke(null);
-            pushed = true;
+            modelPushed = true;
             int srcTexture = mainTexture;
             for (int i = 0; i < levels; i++) {
                 Object dst = blurFbs[i];
@@ -1812,9 +1790,10 @@ final class OverlayRenderer implements ClickGuiView.Host {
             mFbBind.invoke(main, Boolean.TRUE);
             glMatrixMode.invoke(null, Integer.valueOf(GL_PROJECTION));
             glPop.invoke(null);
+            projectionPushed = false;
             glMatrixMode.invoke(null, Integer.valueOf(GL_MODELVIEW));
             glPop.invoke(null);
-            pushed = false;
+            modelPushed = false;
             float alpha = module.blurAlpha();
             glEnable.invoke(null, Integer.valueOf(GL_BLEND));
             glBlendFunc.invoke(null, Integer.valueOf(GL_SRC_ALPHA), Integer.valueOf(GL_ONE_MINUS_SRC_ALPHA));
@@ -1824,16 +1803,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
                     Float.valueOf(alpha));
             glBindTexture.invoke(null, Integer.valueOf(0x0DE1),
                     Integer.valueOf(fFbTexture.getInt(blurFbs[0])));
-            glBegin.invoke(null, Integer.valueOf(GL_QUADS));
-            glTexCoord2f.invoke(null, Float.valueOf(0f), Float.valueOf(1f));
-            glVertex2f.invoke(null, Float.valueOf(0f), Float.valueOf(0f));
-            glTexCoord2f.invoke(null, Float.valueOf(1f), Float.valueOf(1f));
-            glVertex2f.invoke(null, Float.valueOf(screenW), Float.valueOf(0f));
-            glTexCoord2f.invoke(null, Float.valueOf(1f), Float.valueOf(0f));
-            glVertex2f.invoke(null, Float.valueOf(screenW), Float.valueOf(screenH));
-            glTexCoord2f.invoke(null, Float.valueOf(0f), Float.valueOf(0f));
-            glVertex2f.invoke(null, Float.valueOf(0f), Float.valueOf(screenH));
-            glEnd.invoke(null);
+            screenQuad(screenW, screenH, true, true);
             glBindTexture.invoke(null, Integer.valueOf(0x0DE1), Integer.valueOf(0));
             return true;
         } catch (Throwable t) {
@@ -1843,31 +1813,22 @@ final class OverlayRenderer implements ClickGuiView.Host {
             }
             return false;
         } finally {
-            if (pushed) {
-                try {
-                    glMatrixMode.invoke(null, Integer.valueOf(GL_PROJECTION));
-                    glPop.invoke(null);
-                    glMatrixMode.invoke(null, Integer.valueOf(GL_MODELVIEW));
-                    glPop.invoke(null);
-                } catch (Throwable ignored) {
-                }
-            }
+            if (projectionPushed) popMatrix(GL_PROJECTION);
+            if (modelPushed) popMatrix(GL_MODELVIEW);
             if (main != null) {
                 try {
                     mFbBind.invoke(main, Boolean.TRUE);
                 } catch (Throwable ignored) {
                 }
             }
-            if (stateSaved) {
-                restoreFlag(GL_TEXTURE_2D, textureWas);
-                restoreFlag(GL_BLEND, blendWas);
-                restoreFlag(GL_DEPTH_TEST, depthWas);
-                restoreFlag(GL_CULL_FACE, cullWas);
-                restoreFlag(GL_ALPHA_TEST, alphaWas);
-                restoreFlag(GL_LIGHTING, lightWas);
-                restoreFlag(GL_FOG, fogWas);
-                textMode = textureWas;
-            }
+        }
+    }
+
+    private void popMatrix(int mode) {
+        try {
+            glMatrixMode.invoke(null, mode);
+            glPop.invoke(null);
+        } catch (ReflectiveOperationException ignored) {
         }
     }
 
@@ -1883,16 +1844,21 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 Double.valueOf(height), Double.valueOf(-1.0), Double.valueOf(1.0));
         glMatrixMode.invoke(null, Integer.valueOf(GL_MODELVIEW));
         glLoadIdentity.invoke(null);
-        glBegin.invoke(null, Integer.valueOf(GL_QUADS));
-        glTexCoord2f.invoke(null, Float.valueOf(0f), Float.valueOf(0f));
-        glVertex2f.invoke(null, Float.valueOf(0f), Float.valueOf(0f));
-        glTexCoord2f.invoke(null, Float.valueOf(1f), Float.valueOf(0f));
-        glVertex2f.invoke(null, Float.valueOf(width), Float.valueOf(0f));
-        glTexCoord2f.invoke(null, Float.valueOf(1f), Float.valueOf(1f));
-        glVertex2f.invoke(null, Float.valueOf(width), Float.valueOf(height));
-        glTexCoord2f.invoke(null, Float.valueOf(0f), Float.valueOf(1f));
-        glVertex2f.invoke(null, Float.valueOf(0f), Float.valueOf(height));
-        glEnd.invoke(null);
+        screenQuad(width, height, true, false);
+    }
+
+    private void screenQuad(int w, int h, boolean texture, boolean flip) throws ReflectiveOperationException {
+        glBegin.invoke(null, GL_QUADS);
+        try {
+            for (int i = 0; i < 4; i++) {
+                float x = i == 1 || i == 2 ? 1f : 0f;
+                float y = i >= 2 ? 1f : 0f;
+                if (texture) glTexCoord2f.invoke(null, x, flip ? 1f - y : y);
+                glVertex2f.invoke(null, x * w, y * h);
+            }
+        } finally {
+            glEnd.invoke(null);
+        }
     }
 
     /** Returns the black overlay ARGB alpha; BLUR mode uses a lighter fallback dim. */
@@ -1906,71 +1872,39 @@ final class OverlayRenderer implements ClickGuiView.Host {
     }
 
     private void drawFullscreenOverlay(int argb) throws Exception {
-        if (glPush == null || glBegin == null) return;
-        int w, h;
-        boolean depthWas = false, cullWas = false, alphaWas = false, lightWas = false, fogWas = false;
-        boolean blendWas = glFlag(GL_BLEND, false), textureWas = glFlag(GL_TEXTURE_2D, false);
-        if (cbMode) {
-            int dw = ((Integer) dGetWidth.invoke(null)).intValue();
-            int dh = ((Integer) dGetHeight.invoke(null)).intValue();
-            w = Math.max(1, dw / 2);
-            h = Math.max(1, dh / 2);
-            depthWas = glFlag(GL_DEPTH_TEST, false);
-            cullWas = glFlag(GL_CULL_FACE, false);
-            alphaWas = glFlag(GL_ALPHA_TEST, false);
-            lightWas = glFlag(GL_LIGHTING, false);
-            fogWas = glFlag(GL_FOG, false);
+        boolean projectionPushed = false, modelPushed = false;
+        try {
+            int w, h;
+            if (cbMode) {
+                w = Math.max(1, (Integer) dGetWidth.invoke(null) / 2);
+                h = Math.max(1, (Integer) dGetHeight.invoke(null) / 2);
+                glMatrixMode.invoke(null, GL_PROJECTION);
+                glPush.invoke(null);
+                projectionPushed = true;
+                glLoadIdentity.invoke(null);
+                glOrtho.invoke(null, 0.0, (double) w, (double) h, 0.0, -2000.0, 2000.0);
+                glMatrixMode.invoke(null, GL_MODELVIEW);
+                glPush.invoke(null);
+                modelPushed = true;
+                glLoadIdentity.invoke(null);
+            } else {
+                Object res = ctScaled.newInstance(activeMc != null ? activeMc : mc);
+                w = fScaledW.getInt(res);
+                h = fScaledH.getInt(res);
+            }
             disableIf(GL_CULL_FACE);
             disableIf(GL_ALPHA_TEST);
             disableIf(GL_LIGHTING);
             disableIf(GL_FOG);
             disableIf(GL_DEPTH_TEST);
-            glMatrixMode.invoke(null, Integer.valueOf(GL_PROJECTION));
-            glPush.invoke(null);
-            glLoadIdentity.invoke(null);
-            glOrtho.invoke(null, Double.valueOf(0), Double.valueOf(w), Double.valueOf(h), Double.valueOf(0),
-                    Double.valueOf(-2000), Double.valueOf(2000));
-            glMatrixMode.invoke(null, Integer.valueOf(GL_MODELVIEW));
-            glPush.invoke(null);
-            glLoadIdentity.invoke(null);
-        } else {
-            Object res = ctScaled.newInstance(activeMc != null ? activeMc : mc);
-            w = fScaledW.getInt(res);
-            h = fScaledH.getInt(res);
-            glPush.invoke(null);
-        }
-        try {
-            glEnable.invoke(null, Integer.valueOf(GL_BLEND));
-            glBlendFunc.invoke(null, Integer.valueOf(GL_SRC_ALPHA), Integer.valueOf(GL_ONE_MINUS_SRC_ALPHA));
-            setTextMode(false);
+            glEnable.invoke(null, GL_BLEND);
+            glBlendFunc.invoke(null, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glDisable.invoke(null, GL_TEXTURE_2D);
             setColor(argb);
-            glBegin.invoke(null, Integer.valueOf(GL_QUADS));
-            glVertex2f.invoke(null, Float.valueOf(0f), Float.valueOf(0f));
-            glVertex2f.invoke(null, Float.valueOf(w), Float.valueOf(0f));
-            glVertex2f.invoke(null, Float.valueOf(w), Float.valueOf(h));
-            glVertex2f.invoke(null, Float.valueOf(0f), Float.valueOf(h));
-            glEnd.invoke(null);
+            screenQuad(w, h, false, false);
         } finally {
-            setTextMode(textureWas);
-            if (cbMode) {
-                glPop.invoke(null);
-                glMatrixMode.invoke(null, Integer.valueOf(GL_PROJECTION));
-                glPop.invoke(null);
-                glMatrixMode.invoke(null, Integer.valueOf(GL_MODELVIEW));
-                if (blendWas) glEnable.invoke(null, Integer.valueOf(GL_BLEND));
-                else glDisable.invoke(null, Integer.valueOf(GL_BLEND));
-                restoreFlag(GL_DEPTH_TEST, depthWas);
-                restoreFlag(GL_CULL_FACE, cullWas);
-                restoreFlag(GL_ALPHA_TEST, alphaWas);
-                restoreFlag(GL_LIGHTING, lightWas);
-                restoreFlag(GL_FOG, fogWas);
-            } else {
-                glPop.invoke(null);
-                if (!blendWas) glDisable.invoke(null, Integer.valueOf(GL_BLEND));
-            }
-            if (textureWas) glEnable.invoke(null, Integer.valueOf(GL_TEXTURE_2D));
-            else glDisable.invoke(null, Integer.valueOf(GL_TEXTURE_2D));
-            textMode = textureWas;
+            if (projectionPushed) popMatrix(GL_PROJECTION);
+            if (modelPushed) popMatrix(GL_MODELVIEW);
         }
     }
 
@@ -2792,20 +2726,14 @@ final class OverlayRenderer implements ClickGuiView.Host {
         if (blocks == null && search == null && spawners == null) return Collections.emptyList();
 
         List<VanillaBridge.BlockRecord> records;
-        double eyeX, eyeY, eyeZ;
-        float[] view, proj;
         try {
             records = source.blockRecords();
             if (records == null || records.isEmpty()) return Collections.emptyList();
-            eyeX = source.eyeX();
-            eyeY = source.eyeY();
-            eyeZ = source.eyeZ();
-            view = CameraMath.viewMatrix(eyeX, eyeY, eyeZ, source.cameraYaw(), source.cameraPitch());
-            proj = CameraMath.perspective(source.fovDegrees(), (float) w / h, ESP_NEAR, 1000f);
         } catch (Throwable ignored) {
             return Collections.emptyList();
         }
-
+        EspCamera camera = EspCamera.read(source, w, h);
+        if (camera == null) return Collections.emptyList();
         int limit = blocks == null ? MAX_BLOCK_MARKERS : RenderCullingModel.cap(blocks.maxBlocks(), MAX_BLOCK_MARKERS);
         limit = Math.max(1, Math.min(MAX_BLOCK_MARKERS, limit));
         if (search != null) limit = Math.max(1, Math.min(limit, Math.max(1, search.limit())));
@@ -2822,20 +2750,24 @@ final class OverlayRenderer implements ClickGuiView.Host {
         }
         EspModel.Viewport viewport = new EspModel.Viewport(w, h);
         List<BlockMarker> markers = new ArrayList<>();
+        java.util.Set<Long> seen = new java.util.HashSet<>();
         // Prefer recent records. Rejected and off-screen points do not consume the draw budget.
         for (int i = records.size() - 1; i >= 0 && markers.size() < limit; i--) {
             VanillaBridge.BlockRecord block = records.get(i);
             if (block == null || block.state == null) continue;
             double x = block.x + 0.5, y = block.y + 0.5, z = block.z + 0.5;
-            double dx = x - eyeX, dy = y - eyeY, dz = z - eyeZ;
-            if (!espVisible(view, dx, dy, dz, range)) continue;
+            double dx = x - camera.x, dy = y - camera.y, dz = z - camera.z;
+            if (!camera.inFront(dx, dy, dz) || dx * dx + dy * dy + dz * dz > range * range) continue;
+            long key = blockKey(block.x, block.y, block.z);
+            if (!seen.add(key)) continue;
             if (query != null && !SearchQueryModel.matches(query, block.state)) continue;
             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            boolean highlight = spawners != null && spawners.shouldDraw(block.state, distance);
-            if (!highlight && (blocks != null ? !blocks.shouldDraw(block.state, distance) : search == null)) continue;
-            if (chance < 100 && ThreadLocalRandom.current().nextDouble(100) >= chance) continue;
+            boolean highlight = spawners != null && spawners.shouldDrawAt(block.state, distance, key);
+            if (!highlight && (blocks != null ? !blocks.shouldDrawAt(block.state, distance, key) : search == null)) continue;
+            if (!RenderCullingModel.sample(key, chance)) continue;
 
-            RenderMath.Projected point = RenderMath.project(new RenderMath.Vec3(x, y, z), view, proj, 0, 0, w, h);
+            RenderMath.Projected point = RenderMath.project(new RenderMath.Vec3(dx, dy, dz),
+                    camera.view, camera.proj, 0, 0, w, h);
             if (!point.visible || !viewport.contains(point.screenX, point.screenY)) continue;
             if (highlight) {
                 markers.add(new BlockMarker(point, distance, spawners.colorFor(distance),
@@ -2877,7 +2809,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
     }
 
     /** Use one camera snapshot per HUD pass. Subtract in double precision before projection. */
-    private static final class EspCamera {
+    static final class EspCamera {
         final double x, y, z;
         final float[] view, proj;
         final int w, h;
@@ -2885,6 +2817,15 @@ final class OverlayRenderer implements ClickGuiView.Host {
         EspCamera(HudSource source, int w, int h) {
             this.w = w;
             this.h = h;
+            WorldFrame frame = WorldFrame.forSource(source);
+            if (frame != null) {
+                x = frame.x;
+                y = frame.y;
+                z = frame.z;
+                view = frame.view;
+                proj = frame.projection;
+                return;
+            }
             x = source.eyeX();
             y = source.eyeY();
             z = source.eyeZ();
@@ -2901,7 +2842,10 @@ final class OverlayRenderer implements ClickGuiView.Host {
         }
 
         boolean inFront(double dx, double dy, double dz) {
-            return RenderCullingModel.inFront(view[2] * dx + view[6] * dy + view[10] * dz, ESP_NEAR);
+            double vz = view[2] * dx + view[6] * dy + view[10] * dz + view[14];
+            if (!RenderCullingModel.inFront(vz, ESP_NEAR)) return false;
+            double clipZ = proj[10] * vz + proj[14], clipW = proj[11] * vz + proj[15];
+            return clipW > 0 && Math.abs(clipZ) <= clipW + 1e-6;
         }
 
         EspModel.ScreenRect box(EspTarget t, double bottom, double width, double height) {
@@ -2981,7 +2925,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
         return markers;
     }
 
-    private static long blockKey(int x, int y, int z) {
+    static long blockKey(int x, int y, int z) {
         return ((long) x & 0x3ffffffL) << 38 | ((long) z & 0x3ffffffL) << 12 | (y & 0xfff);
     }
 
@@ -3034,7 +2978,8 @@ final class OverlayRenderer implements ClickGuiView.Host {
         if (itemEsp != null) {
             List<EspTarget> items;
             try {
-                items = source.itemTargets(!itemEsp.throughWalls());
+                WorldFrame frame = WorldFrame.forSource(source);
+                items = frame != null && frame.items != null ? frame.items : source.itemTargets(!itemEsp.throughWalls());
             } catch (Throwable ignored) {
                 items = null;
             }
@@ -3059,7 +3004,8 @@ final class OverlayRenderer implements ClickGuiView.Host {
         if (storageEsp != null) {
             List<EspTarget> storages;
             try {
-                storages = source.storageTargets();
+                WorldFrame frame = WorldFrame.forSource(source);
+                storages = frame != null && frame.storage != null ? frame.storage : source.storageTargets();
             } catch (Throwable ignored) {
                 storages = null;
             }
@@ -3100,7 +3046,9 @@ final class OverlayRenderer implements ClickGuiView.Host {
         List<EspMarker> markers = new ArrayList<>();
         List<EspTarget> targets;
         try {
-            targets = source.projectileTargets(!projectiles.throughWalls());
+            WorldFrame frame = WorldFrame.forSource(source);
+            targets = frame != null && frame.shots != null ? frame.shots
+                    : source.projectileTargets(!projectiles.throughWalls());
         } catch (Throwable ignored) {
             targets = null;
         }
@@ -3155,8 +3103,9 @@ final class OverlayRenderer implements ClickGuiView.Host {
         if (targets != null) {
             for (int i = 0; i < targets.size(); i++) {
                 EspTarget t = targets.get(i);
-                if (t == null || !t.finite() || !espVisible(camera.view,
-                        t.x - camera.x, t.y - camera.y, t.z - camera.z, visibleRange)) continue;
+                if (t == null || !t.finite()) continue;
+                double dx = t.x - camera.x, dy = t.y - camera.y, dz = t.z - camera.z;
+                if (!RenderCullingModel.inRange(dx, dy, dz, visibleRange) || !camera.inFront(dx, dy, dz)) continue;
                 EspGeometry geometry = espGeometry(traceCount < traceLimit ? tracers : null, players, t);
                 int tagColor = nametagColor(tags, t, friends);
                 if (geometry == EspGeometry.NONE && tagColor == 0) continue;

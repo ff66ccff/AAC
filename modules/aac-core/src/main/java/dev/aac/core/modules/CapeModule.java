@@ -62,6 +62,9 @@ public final class CapeModule extends AacModule {
         if (!isEnabled()) {
             return "";
         }
+        if (selectedCape() == CapeModel.Cape.OPTIFINE && CapeModel.sanitizePlayerName(playerName).isEmpty()) {
+            return "";
+        }
         return CapeModel.textureUrl(selectedCape(), url.asText(), playerName);
     }
 

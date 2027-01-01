@@ -235,10 +235,22 @@ public final class BytecodePatcher {
                     }
                 }
                 final boolean bufferFrames = returnHooks;
+                HookSpec entityExit = null;
+                boolean worldPass = false;
+                for (HookSpec h : hooks) {
+                    if (h.point == HookSpec.Point.BEFORE_RETURN && Hooks.RENDER_ENTITY_RETURN.equals(h.hookName)
+                            && h.objectArgs.length == 1 && h.objectArgs[0] == 1 && desc.startsWith("(L")
+                            && (access & Opcodes.ACC_STATIC) == 0) entityExit = h;
+                    if (Hooks.WORLD_RENDER.equals(h.hookName) && "(IFJ)V".equals(desc)
+                            && (access & Opcodes.ACC_STATIC) == 0) worldPass = true;
+                }
+                final HookSpec cleanup = entityExit;
+                final boolean world = worldPass;
                 return new MethodVisitor(Opcodes.ASM9, mv) {
                     private final Map<Integer, Integer> argArrayIndex = new HashMap<Integer, Integer>();
                     private final Map<Integer, Object> argFrameType = new HashMap<Integer, Object>();
                     private final Set<Integer> neededArgSlots = new HashSet<Integer>();
+                    private final Label body = new Label();
                     private boolean framePending;
                     private int pendingFrameType;
                     private int pendingNumLocal;
@@ -361,6 +373,7 @@ public final class BytecodePatcher {
                             else if (RUNTIME_KEY.equals(h.notificationKey)) emit(h);
                             else emitOptionalNotification(h);
                         }
+                        if (cleanup != null) super.visitLabel(body);
                     }
 
                     @Override
@@ -430,6 +443,18 @@ public final class BytecodePatcher {
                     @Override
                     public void visitLdcInsn(Object value) {
                         flushFrame(false);
+                        // Keep the original world entry for camera setup. The hand profiler
+                        // section precedes the hand depth clear in the 1.8.9 world pass.
+                        if (world && "hand".equals(value)) {
+                            loadProperty(RUNTIME_KEY);
+                            super.visitTypeInsn(Opcodes.CHECKCAST, BICONSUMER);
+                            super.visitLdcInsn("worldGeometry");
+                            super.visitVarInsn(Opcodes.FLOAD, 2);
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Float", "valueOf",
+                                    "(F)Ljava/lang/Float;", false);
+                            super.visitMethodInsn(Opcodes.INVOKEINTERFACE, BICONSUMER, "accept",
+                                    "(Ljava/lang/Object;Ljava/lang/Object;)V", true);
+                        }
                         super.visitLdcInsn(value);
                     }
 
@@ -466,6 +491,18 @@ public final class BytecodePatcher {
                     @Override
                     public void visitMaxs(int maxStack, int maxLocals) {
                         flushFrame(false);
+                        if (cleanup != null) {
+                            // Last handler: preserve the host's catch clauses and rethrow
+                            // the original failure left on the stack below the notification.
+                            Label handler = new Label();
+                            super.visitTryCatchBlock(body, handler, handler, null);
+                            super.visitLabel(handler);
+                            super.visitFrame(Opcodes.F_FULL, 2,
+                                    new Object[]{Opcodes.TOP, "java/lang/Object"},
+                                    1, new Object[]{"java/lang/Throwable"});
+                            emit(cleanup);
+                            super.visitInsn(Opcodes.ATHROW);
+                        }
                         super.visitMaxs(maxStack, maxLocals);
                     }
 
@@ -532,31 +569,39 @@ public final class BytecodePatcher {
                         Label proceed = new Label();
                         super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
                         super.visitLabel(start);
+                        boolean side = HookSpec.EXPOSE_SIDE.equals(h.hookName);
+                        String callback = side ? "java/util/function/BiPredicate" : FUNCTION;
                         loadProperty(h.cancelFunctionKey);
-                        super.visitTypeInsn(Opcodes.CHECKCAST, FUNCTION);
+                        super.visitTypeInsn(Opcodes.CHECKCAST, callback);
                         super.visitInsn(Opcodes.DUP);
                         super.visitJumpInsn(Opcodes.IFNONNULL, apply);
                         super.visitInsn(Opcodes.POP);
                         super.visitJumpInsn(Opcodes.GOTO, proceed);
                         super.visitLabel(apply);
-                        super.visitFrame(Opcodes.F_SAME1, 0, null, 1, new Object[]{FUNCTION});
+                        super.visitFrame(Opcodes.F_SAME1, 0, null, 1, new Object[]{callback});
                         if (h.objectArgs.length > 0) {
                             super.visitVarInsn(Opcodes.ALOAD, h.objectArgs[0]);
                         } else {
                             super.visitInsn(Opcodes.ACONST_NULL);
                         }
-                        super.visitMethodInsn(Opcodes.INVOKEINTERFACE, FUNCTION, "apply",
-                                "(Ljava/lang/Object;)Ljava/lang/Object;", true);
-                        super.visitFieldInsn(Opcodes.GETSTATIC, "java/lang/Boolean", "TRUE", "Ljava/lang/Boolean;");
-                        super.visitInsn(Opcodes.SWAP);
-                        super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Boolean", "equals",
-                                "(Ljava/lang/Object;)Z", false);
+                        if (side) {
+                            super.visitVarInsn(Opcodes.ALOAD, h.objectArgs[1]);
+                            super.visitMethodInsn(Opcodes.INVOKEINTERFACE, callback, "test",
+                                    "(Ljava/lang/Object;Ljava/lang/Object;)Z", true);
+                        } else {
+                            super.visitMethodInsn(Opcodes.INVOKEINTERFACE, FUNCTION, "apply",
+                                    "(Ljava/lang/Object;)Ljava/lang/Object;", true);
+                            super.visitFieldInsn(Opcodes.GETSTATIC, "java/lang/Boolean", "TRUE", "Ljava/lang/Boolean;");
+                            super.visitInsn(Opcodes.SWAP);
+                            super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Boolean", "equals",
+                                    "(Ljava/lang/Object;)Z", false);
+                        }
                         super.visitLabel(end);
                         super.visitJumpInsn(Opcodes.IFEQ, proceed);
                         if (h.descriptor.endsWith(")V")) {
                             super.visitInsn(Opcodes.RETURN);
                         } else {
-                            super.visitInsn(Opcodes.ICONST_0);
+                            super.visitInsn(side ? Opcodes.ICONST_1 : Opcodes.ICONST_0);
                             super.visitInsn(Opcodes.IRETURN);
                         }
                         super.visitLabel(handler);
