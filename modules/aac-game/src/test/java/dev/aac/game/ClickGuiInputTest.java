@@ -40,9 +40,9 @@ class ClickGuiInputTest {
     private final OverlayRenderer overlay = new OverlayRenderer(client, Client.class, null, null, bridge);
     private final VanillaBridge vanillaBridge = new VanillaBridge();
     private final OverlayRenderer vanillaOverlay = new OverlayRenderer(client, Client.class, null, null, vanillaBridge);
-    private final Module module = new Module("one", Category.COMBAT);
+    final Module module = new Module("one", Category.COMBAT);
     private Object previousMenu;
-    private ClickGuiState gui;
+    ClickGuiState gui;
     private static Input input;
     private Path home;
     private String previousHome;
@@ -316,19 +316,19 @@ class ClickGuiInputTest {
         assertTrue(client.focus && input.grabbed);
     }
 
-    private void draw() throws Exception {
+    void draw() throws Exception {
         Method draw = OverlayRenderer.class.getDeclaredMethod("drawClickGui", int.class, int.class);
         draw.setAccessible(true);
         draw.invoke(overlay, Input.dGetWidth() / 2, Input.dGetHeight() / 2);
     }
 
-    private void event(int x, int y, int button, int state, int wheel) {
+    void event(int x, int y, int button, int state, int wheel) {
         input.x = 2 * (x + 4) + 1;
         input.y = 2 * (473 - y) + 1;
         input.mouse.add(new int[]{input.x, input.y, button, state, wheel});
     }
 
-    private void click(int x, int y, int button) {
+    void click(int x, int y, int button) {
         event(x, y, button, 1, 0);
         event(x, y, button, 0, 0);
         overlay.pollCbInput();
@@ -345,12 +345,22 @@ class ClickGuiInputTest {
         overlay.pollCbInput();
     }
 
-    private void key(int code, char ch) {
+    void key(int code, char ch) {
         input.keyboard.add(new int[]{code, ch, 1});
         input.keyboard.add(new int[]{code, 0, 0});
     }
 
-    private void select() throws Exception {
+    void pollKeys(int... modifiers) {
+        for (int code : modifiers) input.heldKeys.add(code);
+        try {
+            overlay.pollCbInput();
+            assertTrue(input.keyboard.isEmpty());
+        } finally {
+            for (int code : modifiers) input.heldKeys.remove(code);
+        }
+    }
+
+    void select() throws Exception {
         // Click the module's expand chevron: selects it without toggling.
         click(124, 79, 0);
         assertEquals(module.id(), gui.selectedModuleId());
