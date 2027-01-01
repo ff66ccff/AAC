@@ -36,10 +36,23 @@ public final class Json {
      *         the character position of the problem
      */
     public static Object parse(String text) {
+        return parse(text, false);
+    }
+
+    /**
+     * Parses untrusted JSON, rejecting duplicate names, unpaired surrogates,
+     * non-JSON number syntax, non-finite results and non-ASCII escape digits.
+     * Callers must bound the input size before parsing.
+     */
+    public static Object parseStrict(String text) {
+        return parse(text, true);
+    }
+
+    private static Object parse(String text, boolean strict) {
         if (text == null) {
             throw new IllegalArgumentException("JSON input is null at position 0");
         }
-        Parser p = new Parser(text);
+        Parser p = new Parser(text, strict);
         p.skipWs();
         Object value = p.value(0);
         p.skipWs();
@@ -226,11 +239,13 @@ public final class Json {
     private static final class Parser {
         private final String text;
         private final int len;
+        private final boolean strict;
         private int pos;
 
-        Parser(String text) {
+        Parser(String text, boolean strict) {
             this.text = text;
             this.len = text.length();
+            this.strict = strict;
         }
 
         IllegalArgumentException error(String msg) {
@@ -264,7 +279,7 @@ public final class Json {
                 case 'f': return literal("false", Boolean.FALSE);
                 case 'n': return literal("null", null);
                 default:
-                    if (c == '-' || c == '+' || (c >= '0' && c <= '9')) {
+                    if (c == '-' || (!strict && c == '+') || isDigit(c)) {
                         return number();
                     }
                     throw error("Unexpected character '" + c + "'");
@@ -293,6 +308,9 @@ public final class Json {
                     throw error("Expected object key");
                 }
                 String key = string();
+                if (strict && map.containsKey(key)) {
+                    throw error("Duplicate object key");
+                }
                 skipWs();
                 if (pos >= len || text.charAt(pos) != ':') {
                     throw error("Expected ':'");
@@ -350,6 +368,9 @@ public final class Json {
                 }
                 char c = text.charAt(pos++);
                 if (c == '"') {
+                    if (strict) {
+                        checkSurrogates(sb);
+                    }
                     return sb.toString();
                 }
                 if (c == '\\') {
@@ -380,14 +401,26 @@ public final class Json {
             }
         }
 
+        private void checkSurrogates(StringBuilder value) {
+            for (int i = 0; i < value.length(); i++) {
+                if (Character.isSurrogate(value.charAt(i))) {
+                    if (!Character.isSupplementaryCodePoint(value.codePointAt(i))) {
+                        throw error("Unpaired surrogate");
+                    }
+                    i++;
+                }
+            }
+        }
+
         private char unicodeEscape() {
             if (pos + 4 > len) {
                 throw error("Incomplete unicode escape");
             }
             int v = 0;
             for (int i = 0; i < 4; i++) {
-                int d = Character.digit(text.charAt(pos + i), 16);
-                if (d < 0) {
+                char digit = text.charAt(pos + i);
+                int d = Character.digit(digit, 16);
+                if (d < 0 || (strict && digit > 127)) {
                     pos += i;
                     throw error("Invalid hex digit in unicode escape");
                 }
@@ -407,7 +440,7 @@ public final class Json {
                 pos++;
                 digits++;
             }
-            if (digits == 0) {
+            if (digits == 0 || (strict && digits > 1 && text.charAt(pos - digits) == '0')) {
                 throw error("Invalid number");
             }
             boolean floating = false;
@@ -447,7 +480,11 @@ public final class Json {
                 }
             }
             try {
-                return Double.valueOf(Double.parseDouble(raw));
+                double value = Double.parseDouble(raw);
+                if (strict && !Double.isFinite(value)) {
+                    throw error("Non-finite number");
+                }
+                return Double.valueOf(value);
             } catch (NumberFormatException e) {
                 pos = start;
                 throw error("Invalid number '" + raw + "'");
