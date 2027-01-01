@@ -15,6 +15,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class JsonTest {
 
     @Test
+    void strictParsingRejectsAmbiguousInputWithoutChangingLegacyParsing() {
+        String duplicate = "{\"k\":null,\"\\u006b\":1}";
+        String unicodeDigit = "\"\\u00\uFF141\"";
+        assertEquals(1L, Json.asObject(Json.parse(duplicate)).get("k"));
+        assertEquals(1L, Json.parse("+01"));
+        assertEquals("A", Json.parse(unicodeDigit));
+        for (String text : Arrays.asList(duplicate, unicodeDigit, "+1", "01", "-01", "00.1")) {
+            assertThrows(IllegalArgumentException.class, () -> Json.parseStrict(text));
+        }
+        assertEquals(Json.parse("[0,-0,0.1,1e+2]"), Json.parseStrict("[0,-0,0.1,1e+2]"));
+    }
+
+    @Test
     void parsesObjectsArraysAndPrimitives() {
         Object v = Json.parse(" { \"a\" : 1 , \"b\" : [ true , false , null , 2.5 , -3e2 , \"x\" ] } ");
         Map<String, Object> obj = Json.asObject(v);
