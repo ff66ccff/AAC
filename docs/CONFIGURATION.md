@@ -1,87 +1,83 @@
 # 配置与档案
 
-AAC 的运行 home 默认是 `~/.aac`；在 Windows 上通常对应 `%USERPROFILE%\.aac`。可以用 JVM 系统属性 `-Daac.home=<目录>` 覆盖整个 home，档案、HUD 布局和两类日志都会写入该目录。
+[AacPaths.home()](../modules/aac-core/src/main/java/dev/aac/core/AacPaths.java) 默认使用 `<user.home>/.aac`（通常为 `~/.aac`），Windows 上一般为 `%USERPROFILE%\.aac`。非空 JVM 系统属性 `aac.home` 覆盖整个目录。例如，`-Daac.home=E:\AAC-data` 会把下面的相对路径都放到 `E:\AAC-data` 下。
 
 ## Home 目录与文件
 
-| 路径 | 用途 |
-| --- | --- |
-| `~/.aac/profiles/<name>.json` | 名为 `<name>` 的档案。文件名去掉 `.json` 后就是档案名。 |
-| `~/.aac/hud.json` | HUD 编辑器保存的控件位置。 |
-| `~/.aac/config.json` | 客户端配置；`menuKey` 为 ClickGUI 菜单键码（默认 `41`，即 `~`）。 |
-| `~/.aac/logs/aac.log` | AAC 核心运行日志；启动核心时设置，父目录会自动创建。 |
-| `~/.aac/logs/agent.log` | agent 启动与注入阶段的日志；agent 启动时设置，父目录会自动创建。 |
+| 相对路径 | 保存内容 | 写入或查看时机 |
+| --- | --- | --- |
+| `config.json` | 菜单键 `menuKey`、工具栏和分类浮窗位置 `clickGuiLayout` | 更改菜单键、移动或复位浮窗 |
+| `hud.json` | HUD 控件的自定义位置 | 拖动结束或在 HUD 编辑器中右键重置 |
+| `profiles/<name>.json` | 单个档案的模块开关、模块按键绑定和设置 | 在 ClickGUI 中切换或新建档案、关闭菜单 |
+| `logs/aac.log` | 核心运行日志 | 排查菜单打开、绘制和档案保存问题时查看 |
 
-例如，下面的启动参数会把这些内容放到 `D:\AAC-data`：
+这三类 JSON 文件都使用 UTF-8。手动编辑前先退出客户端并备份原文件。切换档案会沿用同一目录下的菜单键和两套布局。语言由运行中的 [I18n](LOCALIZATION.md) 管理。
 
-```text
--Daac.home=D:\AAC-data
-```
+## 菜单键和浮窗布局
 
-ClickGUI 菜单键保存在 `~/.aac/config.json`（或 `-Daac.home` 指定目录下的 `config.json`）：
+下面的 `config.json` 示例保留默认菜单键，将工具栏和 HUD 分类面板移到指定位置。这里的 `hud` 指 ClickGUI 的分类面板。时钟等控件的位置保存在 [HUD 布局](#hud-布局)文件中。
 
 ```json
 {
-  "menuKey": 41
-}
-```
-
-`41` 是 LWJGL `Keyboard.KEY_GRAVE`（`~` / 反引号键）。合法范围为键盘键码 `2`–`255`；缺失、越界或无法解析的值会回退到默认 `41`。可在 ClickGUI 底部点击 `MENU: ~` 按钮后按新键直接修改（按 `Delete` 或右键按钮恢复默认）。
-
-## 档案 JSON 格式
-
-档案是 UTF-8 JSON 对象，顶层格式如下：
-
-```json
-{
-  "name": "balanced",
-  "description": "档案说明",
-  "version": 1,
-  "moduleState": {
-    "enabled": {"aim_assist": true},
-    "keybinds": {"aim_assist": 33},
-    "settings": {
-      "aim_assist": {
-        "range": 20,
-        "humanize": "HUMAN",
-        "smooth_speed": 0.5,
-        "max_step": 10,
-        "switch_margin": 1.5,
-        "sticky_ticks": 8
-      },
-      "auto_clicker": {
-        "cps": 12,
-        "jitter": 10,
-        "jitter_mode": "UNIFORM"
-      }
-    }
+  "menuKey": 41,
+  "clickGuiLayout": {
+    "toolbar": [20, 8],
+    "hud": [640, 72]
   }
 }
 ```
 
-- `name` 是档案名。读取时使用它；缺失时回退到文件名传入的名称。
-- `description` 是给人和预设工具看的说明，运行时加载模块状态时不读取它。
-- `version` 是预设格式版本号，运行时加载模块状态时不读取它。
-- `moduleState.enabled` 是模块 ID 到布尔值的映射。`ModuleManager.saveState()` 只写入值为 `true` 的模块；加载时没有该项的已注册模块按 `false` 处理。
-- `moduleState.keybinds` 是模块 ID 到整数按键码的映射。保存时只写入不是 `-1` 的绑定；缺失或不是数字时按 `-1`（无绑定）处理。
-- `moduleState.settings` 是模块 ID 到设置对象的映射，设置对象再以设置 ID 为键。保存时设置对象只包含非默认设置；模块已启用时，即使没有非默认设置，也会写入该模块的空对象。加载存在的设置对象前会先重置该模块设置，再应用其中的有效值。
+### 菜单键
 
-只加载当前已注册的模块和设置，未知 ID 会被忽略。NUMBER 会按设置定义的最小值、最大值和步长钳制并对齐；缺失值或类型不符的值不会覆盖默认值。
+[MenuKeyConfig](../modules/aac-core/src/main/java/dev/aac/core/state/MenuKeyConfig.java) 接受 `2` 到 `255` 的 LWJGL 键码。请用 JSON 数字。文件缺失、解析失败、值不是数字或转为整数后越界时，使用 `41`（`KEY_GRAVE`，反引号键，界面显示 `~`）。例如，`37` 对应 `K`，`"37"` 会回退到 `41`。
+
+点击[工具栏](GUI.md)上 `HUD` 右侧的当前菜单键，或点击档案下拉底部的 `MENU` 行，然后按新键。`Esc` 取消监听，`Delete` 恢复默认。下拉关闭时也可以右键点击工具栏菜单键恢复默认。修改后立即尝试保存，保留可解析的其他顶层字段。
+
+### 浮窗布局
+
+- `clickGuiLayout` 使用 `820 × 470` 画布上的左上角坐标。可用键为 `toolbar`、`combat`、`movement`、`render`、`world`、`inventory`、`hud`。每项为 `[x, y]`，可使用小数。
+- 首次打开菜单时读取布局。缺项沿用初始位置，未知键、坐标不足两项或前两项不是有限数值的条目会跳过。工具栏的 `x`、`y` 分别限制在 `0–476`、`0–444`，分类面板分别限制在 `0–696`、`0–400`。
+- 拖动结束约 600 ms 后写入，提前关闭菜单时也会保存待写入的位置。点击 `R` 恢复初始位置和面板顺序。`clickGuiLayout` 只记录坐标，搜索、层级、折叠和滚动状态都不写入。
+
+## 档案 JSON 格式
+
+把下例保存为 `profiles/desk.json`，再从档案下拉选择 `desk`。这个示例只启用时钟，将模块按键设为 `K`，时钟设置使用默认值。使用示例时请为菜单键和模块绑定选择不同的键。
+
+```json
+{
+  "name": "desk",
+  "moduleState": {
+    "enabled": {"clock": true},
+    "keybinds": {"clock": 37},
+    "settings": {"clock": {}}
+  }
+}
+```
+
+[ProfileStore](../modules/aac-core/src/main/java/dev/aac/core/state/ProfileStore.java) 从文件名生成档案列表。读取时 `name` 缺失会回退到请求的名称。建议保持 `name` 与文件名去掉 `.json` 后一致。运行时保存只写 `name` 和 `moduleState`，预设附带的 `description`、`version` 等字段不会随之写回。
+
+[ModuleManager](../modules/aac-core/src/main/java/dev/aac/core/state/ModuleManager.java) 加载档案时遍历所有已注册模块，忽略未知的模块和设置 ID。切换到上例后，其他模块也会按缺省规则更新。
+
+| `moduleState` 字段 | 保存规则 | 加载时缺项或类型错误 |
+| --- | --- | --- |
+| `enabled` | 只写已启用模块，值为 `true` | 关闭模块 |
+| `keybinds` | 只写键码不等于 `-1` 的绑定 | 设为 `-1`，即无绑定 |
+| `settings` | 只写偏离默认值的设置，已启用模块可有空对象 | 每个模块先恢复默认，再应用有效值。未列出的模块也会重置设置。 |
 
 ### `Setting.Kind` 的 JSON 形式
 
-`Setting.writeTo()` 按设置类型写入以下 JSON 值：
+下表列出 `Setting.writeTo()` 写入的 JSON 类型，以及读取时兼容的表示方式。
 
 | `Setting.Kind` | JSON 形式 | 示例 |
 | --- | --- | --- |
 | `BOOL` | JSON 布尔值 | `true` |
-| `NUMBER` | JSON 数字；Java 端保存为 `Double` | `12`、`0.65` |
-| `MODE` | 当前模式名称字符串；读取时也兼容数字索引 | `"HUMAN"` |
+| `NUMBER` | JSON 数字，Java 端保存为 `Double` | `12`、`0.65` |
+| `MODE` | 当前模式名，区分大小写。也接受从 0 开始的数字索引并限制在有效范围内。 | `0` 表示第一项 |
 | `KEY` | 整数按键码，`-1` 表示无绑定 | `33`、`-1` |
 | `COLOR` | 有符号 32 位整数 ARGB 颜色值 | `-16711936` |
 | `TEXT` | JSON 字符串 | `"AAC"` |
 
-模块按键绑定位于 `moduleState.keybinds`；`KEY` 是模块内部定义的设置类型，两者是不同的字段。手写档案中的整数 JSON 数字也能读取为 NUMBER，因为读取端接受所有 `Number`。
+`moduleState.keybinds` 控制模块绑定，`KEY` 则属于 `settings` 中的独立设置。前者右键清除，后者右键恢复默认值。[Setting](../modules/aac-core/src/main/java/dev/aac/core/state/Setting.java) 的 `NUMBER` 接受整数或小数，按最小值、最大值和步长调整。模式名拼写不匹配时保留默认值。
 
 ### AimAssist 设置
 
@@ -157,51 +153,61 @@ AutoClicker 的相关设置如下。`jitter` 按设置的 JSON 原值保存，�
 
 ## HUD 布局
 
-`~/.aac/hud.json` 是一个扁平 JSON 对象，键是控件 ID，值是带整数坐标的对象：
+首次绘制 HUD 或打开编辑器时，渲染器读取一次 `hud.json`。键是控件 ID，值为带 `x`、`y` 的对象，单位为逻辑屏幕像素。下例将时钟和模块列表的基准位置分别设为 `(140, 32)` 和 `(240, 8)`。
 
 ```json
 {
-  "watermark": {"x": 4, "y": 4},
-  "keystrokes": {"x": 4, "y": 300}
+  "clock": {"x": 140, "y": 32},
+  "arraylist": {"x": 240, "y": 8}
 }
 ```
 
-当前 HUD 注册表支持 13 个可拖动控件 ID：
+13 个控件的 ID 和模块对应关系见 [HUD 控件表](GUI.md#9-hud-控件与默认位置)。例如，布局中使用 `arraylist`，控制显示的模块 ID 是 `text_gui`。保存坐标优先于锚点，绘制时还会加上控件偏移。
 
-```text
-watermark, coords, potions, armor, arraylist, target_info, radar,
-keystrokes, clock, compass, reach_display, duel_info, friends
-```
-
-每个条目的格式是 `{"id":{"x":int,"y":int}}`。加载时，缺少 `x` 或 `y`、或坐标不是数字的条目会跳过；没有保存位置的控件使用渲染器默认位置。HUD 编辑器拖动结束时保存布局，右键重置全部控件后也会立即保存；布局文件不存在或解析失败时继续使用默认位置。
+缺少数值型 `x` 或 `y` 的条目会跳过，坐标转为整数后不会随屏幕尺寸自动调整。没有自定义坐标时使用模块锚点或绘制方法的默认位置。右键点击 HUD 编辑器任意位置会保存空对象 `{}`。若只想重置时钟，退出客户端后备份文件，只删除 `clock` 条目并保持 JSON 有效。
 
 ## 安装与切换档案
 
-将仓库中的预设复制到 AAC home 的 `profiles` 目录即可使用：
+首次启动使用 `default`，缺少该档案时会尝试创建。安装现有预设时，将文件复制到当前主目录下的 `profiles`，保留仓库原件。下面的 PowerShell 示例适用于默认主目录，在仓库根目录执行，目标已存在时跳过复制。
 
 ```powershell
-New-Item -ItemType Directory -Force "$HOME\.aac\profiles" | Out-Null
-Copy-Item .\config\profiles\balanced.json "$HOME\.aac\profiles\balanced.json"
+$profiles = Join-Path $HOME '.aac\profiles'
+New-Item -ItemType Directory -Force -Path $profiles | Out-Null
+$destination = Join-Path $profiles 'balanced.json'
+if (-not (Test-Path -LiteralPath $destination)) {
+    Copy-Item -LiteralPath '.\config\profiles\balanced.json' -Destination $destination
+}
 ```
 
-把 `balanced.json` 换成 `legit.json`、`rage.json`、`skywars.json` 或 `bedwars.json` 即可安装其它预设。启动后在 ClickGUI 的档案按钮中循环切换；切换前会保存当前活动档案，关闭 ClickGUI 时也会保存当前活动档案。
+- 文件名使用小写扩展名 `.json`。读写时档案名最多保留 32 个英文字母、数字、下划线、连字符或空格，去掉首尾空白，清理后为空则使用 `default`。命名时避免多个文件归到同一个名称。
+- 点击工具栏的当前档案名，滚动下拉列表并选择目标。列表按名称排序，一次最多显示 8 个。选中其他档案前会保存当前档案。再次点击当前档案只保存，不从磁盘重载。
+- 点击“新建档案”会保存当前状态，复制一份并切到新档案。名称从 `profile-2` 开始，跳过已占用的编号。关闭 ClickGUI 时保存当前档案。下次启动仍从 `default` 开始。
+
+## 排障
+
+| 现象 | 检查与恢复 |
+| --- | --- |
+| 改键后无法打开菜单 | 退出客户端，备份 `config.json`，仅将 `menuKey` 改为数字 `41`，保留 `clickGuiLayout`。重启后按反引号键。 |
+| 手改布局没有生效 | 核对实际 `aac.home`，区分浮窗的 `[x, y]` 和 HUD 的 `{"x": 0, "y": 0}`。两套布局各自在首次使用时读取，改完文件需重启。 |
+| 档案出现在列表中，载入后设置却恢复默认 | 检查文件名清理后的结果及 JSON 语法。读取失败时 `loadOrDefault` 会返回空状态。先备份原档案，避免后续保存覆盖它。 |
+| 当次改键有效，重启后恢复原值 | 确认主目录可写，检查 `config.json` 中实际保存的值。菜单键在内存中生效后才尝试写盘。 |
 
 ## 校验配置与本地化
 
-当前 `Modules.ids()` 有 **99 个模块 ID**，`en_us.json` 有 **740 个顶层本地化键**；文档校验会将这两个数字与仓库实际内容比较。
+`Modules.ids()` 列出 **99 个模块**，`en_us.json` 有 **740 个顶层本地化键**。
 
-在仓库根目录运行以下工具：
+在仓库根目录运行以下命令即可核对预设、翻译键、文档计数和链接。
 
 ```powershell
 python tools/verify_profiles.py
 python tools/check_i18n.py
 python tools/check_docs.py
+python tools/check_links.py
 python tools/check_all.py
 ```
 
 - `verify_profiles.py` 读取 `config/profiles/*.json`，检查模块 ID 和设置 ID 是否存在于 Java 模块注册表与源码中，并逐个输出档案结果。所有档案通过时返回退出码 `0`。
 - `check_i18n.py` 检查 `en_us.json` 与 `zh_cn.json` 的键集合、模块名称和说明键，以及 Java 源码中定义的设置所需本地化键。
 - `check_docs.py` 将文档中声明的模块总数和本地化键数与 `Modules.ids()`、`en_us.json` 的实际数量核对。
-- `check_all.py` 汇总运行预设、本地化、文档校验和 Java 源码静态检查。它默认跳过 Gradle 测试；需要同时运行 `:aac-core:test` 时使用 `python tools/check_all.py --run-gradle`。
-
-报告行数：196
+- `check_links.py` 检查 Markdown 相对链接的目标路径。章节锚点需另外核对。
+- `check_all.py` 汇总上述检查、工具测试和 Java 源码静态检查等结果。默认跳过 Gradle 测试，可用 `python tools/check_all.py --run-gradle` 加跑 `:aac-core:test`。
