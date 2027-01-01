@@ -1,6 +1,7 @@
 package dev.aac.core.state;
 
 import dev.aac.core.game.GameApi;
+import dev.aac.core.state.ModuleHealth.Phase;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -14,7 +15,6 @@ import java.util.Set;
 public final class ModuleManager {
     private final List<AacModule> modules = new ArrayList<AacModule>();
     private final Map<String, AacModule> byId = new LinkedHashMap<String, AacModule>();
-    private final Map<String, Integer> errors = new LinkedHashMap<String, Integer>();
     private long lastTickNanos = -1L;
 
     /** Registers a module; throws IllegalArgumentException when its id is already taken. */
@@ -76,7 +76,11 @@ public final class ModuleManager {
 
     /** Returns the number of caught runtime exceptions per module id. */
     public Map<String, Integer> errors() {
-        return Collections.unmodifiableMap(new LinkedHashMap<String, Integer>(errors));
+        Map<String, Integer> errors = new LinkedHashMap<>();
+        for (AacModule module : modules) {
+            if (module.health.failures() > 0) errors.put(module.id(), module.health.failures());
+        }
+        return Collections.unmodifiableMap(errors);
     }
 
     /** Returns the System.nanoTime() of the last accepted tick, or -1 before the first tick. */
@@ -93,74 +97,96 @@ public final class ModuleManager {
         boolean active;
         try {
             active = game.inGame() && game.inWorld();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError | AssertionError e) {
             return;
         }
         if (!active) {
             return;
         }
-        for (AacModule m : snapshot()) {
-            if (!m.isEnabled()) {
-                continue;
-            }
-            try {
-                m.onTick(game);
-            } catch (RuntimeException e) {
-                recordError(m);
-            }
-        }
+        dispatch(game, Phase.TICK);
     }
 
     /** Dispatches an attack event to enabled modules. */
     public void dispatchAttack(GameApi game) {
-        dispatch(game, Event.ATTACK);
+        dispatch(game, Phase.ATTACK);
     }
 
     /** Dispatches a damage event to enabled modules. */
     public void dispatchDamage(GameApi game) {
-        dispatch(game, Event.DAMAGE);
+        dispatch(game, Phase.DAMAGE);
     }
 
     /** Dispatches a world-join event to enabled modules. */
     public void dispatchWorldJoin(GameApi game) {
-        dispatch(game, Event.WORLD_JOIN);
+        dispatch(game, Phase.WORLD_JOIN);
     }
 
     /** Dispatches a world-leave event to enabled modules. */
     public void dispatchWorldLeave(GameApi game) {
-        dispatch(game, Event.WORLD_LEAVE);
+        dispatch(game, Phase.WORLD_LEAVE);
     }
 
-    private enum Event { ATTACK, DAMAGE, WORLD_JOIN, WORLD_LEAVE }
-
-    private void dispatch(GameApi game, Event event) {
-        if (game == null) {
-            return;
-        }
+    private void dispatch(GameApi game, Phase phase) {
+        if (game == null) return;
         for (AacModule m : snapshot()) {
-            if (!m.isEnabled()) {
-                continue;
-            }
+            if (!m.isEnabled()) continue;
             try {
-                switch (event) {
+                switch (phase) {
+                    case TICK: m.onTick(game); break;
                     case ATTACK: m.onAttack(game); break;
                     case DAMAGE: m.onDamage(game); break;
                     case WORLD_JOIN: m.onWorldJoin(game); break;
-                    default: m.onWorldLeave(game); break;
+                    case WORLD_LEAVE: m.onWorldLeave(game); break;
+                    default: throw new IllegalArgumentException("Unexpected event");
                 }
-            } catch (RuntimeException e) {
-                recordError(m);
+                m.health.success(phase);
+            } catch (RuntimeException | LinkageError | AssertionError failure) {
+                m.health.failure(m, game, phase);
             }
+        }
+    }
+
+    public boolean updateHud(String id, GameApi game, Runnable update) {
+        return guard(id, game, Phase.HUD_MODEL, update);
+    }
+
+    public boolean drawHud(String id, GameApi game, Runnable draw) {
+        return guard(id, game, Phase.HUD_DRAW, draw);
+    }
+
+    /** Isolate bad module metadata from the enabled-module list without allocating a callback per row. */
+    public Category hudCategory(AacModule module, GameApi game) {
+        try {
+            Category category = module.category();
+            if (category == null) throw new IllegalStateException("Missing category");
+            module.health.success(Phase.HUD_ENTRY);
+            return category;
+        } catch (RuntimeException | LinkageError | AssertionError failure) {
+            module.health.failure(module, game, Phase.HUD_ENTRY);
+            return null;
+        }
+    }
+
+    public boolean bridgeTick(String id, GameApi game, Runnable action) {
+        return guard(id, game, Phase.BRIDGE, action);
+    }
+
+    // Previews and cleanup may run for disabled modules. Shared passes have no single owner.
+    private boolean guard(String id, GameApi game, Phase phase, Runnable callback) {
+        AacModule module = get(id);
+        if (module != null && module.health.tripped() && phase != Phase.BRIDGE) return false;
+        try {
+            callback.run();
+            if (module != null) module.health.success(phase);
+            return true;
+        } catch (RuntimeException | LinkageError | AssertionError failure) {
+            if (module != null) module.health.failure(module, game, phase);
+            return false;
         }
     }
 
     private List<AacModule> snapshot() {
         return new ArrayList<AacModule>(modules);
-    }
-
-    private void recordError(AacModule m) {
-        Integer n = errors.get(m.id());
-        errors.put(m.id(), Integer.valueOf(n == null ? 1 : n.intValue() + 1));
     }
 
     /** Builds a compact state map containing only non-default values. */

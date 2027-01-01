@@ -10,6 +10,8 @@ class EventDetectorTest {
     private static final class Fake implements GameApi {
         boolean inGame = true;
         boolean inWorld = true;
+        Object world = new Object();
+        @Override public Object worldIdentity() { return world; }
         int hurtTime;
         boolean attackKey;
         boolean boom;
@@ -122,6 +124,21 @@ class EventDetectorTest {
         // Subsequent good poll re-joins.
         g.boom = false;
         assertTrue(d.poll(g).worldJoin);
+    }
+
+    @Test
+    void seamlessWorldSwapResetsEdgesAndReportsLeaveBeforeJoin() {
+        EventDetector detector = new EventDetector();
+        Fake game = new Fake();
+        game.attackKey = true;
+        game.hurtTime = 4;
+        assertTrue(detector.poll(game).worldJoin);
+        assertFalse(detector.poll(game).any());
+        game.world = new Object();
+        EventDetector.Events swap = detector.poll(game);
+        assertTrue(swap.worldLeave && swap.worldJoin);
+        assertTrue(swap.attacked && swap.damaged);
+        assertFalse(detector.poll(game).any());
     }
 
     @Test

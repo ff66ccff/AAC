@@ -23,6 +23,9 @@ class ModuleManagerTest {
         boolean inGame = true;
         boolean inWorld = true;
         int chatCount;
+        String notice;
+        int notifications;
+        boolean failNotification;
 
         public boolean inGame() { return inGame; }
         public boolean inWorld() { return inWorld; }
@@ -46,7 +49,11 @@ class ModuleManagerTest {
         public int fps() { return 60; }
         public long tickCount() { return 0; }
         public void chat(String text) { chatCount++; }
-        public void notify(String text) { }
+        public void notify(String text) {
+            notice = text;
+            notifications++;
+            if (failNotification) throw new IllegalStateException();
+        }
     }
 
     static class FakeModule extends AacModule {
@@ -183,6 +190,113 @@ class ModuleManagerTest {
         mgr.dispatchWorldLeave(game);
         assertEquals(Arrays.asList("tick", "tick", "attack", "damage", "join", "leave"), good.calls);
         assertEquals(1, Collections.frequency(bad.calls, "damage"));
+    }
+
+    @Test
+    void consecutiveFailuresTripOnceSuccessAndReenableResetTheStreak() {
+        ModuleManager mgr = new ModuleManager();
+        FakeGame game = new FakeGame();
+        FakeModule bad = new FakeModule("bad", Category.HUD);
+        FakeModule good = new FakeModule("good", Category.HUD);
+        mgr.register(bad);
+        mgr.register(good);
+        bad.setEnabled(true);
+        good.setEnabled(true);
+        bad.explodeOnTick = true;
+        mgr.tick(game);
+        mgr.tick(game);
+        bad.explodeOnTick = false;
+        mgr.tick(game);
+        bad.explodeOnTick = true;
+        mgr.tick(game);
+        mgr.tick(game);
+        assertTrue(bad.isEnabled());
+        mgr.dispatchAttack(game);
+        mgr.tick(game);
+        mgr.tick(game);
+        assertFalse(bad.isEnabled());
+        assertEquals(7, Collections.frequency(good.calls, "tick"));
+        assertEquals(5, mgr.errors().get("bad").intValue());
+        assertEquals(1, game.notifications);
+        assertTrue(game.notice.contains("bad") && game.notice.contains("TICK"));
+        bad.setEnabled(true);
+        mgr.tick(game);
+        assertTrue(bad.isEnabled());
+    }
+
+    @Test
+    void eventAndHudStreaksSurviveHealthyTicksAndFaultyCleanup() {
+        ModuleManager mgr = new ModuleManager();
+        FakeGame game = new FakeGame();
+        game.failNotification = true;
+        FakeModule event = new FakeModule("broken", Category.HUD) {
+            @Override protected void onDisable() { throw new IllegalStateException(); }
+        };
+        FakeModule hud = new FakeModule("widget", Category.HUD);
+        FakeModule good = new FakeModule("next", Category.HUD);
+        for (FakeModule module : Arrays.asList(event, hud, good)) {
+            mgr.register(module);
+            module.setEnabled(true);
+        }
+        event.explodeOnAttack = true;
+        for (int i = 0; i < 4; i++) {
+            mgr.dispatchAttack(game);
+            mgr.tick(game);
+            mgr.updateHud("widget", game, () -> { });
+            assertFalse(mgr.drawHud("widget", game, () -> { throw new NoSuchMethodError(); }));
+            assertTrue(mgr.drawHud("next", game, () -> good.calls.add("draw")));
+        }
+        assertFalse(event.isEnabled());
+        assertFalse(hud.isEnabled());
+        assertEquals(3, mgr.errors().get("widget").intValue());
+        assertEquals(2, game.notifications);
+        assertEquals(4, Collections.frequency(good.calls, "attack"));
+        assertEquals(4, Collections.frequency(good.calls, "draw"));
+        hud.setEnabled(true);
+        assertTrue(mgr.drawHud("widget", game, () -> { }));
+    }
+
+    @Test
+    void bridgeAndModuleListFaultsDisableOnlyTheirOwner() {
+        ModuleManager mgr = new ModuleManager();
+        FakeGame game = new FakeGame();
+        FakeModule broken = new FakeModule("broken", Category.HUD);
+        FakeModule invalid = new FakeModule("invalid", null);
+        FakeModule good = new FakeModule("working", Category.HUD);
+        for (FakeModule module : Arrays.asList(broken, invalid, good)) {
+            mgr.register(module);
+            module.setEnabled(true);
+        }
+        for (int i = 0; i < 3; i++) {
+            assertFalse(mgr.bridgeTick("broken", game, () -> { throw new IllegalStateException(); }));
+            assertNull(mgr.hudCategory(invalid, game));
+            assertTrue(mgr.bridgeTick("working", game, () -> good.calls.add("bridge")));
+            mgr.tick(game);
+        }
+        assertEquals(Collections.singletonList(good), mgr.enabled());
+        assertEquals(3, Collections.frequency(good.calls, "bridge"));
+        assertEquals(2, game.notifications);
+    }
+
+    @Test
+    void lifecycleFailuresLeaveModulesOffAndPanicStillReachesTheLastModule() {
+        ModuleManager mgr = new ModuleManager();
+        FakeModule first = new FakeModule("first", Category.HUD) {
+            @Override protected void onEnable() { throw new IllegalStateException(); }
+        };
+        FakeModule second = new FakeModule("second", Category.HUD) {
+            @Override protected void onDisable() { throw new AssertionError(); }
+        };
+        FakeModule third = new FakeModule("third", Category.HUD);
+        for (FakeModule module : Arrays.asList(first, second, third)) {
+            mgr.register(module);
+            module.setEnabled(true);
+        }
+        assertFalse(first.isEnabled());
+        assertEquals(1, first.disables);
+        assertEquals(Arrays.asList("second", "third"), mgr.panic());
+        assertTrue(mgr.enabled().isEmpty());
+        assertEquals(1, mgr.errors().get("second").intValue());
     }
 
     @Test

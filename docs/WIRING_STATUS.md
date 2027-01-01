@@ -21,6 +21,10 @@
 - **世界和网络回调**　GameRuntime 将 `renderBlock`、`renderBlockPos`、实体进入/返回和包通知转给 CoreBridge；CoreBridge 再调用 Adapter。方块记录由 VanillaBridge 的成对状态/位置回调采集，每 tick 清理并保留当前与上一 tick 的快照，容量上限 4096；实体对象按身份去重，每 tick 最多 128 个。CB 不实现世界方块、实体或网络 Adapter 回调。
 - **HUD 转发**　VanillaBridge 与 CbBridge 都把覆盖层转给 OverlayRenderer。VanillaBridge 拒绝 null 和 Minecraft 主对象接收方，避免把 CB 每帧入口误当 HUD 或重复绘制；CB 的 `clientRender` 每帧直接绘制 Overlay。
 
+### 模块故障隔离
+
+`ModuleManager` 按模块和回调分别统计失败。tick、攻击、受伤、世界事件、HUD 数据更新和绘制互不重置。一次成功清零该回调的连续失败次数，连续三次失败则停用模块，写警告并尝试通过 `GameApi.notify` 提示。手动重新启用会清空连续计数。启停回调失败时模块保持关闭。没有单一归属的共享绘制或桥接步骤出错时只跳过当前步骤。JVM 致命错误、原生崩溃、真实 GL 状态及客户端提示显示不在单测验收范围内。
+
 ## Agent Hook 清单（按 Hook 名去重，15 个）
 
 HookPlan 与 Hooks 共定义并装配 15 个不同名称；此数不按 OBF、SRG、NAMED 或客户端拆分。入站聊天包同时触发 `packetReceive` 通知和 `chatReceive` 取消判定。
@@ -131,7 +135,7 @@ Vanilla、Forge 和 Lunar 的 `renderWorldPass` 入口通过 `worldRender` 回�
 
 | 通路 | 当前实现与范围 |
 | --- | --- |
-| `packetCancel` | HookPlan 在 NetworkManager 单参数 `sendPacket(Packet)` 入口先通知 `packetSend`，再同步调用 `aac.packetCancel`。CoreBridge 安装函数并委托 Adapter；VanillaBridge 客户端线程上按连接和队列状态判定，入队成功才取消原方法。CB 的网络 Hook 计划为空。 |
+| `packetCancel` | HookPlan 在 NetworkManager 单参数 `sendPacket(Packet)` 入口先通知 `packetSend`，再同步调用 `aac.packetCancel`。CoreBridge 安装函数并委托 Adapter；VanillaBridge 客户端线程上按连接和队列状态判定，入队成功才取消原方法。CB 通过专用映射和 CbBridge 安装回调。 |
 | `blink` | VanillaBridge 暂存真实包引用并在客户端 tick FIFO 重发；模型到期/最大包数释放前缀。关闭、换世界或连接失效时清队列。 |
 | `fake_lag` | 以受伤或准星目标且攻击键/本 tick 攻击判定 combat，再按 FakeLag 设置采样延迟；与 Blink 同时启用时一包只入队一次，必须同时解除等待才重发。队列容量 512，满时新包放行；仅静态源码确认，实机线程和联机时序未验证。 |
 | `chams` | VanillaBridge 在实体渲染进入时收集实体并保存颜色、纹理开关和 polygon mode，按模块可见颜色/样式应用单次 pass；实体正常返回时恢复，异常退出在后续 tick/HUD 入口兜底。CB 没有世界实体 Hook。 |

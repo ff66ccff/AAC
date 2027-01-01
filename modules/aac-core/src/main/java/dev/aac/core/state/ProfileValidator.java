@@ -44,6 +44,28 @@ public final class ProfileValidator {
         }
     }
 
+    /** File-level checks are independent of which modules the current client has registered. */
+    static void checkStructure(Map<String, Object> state) {
+        for (String section : new String[] {"enabled", "keybinds", "settings"}) {
+            if (!state.containsKey(section)) continue;
+            Object entries = state.get(section);
+            if (!(entries instanceof Map)) throw new IllegalArgumentException("Invalid " + section);
+            for (Object value : ((Map<?, ?>) entries).values()) {
+                if ("enabled".equals(section) && value instanceof Boolean) continue;
+                if ("keybinds".equals(section) && isInteger(value) && ((Number) value).intValue() >= -1) continue;
+                if ("settings".equals(section) && value instanceof Map) {
+                    for (Object setting : ((Map<?, ?>) value).values()) {
+                        if (setting instanceof String || setting instanceof Boolean) continue;
+                        if (setting instanceof Number && Double.isFinite(((Number) setting).doubleValue())) continue;
+                        throw new IllegalArgumentException("Invalid setting value");
+                    }
+                    continue;
+                }
+                throw new IllegalArgumentException("Invalid entry in " + section);
+            }
+        }
+    }
+
     /** Returns every structural and value problem without throwing for invalid state data. */
     public static List<Issue> validate(Map<String, Object> state, ModuleManager modules) {
         List<Issue> issues = new ArrayList<Issue>();
@@ -202,7 +224,7 @@ public final class ProfileValidator {
         }
     }
 
-    private static boolean isInteger(Object value) {
+    static boolean isInteger(Object value) {
         if (!(value instanceof Number)) {
             return false;
         }

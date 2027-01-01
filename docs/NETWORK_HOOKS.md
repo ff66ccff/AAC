@@ -66,9 +66,9 @@ properties.remove("aac.packetSend", onSend);
 properties.remove("aac.packetReceive", onReceive);
 ```
 
-## VanillaBridge 延迟与重发
+## VanillaBridge 与 CbBridge 延迟及重发
 
-只有 [VanillaBridge][bridge] 为 Blink 和 FakeLag 暂存真实出站包。通知仅统计方法进入次数，包括取消的请求和反射重发。判定只在客户端 tick 所在线程访问游戏对象和模块。其他线程的发送直接放行。
+[VanillaBridge][bridge] 和 [CbBridge](../modules/aac-game/src/main/java/dev/aac/game/CbBridge.java) 都为 Blink 和 FakeLag 暂存真实出站包。通知仅统计方法进入次数，包括取消的请求和反射重发。判定只在客户端 tick 所在线程访问游戏对象和模块。其他线程的发送直接放行。
 
 1. 桥接层按当前命名空间解析 `Minecraft.getNetHandler().getNetworkManager()`、`isChannelOpen()` 和单参数 `sendPacket(Packet)`，用游戏类加载器解析 `Packet`。无玩家或世界、连接关闭、反射绑定不可用或包类型不符时放行。
 2. [Blink][blink] 启用时，每个接管的包调用一次 `onPacket(now)`。每个客户端 tick 调用 `due(now)`，按模型剩余的 `pending()` 数量释放队首对应的 Blink 等待项。模型优先释放超过 `max_packets` 的部分，随后释放等待时间**严格大于**当前窗口的部分。相同时间戳也按入队顺序处理。
@@ -76,11 +76,13 @@ properties.remove("aac.packetReceive", onReceive);
 4. 队列最多保存 **512** 个包引用及各自的入队时间。成功入队后才取消原发送。满时放行新包，已接管的包保留。两模块同时命中时只排队一次，等两项条件都满足后按 FIFO 重发。关闭某模块后，下一次 tick 解除该模块的等待条件。若队首的包迟迟未到期，后面的包也要等待。直接放行的包可能先发出。
 5. 重发前核对世界和连接，反射调用同一 `NetworkManager.sendPacket(packet)`。重发期间 `flushing` 使取消回调放行，`finally` 恢复标志。世界或连接变化、断线、无法确认连接时清空旧队列。重发抛错时移除该包，不重试，以免重复写出。反射或重发故障每个桥接实例只警告一次。
 
+Panic 会直接丢弃待发队列。入队检查抛错时会清空旧队列并放行当前包。Backtrack 独立保存最近 64 个位置样本，满时覆盖最旧样本，没有重发步骤。断线或世界对象直接替换时，核心先派发离开事件清空历史，再按需派发加入事件。
+
 ### 验证范围和限制
 
-运行 `.\gradlew.bat :aac-agent:test :aac-game:test`。测试用字节码 fixture、可控纳秒时钟和模拟连接验证取消、到期、重入、容量与断线处理。仍需实机验证映射、实际线程、联机时序和重连。回调仅携带包对象，无法判别同一客户端线程上其他 `NetworkManager` 发出的请求。队列保留原引用，入队后对象内容仍可能变化。
+运行 `.\gradlew.bat :aac-agent:test :aac-game:test`。`PacketCancelQueueTest`、`PacketRenderHookWiringTest` 和 `CbBridgeHooksTest` 使用可控时钟和模拟连接验证断线、换世界、重连、满队列放行与失败包不重试。`StabilityTest` 检查历史满载、切世界和断线后的样本隔离。仍需实机验证映射、实际线程、联机时序和重连。回调仅携带包对象，无法判别同一客户端线程上其他 `NetworkManager` 发出的请求。队列保留原引用，入队后对象内容仍可能变化。
 
-- **CheatBreaker** 的[聊天调用链](CB_CHAT_HOOK.md)只提供特定构建的线索。通用网络入口仍待单独映射，`network1889(CB)` 返回空计划。
+- **CheatBreaker** 的[聊天调用链](CB_CHAT_HOOK.md)只提供特定构建的线索。通用 `network1889(CB)` 返回空计划，CB 有单独的构建映射和 CbBridge 回调。模拟连接只覆盖桥接行为。
 - **Lunar** 的类加载器、Mixin 和反射可见的成员名可能有差异。需检查实际类名、方法描述符、调用路径和回调次数，并用游戏类加载器解析包类型。当前已核对 Vanilla 字节码及三套映射计划，尚未做客户端联机验证。
 
 [plan]: ../modules/aac-agent/src/main/java/dev/aac/agent/HookPlan.java

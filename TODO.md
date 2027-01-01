@@ -38,9 +38,9 @@
 - [ ] 修复已知数据细节：CB 物品数量标签、实体宽高/血量真实值、陷阱箱分类、死亡实体过滤（deathTime 或等价判断）。
 
 ### P0.3 稳定性与配置持久化
-- [ ] 崩溃/异常后自动降级：单个模块异常不影响整个 overlay/tick；连续异常熔断并给出提示。
-- [ ] 配置与布局写入统一入口：`config.json`（menuKey / clickGuiLayout / 未来其它字段）、profiles、hud.json 的并发/损坏保护、备份与回滚。
-- [ ] Profile 切换/导入导出/损坏文件的端到端回归；跨版本配置字段迁移策略（schema version）。
+- [x] 崩溃/异常后自动降级：单个模块异常不影响整个 overlay/tick；连续异常熔断并给出提示。
+- [x] 配置与布局写入统一入口：`config.json`（menuKey / clickGuiLayout / 未来其它字段）、profiles、hud.json 的并发/损坏保护、备份与回滚。
+- [x] Profile 切换/导入导出/损坏文件的端到端回归；跨版本配置字段迁移策略（schema version）。
 - [ ] Panic 与紧急关闭：真实按键触发、热键冲突、关闭后不残留按键/鼠标抓取/计时器倍率。
 - [ ] 网络队列（Blink/FakeLag/Backtrack）：断线、切世界、重连、满队列、重发失败的真实联机回归。
 - [ ] 注入器：Lunar Home / CB 官方启动器实机验证；失败时的清晰错误提示、退出码与日志落盘。

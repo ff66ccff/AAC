@@ -52,6 +52,7 @@ import dev.aac.core.modules.render.RenderMath;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
 import dev.aac.core.state.KeyNames;
+import dev.aac.core.state.LayoutStore;
 import dev.aac.core.state.ModuleManager;
 import dev.aac.core.state.Setting;
 import dev.aac.core.ui.ClickGuiState;
@@ -285,6 +286,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private String lastTargetName;
     private int lastHurt;
     private long hudTicks;
+    private boolean frameWarning;
 
     OverlayRenderer(Object minecraft, Class<?> mcClass, ClassLoader loader, NameResolver names, HudSource source) {
         this.mc = minecraft;
@@ -310,12 +312,15 @@ final class OverlayRenderer implements ClickGuiView.Host {
             }
             inWorldNow = inWorld;
             if (inWorld) updateHudModels();
-            if (!gui.isOpen() && inWorld) drawInventoryBlurIfNeeded();
+            if (!gui.isOpen() && inWorld) drawModule("inventory_blur", this::drawInventoryBlurIfNeeded);
             if (gui.isOpen() || (inWorld && currentScreen() == null)) drawFrame();
         } catch (Throwable t) {
             if (gui.isOpen()) setOpen(false);
-            failed = true;
-            AacLog.error("overlay renderer disabled after error", t);
+            // Binding failures are permanent. A bad data snapshot must not disable future frames.
+            if (!frameWarning) {
+                frameWarning = true;
+                AacLog.warn("Overlay frame skipped: " + t.getClass().getSimpleName());
+            }
         }
     }
 
@@ -655,6 +660,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
             return;
         }
 
+        if (screen == null && pollPanic(menuKey)) return;
         if (!gui.isOpen()) restoreFocusAfterClose();
         if (!gui.isOpen() && !opening && !focusRestorePending) return;
         try {
@@ -752,6 +758,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
             if (gui.isOpen()) setOpen(false);
             return;
         }
+        if (screen == null && pollPanic(menuKey)) return;
         if (!gui.isOpen() && !opening) return;
         try {
             if (opening) {
@@ -986,13 +993,53 @@ final class OverlayRenderer implements ClickGuiView.Host {
         }
         if (lmb && !prevLmb) {
             keys.click(KeystrokesModel.Key.LMB, now);
-            if (source != null && source.hasTarget()) targetInfo.onHit(now);
+            if (source != null) {
+                try {
+                    if (source.hasTarget()) targetInfo.onHit(now);
+                } catch (RuntimeException | LinkageError | AssertionError ignored) {
+                }
+            }
         } else if (!lmb) keys.release(KeystrokesModel.Key.LMB);
         if (rmb && !prevRmb) keys.click(KeystrokesModel.Key.RMB, now);
         else if (!rmb) keys.release(KeystrokesModel.Key.RMB);
         prevLmb = lmb;
         prevRmb = rmb;
         pollModuleBinds();
+    }
+
+    private boolean pollPanic(int menuKey) {
+        RootState state = RootState.get();
+        AacModule module = state.modules().get("panic");
+        if (!(module instanceof PanicModule) || !module.isEnabled()) return false;
+        if (capturing()) {
+            for (int key = 2; key < 256; key++) {
+                if (keyDown(key)) heldAtClose.set(key);
+            }
+            return false;
+        }
+        PanicModule panic = (PanicModule) module;
+        if (binds == null) binds = new dev.aac.core.state.BindManager(state.modules());
+        clearReleasedAtCloseKeys();
+        if (!binds.panicPressed(panic, menuKey, k -> !heldAtClose.get(k) && keyDown(k), state.game())) {
+            return false;
+        }
+        binds.releaseAll();
+        featureKeyPrev.clear();
+        java.util.Arrays.fill(macroKeyPrev, false);
+        layoutState.endDrag();
+        draggingHit = null;
+        // Suppress all simultaneous presses until release, including keys later in bind order.
+        for (int k = 2; k < 256; k++) heldAtClose.set(k, keyDown(k));
+        state.disableAllModules();
+        if (gui.isOpen()) {
+            try {
+                while (Boolean.TRUE.equals(kNext.invoke(null))) { }
+                while (Boolean.TRUE.equals(mNext.invoke(null))) { }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+            }
+            if (panic.closeScreen()) setOpen(false);
+        }
+        return true;
     }
 
     /** Toggles modules whose keybind is pressed; ignored while the ClickGUI is open. */
@@ -1005,24 +1052,14 @@ final class OverlayRenderer implements ClickGuiView.Host {
             int menuKey = RootState.get().menuKey();
             for (Integer code : map.keySet()) {
                 int k = code.intValue();
-                if (k == menuKey || k == KEY_ESCAPE) continue;
+                if (k == menuKey || !dev.aac.core.state.MenuKeyConfig.isValidMenuKey(k)) continue;
                 boolean consumed = featureKeyConsumes(k);
                 boolean down = !heldAtClose.get(k) && keyDown(k);
-                boolean wasDown = binds.isDown(k);
-                PanicModule panic = null;
-                AacModule registeredPanic = RootState.get().modules().get("panic");
-                if (registeredPanic instanceof PanicModule && registeredPanic.isEnabled()
-                        && registeredPanic.keybind() == k) {
-                    panic = (PanicModule) registeredPanic;
-                }
-                boolean triggerPanic = panic != null && panic.shouldDisableAll(
-                        down, !wasDown, false, RootState.get().game());
                 if (down) {
                     if (!consumed) binds.onKeyDown(k);
                 } else {
                     binds.onKeyUp(k);
                 }
-                if (triggerPanic) RootState.get().disableAllModules();
             }
         } catch (Throwable ignored) {
         }
@@ -1330,49 +1367,25 @@ final class OverlayRenderer implements ClickGuiView.Host {
     }
 
     /** Loads persisted floating panel/toolbar positions exactly once per session. */
+    private LayoutStore layouts() {
+        return new LayoutStore(dev.aac.core.AacPaths.home().toPath());
+    }
+
     private void loadClickGuiLayout() {
         if (guiLayoutLoaded) return;
         guiLayoutLoaded = true;
         try {
-            java.io.File f = new java.io.File(dev.aac.core.AacPaths.home(), "config.json");
-            if (!f.isFile()) return;
-            byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
-            Object parsed = dev.aac.core.state.Json.parse(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
-            Object layout = dev.aac.core.state.Json.asObject(parsed).get("clickGuiLayout");
-            if (layout instanceof java.util.Map) {
-                gui.loadLayout(dev.aac.core.state.Json.asObject(layout));
-            }
-        } catch (Throwable ignored) {
+            gui.loadLayout(layouts().readPanels());
+        } catch (java.io.IOException | RuntimeException e) {
+            AacLog.warn("Could not load panel layout");
         }
     }
 
-    /** Writes the floating panel/toolbar layout into config.json while preserving other fields. */
     private void saveClickGuiLayout() {
         try {
-            java.io.File f = new java.io.File(dev.aac.core.AacPaths.home(), "config.json");
-            java.io.File parent = f.getParentFile();
-            if (parent != null) parent.mkdirs();
-            java.util.Map<String, Object> root = new java.util.LinkedHashMap<String, Object>();
-            if (f.isFile()) {
-                try {
-                    byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
-                    root = dev.aac.core.state.Json.asObject(dev.aac.core.state.Json.parse(
-                            new String(bytes, java.nio.charset.StandardCharsets.UTF_8)));
-                } catch (RuntimeException ignored) {
-                }
-            }
-            root.put("clickGuiLayout", gui.layoutToMap());
-            String json = dev.aac.core.state.Json.stringify(root, true);
-            java.nio.file.Path target = f.toPath();
-            java.nio.file.Path tmp = java.nio.file.Files.createTempFile(parent == null ? null : parent.toPath(),
-                    "aac-config-", ".tmp");
-            try {
-                java.nio.file.Files.write(tmp, json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                java.nio.file.Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            } finally {
-                java.nio.file.Files.deleteIfExists(tmp);
-            }
-        } catch (Throwable ignored) {
+            layouts().writePanels(gui.layoutToMap());
+        } catch (java.io.IOException | RuntimeException e) {
+            AacLog.warn("Could not save panel layout");
         }
     }
 
@@ -1417,39 +1430,22 @@ final class OverlayRenderer implements ClickGuiView.Host {
         if (layoutLoaded) return;
         layoutLoaded = true;
         try {
-            java.io.File f = new java.io.File(dev.aac.core.AacPaths.home(), "hud.json");
-            if (!f.isFile()) return;
-            byte[] bytes = java.nio.file.Files.readAllBytes(f.toPath());
-            Object parsed = dev.aac.core.state.Json.parse(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
-            layoutState.load(dev.aac.core.state.Json.asObject(parsed));
-        } catch (Throwable ignored) {
+            layoutState.load(layouts().readHud());
+        } catch (java.io.IOException | RuntimeException e) {
+            AacLog.warn("Could not load HUD layout");
         }
     }
 
     private void saveLayout() {
         try {
-            java.io.File f = new java.io.File(dev.aac.core.AacPaths.home(), "hud.json");
-            java.io.File parent = f.getParentFile();
-            if (parent != null) parent.mkdirs();
-            String json = dev.aac.core.state.Json.stringify(layoutState.toMap(), true);
-            java.nio.file.Files.write(f.toPath(), json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        } catch (Throwable ignored) {
+            layouts().writeHud(layoutState.toMap());
+        } catch (java.io.IOException | RuntimeException e) {
+            AacLog.warn("Could not save HUD layout");
         }
     }
 
-    /** Switches to a named profile, saving the current one first. */
     private void switchProfile(String name) {
-        try {
-            RootState state = RootState.get();
-            if (state.profiles() == null || name == null) return;
-            if (name.equals(state.activeProfile())) {
-                state.saveActiveProfile();
-                return;
-            }
-            state.saveActiveProfile();
-            state.switchProfile(name);
-        } catch (Throwable ignored) {
-        }
+        RootState.get().switchProfile(name);
     }
 
     private void createNextProfile() {
@@ -2086,6 +2082,11 @@ final class OverlayRenderer implements ClickGuiView.Host {
         hits.add(new Hit(HIT_HUD, id, x, y, ww, wh));
     }
 
+    private void drawModule(String id, Runnable draw) {
+        RootState state = RootState.get();
+        state.modules().drawHud(id, state.game(), draw);
+    }
+
     private void drawHudInternal(int w, int h, boolean editor) {
         if (!hudLogged) {
             hudLogged = true;
@@ -2096,9 +2097,9 @@ final class OverlayRenderer implements ClickGuiView.Host {
         layoutScreenH = h;
         RootState state = RootState.get();
         Predicate<String> visible = visibleWidgets(state.modules(), editor);
-        if (!editor) drawBlocks(state.modules(), w, h);
+        if (!editor) drawModule(null, () -> drawBlocks(state.modules(), w, h));
         // Watermark (hidden when its module is disabled, except in the HUD editor).
-        if (visible.test(HudEditorState.WATERMARK)) {
+        if (visible.test(HudEditorState.WATERMARK)) drawModule("watermark", () -> {
             WatermarkModule wm = enabledModule(state.modules(), "watermark", WatermarkModule.class);
             List<String> wmLines;
             int wmColor = C_ACCENT;
@@ -2147,9 +2148,9 @@ final class OverlayRenderer implements ClickGuiView.Host {
                             applyOpacity(wmColor, wmOpacity), wmShadow);
                 }
             }
-        }
+        });
         // Coordinates, facing direction and frame rate under the watermark.
-        try {
+        drawModule("coords_fps", () -> {
             dev.aac.core.game.GameApi g = state.game();
             if (visible.test(HudEditorState.COORDS) && g != null && g.inWorld()) {
                 CoordsFpsModule coords = widgetModule(state, HudEditorState.COORDS, CoordsFpsModule.class);
@@ -2182,12 +2183,26 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 drawWidgetLines(editor, HudEditorState.COORDS, lines, 4, 20, 12,
                         scale, fontSize, 10, color, background, shadow, offsetX, offsetY);
             }
-        } catch (Throwable ignored) {
-        }
+        });
         NameProtectModule protection = enabledModule(state.modules(), "name_protect", NameProtectModule.class);
         FriendsModule friends = widgetModule(state, HudEditorState.FRIENDS, FriendsModule.class);
         drawExtraHudWidgets(state, w, h, editor, visible, protection, friends);
-        drawScoreboard(state, w, h, editor);
+        drawModule("scoreboard", () -> drawScoreboard(state, w, h, editor));
+        if (visible.test(HudEditorState.ARRAYLIST)) drawModule("text_gui",
+                () -> drawModuleList(state, w, h, editor));
+        if (visible.test(HudEditorState.POTIONS)) drawModule("potion_status",
+                () -> drawPotions(state, w, h, editor));
+        if (visible.test(HudEditorState.ARMOR)) drawModule("armor_status",
+                () -> drawArmor(state, w, h, editor));
+        if (visible.test(HudEditorState.TARGET_INFO)) drawModule("target_indicator",
+                () -> drawTargetInfo(w, editor, protection));
+        drawModule(null, () -> drawEsp(state.modules(), w, h));
+        if (visible.test(HudEditorState.RADAR)) drawModule("radar",
+                () -> drawRadar(w, h, editor, widgetModule(state, HudEditorState.RADAR, RadarModule.class), friends));
+        if (visible.test(HudEditorState.KEYSTROKES)) drawModule("keystrokes", () -> drawKeystrokes(h, editor));
+    }
+
+    private void drawModuleList(RootState state, int w, int h, boolean editor) {
         // Enabled module array list (right side, vertically stacked) built through TextGuiModel.
         TextGuiModule textGuiModule = enabledModule(state.modules(), "text_gui", TextGuiModule.class);
         dev.aac.core.modules.hud.TextGuiModel activeTextGui = textGuiModule == null
@@ -2205,14 +2220,13 @@ final class OverlayRenderer implements ClickGuiView.Host {
         int arrayOffsetX = textGuiModule == null ? 0 : textGuiModule.offsetX();
         int arrayOffsetY = textGuiModule == null ? 0 : textGuiModule.offsetY();
         List<dev.aac.core.modules.hud.TextGuiModel.ModuleView> views = new ArrayList<dev.aac.core.modules.hud.TextGuiModel.ModuleView>();
-        if (visible.test(HudEditorState.ARRAYLIST)) {
-            for (AacModule m : state.modules().enabled()) {
-                views.add(new dev.aac.core.modules.hud.TextGuiModel.ModuleView(
-                        m.id(), I18n.get().tr(m.nameKey()), I18n.get().tr(m.category().labelKey()), arrayColor));
-            }
+        for (AacModule m : state.modules().enabled()) {
+            Category category = state.modules().hudCategory(m, state.game());
+            if (category == null) continue;
+            views.add(new dev.aac.core.modules.hud.TextGuiModel.ModuleView(
+                    m.id(), I18n.get().tr(m.nameKey()), I18n.get().tr(category.labelKey()), arrayColor));
         }
-        boolean arrayVisible = visible.test(HudEditorState.ARRAYLIST);
-        if (arrayVisible && textGuiModule != null && textGuiModule.compact()) {
+        if (textGuiModule != null && textGuiModule.compact()) {
             List<dev.aac.core.modules.hud.TextGuiModel.Entry> compactEntries = activeTextGui.entries(views);
             StringBuilder joined = new StringBuilder();
             for (int i = 0; i < compactEntries.size(); i++) {
@@ -2232,7 +2246,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
             }
         } else {
             List<dev.aac.core.modules.hud.TextGuiModel.Entry> entries =
-                    arrayVisible ? activeTextGui.entries(views) : Collections.emptyList();
+                    activeTextGui.entries(views);
             int listMaxW = 0;
             for (int i = 0; i < entries.size(); i++) {
                 listMaxW = Math.max(listMaxW, Math.round(textWidthF(entries.get(i).name, arrayTextSize, false)) + 12);
@@ -2249,14 +2263,12 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 y += arrayLineH;
             }
         }
+    }
+
+    private void drawPotions(RootState state, int w, int h, boolean editor) {
         // Potion effects.
         PotionStatusModule potionModule = enabledModule(state.modules(), "potion_status", PotionStatusModule.class);
-        List<String> potionLines = visible.test(HudEditorState.POTIONS)
-                ? (potionModule != null ? potionModule.lines(potions) : potions.lines(true))
-                : Collections.emptyList();
-        if (potionModule == null && editor && visible.test(HudEditorState.POTIONS)) {
-            potionLines = potions.lines(true);
-        }
+        List<String> potionLines = potionModule != null ? potionModule.lines(potions) : potions.lines(true);
         int potionColor = potionModule == null ? C_TEXT : potionModule.color();
         boolean potionRainbow = potionModule != null && "RAINBOW".equals(potionModule.colorMode());
         boolean potionPerEffect = potionModule != null && "POTION".equals(potionModule.colorMode());
@@ -2301,20 +2313,13 @@ final class OverlayRenderer implements ClickGuiView.Host {
             text(line, lineTextX, py + 2, potionSize, false, lineColor, potionShadow);
             py += potionLineH;
         }
+    }
+
+    private void drawArmor(RootState state, int w, int h, boolean editor) {
         // Armor status.
         ArmorStatusModule armorModule = enabledModule(state.modules(), "armor_status", ArmorStatusModule.class);
-        List<String> armorLines;
-        if (visible.test(HudEditorState.ARMOR)) {
-            if (armorModule != null) {
-                armorLines = armorModule.lines(armor);
-            } else if (editor) {
-                armorLines = armor.lines(true, true);
-            } else {
-                armorLines = Collections.emptyList();
-            }
-        } else {
-            armorLines = Collections.emptyList();
-        }
+        List<String> armorLines = armorModule != null ? armorModule.lines(armor)
+                : editor ? armor.lines(true, true) : Collections.emptyList();
         float armorSize = hudTextSize(armorModule == null ? 10 : armorModule.fontSize(), 10,
                 armorModule == null ? 1.0 : armorModule.scale());
         int armorLineH = hudLineHeight(armorSize);
@@ -2339,16 +2344,6 @@ final class OverlayRenderer implements ClickGuiView.Host {
             text(line, ap[0] + 4, ay + 2, armorSize, false, itemColor, armorShadow);
             ay += armorLineH;
         }
-        // Target info (top center).
-        if (visible.test(HudEditorState.TARGET_INFO)) drawTargetInfo(w, editor, protection);
-        // ESP boxes, tracers and name tags share one projection per target.
-        drawEsp(state.modules(), w, h);
-        // Radar widget (bottom right).
-        if (visible.test(HudEditorState.RADAR)) {
-            drawRadar(w, h, editor, widgetModule(state, HudEditorState.RADAR, RadarModule.class), friends);
-        }
-        // Keystrokes widget.
-        if (visible.test(HudEditorState.KEYSTROKES)) drawKeystrokes(h, editor);
     }
 
     static Predicate<String> visibleWidgets(ModuleManager modules, boolean editor) {
@@ -2378,7 +2373,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
 
     private void drawExtraHudWidgets(RootState state, int w, int h, boolean editor, Predicate<String> visible,
             NameProtectModule protection, FriendsModule friends) {
-        if (visible.test(HudEditorState.CLOCK)) {
+        if (visible.test(HudEditorState.CLOCK)) drawModule("clock", () -> {
             ClockModule clock = enabledModule(state.modules(), "clock", ClockModule.class);
             if (clock != null) {
                 String line = clock.line(System.currentTimeMillis());
@@ -2391,9 +2386,9 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 String line = editor ? clockText(System.currentTimeMillis(), preview) : "";
                 drawHudLines(editor, HudEditorState.CLOCK, line, 140, 20, 12);
             }
-        }
+        });
 
-        if (visible.test(HudEditorState.COMPASS)) {
+        if (visible.test(HudEditorState.COMPASS)) drawModule("compass", () -> {
             dev.aac.core.game.GameApi game = state.game();
             CompassModule compass = enabledModule(state.modules(), "compass", CompassModule.class);
             String line = game == null ? "" : HudFormats.direction(game.yaw());
@@ -2413,9 +2408,9 @@ final class OverlayRenderer implements ClickGuiView.Host {
             } else {
                 drawHudLines(editor, HudEditorState.COMPASS, line, 4, 52, 12);
             }
-        }
+        });
 
-        if (visible.test(HudEditorState.REACH_DISPLAY)) {
+        if (visible.test(HudEditorState.REACH_DISPLAY)) drawModule("reach_display", () -> {
             ReachDisplayModule reach = enabledModule(state.modules(), "reach_display", ReachDisplayModule.class);
             String line;
             if (reach != null) {
@@ -2435,9 +2430,9 @@ final class OverlayRenderer implements ClickGuiView.Host {
             } else {
                 drawHudLines(editor, HudEditorState.REACH_DISPLAY, line, 140, 36, 12);
             }
-        }
+        });
 
-        if (visible.test(HudEditorState.DUEL_INFO)) {
+        if (visible.test(HudEditorState.DUEL_INFO)) drawModule("duel_info", () -> {
             DuelInfoModule duel = enabledModule(state.modules(), "duel_info", DuelInfoModule.class);
             List<String> lines;
             if (duel != null) {
@@ -2457,9 +2452,9 @@ final class OverlayRenderer implements ClickGuiView.Host {
             } else {
                 drawHudLines(editor, HudEditorState.DUEL_INFO, lines, 140, 52, 120);
             }
-        }
+        });
 
-        if (visible.test(HudEditorState.FRIENDS)) {
+        if (visible.test(HudEditorState.FRIENDS)) drawModule("friends", () -> {
             FriendsModule friendModule = friends == null ? null : friends;
             if (friendModule == null || friendModule.showTab() || editor) {
                 List<String> lines = new ArrayList<String>();
@@ -2472,7 +2467,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 if (editor && lines.isEmpty()) lines.add("Friends: --");
                 drawHudLines(editor, HudEditorState.FRIENDS, lines, 140, 96, 100);
             }
-        }
+        });
     }
 
     private void drawScoreboard(RootState state, int w, int h, boolean editor) {
@@ -3334,30 +3329,22 @@ final class OverlayRenderer implements ClickGuiView.Host {
     /** Feeds HUD models from the game bridge once per rendered frame. */
     private void updateHudModels() {
         if (source == null) return;
-        try {
-            source.fillArmor(armor);
-            source.fillPotions(potions);
-            try {
-                TargetIndicatorModule indicator = enabledModule(RootState.get().modules(),
-                        "target_indicator", TargetIndicatorModule.class);
-                if (indicator != null) {
-                    dev.aac.core.modules.hud.TargetIndicatorModel indicatorModel = indicator.model();
-                    targetInfo.setShowHealth(indicatorModel.showHealth());
-                    targetInfo.setShowDistance(indicatorModel.showDistance());
-                    targetInfo.setScale(indicatorModel.scale());
-                }
-            } catch (Throwable ignored) {
-            }
-            try {
-                ScoreboardModule sb = enabledModule(RootState.get().modules(), "scoreboard",
-                        ScoreboardModule.class);
-                if (sb == null) {
-                    scoreboard.clear();
-                } else {
-                    scoreboard.setLines(sb.parse(source.scoreboardLines()).lines());
-                }
-            } catch (Throwable ignored) {
-                scoreboard.clear();
+        RootState state = RootState.get();
+        ModuleManager modules = state.modules();
+        modules.updateHud("armor_status", state.game(), () -> source.fillArmor(armor));
+        modules.updateHud("potion_status", state.game(), () -> source.fillPotions(potions));
+        if (!modules.updateHud("scoreboard", state.game(), () -> {
+            ScoreboardModule sb = enabledModule(modules, "scoreboard", ScoreboardModule.class);
+            if (sb == null) scoreboard.clear();
+            else scoreboard.setLines(sb.parse(source.scoreboardLines()).lines());
+        })) scoreboard.clear();
+        modules.updateHud("target_indicator", state.game(), () -> {
+            TargetIndicatorModule indicator = enabledModule(modules, "target_indicator", TargetIndicatorModule.class);
+            if (indicator != null) {
+                dev.aac.core.modules.hud.TargetIndicatorModel indicatorModel = indicator.model();
+                targetInfo.setShowHealth(indicatorModel.showHealth());
+                targetInfo.setShowDistance(indicatorModel.showDistance());
+                targetInfo.setScale(indicatorModel.scale());
             }
             String name = source.hasTarget() ? source.targetName() : null;
             if (name == null) {
@@ -3378,14 +3365,14 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 if (hurt > lastHurt) targetInfo.onTakenDamage(now);
                 lastHurt = hurt;
             }
-            if (lastPotionTick == 0L) lastPotionTick = now;
-            long ticks = (now - lastPotionTick) / 50_000_000L;
-            if (ticks > 0) {
-                if (ticks > 20) ticks = 20;
-                potions.tick((int) ticks);
-                lastPotionTick += ticks * 50_000_000L;
-            }
-        } catch (Throwable ignored) {
+        });
+        long now = System.nanoTime();
+        if (lastPotionTick == 0L) lastPotionTick = now;
+        long ticks = (now - lastPotionTick) / 50_000_000L;
+        if (ticks > 0) {
+            if (ticks > 20) ticks = 20;
+            potions.tick((int) ticks);
+            lastPotionTick += ticks * 50_000_000L;
         }
     }
 

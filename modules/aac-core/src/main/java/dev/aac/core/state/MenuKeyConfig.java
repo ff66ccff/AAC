@@ -1,11 +1,7 @@
 package dev.aac.core.state;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -19,7 +15,7 @@ public final class MenuKeyConfig {
     public static final String JSON_KEY = "menuKey";
 
     private final Path file;
-    private int key;
+    private volatile int key;
 
     private MenuKeyConfig(Path file, int key) {
         this.file = file;
@@ -29,17 +25,10 @@ public final class MenuKeyConfig {
     /** Loads the menu key from a JSON config file, falling back to the default on any error. */
     public static MenuKeyConfig load(Path file) {
         int loaded = DEFAULT_KEY;
-        if (file != null && Files.isRegularFile(file)) {
+        if (file != null) {
             try {
-                String text = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
-                Map<String, Object> root = Json.asObject(Json.parse(text));
-                Object value = root.get(JSON_KEY);
-                if (value instanceof Number) {
-                    int parsed = ((Number) value).intValue();
-                    if (isValidMenuKey(parsed)) {
-                        loaded = parsed;
-                    }
-                }
+                Map<String, Object> root = LayoutStore.config(file).read();
+                if (root != null) loaded = Json.asInt(root.get(JSON_KEY), DEFAULT_KEY);
             } catch (IOException | RuntimeException ignored) {
             }
         }
@@ -56,12 +45,12 @@ public final class MenuKeyConfig {
     }
 
     /** Changes the menu key and persists it; returns false for an invalid key code. */
-    public boolean setKey(int keyCode) {
+    public synchronized boolean setKey(int keyCode) {
         if (!isValidMenuKey(keyCode)) {
             return false;
         }
+        if (file != null && !write(file, keyCode)) return false;
         key = keyCode;
-        save();
         return true;
     }
 
@@ -69,7 +58,7 @@ public final class MenuKeyConfig {
         setKey(DEFAULT_KEY);
     }
 
-    public boolean save() {
+    public synchronized boolean save() {
         return file != null && write(file, key);
     }
 
@@ -79,26 +68,7 @@ public final class MenuKeyConfig {
             return false;
         }
         try {
-            Map<String, Object> root = new LinkedHashMap<String, Object>();
-            if (Files.isRegularFile(file)) {
-                try {
-                    String text = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
-                    root = Json.asObject(Json.parse(text));
-                } catch (RuntimeException ignored) {
-                }
-            }
-            root.put(JSON_KEY, Long.valueOf(keyCode));
-            Path parent = file.toAbsolutePath().getParent();
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-            Path tmp = Files.createTempFile(parent, "aac-config-", ".tmp");
-            try {
-                Files.write(tmp, Json.stringify(root, true).getBytes(StandardCharsets.UTF_8));
-                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
-            } finally {
-                Files.deleteIfExists(tmp);
-            }
+            LayoutStore.config(file).update(root -> root.put(JSON_KEY, keyCode));
             return true;
         } catch (IOException | RuntimeException ignored) {
             return false;

@@ -26,7 +26,15 @@ ClickGUI 菜单键保存在 `~/.aac/config.json`（或 `-Daac.home` 指定目录
 }
 ```
 
-`41` 是 LWJGL `Keyboard.KEY_GRAVE`（`~` / 反引号键）。合法范围为键盘键码 `2`–`255`；缺失、越界或无法解析的值会回退到默认 `41`。可在 ClickGUI 底部点击 `MENU: ~` 按钮后按新键直接修改（按 `Delete` 或右键按钮恢复默认）。
+`41` 是 LWJGL `Keyboard.KEY_GRAVE`（`~` / 反引号键）。合法范围为键盘键码 `2`–`255`；没有配置或没有可恢复的有效值时使用默认 `41`。可在 ClickGUI 底部点击 `MENU: ~` 按钮后按新键直接修改（按 `Delete` 或右键按钮恢复默认）。
+
+## 保存、备份与恢复
+
+`menuKey` 和 `clickGuiLayout` 共用 `config.json`。两个入口都在锁内读取最新内容，只改自己的字段，保留其它顶层字段。HUD 与单个档案各自按完整快照保存。同一个字段或快照被多个客户端修改时，以最后一次成功提交为准。
+
+`AtomicJsonFile` 在 JVM 内串行执行，并用同目录 `.lock` 文件协调多个进程。锁文件可以长期存在。先校验 JSON 结构，再把上一个有效版本写到 `.bak`，最后把新数据写入同目录临时文件、刷盘并原子替换。初次创建没有旧版本，内容未变时不轮换备份。文件系统不支持原子替换或备份写入失败时，保存失败，保留原文件。
+
+读取时，主文件丢失、UTF-8 损坏、JSON 解析失败或结构不合法都会触发备份校验。可用的备份会自动恢复到原路径。如果两份都损坏，请退出客户端，先复制保留原件，再修复文件或移走两份文件并重新配置。删除档案会同时删除备份。每份文件独立提交，跨文件操作没有统一事务。
 
 ## 档案 JSON 格式
 
@@ -36,7 +44,7 @@ ClickGUI 菜单键保存在 `~/.aac/config.json`（或 `-Daac.home` 指定目录
 {
   "name": "balanced",
   "description": "档案说明",
-  "version": 1,
+  "schemaVersion": 1,
   "moduleState": {
     "enabled": {"aim_assist": true},
     "keybinds": {"aim_assist": 33},
@@ -61,7 +69,8 @@ ClickGUI 菜单键保存在 `~/.aac/config.json`（或 `-Daac.home` 指定目录
 
 - `name` 是档案名。读取时使用它；缺失时回退到文件名传入的名称。
 - `description` 是给人和预设工具看的说明，运行时加载模块状态时不读取它。
-- `version` 是预设格式版本号，运行时加载模块状态时不读取它。
+- `schemaVersion` 当前为 `1`。无版本的旧档案按 v0 读取，兼容仓库预设的 `version: 1`。三者共用 `moduleState` 结构，在下次保存或导出时写入 `schemaVersion: 1`。原地保存会保留顶层说明等元数据。
+- 更高或无法识别的版本拒绝加载、导入和覆盖，也不会用旧备份降级。后续版本须先定义逐版本转换并补回归，再提高支持版本。导出码是 UTF-8 JSON 的 Base64 编码，含名称、版本及模块快照。导入先校验，不自动落盘。
 - `moduleState.enabled` 是模块 ID 到布尔值的映射。`ModuleManager.saveState()` 只写入值为 `true` 的模块；加载时没有该项的已注册模块按 `false` 处理。
 - `moduleState.keybinds` 是模块 ID 到整数按键码的映射。保存时只写入不是 `-1` 的绑定；缺失或不是数字时按 `-1`（无绑定）处理。
 - `moduleState.settings` 是模块 ID 到设置对象的映射，设置对象再以设置 ID 为键。保存时设置对象只包含非默认设置；模块已启用时，即使没有非默认设置，也会写入该模块的空对象。加载存在的设置对象前会先重置该模块设置，再应用其中的有效值。
@@ -173,7 +182,7 @@ watermark, coords, potions, armor, arraylist, target_info, radar,
 keystrokes, clock, compass, reach_display, duel_info, friends
 ```
 
-每个条目的格式是 `{"id":{"x":int,"y":int}}`。加载时，缺少 `x` 或 `y`、或坐标不是数字的条目会跳过；没有保存位置的控件使用渲染器默认位置。HUD 编辑器拖动结束时保存布局，右键重置全部控件后也会立即保存；布局文件不存在或解析失败时继续使用默认位置。
+每个条目的格式是 `{"id":{"x":int,"y":int}}`。文件中有坐标缺失或非整数时，先尝试恢复上一份布局。没有可用布局时使用渲染器默认位置。拖动结束或右键重置全部控件后立即保存。
 
 ## 安装与切换档案
 
@@ -184,7 +193,7 @@ New-Item -ItemType Directory -Force "$HOME\.aac\profiles" | Out-Null
 Copy-Item .\config\profiles\balanced.json "$HOME\.aac\profiles\balanced.json"
 ```
 
-把 `balanced.json` 换成 `legit.json`、`rage.json`、`skywars.json` 或 `bedwars.json` 即可安装其它预设。启动后在 ClickGUI 的档案按钮中循环切换；切换前会保存当前活动档案，关闭 ClickGUI 时也会保存当前活动档案。
+把 `balanced.json` 换成 `legit.json`、`rage.json`、`skywars.json` 或 `bedwars.json` 即可安装其它预设。启动后通过 ClickGUI 或 `.profile` 切换。先读取目标档案，确认可用后保存当前档案，再应用目标。目标缺失或损坏且无法恢复、保存当前档案失败时，保留当前名称和内存状态。关闭 ClickGUI 也会保存活动档案。启动时若默认档案无法加载，使用临时默认值，不覆盖原件，仍可切换到有效档案或另存为新档案。
 
 ## 校验配置与本地化
 
@@ -204,4 +213,4 @@ python tools/check_all.py
 - `check_docs.py` 将文档中声明的模块总数和本地化键数与 `Modules.ids()`、`en_us.json` 的实际数量核对。
 - `check_all.py` 汇总运行预设、本地化、文档校验和 Java 源码静态检查。它默认跳过 Gradle 测试；需要同时运行 `:aac-core:test` 时使用 `python tools/check_all.py --run-gradle`。
 
-报告行数：196
+报告行数：216

@@ -30,6 +30,12 @@ public interface GameApi {
 
     // Optional capabilities: defaults keep existing test doubles and older bridges working.
 
+    /** Stable by identity while one world is loaded, including across successive active ticks. */
+    default Object worldIdentity() { return this; }
+
+    /** Release automation-owned input, timers and queued work immediately on emergency shutdown. */
+    default void onPanic() { }
+
     /** Whether the local player is sneaking. */
     default boolean isSneaking() { return false; }
 

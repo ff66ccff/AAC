@@ -215,7 +215,6 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private long fastBreakActiveSinceTick = Long.MIN_VALUE;
     private boolean fastBreakWasEnabled;
     private boolean antiAfkMoveHeld;
-    private long antiAfkMoveReleaseTick = -1L;
     private boolean mlgPickupPending;
     private Field fCurBlockDamage;
     private int autoBlockSwappedFrom = -1;
@@ -848,8 +847,25 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private boolean velocitySeen;
 
     @Override
+    public Object worldIdentity() { return world(); }
+
+    @Override
+    public void onPanic() {
+        PanicCleanup.resetTimer(minecraft, fTimer, fTimerSpeed);
+        clearPackets();
+        silentAuraBurst.clear();
+        autoBlockBurst.clear();
+        autoBlockPulses.reset();
+        releaseAntiAfkMove();
+        suppressPlayerInput();
+        if (!keyDown(kbSneak)) setSneaking(false);
+        safeWalkPlayer = null;
+    }
+
+    @Override
     public void tick(Object minecraft) {
         clientThread = Thread.currentThread();
+        releaseAntiAfkMove();
         OverlayRenderer inputOverlay = overlay;
         if (inputOverlay != null) inputOverlay.pollOverlayInput();
         finishChams();
@@ -867,35 +883,36 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             return;
         }
         RootState.get().tick();
-        applyWtapSilent();
-        applyScreenActions();
-        applyTriggerBot();
-        applySilentAura();
-        applyCrosshairCombat();
+        dev.aac.core.state.ModuleManager modules = RootState.get().modules();
+        modules.bridgeTick("w_tap", this, this::applyWtapSilent);
+        modules.bridgeTick(null, this, this::applyScreenActions);
+        modules.bridgeTick("triggerbot", this, this::applyTriggerBot);
+        modules.bridgeTick("silent_aura", this, this::applySilentAura);
+        modules.bridgeTick(null, this, this::applyCrosshairCombat);
         flushPackets();
-        applyVelocity();
-        applyWorldTweaks();
-        applySafeWalk();
-        applyBridgeAssist();
-        applyAntiAfk();
-        applyNoJumpDelay();
-        applyJumpReset();
-        applyBacktrack();
-        applyPitchLock();
-        applyNoSlow();
-        applyStrafe();
+        modules.bridgeTick("velocity", this, this::applyVelocity);
+        modules.bridgeTick(null, this, this::applyWorldTweaks);
+        modules.bridgeTick("safe_walk", this, this::applySafeWalk);
+        modules.bridgeTick("bridge_assist", this, this::applyBridgeAssist);
+        modules.bridgeTick("anti_afk", this, this::applyAntiAfk);
+        modules.bridgeTick("no_jump_delay", this, this::applyNoJumpDelay);
+        modules.bridgeTick("jump_reset", this, this::applyJumpReset);
+        modules.bridgeTick("backtrack", this, this::applyBacktrack);
+        modules.bridgeTick("pitch_lock", this, this::applyPitchLock);
+        modules.bridgeTick("no_slow", this, this::applyNoSlow);
+        modules.bridgeTick("strafe", this, this::applyStrafe);
         boolean usedBucket = applyMLG();
-        applyNoFall();
-        applyAntiVoid();
+        modules.bridgeTick("no_fall", this, this::applyNoFall);
+        modules.bridgeTick("anti_void", this, this::applyAntiVoid);
         if (!usedBucket) {
-            applyAutoWeapon();
-            applyAutoTool(false);
-            applyAutoBlock();
-            applyConsumables();
+            modules.bridgeTick("auto_weapon", this, this::applyAutoWeapon);
+            modules.bridgeTick("auto_tool", this, () -> applyAutoTool(false));
+            modules.bridgeTick("auto_block", this, this::applyAutoBlock);
+            modules.bridgeTick(null, this, this::applyConsumables);
         }
-        applyInventoryActions();
-        applyBlockActions();
-        applyChatSpammer();
+        modules.bridgeTick(null, this, this::applyInventoryActions);
+        modules.bridgeTick(null, this, this::applyBlockActions);
+        modules.bridgeTick("chat_spammer", this, this::applyChatSpammer);
     }
 
     private Object trackedScreen;
@@ -957,7 +974,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             message = plain.invoke(message);
         }
         String text = (reason + " " + (message instanceof String ? message : "")).toLowerCase(Locale.ROOT);
-        return text.contains("kicked") || text.contains("被踢") || text.contains("踢出");
+        return text.contains("kicked") || text.contains("\u88ab\u8e22") || text.contains("\u8e22\u51fa");
     }
 
     // Match a visible, enabled action by label. Neither a fixed index nor ID alone is safe
@@ -974,8 +991,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         for (Object button : (Iterable<?>) list) {
             if (button == null || !visible.getBoolean(button) || !enabled.getBoolean(button)) continue;
             String text = String.valueOf(label.get(button)).trim();
-            boolean matches = death ? "Respawn".equalsIgnoreCase(text) || "重生".equals(text)
-                    : "Reconnect".equalsIgnoreCase(text) || "重新连接".equals(text) || "重连".equals(text);
+            boolean matches = death ? "Respawn".equalsIgnoreCase(text) || "\u91cd\u751f".equals(text)
+                    : "Reconnect".equalsIgnoreCase(text) || "\u91cd\u65b0\u8fde\u63a5".equals(text) || "\u91cd\u8fde".equals(text);
             if (!matches) continue;
             if (match != null) return null;
             match = button;
@@ -1510,6 +1527,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             }
             return true;
         } catch (Throwable failure) {
+            clearPackets();
             warnPacketOnce(failure);
             return false;
         }
@@ -3538,7 +3556,6 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             dev.aac.core.state.AacModule aam = RootState.get().modules().get("anti_afk");
             if (!(aam instanceof dev.aac.core.modules.AntiAfkModule) || !aam.isEnabled()) return;
             dev.aac.core.modules.AntiAfkModule aa = (dev.aac.core.modules.AntiAfkModule) aam;
-            releaseAntiAfkMove();
             if (aa.shouldAct(System.nanoTime(), this)) {
                 double rotate = aa.setting("rotate").asNumber();
                 if (rotate > 0) {
@@ -3560,16 +3577,14 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (kbForward != null && fKeyPressed != null) {
                 fKeyPressed.setBoolean(kbForward, true);
                 antiAfkMoveHeld = true;
-                antiAfkMoveReleaseTick = tickCount();
             }
         } catch (Throwable ignored) {
         }
     }
 
     private void releaseAntiAfkMove() {
-        if (!antiAfkMoveHeld || antiAfkMoveReleaseTick != tickCount()) return;
+        if (!antiAfkMoveHeld) return;
         antiAfkMoveHeld = false;
-        antiAfkMoveReleaseTick = -1L;
         try {
             if (kbForward != null && fKeyPressed != null) fKeyPressed.setBoolean(kbForward, false);
         } catch (Throwable ignored) {

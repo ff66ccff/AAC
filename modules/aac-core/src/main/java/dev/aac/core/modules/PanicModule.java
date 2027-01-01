@@ -39,7 +39,11 @@ public final class PanicModule extends AacModule {
         }
         triggered = shouldTrigger;
         if (shouldTrigger && notify.asBool() && game != null) {
-            game.notify("Panic triggered");
+            try {
+                game.notify("Panic triggered");
+            } catch (RuntimeException | LinkageError | AssertionError ignored) {
+                // Display failures cannot veto an emergency shutdown.
+            }
         }
         return shouldTrigger;
     }

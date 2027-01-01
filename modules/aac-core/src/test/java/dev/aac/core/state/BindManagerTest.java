@@ -117,6 +117,27 @@ class BindManagerTest {
     }
 
     @Test
+    void panicRequiresAnArmedNonReservedKeyAndDebouncesBothModes() {
+        ModuleManager modules = new ModuleManager();
+        dev.aac.core.modules.PanicModule panic = new dev.aac.core.modules.PanicModule();
+        modules.register(panic);
+        BindManager binds = new BindManager(modules);
+        panic.setKeybind(41);
+        panic.setting("emergency_keys").setKey(1);
+        panic.setEnabled(true);
+        assertFalse(binds.panicPressed(panic, 41, k -> true, null));
+        panic.setting("emergency_keys").setKey(35);
+        for (String mode : Arrays.asList("TOGGLE", "HOLD")) {
+            panic.setting("mode").setMode(mode);
+            assertTrue(binds.panicPressed(panic, 41, k -> k == 35, null));
+            assertFalse(binds.panicPressed(panic, 41, k -> k == 35, null));
+            assertFalse(binds.panicPressed(panic, 41, k -> false, null));
+        }
+        panic.setEnabled(false);
+        assertFalse(binds.panicPressed(panic, 41, k -> true, null));
+    }
+
+    @Test
     void constructorRejectsNullModuleManager() {
         assertThrows(IllegalArgumentException.class, () -> new BindManager(null));
     }

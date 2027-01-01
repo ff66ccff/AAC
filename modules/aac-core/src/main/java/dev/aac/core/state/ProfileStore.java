@@ -4,13 +4,13 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 
 /** Stores named profiles as JSON files inside a directory and exports them as Base64 codes. */
@@ -27,101 +27,106 @@ public final class ProfileStore {
 
     /** Returns the sorted profile names found in the directory. */
     public List<String> list() {
-        List<String> names = new ArrayList<String>();
-        if (!Files.isDirectory(directory)) {
-            return Collections.unmodifiableList(names);
-        }
+        TreeSet<String> names = new TreeSet<>();
+        if (!Files.isDirectory(directory)) return Collections.emptyList();
         try (Stream<Path> stream = Files.list(directory)) {
             stream.forEach(p -> {
                 String file = p.getFileName().toString();
-                if (file.endsWith(".json") && Files.isRegularFile(p)) {
-                    names.add(file.substring(0, file.length() - 5));
-                }
+                if (!Files.isRegularFile(p)) return;
+                String suffix = file.endsWith(".json.bak") ? ".json.bak" : ".json";
+                if (!file.endsWith(suffix)) return;
+                String name = file.substring(0, file.length() - suffix.length());
+                if (name.equals(sanitizeName(name))) names.add(name);
             });
         } catch (IOException e) {
-            return Collections.unmodifiableList(names);
+            return Collections.emptyList();
         }
-        Collections.sort(names);
-        return Collections.unmodifiableList(names);
+        return Collections.unmodifiableList(new ArrayList<>(names));
     }
 
     /** Loads a profile by name; throws IllegalArgumentException if it does not exist. */
     public Profile load(String name) throws IOException {
-        Path file = fileFor(name);
-        if (!Files.isRegularFile(file)) {
-            throw new IllegalArgumentException("Profile not found: " + name);
-        }
-        String text = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
-        Object parsed = Json.parse(text);
-        Map<String, Object> root = Json.asObject(parsed);
-        String storedName = Json.asString(root.get("name"), name);
-        Map<String, Object> state = Json.asObject(root.get("moduleState"));
-        return new Profile(storedName, state);
+        Map<String, Object> root = fileFor(name).read();
+        if (root == null) throw new IllegalArgumentException("Profile not found");
+        return new Profile(Json.asString(root.get("name"), name), Json.asObject(root.get("moduleState")));
     }
 
-    /** Saves a profile atomically by writing a temp file and moving it into place. */
-    public void save(Profile p) throws IOException {
-        if (p == null) {
-            throw new IllegalArgumentException("Profile must not be null");
-        }
-        Files.createDirectories(directory);
-        Map<String, Object> root = new LinkedHashMap<String, Object>();
-        root.put("name", p.name());
-        root.put("moduleState", p.state());
-        Path target = fileFor(p.name());
-        Path tmp = Files.createTempFile(directory, "profile-", ".tmp");
-        try {
-            Files.write(tmp, Json.stringify(root, true).getBytes(StandardCharsets.UTF_8));
-            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(tmp);
-        }
+    /** Retains metadata such as a preset description when refreshing its module state. */
+    public void save(Profile profile) throws IOException {
+        Map<String, Object> fields = encode(profile);
+        fileFor(profile.name()).update(root -> root.putAll(fields));
     }
 
-    /** Deletes a profile; returns true when a file was removed. */
+    public void create(Profile profile) throws IOException {
+        Map<String, Object> fields = encode(profile);
+        fileFor(profile.name()).update(root -> {
+            if (!root.isEmpty()) throw new IllegalArgumentException("Profile already exists");
+            root.putAll(fields);
+        });
+    }
+
     public boolean delete(String name) {
         try {
-            return Files.deleteIfExists(fileFor(name));
+            return fileFor(name).delete();
         } catch (IOException e) {
             return false;
         }
     }
 
-    /** Encodes a profile as Base64 UTF-8 JSON containing "name" and "moduleState". */
-    public String export(Profile p) {
-        Map<String, Object> root = new LinkedHashMap<String, Object>();
-        root.put("name", p.name());
-        root.put("moduleState", p.state());
-        byte[] bytes = Json.stringify(root).getBytes(StandardCharsets.UTF_8);
+    public String export(Profile profile) {
+        byte[] bytes = Json.stringify(encode(profile)).getBytes(StandardCharsets.UTF_8);
         return Base64.getEncoder().encodeToString(bytes);
     }
 
-    /** Decodes a code produced by {@link #export(Profile)}. */
     public Profile importFrom(String code) {
-        if (code == null) {
-            throw new IllegalArgumentException("Import code must not be null");
-        }
-        byte[] bytes;
+        if (code == null) throw new IllegalArgumentException("Missing profile code");
+        byte[] bytes = Base64.getDecoder().decode(code.replaceAll("\\s+", ""));
+        Map<String, Object> root = AtomicJsonFile.decode(bytes);
         try {
-            bytes = Base64.getMimeDecoder().decode(code.trim());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("Invalid profile code: " + e.getMessage());
+            validate(root);
+        } catch (IOException unsupported) {
+            throw new IllegalArgumentException("Unsupported profile schema", unsupported);
         }
-        String json = new String(bytes, StandardCharsets.UTF_8);
-        Map<String, Object> root;
-        try {
-            root = Json.asObject(Json.parse(json));
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("Invalid profile code: " + e.getMessage());
-        }
-        Object nameValue = root.get("name");
-        if (!(nameValue instanceof String) || ((String) nameValue).isEmpty()) {
-            throw new IllegalArgumentException("Profile code has no name");
-        }
-        return new Profile((String) nameValue, Json.asObject(root.get("moduleState")));
+        if (!root.containsKey("name")) throw new IllegalArgumentException("Missing profile name");
+        return new Profile((String) root.get("name"), Json.asObject(root.get("moduleState")));
     }
 
-    /** Loads a profile, or returns an empty one with the requested name when missing. */
+    private static Map<String, Object> encode(Profile profile) {
+        if (profile == null) throw new IllegalArgumentException("Missing profile");
+        checkName(profile.name());
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("schemaVersion", Profile.SCHEMA_VERSION);
+        root.put("name", profile.name());
+        Map<String, Object> state = profile.state();
+        ProfileValidator.checkStructure(state);
+        root.put("moduleState", state);
+        return root;
+    }
+
+    private static void checkName(Object value) {
+        if (!(value instanceof String) || !value.equals(sanitizeName((String) value))) {
+            throw new IllegalArgumentException("Invalid profile name");
+        }
+    }
+
+    private static void validate(Map<String, Object> root) throws IOException {
+        // Unversioned runtime files (v0) and v1 presets share the same moduleState map.
+        // Upgrade on the next explicit save/export. Never roll back a newer format.
+        for (String key : new String[] {"schemaVersion", "version"}) {
+            if (!root.containsKey(key)) continue;
+            Object version = root.get(key);
+            if (!(version instanceof Number) || ((Number) version).doubleValue() < 0
+                    || ((Number) version).doubleValue() > Profile.SCHEMA_VERSION
+                    || !ProfileValidator.isInteger(version)) {
+                throw new IOException("Unsupported profile schema");
+            }
+        }
+        if (root.containsKey("name")) checkName(root.get("name"));
+        if (!(root.get("moduleState") instanceof Map)) throw new IllegalArgumentException("Missing module state");
+        ProfileValidator.checkStructure(Json.asObject(root.get("moduleState")));
+    }
+
+    /** Only use for startup defaults. Switching must distinguish a failed load from an empty profile. */
     public Profile loadOrDefault(String name) {
         try {
             return load(name);
@@ -151,10 +156,8 @@ public final class ProfileStore {
         return out;
     }
 
-    private Path fileFor(String name) {
-        if (name == null) {
-            throw new IllegalArgumentException("Profile name must not be null");
-        }
-        return directory.resolve(sanitizeName(name) + ".json");
+    private AtomicJsonFile fileFor(String name) {
+        checkName(name);
+        return new AtomicJsonFile(directory.resolve(name + ".json"), ProfileStore::validate);
     }
 }

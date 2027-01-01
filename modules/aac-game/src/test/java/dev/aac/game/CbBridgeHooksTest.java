@@ -3,6 +3,7 @@ package dev.aac.game;
 import dev.aac.core.RootState;
 import dev.aac.core.game.GameApi;
 import dev.aac.core.modules.AntiBotModule;
+import dev.aac.core.modules.BlinkModule;
 import dev.aac.core.modules.ChatFilterModule;
 import dev.aac.core.modules.FakeLagModule;
 import dev.aac.core.modules.XrayModule;
@@ -150,17 +151,20 @@ class CbBridgeHooksTest extends BridgeTestFixture {
 
         boolean open() { return open; }
 
-        void send(FakePacket packet) { sent.add(packet); }
+        FakePacket failOn;
+        int attempts;
+
+        void send(FakePacket packet) {
+            attempts++;
+            if (packet == failOn) throw new IllegalStateException("simulated send failure");
+            sent.add(packet);
+        }
     }
 
-    @Test
-    void blinkAndFakeLagDelayAndReplayThroughCbNetworkManager() throws Exception {
-        long[] now = {0L};
+    private CbBridge network(FakeMc mc, FakeManager manager, long[] now) throws Exception {
         CbBridge bridge = new CbBridge(() -> now[0]);
-        FakeMc mc = new FakeMc();
         mc.player = new Object();
         mc.world = new Object();
-        FakeManager manager = new FakeManager();
         mc.manager = manager;
         set(bridge, "minecraft", mc);
         set(bridge, "fPlayer", FakeMc.class.getDeclaredField("player"));
@@ -172,6 +176,14 @@ class CbBridgeHooksTest extends BridgeTestFixture {
         Field thread = CbBridge.class.getDeclaredField("clientThread");
         thread.setAccessible(true);
         thread.set(bridge, Thread.currentThread());
+        return bridge;
+    }
+
+    @Test
+    void blinkAndFakeLagDelayAndReplayThroughCbNetworkManager() throws Exception {
+        long[] now = {0L};
+        FakeManager manager = new FakeManager();
+        CbBridge bridge = network(new FakeMc(), manager, now);
         FakeLagModule lag = new FakeLagModule();
         RootState.get().modules().register(lag);
         lag.setting("mode").setMode("STATIC");
@@ -192,6 +204,74 @@ class CbBridgeHooksTest extends BridgeTestFixture {
         now[0] = 200_000_000L;
         flush.invoke(bridge);
         assertEquals(1, manager.sent.size());
+    }
+
+    @Test
+    void cbDropsStaleQueuesOnWorldChangeDisconnectAndManagerReplacement() throws Exception {
+        long[] now = {0L};
+        FakeMc mc = new FakeMc();
+        FakeManager first = new FakeManager();
+        CbBridge bridge = network(mc, first, now);
+        BlinkModule blink = new BlinkModule();
+        FakeLagModule lag = new FakeLagModule();
+        RootState.get().modules().register(blink);
+        RootState.get().modules().register(lag);
+        blink.setEnabled(true);
+        lag.setEnabled(true);
+        Method flush = CbBridge.class.getDeclaredMethod("flushPackets");
+        flush.setAccessible(true);
+        assertTrue(bridge.cancelPacketSend(new FakePacket()));
+        mc.world = new Object();
+        flush.invoke(bridge);
+        assertEquals(0, blink.pending());
+        assertTrue(bridge.cancelPacketSend(new FakePacket()));
+        first.open = false;
+        flush.invoke(bridge);
+        assertFalse(bridge.cancelPacketSend(new FakePacket()));
+        assertEquals(0, blink.pending());
+        first.open = true;
+        assertTrue(bridge.cancelPacketSend(new FakePacket()));
+        FakeManager second = new FakeManager();
+        mc.manager = second;
+        FakePacket fresh = new FakePacket();
+        assertTrue(bridge.cancelPacketSend(fresh));
+        assertEquals(1, blink.pending());
+        now[0] += 6_000_000_000L;
+        flush.invoke(bridge);
+        assertEquals(0, first.attempts);
+        assertEquals(Collections.singletonList(fresh), second.sent);
+        assertEquals(0, blink.pending());
+    }
+
+    @Test
+    void cbFullQueueAndFailedReplayReleaseCapacityWithoutRetry() throws Exception {
+        long[] now = {0L};
+        FakeManager manager = new FakeManager();
+        CbBridge bridge = network(new FakeMc(), manager, now);
+        FakeLagModule lag = new FakeLagModule();
+        RootState.get().modules().register(lag);
+        lag.setEnabled(true);
+        Method flush = CbBridge.class.getDeclaredMethod("flushPackets");
+        flush.setAccessible(true);
+        List<FakePacket> expected = new ArrayList<>();
+        manager.failOn = new FakePacket();
+        assertTrue(bridge.cancelPacketSend(manager.failOn));
+        for (int i = 1; i < 512; i++) {
+            FakePacket packet = new FakePacket();
+            expected.add(packet);
+            assertTrue(bridge.cancelPacketSend(packet));
+        }
+        assertFalse(bridge.cancelPacketSend(new FakePacket()));
+        now[0] += 2_000_000_000L;
+        flush.invoke(bridge);
+        flush.invoke(bridge);
+        assertEquals(512, manager.attempts);
+        assertEquals(expected, manager.sent);
+        assertTrue(bridge.cancelPacketSend(new FakePacket()));
+        bridge.onPanic();
+        now[0] += 2_000_000_000L;
+        flush.invoke(bridge);
+        assertEquals(512, manager.attempts);
     }
 
     static final class FakePosition {
