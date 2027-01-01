@@ -15,7 +15,6 @@ import dev.aac.core.state.Profile;
 import dev.aac.core.state.ProfileStore;
 import dev.aac.core.state.Setting;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,22 +36,21 @@ public final class RootState {
     private volatile boolean running;
     private volatile long ticks;
     private ProfileStore profiles;
+    private boolean startupFallback;
     private volatile String activeProfile = "default";
     private MenuKeyConfig menuKeyConfig;
     private final dev.aac.core.game.EventDetector events = new dev.aac.core.game.EventDetector();
     private CommandRegistry commands;
     private boolean chatHandling;
 
-    private RootState() {
+    RootState() {
         commands = BuiltinCommands.create(new BuiltinCommands.Context() {
             @Override public ModuleManager modules() { return modules; }
             @Override public List<String> profiles() {
                 return profiles == null ? java.util.Collections.<String>emptyList() : profiles.list();
             }
             @Override public boolean switchProfile(String name) {
-                if (profiles == null || name == null || !profiles.list().contains(name)) return false;
-                RootState.this.switchProfile(name);
-                return true;
+                return RootState.this.switchProfile(name);
             }
             @Override public Language language() { return I18n.get().language(); }
             @Override public boolean setLanguage(String languageId) {
@@ -108,12 +106,12 @@ public final class RootState {
 
     /** Disables every enabled module, preserves its bindings/settings, and saves the active profile. */
     public int disableAllModules() {
-        int disabled = 0;
-        for (AacModule module : modules.all()) {
-            if (module.isEnabled()) {
-                module.setEnabled(false);
-                disabled++;
-            }
+        int disabled = modules.panic().size();
+        GameApi api = game;
+        try {
+            if (api != null) api.onPanic();
+        } catch (RuntimeException | LinkageError | AssertionError failure) {
+            AacLog.warn("Panic cleanup incomplete");
         }
         saveActiveProfile();
         return disabled;
@@ -135,17 +133,7 @@ public final class RootState {
         if (modules.all().isEmpty()) {
             dev.aac.core.modules.Modules.register(modules);
         }
-        ProfileStore store = new ProfileStore(AacPaths.profilesDir().toPath());
-        this.profiles = store;
-        if (!store.list().contains(activeProfile)) {
-            try {
-                store.save(new Profile(activeProfile, new LinkedHashMap<String, Object>()));
-            } catch (java.io.IOException e) {
-                AacLog.error("could not create default profile", e);
-            }
-        }
-        Profile p = store.loadOrDefault(activeProfile);
-        modules.loadState(p.state());
+        initializeProfiles(new ProfileStore(AacPaths.profilesDir().toPath()));
         AacLog.info("root started: env=" + environment + " version=" + version + " profile=" + activeProfile
                 + " modules=" + modules.all().size() + " enabled=" + modules.enabled().size());
     }
@@ -156,12 +144,13 @@ public final class RootState {
         GameApi api = game;
         if (api == null) return;
         dev.aac.core.game.EventDetector.Events ev = events.poll(api);
+        if (ev.worldLeave) {
+            AacLog.info("world left at tick " + ticks);
+            modules.dispatchWorldLeave(api);
+        }
         if (ev.worldJoin) {
             AacLog.info("world joined at tick " + ticks);
             modules.dispatchWorldJoin(api);
-        } else if (ev.worldLeave) {
-            AacLog.info("world left at tick " + ticks);
-            modules.dispatchWorldLeave(api);
         }
         if (ev.damaged) modules.dispatchDamage(api);
         if (ev.attacked) modules.dispatchAttack(api);
@@ -170,24 +159,50 @@ public final class RootState {
 
     // ---- profiles ---------------------------------------------------------
 
+    void initializeProfiles(ProfileStore store) {
+        profiles = store;
+        try {
+            if (!store.list().contains(activeProfile)) {
+                store.create(new Profile(activeProfile, null));
+            }
+            modules.loadState(store.load(activeProfile).state());
+            startupFallback = false;
+        } catch (java.io.IOException | RuntimeException e) {
+            // No valid source was loaded. Preserve it on disk but allow switching or Save As.
+            startupFallback = true;
+            modules.loadState(java.util.Collections.emptyMap());
+            AacLog.warn("Could not open startup profile, using temporary defaults");
+        }
+    }
+
     public ProfileStore profiles() {
         return profiles;
     }
 
-    public void switchProfile(String name) {
-        if (profiles == null || name == null) return;
-        Profile p = profiles.loadOrDefault(name);
-        modules.loadState(p.state());
-        activeProfile = name;
-        AacLog.info("profile switched to " + name);
+    public synchronized boolean switchProfile(String name) {
+        if (profiles == null || name == null) return false;
+        if (activeProfile.equals(name)) return saveActiveProfile();
+        try {
+            Profile next = profiles.load(name);
+            if (!startupFallback && !saveActiveProfile()) return false;
+            modules.loadState(next.state());
+            activeProfile = name;
+            startupFallback = false;
+            return true;
+        } catch (java.io.IOException | RuntimeException e) {
+            AacLog.warn("Profile switch failed");
+            return false;
+        }
     }
 
-    public void saveActiveProfile() {
-        if (profiles == null) return;
+    public synchronized boolean saveActiveProfile() {
+        if (profiles == null || startupFallback) return false;
         try {
             profiles.save(new Profile(activeProfile, modules.saveState()));
-        } catch (Exception e) {
-            AacLog.error("profile save failed", e);
+            return true;
+        } catch (java.io.IOException | RuntimeException e) {
+            AacLog.warn("Profile save failed");
+            return false;
         }
     }
 
@@ -196,14 +211,15 @@ public final class RootState {
         if (profiles == null || name == null) return false;
         String clean = ProfileStore.sanitizeName(name);
         if (clean.isEmpty() || profiles.list().contains(clean)) return false;
-        saveActiveProfile();
+        if (!startupFallback && !saveActiveProfile()) return false;
         try {
-            profiles.save(new Profile(clean, modules.saveState()));
+            profiles.create(new Profile(clean, modules.saveState()));
             activeProfile = clean;
+            startupFallback = false;
             AacLog.info("profile created and switched to " + clean);
             return true;
         } catch (Exception e) {
-            AacLog.error("profile create failed", e);
+            AacLog.warn("Profile creation failed");
             return false;
         }
     }

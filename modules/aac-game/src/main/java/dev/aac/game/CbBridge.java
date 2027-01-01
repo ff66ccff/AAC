@@ -211,7 +211,6 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private long fastBreakActiveSinceTick = Long.MIN_VALUE;
     private boolean fastBreakWasEnabled;
     private boolean antiAfkMoveHeld;
-    private long antiAfkMoveReleaseTick = -1L;
     private boolean mlgPickupPending;
     private Field fCurBlockDamage;
     private int autoBlockSwappedFrom = -1;
@@ -734,8 +733,24 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     }
 
     @Override
+    public Object worldIdentity() { return mcField(fWorld); }
+
+    @Override
+    public void onPanic() {
+        PanicCleanup.resetTimer(minecraft, fTimer, fTimerSpeed);
+        clearPackets();
+        silentAuraBurst.clear();
+        autoBlockBurst.clear();
+        autoBlockPulses.reset();
+        releaseAntiAfkMove();
+        releaseMenuKeys();
+        setSprinting(false);
+    }
+
+    @Override
     public void tick(Object minecraft) {
         clientThread = Thread.currentThread();
+        releaseAntiAfkMove();
         finishChams();
         endCameraFrame();
         updateCameraFeatures(false);
@@ -1461,7 +1476,6 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private void applyAntiAfk() {
         AntiAfkModule afk = enabled("anti_afk", AntiAfkModule.class);
         if (afk == null) return;
-        releaseAntiAfkMove();
         if (!afk.shouldAct(System.nanoTime(), this)) return;
         if (afk.setting("rotate").asNumber() > 0) {
             setYaw(afk.nextYaw(yaw()));
@@ -1481,16 +1495,14 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             if (forward != null) {
                 fPressed.setBoolean(forward, true);
                 antiAfkMoveHeld = true;
-                antiAfkMoveReleaseTick = tickCount();
             }
         } catch (Throwable ignored) {
         }
     }
 
     private void releaseAntiAfkMove() {
-        if (!antiAfkMoveHeld || antiAfkMoveReleaseTick != tickCount()) return;
+        if (!antiAfkMoveHeld) return;
         antiAfkMoveHeld = false;
-        antiAfkMoveReleaseTick = -1L;
         try {
             if (fSettings == null || fForwardKey == null || fPressed == null) return;
             Object settings = fSettings.get(minecraft);
@@ -1540,9 +1552,9 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 approved = respawn.shouldRespawn(true, screenOpened, this);
             } else {
                 if (reconnect.onlyTimeout() && !screenTextContains(screen,
-                        "timeout", "timed out", "超时")) return;
+                        "timeout", "timed out", "\u8d85\u65f6")) return;
                 boolean kicked = screenTextContains(screen, "kicked", "kick", "banned",
-                        "ban", "被踢", "踢出", "封禁");
+                        "ban", "\u88ab\u8e22", "\u8e22\u51fa", "\u5c01\u7981");
                 approved = reconnect.shouldReconnect(true, kicked, nanoClock.getAsLong());
             }
             if (approved && mcField(fScreen) == screen && inWorld() == playing) {
@@ -1572,9 +1584,9 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 if (text == null) continue;
                 text = text.trim();
                 boolean matches = death
-                        ? "Respawn".equalsIgnoreCase(text) || "重生".equals(text)
-                        : "Reconnect".equalsIgnoreCase(text) || "重新连接".equals(text)
-                        || "重连".equals(text);
+                        ? "Respawn".equalsIgnoreCase(text) || "\u91cd\u751f".equals(text)
+                        : "Reconnect".equalsIgnoreCase(text) || "\u91cd\u65b0\u8fde\u63a5".equals(text)
+                        || "\u91cd\u8fde".equals(text);
                 if (!matches) continue;
                 if (match != null) return null;
                 match = button;
@@ -4410,6 +4422,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private boolean checkPacketConnection() throws ReflectiveOperationException {
         Object current = player() == null ? null : mcField(fWorld);
         if (current != null && (fNetManager == null || mNetSendPacket == null || mNetIsOpen == null)) {
+            clearPackets();
             warnPacketOnce(new NoSuchMethodException("CB NetworkManager bindings"));
             return false;
         }
@@ -4460,6 +4473,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             delayed.addLast(entry);
             return true;
         } catch (Throwable failure) {
+            clearPackets();
             warnPacketOnce(failure);
             return false;
         }

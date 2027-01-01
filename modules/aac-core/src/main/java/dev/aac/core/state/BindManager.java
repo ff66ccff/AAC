@@ -1,5 +1,9 @@
 package dev.aac.core.state;
 
+import dev.aac.core.game.GameApi;
+import dev.aac.core.modules.PanicModule;
+
+import java.util.function.IntPredicate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -20,6 +24,22 @@ public final class BindManager {
             throw new IllegalArgumentException("Module manager must not be null");
         }
         this.modules = modules;
+    }
+
+    /** Check the armed emergency action before macros, feature keys and ordinary toggles. */
+    public boolean panicPressed(PanicModule panic, int menuKey, IntPredicate pressed, GameApi game) {
+        if (panic == null || !panic.isEnabled()) return false;
+        return panicKey(panic, panic.keybind(), menuKey, pressed, game)
+                || panicKey(panic, panic.emergencyKey(), menuKey, pressed, game);
+    }
+
+    private boolean panicKey(PanicModule panic, int key, int menuKey, IntPredicate pressed, GameApi game) {
+        if (key == menuKey || !MenuKeyConfig.isValidMenuKey(key)) return false;
+        boolean down = pressed.test(key);
+        boolean previous = isDown(key);
+        if (down) downKeys.add(key);
+        else onKeyUp(key);
+        return panic.shouldDisableAll(down, previous, previous, game);
     }
 
     /** Toggles modules bound to the given key and returns their ids in registration order. */

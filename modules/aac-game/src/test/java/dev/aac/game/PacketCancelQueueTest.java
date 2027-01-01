@@ -30,11 +30,15 @@ class PacketCancelQueueTest extends BridgeTestFixture {
         final List<Integer> sent = new ArrayList<>();
         Client handler = this;
         boolean open = true;
+        boolean failCheck;
         Runnable beforeSend;
 
         Client getNetHandler() { return handler; }
         Client getNetworkManager() { return this; }
-        boolean isChannelOpen() { return open; }
+        boolean isChannelOpen() {
+            if (failCheck) throw new IllegalStateException();
+            return open;
+        }
         boolean sendPacket(String packet) { return true; }
         void sendPacket(Integer packet) {
             if (beforeSend != null) {
@@ -177,6 +181,37 @@ class PacketCancelQueueTest extends BridgeTestFixture {
         now += 100 * MS + 1;
         bridge.tick(client);
         assertEquals(Arrays.asList(1, 2, 3), client.sent);
+    }
+
+    @Test
+    void errorCheckingConnectionAtEnqueueCannotReplayStalePacketsLater() throws Exception {
+        prepareNetwork();
+        blink.setEnabled(true);
+        lag.setEnabled(true);
+        assertTrue(bridge.cancelPacketSend(1));
+        client.failCheck = true;
+        assertFalse(bridge.cancelPacketSend(2));
+        assertEquals(0, blink.pending());
+        client.failCheck = false;
+        assertTrue(bridge.cancelPacketSend(3));
+        now = 101 * MS;
+        bridge.tick(client);
+        assertEquals(Collections.singletonList(3), client.sent);
+    }
+
+    @Test
+    void panicDropsQueuedPacketsInsteadOfFlushingThemOnNextTick() throws Exception {
+        prepareNetwork();
+        RootState.get().setGameApi(bridge);
+        blink.setEnabled(true);
+        lag.setEnabled(true);
+        assertTrue(bridge.cancelPacketSend(1));
+        RootState.get().disableAllModules();
+        assertEquals(0, blink.pending());
+        now = 101 * MS;
+        bridge.tick(client);
+        assertTrue(client.sent.isEmpty());
+        assertFalse(bridge.cancelPacketSend(2));
     }
 
     private static class DefaultAdapter implements CoreBridge.Adapter {

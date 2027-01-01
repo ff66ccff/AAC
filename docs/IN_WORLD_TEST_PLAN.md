@@ -79,7 +79,7 @@ P0 项目的具体操作、失败排查和证据要求见下文对应章节。�
 
 ## Blink / FakeLag：出站取消与重发
 
-以[网络包 Hook](NETWORK_HOOKS.md)为准：已接线并有 fixture / 模拟连接测试，**未见实际入世界的联机收包、时序或重连验证**。CB 未接通用包 hook。Vanilla、Forge、Lunar 须分别确认单参数 `NetworkManager.sendPacket(Packet)` 入口和客户端 tick 线程；Lunar 的 NAMED 只是候选映射。带监听器的重载不在测试范围。入站聊天包有 `packetReceive` 通知和 `chatReceive` 判定，后者只在 ChatFilter 的 HIDE 条件满足时跳过聊天处理，不延迟入站包。
+以[网络包 Hook](NETWORK_HOOKS.md)为准：已接线并有 fixture / 模拟连接测试，**未见实际入世界的联机收包、时序或重连验证**。CB 使用单独的网络映射与回调。Vanilla、Forge、Lunar 须分别确认单参数 `NetworkManager.sendPacket(Packet)` 入口和客户端 tick 线程；Lunar 的 NAMED 只是候选映射。带监听器的重载不在测试范围。入站聊天包有 `packetReceive` 通知和 `chatReceive` 判定，后者只在 ChatFilter 的 HIDE 条件满足时跳过聊天处理，不延迟入站包。
 
 | 项目 | 前置 | 操作 | 期望 | 失败排查 |
 | --- | --- | --- | --- | --- |
@@ -93,7 +93,7 @@ P0 项目的具体操作、失败排查和证据要求见下文对应章节。�
 
 | 项目 | 前置 | 操作 | 期望 | 失败排查 |
 | --- | --- | --- | --- | --- |
-| Panic 一键全关 | 启用 `panic` 和几个可见模块，记录开关、设置和绑定；选无冲突的非菜单键、非 Esc 键，关闭 ClickGUI。 | 先以 `HOLD` 测一次按下即全关；复位后用 `TOGGLE` 单做一次。按下、短暂保持、释放分别观察，再开 ClickGUI 核对全部状态并手动恢复测试配置。 | `disableAllModules()` 关闭全部模块（含 Panic），保留绑定和设置，并保存当前配置档；松键不恢复。两种模式各自留结果。 | 查 HUD 键轮询、窗口焦点及绑定冲突。`TOGGLE` 路径目前向判定传入 `!wasDown`，可能首次按下仅切换 Panic 自身；如复现，记录按下/持续/释放三阶段和前后开关，不能以 `HOLD` 通过代替。 |
+| Panic 一键全关 | 启用 `panic` 和几个可见模块，记录开关、设置和绑定；选无冲突的非菜单键、非 Esc 键，关闭 ClickGUI。 | 先以 `HOLD` 测一次按下即全关；复位后用 `TOGGLE` 单做一次。按下、短暂保持、释放分别观察，再开 ClickGUI 核对全部状态并手动恢复测试配置。 | `disableAllModules()` 关闭全部模块（含 Panic），保留绑定和设置，并保存当前配置档；松键不恢复。两种模式各自留结果。 | 复测同键冲突、同时按其它绑定、编辑器内紧急键。检查松键后无自动移动、潜行或使用动作，鼠标焦点正常，计时器恢复 1.0 倍。分别记录物理按下、持续、释放三阶段。 |
 | AimAssist 平滑 | VanillaBridge；安全单人场景准备近处静止实体，确保小角度偏差下准星仍命中它；不攻击，记录 `speed`、`range`、`reaction` 和 `vertical`。 | 设 `humanize=NONE`，可将 `reaction` 设为 0。固定同一偏差与 `speed`，在较宽松的 `max_step` 下比较低/高 `smooth_speed`；再固定较高 `smooth_speed`，比较能约束转向的低 `max_step` 与高值。记录每 tick 的 yaw/pitch；补测 `HUMAN` 和关闭对照。 | `smooth_speed`（0.05–1.0，默认 0.5）改变平滑响应；`max_step`（0.5–180°，默认 10°）限制平滑步进的单轴变化。`NONE` 另受 `speed` 的每 tick 步进限制，`HUMAN` 的路径采样也经过平滑；无目标不应转向。 | 查准星目标、角度范围、反应延迟和玩家手动输入；若步长本来低于两个上限，缩小低值重测。留意末端小角度归位；CB 未接同一 AimAssist 目标提供路径。 |
 | AutoClicker 间隔抖动 | 安全单人场景，默认攻击键绑定，`only_while_holding=true`，无 GUI；准备记录游戏点击调用或点击次数的手段。 | 固定 `cps`，设 `humanize=LINEAR`，每轮持续按住物理左键同样时长。比较 `jitter=0` 与较高值，再在同一非零值比较 `UNIFORM`、`GAUSSIAN`；重复多轮，记录点击间隔或计数、松键及关闭后的行为。 | 默认只在按住攻击键时运行；`jitter`（0–50%，默认 10%）改变间隔扰动幅度，模式切换均匀或截断高斯扰动。松开或关闭后不继续产生模块点击；不要求精确 CPS。 | 核对攻击键状态（VanillaBridge 读取 `keyBindAttack.pressed`）、tick 和实际点击路径。tick 量化或只看总数可能无法区分分布；证据不足时分别标记幅度或分布未验证。 |
 | `-Daac.nolog` | 记下两个日志文件是否存在及原始长度，确保参数能传给游戏 JVM；如用独立 `aac.home`，确保对照轮路径相同。 | 带 `-Daac.nolog=true` 启动并进世界做冒烟；检查两个文件是否新建或增长。移除该参数重启，重复同样动作。 | 两套 logger 都接受忽略大小写的 `true`；开启时 `agent.log` 和 `aac.log` 都无本轮新增，移除参数后可正常写入。控制台 `[AAC]` 输出不属于这个断言。 | 核对目标 JVM 参数、日志实际位置及其他游戏 JVM 是否在同目录写日志；任一文件增长都要单独记录，不以只看一份日志判通过。 |

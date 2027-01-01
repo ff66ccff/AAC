@@ -5,6 +5,8 @@ import java.util.Map;
 
 /** Named snapshot of module state; the map is deep-copied on construction. */
 public final class Profile {
+    public static final int SCHEMA_VERSION = 1;
+
     private final String name;
     private final Map<String, Object> moduleState;
 

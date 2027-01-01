@@ -68,6 +68,8 @@ class MenuKeyConfigTest {
         assertEquals("keep", root.get("other"));
         assertEquals(61, Json.asInt(root.get(MenuKeyConfig.JSON_KEY), -1));
 
+        // Exercise the no-backup fallback separately from recovery of the previous generation.
+        Files.delete(file.resolveSibling("config.json.bak"));
         Files.write(file, "{\"menuKey\":1}".getBytes(StandardCharsets.UTF_8));
         assertEquals(MenuKeyConfig.DEFAULT_KEY, MenuKeyConfig.load(file).key());
         Files.write(file, "not json".getBytes(StandardCharsets.UTF_8));

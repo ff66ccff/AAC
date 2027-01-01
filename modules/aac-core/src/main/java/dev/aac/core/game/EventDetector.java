@@ -6,9 +6,9 @@ package dev.aac.core.game;
  * per client tick and this detector reports transitions:
  *
  * <ul>
- *   <li>{@code inWorld} changing false→true / true→false → worldJoin / worldLeave</li>
- *   <li>{@code playerHurtTime()} increasing → damaged</li>
- *   <li>{@code attackKeyDown()} rising edge → attacked</li>
+ *   <li>{@code inWorld} changing false->true / true->false -> worldJoin / worldLeave</li>
+ *   <li>{@code playerHurtTime()} increasing -> damaged</li>
+ *   <li>{@code attackKeyDown()} rising edge -> attacked</li>
  * </ul>
  *
  * <p>The returned {@link Events} object is reused between ticks to avoid per-tick allocation;
@@ -36,6 +36,7 @@ public final class EventDetector {
 
     private final Events events = new Events();
     private boolean inWorld;
+    private Object world;
     private int lastHurtTime;
     private boolean lastAttackDown;
 
@@ -43,16 +44,19 @@ public final class EventDetector {
     public Events poll(GameApi game) {
         events.clear();
         if (game == null) return events;
-        boolean active;
+        Object current = null;
         try {
-            active = game.inGame() && game.inWorld();
-        } catch (RuntimeException e) {
-            active = false;
+            if (game.inGame() && game.inWorld()) current = game.worldIdentity();
+        } catch (RuntimeException | LinkageError | AssertionError ignored) {
         }
-        if (active != inWorld) {
+        boolean active = current != null;
+        if (current != world) {
+            events.worldLeave = inWorld;
+            events.worldJoin = active;
             inWorld = active;
-            if (active) events.worldJoin = true;
-            else events.worldLeave = true;
+            world = current;
+            lastHurtTime = 0;
+            lastAttackDown = false;
         }
         if (active) {
             try {
@@ -62,7 +66,7 @@ public final class EventDetector {
                 boolean attack = game.attackKeyDown();
                 if (attack && !lastAttackDown) events.attacked = true;
                 lastAttackDown = attack;
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException | LinkageError | AssertionError ignored) {
                 lastHurtTime = 0;
                 lastAttackDown = false;
             }
@@ -81,6 +85,7 @@ public final class EventDetector {
     /** Clears all remembered state without emitting events. */
     public void reset() {
         inWorld = false;
+        world = null;
         lastHurtTime = 0;
         lastAttackDown = false;
         events.clear();

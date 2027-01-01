@@ -11,6 +11,7 @@ import java.util.Map;
 /** Base class of every assist module: identity, settings, enable state and game hooks. */
 public abstract class AacModule {
     private final List<Setting> settings = new ArrayList<Setting>();
+    final ModuleHealth health = new ModuleHealth();
     private boolean enabled;
     private int keybind = -1;
     private boolean showInHud = true;
@@ -81,9 +82,20 @@ public abstract class AacModule {
         }
         this.enabled = value;
         if (value) {
-            onEnable();
-        } else {
+            health.reset();
+            try {
+                onEnable();
+                return;
+            } catch (RuntimeException | LinkageError | AssertionError failure) {
+                health.lifecycleFailure(this, "enable");
+                enabled = false;
+                // Give a partially initialized module the same cleanup as an ordinary disable.
+            }
+        }
+        try {
             onDisable();
+        } catch (RuntimeException | LinkageError | AssertionError failure) {
+            health.lifecycleFailure(this, "disable");
         }
     }
 

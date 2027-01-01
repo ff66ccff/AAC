@@ -1,6 +1,8 @@
 package dev.aac.game;
 
 import dev.aac.core.RootState;
+import dev.aac.core.game.GameApi;
+import dev.aac.core.modules.PanicModule;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
 import dev.aac.core.state.Json;
@@ -32,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ClickGuiInputTest {
     private final RootState root = RootState.get();
     private final List<AacModule> previous = new ArrayList<>(root.modules().all());
+    private final GameApi previousGame = root.game();
     private final ProfileStore previousProfiles = root.profiles();
     private final String previousProfile = root.activeProfile();
     private final boolean previousOpen = OverlayRenderer.menuOpen;
@@ -162,6 +165,7 @@ class ClickGuiInputTest {
 
     @AfterEach
     void restore() throws Exception {
+        root.setGameApi(previousGame);
         OverlayRenderer.menuOpen = previousOpen;
         for (AacModule m : new ArrayList<>(root.modules().all())) root.modules().unregister(m.id());
         for (AacModule m : previous) root.modules().register(m);
@@ -721,6 +725,91 @@ class ClickGuiInputTest {
         click(180, 191, 0);
         assertEquals("p29", root.activeProfile());
         assertFalse(gui.isProfileMenuOpen());
+    }
+
+    @Test
+    void panicWinsSharedKeyAndSimultaneousBindsWithoutRearmingOnHold() throws Exception {
+        key(1, (char) 0);
+        overlay.pollCbInput();
+        assertFalse(gui.isOpen());
+        root.setGameApi(bridge);
+        PanicModule panic = new PanicModule();
+        panic.setKeybind(37);
+        panic.setEnabled(true);
+        root.modules().register(panic);
+        module.setKeybind(37);
+        module.setEnabled(true);
+        Module later = new Module("later", Category.HUD);
+        later.setKeybind(48);
+        root.modules().register(later);
+        input.heldKeys.add(37);
+        input.heldKeys.add(48);
+        Method poll = OverlayRenderer.class.getDeclaredMethod("pollInput");
+        poll.setAccessible(true);
+        int before = input.resets;
+        poll.invoke(overlay);
+        assertTrue(root.modules().enabled().isEmpty());
+        assertEquals(before + 1, input.resets);
+        Map<String, Object> saved = root.profiles().load("default").state();
+        assertTrue(Json.asObject(saved.get("enabled")).isEmpty());
+        assertEquals(37L, Json.asObject(saved.get("keybinds")).get("panic"));
+        poll.invoke(overlay);
+        assertTrue(root.modules().enabled().isEmpty());
+        input.heldKeys.clear();
+        poll.invoke(overlay);
+        input.heldKeys.add(48);
+        poll.invoke(overlay);
+        assertTrue(later.isEnabled());
+        assertFalse(module.isEnabled() || panic.isEnabled());
+    }
+
+    @Test
+    void emergencyHoldClosesCbEditorAndReturnsFocusWithoutQueuedClicks() throws Exception {
+        root.setGameApi(bridge);
+        gui.setHudEditor(true);
+        PanicModule panic = new PanicModule();
+        panic.setting("mode").setMode("HOLD");
+        panic.setting("emergency_keys").setKey(44);
+        panic.setEnabled(true);
+        root.modules().register(panic);
+        module.setEnabled(true);
+        input.heldKey = 44;
+        key(44, 'z');
+        event(60, 78, 0, 1, 0);
+        overlay.pollCbInput();
+        assertTrue(root.modules().enabled().isEmpty());
+        assertFalse(gui.isHudEditor() || gui.isOpen() || OverlayRenderer.menuOpen);
+        assertTrue(client.focus && input.grabbed);
+        assertTrue(input.keyboard.isEmpty() && input.mouse.isEmpty());
+    }
+
+    @Test
+    void vanillaPanicRestoresMouseAfterReleaseAndIgnoresKeyCapture() throws Exception {
+        key(1, (char) 0);
+        overlay.pollCbInput();
+        root.setGameApi(vanillaBridge);
+        PanicModule panic = new PanicModule();
+        panic.setKeybind(33);
+        panic.setEnabled(true);
+        root.modules().register(panic);
+        module.setEnabled(true);
+        input.menu = true;
+        vanillaOverlay.pollOverlayInput();
+        input.menu = false;
+        field(vanillaOverlay, "listeningBind").setBoolean(vanillaOverlay, true);
+        input.heldKey = 33;
+        vanillaOverlay.pollOverlayInput();
+        assertTrue(module.isEnabled());
+        input.heldKey = 0;
+        field(vanillaOverlay, "listeningBind").setBoolean(vanillaOverlay, false);
+        vanillaOverlay.pollOverlayInput();
+        input.heldKey = 33;
+        vanillaOverlay.pollOverlayInput();
+        assertTrue(root.modules().enabled().isEmpty());
+        assertFalse(OverlayRenderer.menuOpen || client.focus || input.grabbed);
+        input.heldKey = 0;
+        vanillaOverlay.pollOverlayInput();
+        assertTrue(client.focus && input.grabbed);
     }
 
     @Test
