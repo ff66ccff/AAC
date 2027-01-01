@@ -32,22 +32,26 @@ python tools/check_all.py
 | Java 源码静态检查 | 扫描 `modules/aac-core/src/main/java`。含非 ASCII 字符的行只触发警告，最多列出 20 处。另检查模块 ID 是否重复，并按 `ModulesTest.SPEC` 核对 `createAll()` 和 `ids()` 的顺序、模块 ID 及类别。 |
 | Agent JAR 校验 | 若 `modules/aac-agent/build/libs/aac-agent.jar` 存在，调用 `verify_agent_jar.py` 核对 manifest 和关键类；否则记为 `SKIP`。 |
 
-`python tools/check_all.py --skip-gradle` 与默认命令等效。默认检查包含 Python 语法和 `test_tools.py` 回归测试，也会在 agent JAR 存在时运行 `scan_detection.py` 报告扫描。`python tools/check_all.py --run-gradle` 会额外运行 `:aac-core:test`，优先使用环境变量 `GRADLE` 指定的可执行文件，否则在 `PATH` 中查找 `gradle`。要运行全部四个测试模块，请使用下方的 Gradle Wrapper 命令。
+`python tools/check_all.py --skip-gradle` 与默认命令等效。默认检查包含 Python 语法和 `test_tools.py` 回归测试，也会在 agent JAR 存在时运行 `scan_detection.py` 报告扫描。`python tools/check_all.py --run-gradle` 会额外使用 Gradle Wrapper 运行六个子模块的 `test` 任务，也可用 `GRADLE` 环境变量指定可执行文件。任一子步骤失败时，汇总结果为 `FAIL`，进程退出码为 1。
+
+### CI
+
+CI 使用 `gradle/actions/setup-gradle@v4` 并启用 Gradle 缓存。流水线先执行 `./gradlew build --no-daemon -x test` 完成所有模块的编译与打包，再执行 `python tools/check_all.py --run-gradle` 运行六个子模块的 Gradle 测试以及全部 Python 检查。构建阶段跳过 `test`，因此每个 Gradle 测试任务只运行一次，避免与 `--run-gradle` 重复耗时。
 
 ### 单元测试
 
-项目使用 JDK 21 工具链，编译目标为 Java 8，单元测试使用 JUnit 5。在仓库根目录运行 core、game、agent 和 api 四个模块的测试。
+项目使用 JDK 21 工具链，编译目标为 Java 8，单元测试使用 JUnit 5。在仓库根目录运行六个子模块的测试。
 
 Windows（PowerShell）
 
 ```powershell
-.\gradlew.bat :aac-core:test :aac-game:test :aac-agent:test
+.\gradlew.bat :aac-api:test :aac-core:test :aac-mapping:test :aac-agent:test :aac-game:test :aac-launcher:test
 ```
 
 Linux / macOS
 
 ```sh
-./gradlew :aac-core:test :aac-game:test :aac-agent:test :aac-api:test
+./gradlew :aac-api:test :aac-core:test :aac-mapping:test :aac-agent:test :aac-game:test :aac-launcher:test
 ```
 
 只想复查最近的改动时，可以用 `--tests` 指定测试类。以下命令适用于 PowerShell。在 Linux 或 macOS 上，将 `.\gradlew.bat` 换成 `./gradlew` 即可。
