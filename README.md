@@ -287,6 +287,7 @@ AAC/
 | [开发指南](docs/DEVELOPMENT.md) | 介绍开发环境、项目结构、构建和测试命令。 |
 | [架构](docs/ARCHITECTURE.md) | 说明各层职责及事件从游戏传到模块和界面的过程。 |
 | [核心 API](docs/API.md) | 提供模块注册、生命周期和游戏接口的参考说明。 |
+| [状态模型与持久化](docs/STATE_MODELS.md) | 对照 JSON 示例说明界面布局、模块设置与档案的保存和恢复规则。 |
 | [游戏桥接](docs/BRIDGE.md) | 说明各客户端如何向核心模块提供游戏数据和操作。 |
 | [运行协议](docs/PROTOCOL.md) | 说明 agent 入口、配置和运行时事件分发约定。 |
 | [聊天命令](docs/COMMAND_HOOKS.md) | 说明聊天命令的处理流程、反馈去向和客户端支持范围。 |
