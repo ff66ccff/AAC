@@ -1308,6 +1308,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
                     if (selected != null && selected.category() == category && !gui.isCategoryOpen(category)) {
                         gui.selectModule(null);
                     }
+                    hits.clear();
                 }
             } else if (hit != null && hit.kind == HIT_MODULE) {
                 gui.selectModule(((AacModule) hit.payload).id());
@@ -1319,6 +1320,8 @@ final class OverlayRenderer implements ClickGuiView.Host {
         if (gui.isDraggingPanel()) return;
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit hit = hits.get(i);
+            // A header or toolbar covers the scrollable panels behind it.
+            if (hit.kind == HIT_DRAG && hit.contains(mouseX, mouseY)) return;
             if (hit.kind != ClickGuiView.HIT_PANEL && hit.kind != ClickGuiView.HIT_PROFILE_MENU) continue;
             if (hit.contains(mouseX, mouseY)) {
                 if (!gui.isProfileMenuOpen()) clearCaptureState();
