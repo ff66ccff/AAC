@@ -1,0 +1,9 @@
+viewport 480x270 en_us active=clock layoutEmpty=true
+rect 139.0 19.0 40.0 1.0 #FF7C8CFF
+rect 139.0 32.0 40.0 1.0 #FF7C8CFF
+rect 139.0 19.0 1.0 14.0 #FF7C8CFF
+rect 178.0 19.0 1.0 14.0 #FF7C8CFF
+hit 9 clock 140.0 20.0 38.0 12.0
+label 9.0 Clock
+rect 81.0 254.0 318.0 13.0 #E8121620
+text 87.0 257.0 9.0 bold=false #FF7C8CFF HUD editor: drag widgets  |  RMB reset  |  F4 close

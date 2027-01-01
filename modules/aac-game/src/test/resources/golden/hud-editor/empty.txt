@@ -1,0 +1,3 @@
+viewport 480x270 en_us active=null layoutEmpty=true
+rect 81.0 254.0 318.0 13.0 #E8121620
+text 87.0 257.0 9.0 bold=false #FF7C8CFF HUD editor: drag widgets  |  RMB reset  |  F4 close
