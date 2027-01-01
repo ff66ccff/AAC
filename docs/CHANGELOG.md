@@ -6,6 +6,15 @@
 - **底部限幅**：面板 Y 坐标额外保留 `PANEL_BOTTOM_RESERVE = 48 px`，展开面板不再溢出 820×470 画布底部；配置载入同样受限。
 - **测试**：`ClickGuiStateTest` 增加置顶顺序与复位恢复顺序；`ClickGuiInputTest` 增加拖动置顶后重叠命中、搜索自动展开折叠面板；原有拖动/折叠/滚动/持久化与全部模块测试通过，`check_all.py` PASS。
 
+## 2027-01-01 接通 WTap 目标过滤（players_only / disable_while_chasing）
+
+- **GameApi 目标谓词**：新增带默认实现的 `targetIsPlayer()`、`targetIsLiving()`、`targetHurtTime()`、`targetDistanceSq()`、`targetFacingPlayer(float fov)`；默认值保持旧测试桩与旧桥接兼容（`targetIsLiving` 默认 `true`，其余保守）。
+- **WTap**：`onAttack` 在原有疾跑/前进/延迟/概率门控之前应用 Raven XD 目标判定——`players_only` 要求目标是玩家且 `hurtTime <= 3`；`disable_while_chasing` 在 `distanceSq > 1.0` 且目标未在 90° 内面向玩家时跳过；非 `players_only` 时非生物目标（含空挥）跳过。未新增 setting ID。
+- **桥接**：`VanillaBridge`（`crosshairEntity()` + 运行时 `EntityPlayer`/`EntityLivingBase` 类型与 `posX/posZ/rotationYaw/hurtTime`）和 `CbBridge`（`currentTarget()` + `entityPlayerType`/`fHurtTime`/`fPosX/fPosZ/fYaw`）实现上述谓词；读取失败时回退为不拦截。
+- **测试**：`WTapModuleTest` 新增 `playersOnlyRequiresHittablePlayerTarget` 与 `disableWhileChasingSkipsFarTargetsNotFacingPlayer`；`FakeGame` 补齐谓词字段；全模块测试、`check_all.py` 通过。
+
+## 2026-12-31 ClickGUI 改为 Raven XD 式可拖动、可折叠浮窗面板
+
 - **浮窗布局**：`ClickGuiView` 重写为独立分类面板 + 可拖动顶部工具栏。每个面板头部可拖动（按抓取偏移移动并限制在 820×470 画布内），点击头部左侧箭头或右键头部折叠/展开；默认按 `COMBAT → HUD` 顺序平铺，`R` 按钮一键复位全部位置。模块选中后在行内展开按键绑定与设置，不再依赖固定右侧设置栏。
 - **交互**：左键模块行切换启停，右侧 `>` 箭头仅选中/取消；右键模块选中。设置行按类型内联渲染（开关、模式胶囊、滑块、按键捕获、颜色循环、文本输入），仅完整可见的行注册命中。滚轮按面板独立像素滚动；设置面板主体遮挡其后的其它面板，重叠时后绘制者优先。档案下拉最多显示 8 项并可滚动，点击外部只关闭下拉不穿透。
 - **持久化与输入**：`ClickGuiState` 新增面板/工具栏位置、拖动状态与 `layoutToMap/loadLayout`；`OverlayRenderer` 把坐标写入 `<aac.home>/config.json` 的 `clickGuiLayout`（拖动后 600ms 防抖、关闭菜单立即保存，保留其它字段），拖动坐标从屏幕空间换算到画布空间，保证分数缩放下命中与绘制一致。

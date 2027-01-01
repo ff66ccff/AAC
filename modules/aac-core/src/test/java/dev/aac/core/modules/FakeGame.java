@@ -25,6 +25,11 @@ final class FakeGame implements GameApi {
     boolean holdingBlock;
     boolean breakingBlock;
     boolean containerOpen;
+    boolean targetIsPlayer;
+    boolean targetIsLiving = true;
+    int targetHurtTime;
+    double targetDistanceSq;
+    boolean targetFacingPlayer = true;
     int fps = 60;
     long ticks;
     boolean autoTick = true;
@@ -82,6 +87,11 @@ final class FakeGame implements GameApi {
     @Override public void rightClick() { rightClicks++; }
     @Override public void swing() { swingCalls++; }
     @Override public float mouseSensitivity() { return mouseSensitivity; }
+    @Override public boolean targetIsPlayer() { return targetIsPlayer; }
+    @Override public boolean targetIsLiving() { return targetIsLiving; }
+    @Override public int targetHurtTime() { return targetHurtTime; }
+    @Override public double targetDistanceSq() { return targetDistanceSq; }
+    @Override public boolean targetFacingPlayer(float fov) { return targetFacingPlayer; }
     @Override public int fps() { return fps; }
     @Override public long tickCount() { return ticks; }
     @Override public void chat(String text) { chat.add(text); }

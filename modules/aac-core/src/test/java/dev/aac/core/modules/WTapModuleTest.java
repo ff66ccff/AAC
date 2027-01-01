@@ -190,4 +190,73 @@ class WTapModuleTest {
         assertEquals(1, g.sprintSetCalls);
         assertFalse(m.isPending());
     }
+
+    @Test
+    void playersOnlyRequiresHittablePlayerTarget() {
+        WTapModule m = enabled(10L);
+        m.setting("chance").setNumber(1.0);
+        m.setting("players_only").setBool(true);
+        FakeGame g = new FakeGame();
+        g.sprinting = true;
+        g.forwardKey = true;
+        // Mob/non-player target is rejected even when alive.
+        g.targetIsPlayer = false;
+        m.onAttack(g);
+        assertFalse(m.isPending());
+        // A player still inside the hittable hurt window (Raven default 3) is accepted.
+        g.targetIsPlayer = true;
+        g.targetHurtTime = 3;
+        m.onAttack(g);
+        assertTrue(m.isPending());
+        m.onWorldLeave(g);
+        // A player with a longer hurt time is skipped.
+        g.targetHurtTime = 4;
+        m.onAttack(g);
+        assertFalse(m.isPending());
+        // Without players_only the same player is irrelevant; a non-living target is skipped.
+        WTapModule all = enabled(11L);
+        all.setting("chance").setNumber(1.0);
+        g.targetIsLiving = false;
+        all.onAttack(g);
+        assertFalse(all.isPending());
+        g.targetIsLiving = true;
+        g.targetHurtTime = 9;
+        all.onAttack(g);
+        assertTrue(all.isPending());
+    }
+
+    @Test
+    void disableWhileChasingSkipsFarTargetsNotFacingPlayer() {
+        WTapModule m = enabled(12L);
+        m.setting("chance").setNumber(1.0);
+        m.setting("disable_while_chasing").setBool(true);
+        FakeGame g = new FakeGame();
+        g.sprinting = true;
+        g.forwardKey = true;
+        // Target more than 1 block away and not facing the player -> treated as chasing.
+        g.targetDistanceSq = 4.0;
+        g.targetFacingPlayer = false;
+        m.onAttack(g);
+        assertFalse(m.isPending());
+        // Facing the player within 90 degrees -> tap is allowed.
+        g.targetFacingPlayer = true;
+        m.onAttack(g);
+        assertTrue(m.isPending());
+        m.onWorldLeave(g);
+        // Adjacent target (distanceSq <= 1) is never considered "away", even if not facing.
+        g.targetDistanceSq = 0.5;
+        g.targetFacingPlayer = false;
+        m.onAttack(g);
+        assertTrue(m.isPending());
+        // Without disable_while_chasing the same away target is allowed.
+        WTapModule all = enabled(13L);
+        all.setting("chance").setNumber(1.0);
+        FakeGame away = new FakeGame();
+        away.sprinting = true;
+        away.forwardKey = true;
+        away.targetDistanceSq = 9.0;
+        away.targetFacingPlayer = false;
+        all.onAttack(away);
+        assertTrue(all.isPending());
+    }
 }

@@ -77,4 +77,28 @@ public interface GameApi {
 
     /** Mouse sensitivity in [0,1], or a negative value when the bridge does not expose it. */
     default float mouseSensitivity() { return -1f; }
+
+    /**
+     * Whether the crosshair/attack target is another player. Bridges return false when there is
+     * no target or the target type is unknown.
+     */
+    default boolean targetIsPlayer() { return false; }
+
+    /**
+     * Whether the crosshair/attack target is a living entity. The default is permissive so test
+     * doubles and older bridges keep the previous behaviour; game bridges return false for air.
+     */
+    default boolean targetIsLiving() { return true; }
+
+    /** Remaining hurt/respawn immunity ticks of the target, or 0 when unknown. */
+    default int targetHurtTime() { return 0; }
+
+    /** Squared distance from the player to the current target, or 0 when unknown. */
+    default double targetDistanceSq() { return 0.0; }
+
+    /**
+     * Whether the target is facing the player within {@code fov} degrees (Raven XD's
+     * "away from player" check uses a target yaw delta of 90 degrees). Unknown targets return true.
+     */
+    default boolean targetFacingPlayer(float fov) { return true; }
 }

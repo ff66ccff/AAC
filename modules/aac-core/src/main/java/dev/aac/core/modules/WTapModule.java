@@ -33,6 +33,10 @@ public final class WTapModule extends AacModule {
     private final Setting playersOnly = add(Setting.bool("players_only", false));
     private final Setting disableWhileChasing = add(Setting.bool("disable_while_chasing", false));
 
+    /** Raven XD's default "Hittable hurt time" threshold for players-only taps. */
+    private static final int HITTABLE_HURT_TIME = 3;
+    private static final float CHASE_FACING_FOV = 90.0f;
+
     private Rng rng = new Rng();
     private int pendingTicks;
     private int preDelayTicks;
@@ -92,6 +96,18 @@ public final class WTapModule extends AacModule {
             return;
         }
         if (onlyWhileSprinting.asBool() && !game.isSprinting()) {
+            return;
+        }
+        if (playersOnly.asBool()) {
+            if (!game.targetIsPlayer() || game.targetHurtTime() > HITTABLE_HURT_TIME) {
+                return;
+            }
+        } else if (!game.targetIsLiving()) {
+            return;
+        }
+        if (disableWhileChasing.asBool()
+                && game.targetDistanceSq() > 1.0
+                && !game.targetFacingPlayer(CHASE_FACING_FOV)) {
             return;
         }
         if (lastResetTick != Long.MIN_VALUE

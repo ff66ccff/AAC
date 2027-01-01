@@ -6242,6 +6242,59 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         return crosshairEntity() != null;
     }
 
+    @Override
+    public boolean targetIsPlayer() {
+        Object e = crosshairEntity();
+        Class<?> playerType = runtimeClass(PLAYER);
+        return e != null && playerType != null && playerType.isInstance(e);
+    }
+
+    @Override
+    public boolean targetIsLiving() {
+        Object e = crosshairEntity();
+        Class<?> living = runtimeClass(LIVING);
+        return e != null && living != null && living.isInstance(e);
+    }
+
+    @Override
+    public int targetHurtTime() {
+        Object e = crosshairEntity();
+        if (e == null) return 0;
+        try {
+            Field hurt = findField(e.getClass(), names.fieldName(LIVING, "hurtTime"));
+            return hurt == null ? 0 : hurt.getInt(e);
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    @Override
+    public double targetDistanceSq() {
+        Object e = crosshairEntity();
+        if (e == null) return 0.0;
+        double d = targetDistance(e);
+        return d > 0.0 ? d * d : 0.0;
+    }
+
+    @Override
+    public boolean targetFacingPlayer(float fov) {
+        Object e = crosshairEntity();
+        Object self = player();
+        if (e == null || self == null) return true;
+        try {
+            Class<?> ec = e.getClass();
+            double ex = getDouble(findField(ec, names.fieldName(ENTITY, "posX")), e);
+            double ez = getDouble(findField(ec, names.fieldName(ENTITY, "posZ")), e);
+            double toward = RenderFacts.yawTo(getDouble(fPosX, self) - ex, getDouble(fPosZ, self) - ez);
+            if (Double.isNaN(toward)) return true;
+            double delta = toward - getFloat(findField(ec, names.fieldName(ENTITY, "rotationYaw")), e);
+            delta = ((delta % 360.0) + 540.0) % 360.0 - 180.0;
+            return Math.abs(delta) <= fov;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
     // Keep the extra observations local to this HUD snapshot. Missing members are
     // unknown, so they must not look like zero ticks, missing armor or missing ping.
     static final class EspPlayer {

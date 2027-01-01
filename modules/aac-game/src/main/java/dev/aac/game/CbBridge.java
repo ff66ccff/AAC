@@ -5341,6 +5341,52 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         return currentTarget() != null;
     }
 
+    @Override
+    public boolean targetIsPlayer() {
+        Object target = currentTarget();
+        return target != null && entityPlayerType != null && entityPlayerType.isInstance(target);
+    }
+
+    @Override
+    public boolean targetIsLiving() {
+        Object target = currentTarget();
+        return target != null && fHurtTime != null && fHurtTime.getDeclaringClass().isInstance(target);
+    }
+
+    @Override
+    public int targetHurtTime() {
+        Object target = currentTarget();
+        if (target == null || fHurtTime == null || !fHurtTime.getDeclaringClass().isInstance(target)) return 0;
+        try {
+            return fHurtTime.getInt(target);
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    @Override
+    public double targetDistanceSq() {
+        double d = targetDistance();
+        return d > 0.0 ? d * d : 0.0;
+    }
+
+    @Override
+    public boolean targetFacingPlayer(float fov) {
+        Object target = currentTarget();
+        Object self = player();
+        if (target == null || self == null || fPosX == null || fPosZ == null || fYaw == null) return true;
+        try {
+            double toward = RenderFacts.yawTo(fPosX.getDouble(self) - fPosX.getDouble(target),
+                    fPosZ.getDouble(self) - fPosZ.getDouble(target));
+            if (Double.isNaN(toward)) return true;
+            double delta = toward - fYaw.getFloat(target);
+            delta = ((delta % 360.0) + 540.0) % 360.0 - 180.0;
+            return Math.abs(delta) <= fov;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
     static final class CbBotPlayer {
         final EspTarget target;
         UUID uuid;
