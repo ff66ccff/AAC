@@ -113,3 +113,49 @@ python tools/bench_core.py --baseline tools/bench/baseline.json --threshold 20
 ## 2026-12-30 复测
 
 `python tools/bench_core.py`（本机 Windows，未用 JMH）：`modules.tick_all_enabled` 617.83 ns/op、`hud.coords_and_direction` 3219.84 ns/op、`esp.project_box` 485.44 ns/op。与收工前 542.8 / 2720.8 / 740.0 ns/op 的差异属单次运行与机器噪声（`tools/bench/baseline.json` 未更新，比较时请先 `--output` 再 `--baseline`）。
+
+## 无窗口 UI 帧时间与渲染分配
+
+[运行脚本](../tools/bench_ui.py)与核心微基准独立。准备 Python 3 和 JDK 21，把 `python`、`javac` 和 `java` 放在 `PATH` 中。从仓库根目录运行以下命令即可，无需预先构建 Gradle 产物。
+
+```powershell
+python tools/test_bench_ui.py
+python tools/bench_ui.py --baseline tools/bench/ui-baseline.json
+python tools/bench_ui.py --output ui-local.json
+python tools/bench_ui.py --baseline ui-local.json --output ui-repeat.json
+```
+
+脚本用 `javac --release 8` 将[驱动](../tools/bench/UiBenchmark.java)和它引用的 core/API 源码编译到仓库下的临时目录，退出后清理。每次启动一个独立 JVM，设置 `-Djava.awt.headless=true -Xms256m -Xmx256m`。全部数据为固定输入，视口为 1920 × 1080。每个 `op` 的工作量如下。
+
+| 项目 | 每次操作 |
+| --- | --- |
+| `clickgui.list_scroll` | `ClickGuiState.visibleModules` 从 128 个合成条目筛出 96 行，`scrollModulesBy` 每帧滚动 3 行，每 32 帧换向，在两端限位，读取 12 行可见内容。 |
+| `hud.layout` | `HudLayout.stack` 用 24 组预先生成的宽高排列一列矩形，交替使用右上角和左下角锚点，读取各框边界。 |
+| `hud.measure_truncate` | `TextGuiModel.width` 测量 24 条长短混合标签，随后逐条适配 72–103 像素的宽度。用 ASCII 6 像素、宽字 12 像素的固定字宽模拟字体，超宽时逐步测量前缀并保留 `...`。 |
+| `render.project_2d` | `RenderMath.project` 把 128 个点投影到屏幕，逐帧平移视图矩阵，包含 16 个位于相机后方的点。 |
+| `render.rect_batch` | 裁剪 128 个矩形，将每个矩形的四个顶点按 x、y、颜色写入复用的整数数组，遍历已写入的数据计算校验值。 |
+| `ui.frame` | 在同一个计时循环内依次执行以上五项，直接测量一帧的总成本。 |
+
+文本截断和矩形批处理采用等价模型，未加载系统字体、创建窗口或调用 OpenGL。计时包含结果校验的 CPU 开销，不含真实字形绘制、驱动提交、GPU 执行和垂直同步。模型帧耗时不能换算为客户端帧率。
+
+### 采样和告警
+
+默认每项预热 6 轮，再采样 9 轮，每轮 8,192 次操作，可用 `--warmup`、`--samples` 和 `--iterations` 调整。每轮重置滚动位置和帧序号，计时循环外将校验值写入 `volatile` 字段。同一项各轮校验值必须相同。标准输出每项一行 JSON，`--output` 另存含 UTC 时间、运行环境、参数、阈值和指标的完整报告。
+
+- 耗时取各轮 `System.nanoTime()` 差值除以操作次数后的中位数。报告同时给出最小值、最大值和 `madPercent`（各轮耗时相对中位数的绝对偏差的中位数，再除以中位数乘 100）。这些波动指标描述各轮均值的变化，无法反映单帧长尾。
+- 分配量取当前线程 `ThreadMXBean.getThreadAllocatedBytes` 的差值，按每次操作的字节数记录中位数和范围。它估算 Java 堆分配量，不衡量存活内存或显存。任一轮缺少计数时该项分配字段为 `null`，脚本提示并跳过该项分配比较，耗时仍参与比较。
+- `--baseline` 读取指定报告的阈值，同时保存新报告时沿用这组阈值。[仓库基线](../tools/bench/ui-baseline.json)对耗时增长超过 25%，或分配增量超过 `max(16 B/op, 基线分配量 × 15%)` 的项目告警，退出码为 `1`。绝对下限也适用于零分配基线。未超限返回 `0`，格式、采样参数、项目或校验值不匹配返回 `2`。`--output` 与 `--baseline` 必须指向不同文件。
+- 环境不同会提示，比较仍会执行。JIT、GC、CPU 频率和后台负载都会影响读数，建议在相同机器上用本地基线复测后再判断回归。
+
+### 2027-01-01 实测
+
+18:46:48 UTC 运行 `python tools/bench_ui.py --output tools/bench/ui-baseline.json`，再用 `python tools/bench_ui.py --baseline tools/bench/ui-baseline.json` 启动新 JVM 复测。环境为 Windows 11（10.0.26100，AMD64）、AMD Ryzen 9 8945HX、Python 3.13.14、OpenJDK 21.0.11。两次均使用默认参数，退出码均为 `0`。六项校验值和分配中位数一致。
+
+| 项目 | 基线 ns/op | 基线范围 ns/op | 基线 MAD % | 两次 B/op | 复测 ns/op |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `clickgui.list_scroll` | 816.516 | 696.838–885.864 | 6.488 | 1376 | 752.112 |
+| `hud.layout` | 215.515 | 205.591–220.984 | 1.920 | 880 | 206.262 |
+| `hud.measure_truncate` | 3984.998 | 3542.151–5123.035 | 6.538 | 15232 | 3782.263 |
+| `render.project_2d` | 1503.186 | 1487.903–1608.386 | 1.017 | 4096 | 1595.789 |
+| `render.rect_batch` | 1503.455 | 1398.755–1692.065 | 5.723 | 0 | 1590.649 |
+| `ui.frame` | 8391.650 | 7384.717–10315.698 | 5.087 | 21584 | 8298.035 |
