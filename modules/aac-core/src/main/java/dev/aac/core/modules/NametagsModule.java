@@ -12,6 +12,7 @@ import java.util.List;
 
 /** Configures entity name tags and builds their visible text lines. */
 public final class NametagsModule extends AacModule {
+    private final Setting mode;
     private final Setting showHealth;
     private final Setting showDistance;
     private final Setting scale;
@@ -26,7 +27,7 @@ public final class NametagsModule extends AacModule {
 
     /** Registers the name tag settings in display order. */
     public NametagsModule() {
-        add(Setting.mode("mode", 0, "DEFAULT", "MINIMAL"));
+        mode = add(Setting.mode("mode", 0, "DEFAULT", "MINIMAL"));
         showHealth = add(Setting.bool("show_health", true));
         showDistance = add(Setting.bool("show_distance", true));
         scale = add(Setting.number("scale", 1.0, 0.5, 2.0, 0.05));
@@ -57,16 +58,17 @@ public final class NametagsModule extends AacModule {
         if (!isEnabled()) {
             return Collections.emptyList();
         }
+        boolean details = mode.asMode() == 0;
         return NameTagsModel.tagLines(name, health, maxHealth, distance,
-                showHealth.asBool() && Double.isFinite(health) && health >= 0,
-                showDistance.asBool(), scale.asNumber());
+                details && showHealth.asBool() && Double.isFinite(health) && health >= 0,
+                details && showDistance.asBool(), scale.asNumber());
     }
 
     /** Returns tag lines including optional armor and held-item lines. */
     public List<String> lines(String name, double health, double maxHealth, double distance,
                               int armorPoints, String itemName) {
         List<String> base = lines(name, health, maxHealth, distance);
-        if (base.isEmpty()) {
+        if (base.isEmpty() || mode.asMode() != 0) {
             return base;
         }
         List<String> result = new ArrayList<String>(base);

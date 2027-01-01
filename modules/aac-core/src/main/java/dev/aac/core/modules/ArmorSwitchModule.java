@@ -41,6 +41,11 @@ public final class ArmorSwitchModule extends AacModule {
         }
     }
 
+    /** Apply the gain constraint before a preference can displace an eligible spare. */
+    public boolean gainsEnough(int current, int candidate) {
+        return candidate > current && candidate - current >= minGain.asInt();
+    }
+
     /** Returns whether the candidate armor may replace the current armor now. */
     public boolean shouldSwitch(int currentDurabilityPercent, int candidateDurabilityPercent,
                                 boolean hasCandidate, GameApi game) {
@@ -50,10 +55,7 @@ public final class ArmorSwitchModule extends AacModule {
         if (onlyWhenLow.asBool() && !(game.playerHealth() < 10.0F)) {
             return false;
         }
-        if (candidateDurabilityPercent <= currentDurabilityPercent) {
-            return false;
-        }
-        if (candidateDurabilityPercent - currentDurabilityPercent < minGain.asInt()) {
+        if (!gainsEnough(currentDurabilityPercent, candidateDurabilityPercent)) {
             return false;
         }
 

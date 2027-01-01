@@ -39,6 +39,17 @@ class ClockModuleTest {
     }
 
     @Test
+    void intervalUsesWholePeriodsAndShowsSubMinuteSteps() {
+        ClockModule clock = new ClockModule();
+        clock.setting("mode").setMode("INTERVAL");
+        clock.setting("interval").setNumber(300);
+        assertEquals("13:05", enabledLine(clock, InstantMillis.utc(13, 9, 59)));
+        clock.setting("interval").setNumber(15);
+        assertEquals("13:09:45", clock.line(InstantMillis.utc(13, 9, 59)));
+        assertEquals("23:59:45", clock.line(-1L));
+    }
+
+    @Test
     void disabledClockReturnsEmptyString() {
         ClockModule clock = new ClockModule();
 

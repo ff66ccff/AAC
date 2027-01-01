@@ -166,6 +166,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     private Method mGetTextureManager;
     private Object capeInfo, capeOriginalLocation, capeActiveLocation;
     private String capeActiveUrl;
+    private final CapeTint capeTint = new CapeTint();
     private final Map<String, Object> capeTextures = new LinkedHashMap<String, Object>();
     private final Map<String, CapeDownload> capeDownloads = new LinkedHashMap<String, CapeDownload>();
     private final Set<String> capeFailedUrls = new HashSet<String>();
@@ -1933,7 +1934,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 restoreCape();
                 return;
             }
-            if (CapeModel.keepExistingCape(type, capeOriginalLocation != null)) {
+            if (cape.keepExistingCape(capeOriginalLocation != null)) {
                 fLocationCape.set(info, capeOriginalLocation);
                 capeActiveLocation = null;
                 capeActiveUrl = null;
@@ -1946,9 +1947,10 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 restoreCape();
                 return;
             }
-            Object location = capeTextures.get(url);
+            int tint = cape.color();
+            Object location = capeTint.matches(url, tint) ? capeTextures.get(url) : null;
             if (location == null) {
-                location = loadCapeTexture(url);
+                location = loadCapeTexture(url, tint);
                 if (location != null) capeTextures.put(url, location);
             }
             if (location == null) {
@@ -2012,10 +2014,14 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
         volatile boolean failed;
     }
 
-    private Object loadCapeTexture(String url) {
+    private Object loadCapeTexture(String url, int tint) {
         try {
             if (capeFailedUrls.contains(url)) return null;
             CapeDownload download = capeDownloads.get(url);
+            if (download == null && capeTint.original(url) != null) {
+                download = new CapeDownload();
+                download.image = capeTint.original(url);
+            }
             if (download == null) {
                 download = new CapeDownload();
                 capeDownloads.put(url, download);
@@ -2046,7 +2052,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
             if (textureClass == null) return null;
             Constructor<?> ctor = textureClass.getConstructor(BufferedImage.class);
             ctor.setAccessible(true);
-            Object texture = ctor.newInstance(image);
+            Object texture = ctor.newInstance(CapeTint.apply(image, tint));
             Method load = null;
             for (Method candidate : manager.getClass().getMethods()) {
                 if (!candidate.getName().equals(n.methodLoadTexture)) continue;
@@ -2066,6 +2072,7 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
                 return null;
             }
             capeDownloads.remove(url);
+            capeTint.uploaded(url, image, tint);
             return resource;
         } catch (Throwable t) {
             capeDownloads.remove(url);
@@ -3976,6 +3983,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     public void leftClick() {
         if (OverlayRenderer.menuOpen || !inWorld() || mcField(fScreen) != null) return;
         try {
+            FreeCamModule camera = enabled("freecam", FreeCamModule.class);
+            if (camera != null && camera.isActive() && !camera.allowInteract()) return;
             HitSelectModule hitSelect = enabled("hit_select", HitSelectModule.class);
             if (hitSelect != null && !hitSelect.shouldAttack(this)) {
                 if (hitSelect.usesFakeSwing()) swing();
@@ -4096,6 +4105,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     public void rightClick() {
         if (OverlayRenderer.menuOpen || !inWorld() || mcField(fScreen) != null) return;
         try {
+            FreeCamModule camera = enabled("freecam", FreeCamModule.class);
+            if (camera != null && camera.isActive() && (!camera.allowInteract() || !camera.allowPlacing())) return;
             RightClickerModule rightClicker = enabled("right_clicker", RightClickerModule.class);
             if (rightClicker != null && rightClicker.isBlocksOnly() && useKeyDown() && !hitIsBlock()) return;
             if (mRightClickMouse != null) {
@@ -4153,6 +4164,8 @@ public final class CbBridge implements CoreBridge.Adapter, GameApi, HudSource {
     @Override
     public void sendChat(String text) {
         if (text == null) return;
+        FreeCamModule camera = enabled("freecam", FreeCamModule.class);
+        if (camera != null && camera.isActive() && !camera.allowChatting()) return;
         if (!expandingChat) {
             MacrosModule macros = enabled("macros", MacrosModule.class);
             if (macros != null) {

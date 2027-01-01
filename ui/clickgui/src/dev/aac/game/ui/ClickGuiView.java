@@ -6,6 +6,7 @@ import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
 import dev.aac.core.state.KeyNames;
 import dev.aac.core.state.Setting;
+import dev.aac.core.state.SettingAvailability;
 import dev.aac.core.ui.ClickGuiState;
 
 import java.util.ArrayList;
@@ -103,12 +104,18 @@ public final class ClickGuiView {
         final AacModule module;
         final Setting setting;
         final float height;
+        final SettingAvailability availability;
 
         Row(int type, AacModule module, Setting setting, float height) {
+            this(type, module, setting, height, SettingAvailability.AVAILABLE);
+        }
+
+        Row(int type, AacModule module, Setting setting, float height, SettingAvailability availability) {
+            this.availability = availability;
             this.type = type;
             this.module = module;
             this.setting = setting;
-            this.height = height;
+            this.height = availability == SettingAvailability.AVAILABLE ? height : 25f;
         }
     }
 
@@ -173,7 +180,9 @@ public final class ClickGuiView {
             float px = gui.panelX(cat);
             float py = gui.panelY(cat);
             AacModule selected = selectedModule(gui, all);
-            List<Row> rows = open ? buildRows(mods, selected) : new ArrayList<Row>();
+            boolean offhand = cat == Category.INVENTORY && RootState.get().game() != null
+                    && RootState.get().game().hasOffhand();
+            List<Row> rows = open ? buildRows(mods, selected, offhand) : new ArrayList<Row>();
             float contentHeight = 0f;
             for (Row row : rows) contentHeight += row.height;
             float maxContent = Math.max(24f, CANVAS_H - py - PANEL_HEADER_H - 12f);
@@ -202,7 +211,9 @@ public final class ClickGuiView {
             label(g, I18n.get().tr(cat.labelKey()), px + 35f, py + PANEL_HEADER_H / 2f + .5f,
                     PANEL_W - 66f, 8.5f, true, open ? WHITE : (hotHeader ? TEXT : MUTED));
             int enabled = 0;
-            for (AacModule m : mods) if (m.isEnabled()) enabled++;
+            for (AacModule m : mods) {
+                if (m.isEnabled() && (offhand || !"auto_totem".equals(m.id()))) enabled++;
+            }
             label(g, enabled + "/" + mods.size(), px + PANEL_W - 29f, py + PANEL_HEADER_H / 2f + .5f,
                     24f, 6.5f, false, MUTED);
 
@@ -226,6 +237,10 @@ public final class ClickGuiView {
                 y = rowBottom;
                 if (rowBottom <= clipTop + 0.5f || rowTop >= clipBottom - 0.5f) continue;
                 if (rowTop < clipTop - 0.5f || rowBottom > clipBottom + 0.5f) continue;
+                if (row.availability != SettingAvailability.AVAILABLE) {
+                    disabledRow(g, row, bodyX, rowTop, bodyW, selected == row.module);
+                    continue;
+                }
                 if (row.type != ROW_MODULE && row.type != ROW_SPACER
                         && inside(hoverX, hoverY, bodyX, rowTop, bodyW, row.height - 1f)) {
                     g.roundRect(bodyX, rowTop, bodyW, row.height - 1f, 2f, 0x14FFFFFF);
@@ -262,19 +277,36 @@ public final class ClickGuiView {
         }
     }
 
-    private static List<Row> buildRows(List<AacModule> mods, AacModule selected) {
+    private static List<Row> buildRows(List<AacModule> mods, AacModule selected, boolean offhand) {
         List<Row> rows = new ArrayList<Row>();
+        RootState state = RootState.get();
         for (AacModule m : mods) {
-            rows.add(new Row(ROW_MODULE, m, null, ROW_H + 2f));
+            boolean totem = "auto_totem".equals(m.id());
+            SettingAvailability moduleState = totem && !offhand
+                    ? SettingAvailability.NO_OFFHAND : SettingAvailability.AVAILABLE;
+            rows.add(new Row(ROW_MODULE, m, null, ROW_H + 2f, moduleState));
             if (selected == null || !m.id().equals(selected.id())) continue;
-            rows.add(new Row(ROW_BIND, m, null, ROW_H + 1f));
+            if (moduleState == SettingAvailability.AVAILABLE) rows.add(new Row(ROW_BIND, m, null, ROW_H + 1f));
             for (Setting s : m.settings()) {
                 if (!s.isVisible()) continue;
-                rows.add(new Row(settingRowType(s), m, s, settingRowHeight(s)));
+                rows.add(new Row(settingRowType(s), m, s, settingRowHeight(s),
+                        m.settingAvailability(s, state.environment(), offhand)));
             }
             rows.add(new Row(ROW_SPACER, null, null, 4f));
         }
         return rows;
+    }
+
+    private static void disabledRow(Host g, Row row, float x, float y, float w, boolean selected) {
+        String name = row.setting == null ? I18n.get().tr(row.module.nameKey())
+                : tr(row.setting.labelKey(), row.setting.id());
+        g.roundRect(x, y, w, row.height - 1f, 2f, INPUT);
+        label(g, name, x + 6f, y + 7f, w - 18f, 7.4f, false, DIM);
+        label(g, row.availability.label(I18n.get().language()), x + 6f, y + 17f, w - 10f, 6.8f, false, MUTED);
+        if (row.type == ROW_MODULE) {
+            chevron(g, x + w - 7f, y + 7f, 2.2f, DIM, selected);
+            g.addHit(HIT_EXPAND, row.module, x, y, w, row.height - 1f);
+        }
     }
 
     private static int settingRowType(Setting s) {

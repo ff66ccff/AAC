@@ -75,6 +75,14 @@ class CbBridgeCapeTest {
             apply.invoke(bridge);
             assertEquals(replacement, info.locationCape);
 
+            cape.setting("mode").setMode("MOJANG");
+            textures.put(cape.textureUrlForPlayer(""), replacement);
+            apply.invoke(bridge);
+            assertEquals(replacement, info.locationCape);
+            cape.setting("keep_existing").setBool(true);
+            apply.invoke(bridge);
+            assertEquals(original, info.locationCape);
+
             cape.setEnabled(false);
             apply.invoke(bridge);
             assertEquals(original, info.locationCape);

@@ -183,6 +183,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
     private Field capeInfoField;
     private Object capeOriginalLocation, capeActiveLocation;
     private String capeActiveUrl;
+    private final CapeTint capeTint = new CapeTint();
     private final Map<String, Object> capeTextures = new LinkedHashMap<>();
     private final Map<String, CapeDownload> capeDownloads = new LinkedHashMap<>();
     private final Set<String> capeFailedUrls = new HashSet<>();
@@ -2377,6 +2378,26 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         return inventoryActions;
     }
 
+    static int offhandIndex(boolean chest, int slotCount) {
+        return !chest && slotCount == 46 ? 45 : -1;
+    }
+
+    @Override
+    public boolean hasOffhand() {
+        try {
+            Object self = player();
+            if (self == null || names == null) return false;
+            InventoryActions inventory = inventoryActions();
+            if (inventory.inventoryContainer == null || inventory.slots == null) return false;
+            Object container = inventory.inventoryContainer.get(self);
+            if (container == null || container.getClass() != inventory.playerContainer) return false;
+            Object list = inventory.slots.get(container);
+            return list instanceof List && offhandIndex(false, ((List<?>) list).size()) >= 0;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
     private int autoToolPrevSlot = -1;
     private long autoToolSwitchedTick = Long.MIN_VALUE;
 
@@ -2464,6 +2485,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         final Method material = mappedMethod("net/minecraft/block/Block", "getMaterial", "()Lnet/minecraft/block/material/Material;");
         final Method optionalTool = mappedMethod("net/minecraft/block/material/Material", "isToolNotRequired", "()Z");
         final Method strength = mappedMethod(STACK, "getStrVsBlock", "(Lnet/minecraft/block/Block;)F");
+        final Method enchantment = mappedMethod("net/minecraft/enchantment/EnchantmentHelper",
+                "getEnchantmentLevel", "(ILnet/minecraft/item/ItemStack;)I");
         final Method harvest = mappedMethod(STACK, "canHarvestBlock", "(Lnet/minecraft/block/Block;)Z");
 
         private Object[] hotbar() throws IllegalAccessException {
@@ -2677,8 +2700,10 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (stacks == null) return;
             boolean needsTool = !Boolean.TRUE.equals(optionalTool.invoke(material.invoke(block)));
             // Vanilla already accounts for tool class and harvest level. Use speed as the
-            // effective tier, then let bestSlot break ties by remaining durability.
+            // effective tier before applying optional enchantment and durability tie-breaks.
             int[] tiers = new int[9], remaining = new int[9];
+            int[] preferences = enchantment != null && (tool.preferEfficiency()
+                    || tool.preferSilkTouch() || tool.preferFortune()) ? new int[9] : null;
             int fastest = 101;
             for (int i = 0; i < 9; i++) {
                 Object stack = stacks[i];
@@ -2690,11 +2715,12 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 if (max <= 0) continue;
                 remaining[i] = Boolean.TRUE.equals(damageable.invoke(stack)) ? max - damage.getInt(stack) : max;
                 if (remaining[i] <= 0) continue;
+                if (preferences != null) preferences[i] = EnchantmentPreference.tool(tool, enchantment, stack);
                 tiers[i] = Math.round(speed * 100);
                 fastest = Math.max(fastest, tiers[i]);
             }
             int current = selectedSlot();
-            int best = tool.bestSlot(tiers, remaining, current, fastest);
+            int best = tool.bestSlot(tiers, remaining, current, fastest, preferences);
             if (best != current && tool.shouldSwitch(best, current, VanillaBridge.this)) {
                 if (tool.swapBack() && autoToolPrevSlot < 0) autoToolPrevSlot = current;
                 autoToolSwitchedTick = tickCount();
@@ -3013,7 +3039,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 slotList = (List<?>) slots.get(container);
                 storage = isChest ? slotList.size() - 36 : 9;
                 hotbar = storage + 27;
-                offhand = !isChest && slotList.size() == 46 ? 45 : -1;
+                offhand = offhandIndex(isChest, slotList.size());
                 stacks = new Object[slotList.size()];
             }
 
@@ -3322,6 +3348,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             final int slot, type, points, tier, remaining, max, percent;
             final boolean unbreakable;
             final double score;
+            int protection;
 
             Piece(int slot, Object stack, Object item) throws ReflectiveOperationException {
                 this.slot = slot;
@@ -3343,6 +3370,8 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (!available(armorType != null && defense != null && armorMaterial != null && damage != null
                     && maxDamage != null && damageable != null && accepts != null && tag != null,
                     "armor type/defense/material/durability/slot validation")) return false;
+            boolean preferEnchanted = armor != null && armor.preferEnchanted();
+            boolean preferProtection = swap != null && swap.preferProtection();
             Piece[] worn = new Piece[4], upgrade = new Piece[4], replacement = new Piece[4];
             for (int i = 5; i < w.stacks.length; i++) {
                 Object stack = w.stacks[i];
@@ -3359,15 +3388,21 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 Piece old = worn[t];
                 if (p.remaining <= 0 || (old == null && w.stacks[5 + t] != null)
                         || !(Boolean) accepts.invoke(w.slotList.get(5 + t), stack)) continue;
+                if (preferEnchanted || preferProtection) {
+                    p.protection = EnchantmentPreference.protection(enchantment, stack);
+                }
                 boolean fromHotbar = i >= w.hotbar;
                 // shouldEquip assumes a zero tier for worn armor. Compare both real tiers first.
                 if (armor != null && !(armor.onlyInventory() && fromHotbar)
                         && (old == null || p.score > old.score)
-                        && (upgrade[t] == null || p.score > upgrade[t].score)) upgrade[t] = p;
+                        && (!preferEnchanted || armor.accepts(itemId(stack), p.remaining, p.max))
+                        && (upgrade[t] == null || EnchantmentPreference.better(preferEnchanted,
+                        p.protection, p.score, upgrade[t].protection, upgrade[t].score))) upgrade[t] = p;
                 if (swap != null && !(swap.onlyInventory() && fromHotbar)
                         && old != null && p.points >= old.points && p.tier >= old.tier
-                        && p.percent > old.percent && (replacement[t] == null
-                        || p.percent > replacement[t].percent)) replacement[t] = p;
+                        && swap.gainsEnough(old.percent, p.percent) && (replacement[t] == null
+                        || EnchantmentPreference.better(preferProtection, p.protection, p.percent,
+                        replacement[t].protection, replacement[t].percent))) replacement[t] = p;
             }
             for (int t = 0; t < 4; t++) {
                 Piece old = worn[t], p = upgrade[t], spare = replacement[t];
@@ -5177,7 +5212,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 restoreCape();
                 return;
             }
-            if (CapeModel.keepExistingCape(type, capeOriginalLocation != null)) {
+            if (cape.keepExistingCape(capeOriginalLocation != null)) {
                 setCapeLocation(capeOriginalLocation);
                 capeActiveLocation = null;
                 capeActiveUrl = null;
@@ -5190,9 +5225,10 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 restoreCape();
                 return;
             }
-            Object location = capeTextures.get(url);
+            int tint = cape.color();
+            Object location = capeTint.matches(url, tint) ? capeTextures.get(url) : null;
             if (location == null) {
-                location = loadCapeTexture(url);
+                location = loadCapeTexture(url, tint);
                 if (location != null) capeTextures.put(url, location);
             }
             if (location == null) {
@@ -5268,10 +5304,14 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
         volatile boolean failed;
     }
 
-    private Object loadCapeTexture(String url) {
+    private Object loadCapeTexture(String url, int tint) {
         try {
             if (capeFailedUrls.contains(url)) return null;
             CapeDownload download = capeDownloads.get(url);
+            if (download == null && capeTint.original(url) != null) {
+                download = new CapeDownload();
+                download.image = capeTint.original(url);
+            }
             if (download == null) {
                 download = new CapeDownload();
                 capeDownloads.put(url, download);
@@ -5305,7 +5345,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
             if (textureClass == null) return null;
             Constructor<?> ctor = textureClass.getConstructor(BufferedImage.class);
             ctor.setAccessible(true);
-            Object texture = ctor.newInstance(image);
+            Object texture = ctor.newInstance(CapeTint.apply(image, tint));
             String desc = "(Lnet/minecraft/util/ResourceLocation;"
                     + "Lnet/minecraft/client/renderer/texture/ITextureObject;)Z";
             String loadName = names.methodName("net/minecraft/client/renderer/texture/TextureManager",
@@ -5321,6 +5361,7 @@ public final class VanillaBridge implements CoreBridge.Adapter, GameApi, HudSour
                 return null;
             }
             capeDownloads.remove(url);
+            capeTint.uploaded(url, image, tint);
             return resource;
         } catch (Throwable ignored) {
             capeDownloads.remove(url);

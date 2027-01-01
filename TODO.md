@@ -80,9 +80,9 @@
 ## P1 — 模块深度与参数接通（真正“像 Vape 一样有深度”）
 
 ### P1.4 已有设置全部产生效果
-- [ ] 生成审计脚本：列出每个 `Setting` 的读取位置；未被模块/桥接/渲染读取的参数全部列入清单并逐项接线或下架。
+- [x] 生成审计脚本：列出每个 `Setting` 的读取位置；未被模块/桥接/渲染读取的参数全部列入清单并逐项接线或下架。
 - [ ] `OverlayRenderer`/`VanillaBridge`/`CbBridge` 消费当前仅 accessor 暴露的渲染参数：anchor/offset/font_size/background/shadow、颜色模式、淡出、描边、上限、Cape scale/color/sway、FreeCam 附加项、背包移动模式、附魔扫描等。
-- [ ] 未知/不适用设置在 UI 中灰置并说明原因（如 1.8.9 无副手时的 Auto Totem），不再假装可用。
+- [x] 未知/不适用设置在 UI 中灰置并说明原因（如 1.8.9 无副手时的 Auto Totem），不再假装可用。
 
 ### P1.5 Raven XD / Vape 对齐剩余项
 - [ ] Velocity：补齐 Buffer / AACZero / Intave / Matrix / Reverse 细节与包级过滤；与真实服务端发包顺序回归。

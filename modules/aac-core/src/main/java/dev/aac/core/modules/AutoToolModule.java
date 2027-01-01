@@ -47,6 +47,12 @@ public final class AutoToolModule extends AacModule {
     /** Returns the best durable slot meeting the required material tier. */
     public int bestSlot(int[] toolTiers, int[] toolDurabilities, int currentSlot,
                         int requiredTier) {
+        return bestSlot(toolTiers, toolDurabilities, currentSlot, requiredTier, null);
+    }
+
+    /** Prefer the requested enchantments among eligible tools, then remaining durability. */
+    public int bestSlot(int[] toolTiers, int[] toolDurabilities, int currentSlot,
+                        int requiredTier, int[] preferences) {
         if (!isEnabled() || toolTiers == null || toolDurabilities == null) {
             return currentSlot;
         }
@@ -54,16 +60,22 @@ public final class AutoToolModule extends AacModule {
         int best = currentSlot;
         int count = Math.min(toolTiers.length, toolDurabilities.length);
         int bestDurability = Integer.MIN_VALUE;
+        int bestPreference = Integer.MIN_VALUE;
+        boolean ranked = preferences != null && preferences.length >= count;
         if (currentSlot >= 0 && currentSlot < count
                 && toolTiers[currentSlot] >= requiredTier
                 && toolDurabilities[currentSlot] > minimumDurability) {
             bestDurability = toolDurabilities[currentSlot];
+            bestPreference = ranked ? preferences[currentSlot] : 0;
         }
         for (int slot = 0; slot < count; slot++) {
             if (toolTiers[slot] < requiredTier || toolDurabilities[slot] <= minimumDurability) {
                 continue;
             }
-            if (toolDurabilities[slot] > bestDurability) {
+            int preference = ranked ? preferences[slot] : 0;
+            if (preference > bestPreference || (preference == bestPreference
+                    && toolDurabilities[slot] > bestDurability)) {
+                bestPreference = preference;
                 best = slot;
                 bestDurability = toolDurabilities[slot];
             }

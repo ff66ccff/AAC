@@ -72,6 +72,9 @@ public interface GameApi {
     /** Whether the player is currently mining a block. */
     default boolean breakingBlock() { return false; }
 
+    /** True only for a confirmed player container with an offhand slot. */
+    default boolean hasOffhand() { return false; }
+
     /** Whether an inventory/container screen is open. */
     default boolean containerOpen() { return false; }
 

@@ -312,6 +312,9 @@ class OverlayRendererTest {
         assertEquals(1, markers.size());
         assertEquals("Bed 9.0m", markers.get(0).label);
         assertEquals(0x80000000, markers.get(0).background);
+        beds.setting("mode").setMode("SIMPLE");
+        assertEquals("Bed", OverlayRenderer.bedMarkers(scene.source, modules, 800, 600).get(0).label);
+        beds.setting("mode").setMode("DETAILED");
         beds.setting("show_distance").setBool(false);
         beds.setting("background").setBool(false);
         beds.setting("scale").setNumber(1.5);

@@ -216,6 +216,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private Method cbDrawString, cbStringWidth;
     private Method glMatrixMode, glLoadIdentity, glOrtho;
     private Method glBindTexture, glTexCoord2f;
+    private final InventoryFade inventoryFade = new InventoryFade();
     private boolean blurBound, blurUnavailable, blurErrorLogged;
     private Method mGetFramebuffer, mFbBind, mFbSetFilter, mFbDelete;
     private Constructor<?> ctFramebuffer;
@@ -311,6 +312,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
             inWorldNow = inWorld;
             if (inWorld) updateHudModels();
             if (!gui.isOpen() && inWorld) drawInventoryBlurIfNeeded();
+            else inventoryFade.update(null, false, 0L);
             if (gui.isOpen() || (inWorld && currentScreen() == null)) drawFrame();
         } catch (Throwable t) {
             if (gui.isOpen()) setOpen(false);
@@ -1626,13 +1628,15 @@ final class OverlayRenderer implements ClickGuiView.Host {
         try {
             InventoryBlurModule module = enabledModule(RootState.get().modules(), "inventory_blur",
                     InventoryBlurModule.class);
-            if (module == null) return;
-            Object screen = currentScreen();
-            if (!isInventoryScreen(screen, names)) return;
+            boolean open = module != null && (cbMode && source instanceof CbBridge
+                    ? ((CbBridge) source).containerOpen() : isInventoryScreen(currentScreen(), names));
+            float alpha = inventoryFade.update(module, open, System.nanoTime());
+            if (module == null || alpha <= 0f) return;
             if (module.blurAlpha() > 0f && module.blurRadius() > 0f) {
-                if (drawFramebufferBlur(module)) return;
+                // The fallback dim is half the requested framebuffer opacity.
+                if (drawFramebufferBlur(module, Math.min(module.blurAlpha(), 2f * alpha))) return;
             }
-            int argb = inventoryOverlayArgb(module);
+            int argb = inventoryOverlayArgb(module, alpha);
             if ((argb >>> 24) == 0) return;
             drawFullscreenOverlay(argb);
         } catch (Throwable ignored) {
@@ -1755,7 +1759,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
         }
     }
 
-    private boolean drawFramebufferBlur(InventoryBlurModule module) {
+    private boolean drawFramebufferBlur(InventoryBlurModule module, float alpha) {
         if (!ensureBlurBindings()) return false;
         Object main = null;
         boolean blendWas = false, textureWas = false, depthWas = false;
@@ -1815,7 +1819,6 @@ final class OverlayRenderer implements ClickGuiView.Host {
             glMatrixMode.invoke(null, Integer.valueOf(GL_MODELVIEW));
             glPop.invoke(null);
             pushed = false;
-            float alpha = module.blurAlpha();
             glEnable.invoke(null, Integer.valueOf(GL_BLEND));
             glBlendFunc.invoke(null, Integer.valueOf(GL_SRC_ALPHA), Integer.valueOf(GL_ONE_MINUS_SRC_ALPHA));
             glEnable.invoke(null, Integer.valueOf(GL_TEXTURE_2D));
@@ -1898,7 +1901,10 @@ final class OverlayRenderer implements ClickGuiView.Host {
     /** Returns the black overlay ARGB alpha; BLUR mode uses a lighter fallback dim. */
     static int inventoryOverlayArgb(InventoryBlurModule module) {
         if (module == null || !module.isEnabled()) return 0;
-        float alpha = module.renderAlpha();
+        return inventoryOverlayArgb(module, module.renderAlpha());
+    }
+
+    private static int inventoryOverlayArgb(InventoryBlurModule module, float alpha) {
         if (!(alpha > 0f)) return 0;
         if (alpha > 1f) alpha = 1f;
         int a = Math.round(alpha * 255f);
@@ -2341,6 +2347,15 @@ final class OverlayRenderer implements ClickGuiView.Host {
         }
         // Target info (top center).
         if (visible.test(HudEditorState.TARGET_INFO)) drawTargetInfo(w, editor, protection);
+        if (!editor && source != null) {
+            FreeCamModule camera = enabledModule(state.modules(), "freecam", FreeCamModule.class);
+            dev.aac.core.game.GameApi game = state.game();
+            if (camera != null && camera.isActive() && camera.tracers() && game != null) {
+                RenderMath.Projected body = FreeCamTracer.project(camera, game.playerX(), game.playerY(),
+                        game.playerZ(), game.yaw(), game.pitch(), source.fovDegrees(), w, h);
+                if (body != null) line(w * 0.5f, h, body.screenX, body.screenY, C_ACCENT);
+            }
+        }
         // ESP boxes, tracers and name tags share one projection per target.
         drawEsp(state.modules(), w, h);
         // Radar widget (bottom right).
@@ -2430,7 +2445,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
             if (reach != null) {
                 drawWidgetLines(editor, HudEditorState.REACH_DISPLAY,
                         line.isEmpty() ? Collections.emptyList() : Collections.singletonList(line),
-                        140, 36, 12, reach.scale(), reach.fontSize(), 10, reach.color(),
+                        140, 36, 12, reach.scale(), reach.fontSize(), 10, reach.displayColor(),
                         reach.showBackground(), reach.showShadow(), reach.offsetX(), reach.offsetY());
             } else {
                 drawHudLines(editor, HudEditorState.REACH_DISPLAY, line, 140, 36, 12);
@@ -2974,7 +2989,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
             float radius = (text ? 0f : 2f) * markerScale;
             markers.add(new EspMarker(new EspModel.ScreenRect(point.screenX - radius, point.screenY - radius,
                     2 * radius, 2 * radius, true), bed.color(),
-                    text ? "Bed" + (bed.showDistance() ? " " + HudFormats.formatDistance(distance) : "") : "",
+                    text ? "Bed" + (bed.detailed() && bed.showDistance() ? " " + HudFormats.formatDistance(distance) : "") : "",
                     bed.outline() || !text, false, false, markerScale,
                     bed.background() ? Math.round(255 * bed.backgroundOpacity()) << 24 : 0));
         }

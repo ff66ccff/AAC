@@ -53,6 +53,12 @@ public final class AutoArmorModule extends AacModule {
                 + (unbreakable ? 20.0D : 0.0D);
     }
 
+    /** Exclude unsuitable candidates before comparing their enchantments. */
+    public boolean accepts(String itemName, int durability, int maxDurability) {
+        return !isBlacklisted(itemName) && (maxDurability <= 0
+                || clamp((double) durability / maxDurability, 0.0D, 1.0D) * 100.0D >= durabilityThreshold.asNumber());
+    }
+
     /** Checks whether an armor candidate should be equipped. */
     public boolean shouldEquip(String itemName, int materialTier, int defensePoints,
                                int durability, int maxDurability, boolean unbreakable,
@@ -62,16 +68,7 @@ public final class AutoArmorModule extends AacModule {
         if (onlyWhileLow.asBool() && (game == null || !(game.playerHealth() < 10.0F))) {
             return false;
         }
-        if (isBlacklisted(itemName)) {
-            return false;
-        }
-        if (maxDurability > 0) {
-            double percent = clamp((double) durability / (double) maxDurability, 0.0D, 1.0D)
-                    * 100.0D;
-            if (percent < durabilityThreshold.asNumber()) {
-                return false;
-            }
-        }
+        if (!accepts(itemName, durability, maxDurability)) return false;
         double candidate = score(defensePoints, materialTier, durability, maxDurability,
                 unbreakable);
         double current = score(equippedDefense, 0, equippedDurability,

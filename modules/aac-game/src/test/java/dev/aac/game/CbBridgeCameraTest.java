@@ -21,6 +21,9 @@ class CbBridgeCameraTest {
     }
 
     static final class Player extends Ent {
+        int messages;
+        void send(String ignored) { messages++; }
+
         UUID getUuid() {
             return UUID.fromString("00000000-0000-0000-0000-000000000001");
         }
@@ -39,6 +42,8 @@ class CbBridgeCameraTest {
         final Player thePlayer = new Player();
         final FakeWorld theWorld = new FakeWorld();
         Object renderViewEntity = thePlayer;
+        int clicks;
+        void click() { clicks++; }
     }
 
     static final class CameraModuleState {
@@ -80,6 +85,48 @@ class CbBridgeCameraTest {
             freeCam.onKey(false);
             freeCam.setEnabled(wasEnabled);
             if (added) root.modules().unregister("freecam");
+        }
+    }
+
+    @Test
+    void freeCamGatesBridgeInputUntilReleased() throws Exception {
+        RootState root = RootState.get();
+        dev.aac.core.state.AacModule previous = root.modules().get("freecam");
+        boolean menu = OverlayRenderer.menuOpen;
+        FreeCamModule camera = new FreeCamModule();
+        try {
+            OverlayRenderer.menuOpen = false;
+            root.modules().unregister("freecam");
+            root.modules().register(camera);
+            Client client = new Client();
+            CbBridge bridge = bridge(client);
+            set(bridge, "mClickMouse", Client.class.getDeclaredMethod("click"));
+            set(bridge, "mRightClickMouse", Client.class.getDeclaredMethod("click"));
+            set(bridge, "chatBound", true);
+            set(bridge, "mChatSend", Player.class.getDeclaredMethod("send", String.class));
+            camera.setEnabled(true);
+            camera.onKey(true);
+            camera.setting("allow_interact").setBool(false);
+            camera.setting("allow_chatting").setBool(false);
+            bridge.leftClick();
+            bridge.rightClick();
+            bridge.sendChat("test");
+            assertEquals(0, client.clicks);
+            assertEquals(0, client.thePlayer.messages);
+            camera.setting("allow_interact").setBool(true);
+            camera.setting("allow_placing").setBool(false);
+            bridge.rightClick();
+            assertEquals(0, client.clicks);
+            camera.onKey(false);
+            bridge.rightClick();
+            bridge.leftClick();
+            bridge.sendChat("test");
+            assertEquals(2, client.clicks);
+            assertEquals(1, client.thePlayer.messages);
+        } finally {
+            root.modules().unregister("freecam");
+            if (previous != null) root.modules().register(previous);
+            OverlayRenderer.menuOpen = menu;
         }
     }
 

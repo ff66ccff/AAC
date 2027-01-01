@@ -1,5 +1,6 @@
 package dev.aac.core.modules;
 
+import dev.aac.core.game.GameApi;
 import dev.aac.core.modules.hud.HudLayout;
 import dev.aac.core.modules.hud.ReachDisplayModel;
 import dev.aac.core.state.AacModule;
@@ -47,7 +48,32 @@ public final class ReachDisplayModule extends AacModule {
         delegate.setShowLabel(showLabel.asBool());
         delegate.setDecimals(decimals.asInt());
         delegate.setFadeSeconds(fadeSeconds.asNumber());
+        delegate.tick(nanoTime);
         return delegate.line(nanoTime);
+    }
+
+    @Override
+    public void onAttack(GameApi game) {
+        if (!isEnabled() || game == null) return;
+        double squared = game.targetDistanceSq();
+        if (Double.isFinite(squared) && squared > 0.0) {
+            onAttack(Math.sqrt(squared), System.nanoTime());
+        }
+    }
+
+    @Override
+    public void onWorldLeave(GameApi game) {
+        delegate.reset();
+    }
+
+    @Override
+    protected void onDisable() {
+        delegate.reset();
+    }
+
+    /** Color of the last measurement after line() applies expiry. */
+    public int displayColor() {
+        return resolvedColor(delegate.distance());
     }
 
     /** Records an attack reach measurement. */
