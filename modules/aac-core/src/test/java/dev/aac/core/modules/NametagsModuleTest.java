@@ -58,6 +58,15 @@ final class NametagsModuleTest {
     }
 
     @Test
+    void minimalOmitsAllDetailLines() {
+        module.setEnabled(true);
+        module.setting("mode").setMode("MINIMAL");
+        module.setting("show_armor").setBool(true);
+        module.setting("show_items").setBool(true);
+        assertEquals(Collections.singletonList("Alex"), module.lines("Alex", 14, 20, 3, 5, "Helmet"));
+    }
+
+    @Test
     void colorFollowsArgbSetting() {
         module.setting("color").setColor(0x8042A1FE);
         assertEquals(0x8042A1FE, module.color());

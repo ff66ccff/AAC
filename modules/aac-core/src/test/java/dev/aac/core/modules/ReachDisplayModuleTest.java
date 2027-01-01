@@ -40,6 +40,30 @@ final class ReachDisplayModuleTest {
     }
 
     @Test
+    void attackEventUsesDistanceColorExpiresAndClearsOnWorldLeave() {
+        FakeGame game = new FakeGame();
+        ReachDisplayModule module = new ReachDisplayModule();
+        module.setEnabled(true);
+        module.setting("color_mode").setMode("DISTANCE");
+        module.setting("show_seconds").setBool(false);
+        game.targetDistanceSq = 12.25;
+        module.onAttack(game);
+        assertEquals("Reach 3.50", module.line(System.nanoTime()));
+        assertEquals(0xFFFF5555, module.displayColor());
+        module.onWorldLeave(game);
+        assertEquals("Reach --", module.line(System.nanoTime()));
+        game.targetDistanceSq = Double.NaN;
+        module.onAttack(game);
+        assertEquals("Reach --", module.line(System.nanoTime()));
+
+        module.setting("fade_seconds").setNumber(0.5);
+        module.onAttack(3.25, 100L);
+        assertEquals("Reach 3.25", module.line(500000100L));
+        assertEquals("Reach --", module.line(500000101L));
+        assertEquals(module.color(), module.displayColor());
+    }
+
+    @Test
     void returnsEmptyLineWhenDisabled() {
         ReachDisplayModule module = new ReachDisplayModule();
 

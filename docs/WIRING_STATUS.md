@@ -4,6 +4,8 @@
 
 ## 汇总
 
+P1.4 的[逐设置审计与回归清单](SETTINGS_AUDIT.md)按读取位置统计，覆盖下文旧快照中的参数状态。Reach Display 已从攻击事件读取距离，CB 与 Vanilla 已接披风染色和保留原披风。当前源码只有 VanillaBridge 有 Auto Totem 的窗口动作，普通 1.8.9 无副手时界面只读。
+
 2026-12-30 参数扩充后：99 个注册模块 + `MisplaceModule` 共 1032 次 `Setting.*` 调用、435 个不同 setting ID（原 136）；部分 HUD/渲染布局样式参数以 accessor 形式提供，bridge 手测接线见各组报告与 `KNOWN_ISSUES.md`。
 
 | 项目 | 数量 | 口径 |

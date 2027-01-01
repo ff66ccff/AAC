@@ -54,10 +54,16 @@ public final class ClockModule extends AacModule {
             return "";
         }
         ZoneId zone = zone();
-        String pattern = showSeconds.asBool() ? "HH:mm:ss" : "HH:mm";
+        String selectedMode = mode.asModeName();
+        boolean seconds = showSeconds.asBool();
+        if ("INTERVAL".equals(selectedMode)) {
+            long period = interval.asInt() * 1000L;
+            epochMillis -= Math.floorMod(epochMillis, period);
+            seconds = seconds && period % 60000L != 0;
+        }
+        String pattern = seconds ? "HH:mm:ss" : "HH:mm";
         String time = DateTimeFormatter.ofPattern(pattern).withZone(zone)
                 .format(Instant.ofEpochMilli(epochMillis));
-        String selectedMode = mode.asModeName();
         String result;
         if ("12H".equals(selectedMode)) {
             int hour = Integer.parseInt(time.substring(0, 2));
@@ -68,8 +74,6 @@ public final class ClockModule extends AacModule {
             }
             result = String.format(java.util.Locale.ROOT, "%02d%s %s",
                     Integer.valueOf(displayHour), time.substring(2), period);
-        } else if ("INTERVAL".equals(selectedMode)) {
-            result = time.substring(0, 5);
         } else {
             result = time;
         }

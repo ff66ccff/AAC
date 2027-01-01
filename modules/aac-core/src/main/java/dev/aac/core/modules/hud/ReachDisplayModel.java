@@ -19,9 +19,13 @@ public final class ReachDisplayModel {
         this.lastAttackNanos = nanoTime;
     }
 
+    public double distance() {
+        return distance;
+    }
+
     /** Clears the displayed attack after the configured fade duration. */
     public void tick(long nanoTime) {
-        if (lastAttackNanos > 0L
+        if (distance > 0.0
                 && (double) (nanoTime - lastAttackNanos) > fadeSeconds * NANOS_PER_SECOND) {
             distance = 0.0;
             lastAttackNanos = 0L;
@@ -35,7 +39,7 @@ public final class ReachDisplayModel {
         }
         String result = String.format(Locale.ROOT, "%." + decimals + "f",
                 Double.valueOf(distance));
-        if (showSeconds && lastAttackNanos > 0L) {
+        if (showSeconds) {
             double elapsed = (double) (nanoTime - lastAttackNanos) / NANOS_PER_SECOND;
             result += String.format(Locale.ROOT, " %.2fs", Double.valueOf(elapsed));
         }

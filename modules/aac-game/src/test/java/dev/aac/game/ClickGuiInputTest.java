@@ -1,6 +1,13 @@
 package dev.aac.game;
 
+import dev.aac.api.Environment;
 import dev.aac.core.RootState;
+import dev.aac.core.i18n.I18n;
+import dev.aac.core.i18n.Language;
+import dev.aac.core.modules.AutoTotemModule;
+import dev.aac.core.modules.CapeModule;
+import dev.aac.core.state.SettingAvailability;
+import dev.aac.game.ui.ClickGuiView;
 import dev.aac.core.state.AacModule;
 import dev.aac.core.state.Category;
 import dev.aac.core.state.Json;
@@ -77,6 +84,11 @@ class ClickGuiInputTest {
         Module(String id, Category category) { this.id = id; this.category = category; }
         public String id() { return id; }
         public Category category() { return category; }
+        // These synthetic controls have readers in this test harness, outside the built-in registry.
+        @Override public SettingAvailability settingAvailability(
+                Setting setting, Environment environment, boolean hasOffhand) {
+            return SettingAvailability.AVAILABLE;
+        }
         void addRows() {
             for (int i = 0; i < 20; i++) add(Setting.text("extra" + i, ""));
         }
@@ -356,6 +368,69 @@ class ClickGuiInputTest {
         assertEquals(module.id(), gui.selectedModuleId());
         assertFalse(module.isEnabled());
         draw();
+    }
+
+    @Test
+    void unavailableRowsHaveNoEditOrResetHitsButTheirPanelStillExpands() throws Exception {
+        AacModule cape = new CapeModule();
+        AacModule totem = new AutoTotemModule();
+        root.modules().register(cape);
+        root.modules().register(totem);
+        gui.selectModule(cape.id());
+        draw();
+        assertTrue(hasHit(cape.setting("color")));
+        assertFalse(hasHit(cape.setting("scale")));
+        assertFalse(hasHit(cape.setting("show_elytra")));
+        assertFalse(hasHit(cape.setting("sway")));
+
+        gui.selectModule(totem.id());
+        draw();
+        boolean expand = false;
+        for (Object hit : (List<?>) field(overlay, "hits").get(overlay)) {
+            Object payload = field(hit, "payload").get(hit);
+            if (payload == totem) {
+                assertEquals(ClickGuiView.HIT_EXPAND, field(hit, "kind").getInt(hit));
+                expand = true;
+            }
+            assertFalse(totem.settings().contains(payload));
+        }
+        assertTrue(expand);
+    }
+
+    @Test
+    void viewPaintsDimLabelsWithLocalizedReasonsInBothLanguages() {
+        AacModule cape = new CapeModule();
+        root.modules().register(cape);
+        gui.selectModule(cape.id());
+        Language previousLanguage = I18n.get().language();
+        Map<String, Integer> labels = new java.util.HashMap<>();
+        ClickGuiView.Host host = (ClickGuiView.Host) java.lang.reflect.Proxy.newProxyInstance(
+                ClickGuiView.Host.class.getClassLoader(), new Class<?>[]{ClickGuiView.Host.class},
+                (proxy, method, args) -> {
+                    if ("measureText".equals(method.getName())) return ((String) args[0]).length() * 5f;
+                    if ("textSmooth".equals(method.getName())) labels.put((String) args[0], (Integer) args[5]);
+                    if (method.getReturnType() == boolean.class) return false;
+                    return null;
+                });
+        try {
+            for (Language language : Language.values()) {
+                I18n.get().setLanguage(language);
+                labels.clear();
+                new ClickGuiView().render(host, gui, false, false, 828, 478, 0L);
+                assertEquals(Integer.valueOf(0xFF7F93AD), labels.get(I18n.get().tr("setting.scale")));
+                assertTrue(labels.containsKey(SettingAvailability.NO_READER.label(language)));
+                assertTrue(labels.containsKey(SettingAvailability.NO_ELYTRA.label(language)));
+            }
+        } finally {
+            I18n.get().setLanguage(previousLanguage);
+        }
+    }
+
+    private boolean hasHit(Setting setting) throws Exception {
+        for (Object hit : (List<?>) field(overlay, "hits").get(overlay)) {
+            if (field(hit, "payload").get(hit) == setting) return true;
+        }
+        return false;
     }
 
     @Test

@@ -78,6 +78,10 @@ AAC 的界面分三层：
 
 ClickGUI 打开时，符合条件的 HUD 先画，ClickGUI 后画。`CbBridge` 没有 `HudSource`，所以 CB 上盔甲、药水和准星目标组件没有桥接数据；TextGui 与 Keystrokes 仍由 OverlayRenderer 自己采样和绘制。
 
+### 只读设置
+
+ClickGUI 对[设置审计](SETTINGS_AUDIT.md)中未接入、未知或当前客户端不支持的设置显示灰色名称和中英文原因。此类行没有编辑或右键重置入口，切换客户端时仍保留档案值。没有副手槽时，Auto Totem 模块行只允许展开收起，隐藏绑定控件。面板滚动与其他设置的操作保持原样。
+
 ## 4. 输入映射
 
 | 输入或条件 | 行为 |

@@ -1,5 +1,6 @@
 package dev.aac.core.state;
 
+import dev.aac.api.Environment;
 import dev.aac.core.game.GameApi;
 
 import java.util.ArrayList;
@@ -54,6 +55,12 @@ public abstract class AacModule {
             }
         }
         return null;
+    }
+
+    /** ClickGUI editability only. Profiles keep their values across clients. */
+    public SettingAvailability settingAvailability(Setting setting, Environment environment, boolean hasOffhand) {
+        if (setting == null || setting(setting.id()) != setting) return SettingAvailability.UNKNOWN;
+        return SettingAvailability.lookup(id(), setting.id(), environment, hasOffhand);
     }
 
     /** Returns an unmodifiable view of the settings in registration order. */
