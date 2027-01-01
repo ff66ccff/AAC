@@ -47,9 +47,9 @@ public final class Rng {
     }
 
     /**
-     * Returns a uniform float in {@code [0, 1)}.
+     * Samples a uniform double in {@code [0, 1)} and converts it to a float.
      *
-     * @return a uniform float in {@code [0, 1)}
+     * @return the rounded sample, which can be {@code 1.0f}
      */
     public float nextFloat() {
         synchronized (this) {

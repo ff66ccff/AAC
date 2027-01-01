@@ -180,7 +180,7 @@ public final class Setting {
         text = defaultText;
     }
 
-    /** Returns a deep copy including the visibility condition. */
+    /** Copies the setting and its mode names while sharing the visibility condition. */
     public Setting copy() {
         Setting s = new Setting(id, kind, defaultBool, defaultNumber, min, max, step, defaultMode,
                 modes.clone(), defaultKey, defaultColor, defaultText);

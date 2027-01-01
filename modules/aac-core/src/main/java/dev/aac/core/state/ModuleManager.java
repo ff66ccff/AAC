@@ -79,7 +79,11 @@ public final class ModuleManager {
         return Collections.unmodifiableMap(new LinkedHashMap<String, Integer>(errors));
     }
 
-    /** Returns the System.nanoTime() of the last accepted tick, or -1 before the first tick. */
+    /**
+     * Returns the {@link System#nanoTime()} of the last call to {@link #tick(GameApi)}
+     * with a non-null argument, or -1 before the first such call. The timestamp
+     * is recorded before the activity checks.
+     */
     public long lastTickNanos() {
         return lastTickNanos;
     }
@@ -93,7 +97,7 @@ public final class ModuleManager {
         boolean active;
         try {
             active = game.inGame() && game.inWorld();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException ignored) {
             return;
         }
         if (!active) {
@@ -105,7 +109,7 @@ public final class ModuleManager {
             }
             try {
                 m.onTick(game);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException ignored) {
                 recordError(m);
             }
         }
@@ -148,7 +152,7 @@ public final class ModuleManager {
                     case WORLD_JOIN: m.onWorldJoin(game); break;
                     default: m.onWorldLeave(game); break;
                 }
-            } catch (RuntimeException e) {
+            } catch (RuntimeException ignored) {
                 recordError(m);
             }
         }

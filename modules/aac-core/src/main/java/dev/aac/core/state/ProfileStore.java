@@ -38,7 +38,7 @@ public final class ProfileStore {
                     names.add(file.substring(0, file.length() - 5));
                 }
             });
-        } catch (IOException e) {
+        } catch (IOException ignored) {
             return Collections.unmodifiableList(names);
         }
         Collections.sort(names);
@@ -82,7 +82,7 @@ public final class ProfileStore {
     public boolean delete(String name) {
         try {
             return Files.deleteIfExists(fileFor(name));
-        } catch (IOException e) {
+        } catch (IOException ignored) {
             return false;
         }
     }
@@ -104,15 +104,15 @@ public final class ProfileStore {
         byte[] bytes;
         try {
             bytes = Base64.getMimeDecoder().decode(code.trim());
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("Invalid profile code: " + e.getMessage());
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Invalid profile code: " + exception.getMessage());
         }
         String json = new String(bytes, StandardCharsets.UTF_8);
         Map<String, Object> root;
         try {
             root = Json.asObject(Json.parse(json));
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("Invalid profile code: " + e.getMessage());
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Invalid profile code: " + exception.getMessage());
         }
         Object nameValue = root.get("name");
         if (!(nameValue instanceof String) || ((String) nameValue).isEmpty()) {
@@ -121,11 +121,14 @@ public final class ProfileStore {
         return new Profile((String) nameValue, Json.asObject(root.get("moduleState")));
     }
 
-    /** Loads a profile, or returns an empty one with the requested name when missing. */
+    /**
+     * Loads a profile or returns an empty one if the file is missing, unreadable or malformed.
+     * The fallback uses the requested name, or {@code "default"} for a null name.
+     */
     public Profile loadOrDefault(String name) {
         try {
             return load(name);
-        } catch (IOException | IllegalArgumentException e) {
+        } catch (IOException | IllegalArgumentException ignored) {
             return new Profile(name == null ? "default" : name, new LinkedHashMap<String, Object>());
         }
     }

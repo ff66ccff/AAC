@@ -55,7 +55,10 @@ public final class MenuKeyConfig {
         return key;
     }
 
-    /** Changes the menu key and persists it; returns false for an invalid key code. */
+    /**
+     * Updates the menu key and attempts to save it. Returns true if the key code
+     * was accepted, even if saving failed.
+     */
     public boolean setKey(int keyCode) {
         if (!isValidMenuKey(keyCode)) {
             return false;

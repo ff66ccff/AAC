@@ -1,7 +1,6 @@
 package dev.aac.core.state;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,13 +9,14 @@ import java.util.Map;
  * Minimal JSON reader/writer for the generic value model used by profiles and module state.
  *
  * <p>Mapped types: objects become {@code LinkedHashMap<String,Object>} (key order is preserved),
- * arrays become {@code ArrayList<Object>}, JSON strings become {@code String}, integral numbers
- * become {@code Long}, fractional or exponent numbers become {@code Double}, and literals become
- * {@code Boolean} or {@code null}.</p>
+ * arrays become {@code ArrayList<Object>}, strings become {@code String}, and literals become
+ * {@code Boolean} or {@code null}. Integers that fit in a {@code long} become {@code Long}.
+ * Integers outside that range and numbers with a fraction or exponent become
+ * {@code Double}.</p>
  *
  * <p>Number formatting on output: integral doubles (for example {@code 3.0}) are written without
  * a fractional part ({@code "3"}) when the value is finite, equal to its nearest integer and has
- * an absolute value below {@code 1e15}; every other double uses {@link Double#toString(double)}.
+ * an absolute value below {@code 1e15}. Other finite doubles use {@link Double#toString(double)}.
  * {@code Long} values are always written as plain integers. Non-finite doubles
  * ({@code NaN}, infinities) are written as {@code null} because JSON has no such literals.</p>
  */
@@ -104,7 +104,7 @@ public final class Json {
         return value instanceof Number ? ((Number) value).doubleValue() : def;
     }
 
-    /** Returns the numeric value rounded toward zero to an int, or {@code def} when not a Number. */
+    /** Returns {@link Number#intValue()} for numbers, or {@code def} for other values. */
     public static int asInt(Object value, int def) {
         return value instanceof Number ? ((Number) value).intValue() : def;
     }
@@ -448,7 +448,7 @@ public final class Json {
             }
             try {
                 return Double.valueOf(Double.parseDouble(raw));
-            } catch (NumberFormatException e) {
+            } catch (NumberFormatException ignored) {
                 pos = start;
                 throw error("Invalid number '" + raw + "'");
             }

@@ -104,14 +104,13 @@ public final class HudEditorState {
     }
 
     /** Loads positions from a map produced by {@link #toMap()}; invalid entries are skipped. */
-    @SuppressWarnings("unchecked")
     public void load(Map<String, Object> in) {
         positions.clear();
         dragging = null;
         if (in == null) return;
         for (Map.Entry<String, Object> e : in.entrySet()) {
-            if (e.getKey() == null || !(e.getValue() instanceof Map)) continue;
-            Map<String, Object> pos = (Map<String, Object>) e.getValue();
+            if (e.getKey() == null || !(e.getValue() instanceof Map<?, ?>)) continue;
+            Map<?, ?> pos = (Map<?, ?>) e.getValue();
             Object x = pos.get("x");
             Object y = pos.get("y");
             if (x instanceof Number && y instanceof Number) {
