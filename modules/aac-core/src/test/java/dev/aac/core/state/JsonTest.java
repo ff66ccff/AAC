@@ -13,6 +13,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JsonTest {
+    @Test
+    void strictParsingIsOptIn() {
+        String legacy = "{\"a\":null,\"a\":+01}";
+        assertEquals(1L, Json.asObject(Json.parse(legacy)).get("a"));
+        assertThrows(IllegalArgumentException.class, () -> Json.parseStrict(legacy));
+        String standard = "{\"a\":[-12.25e+2,0,true,null,\"\\uD83D\\uDE80\"]}";
+        assertEquals(Json.parse(standard), Json.parseStrict(standard));
+    }
+
 
     @Test
     void parsesObjectsArraysAndPrimitives() {
