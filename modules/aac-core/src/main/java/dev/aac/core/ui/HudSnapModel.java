@@ -1,5 +1,7 @@
 package dev.aac.core.ui;
 
+import dev.aac.core.modules.hud.HudLayout.Box;
+
 /** Provides pure position snapping helpers for HUD elements. */
 public final class HudSnapModel {
     public static final int THRESHOLD = 6;
@@ -38,6 +40,39 @@ public final class HudSnapModel {
         int[] snappedX = snapX(x, width, screenWidth, threshold);
         int[] snappedY = snapY(y, height, screenHeight, threshold);
         return new int[] { snappedX[0], snappedY[0] };
+    }
+
+    /** One axis of a group drag. Screen anchors win, then the nearest peer, then the grid. */
+    static int[] align(int origin, int size, int screen, int grid, Iterable<Box> peers,
+                       boolean horizontal) {
+        int limit = Math.max(0, screen - size);
+        int center = screen / 2 - size / 2;
+        int[] anchors = {0, limit, center};
+        int[] guides = {0, screen, screen / 2};
+        for (int i = 0; i < anchors.length; i++) {
+            if (isValidTarget(anchors[i], limit) && Math.abs(origin - anchors[i]) <= THRESHOLD) {
+                return new int[] {anchors[i], guides[i]};
+            }
+        }
+        int best = 4;
+        int result = clamp(Math.round(origin / (float) grid) * grid, limit);
+        int guide = -1;
+        for (Box peer : peers) {
+            int start = horizontal ? peer.x : peer.y;
+            int length = horizontal ? peer.width : peer.height;
+            for (int target : new int[] {start, start + length / 2, start + length}) {
+                for (int edge : new int[] {0, size / 2, size}) {
+                    int candidate = target - edge;
+                    int distance = Math.abs(candidate - origin);
+                    if (distance < best && isValidTarget(candidate, limit)) {
+                        best = distance;
+                        result = candidate;
+                        guide = target;
+                    }
+                }
+            }
+        }
+        return new int[] {result, guide};
     }
 
     private static int clamp(int value, int max) {

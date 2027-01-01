@@ -46,6 +46,7 @@ public final class HudVisibilityModel {
         mappings.put(HudEditorState.REACH_DISPLAY, "reach_display");
         mappings.put(HudEditorState.DUEL_INFO, "duel_info");
         mappings.put(HudEditorState.FRIENDS, "friends");
+        mappings.put(HudEditorState.SCOREBOARD, "scoreboard");
         return Collections.unmodifiableMap(mappings);
     }
 }

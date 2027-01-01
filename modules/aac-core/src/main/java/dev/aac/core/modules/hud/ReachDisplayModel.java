@@ -28,6 +28,14 @@ public final class ReachDisplayModel {
         }
     }
 
+    public double distance() { return distance; }
+
+    /** Fraction of the lifetime remaining. Idle placeholder text stays readable. */
+    public double opacity(long nanoTime) {
+        if (distance <= 0 || lastAttackNanos <= 0 || nanoTime <= lastAttackNanos) return 1;
+        return Math.max(0, 1 - (nanoTime - lastAttackNanos) / (fadeSeconds * NANOS_PER_SECOND));
+    }
+
     /** Builds the current reach line at the supplied time. */
     public String line(long nanoTime) {
         if (distance <= 0.0) {

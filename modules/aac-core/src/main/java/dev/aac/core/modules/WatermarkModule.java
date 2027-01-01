@@ -49,6 +49,10 @@ public final class WatermarkModule extends AacModule {
         if (!isEnabled()) {
             return Collections.emptyList();
         }
+        return preview(fps, ping, epochMillis, timeZoneId);
+    }
+
+    public List<String> preview(int fps, int ping, long epochMillis, String timeZoneId) {
         String clientName = name.asText();
         List<String> lines;
         if ("MINIMAL".equals(mode.asModeName())) {

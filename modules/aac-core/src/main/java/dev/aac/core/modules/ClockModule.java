@@ -53,7 +53,16 @@ public final class ClockModule extends AacModule {
         if (!isEnabled()) {
             return "";
         }
+        return preview(epochMillis);
+    }
+
+    /** The editor uses the same clock format without enabling the module. */
+    public String preview(long epochMillis) {
         ZoneId zone = zone();
+        if ("INTERVAL".equals(mode.asModeName())) {
+            long step = 1000L * interval.asInt();
+            epochMillis = Math.floorDiv(epochMillis, step) * step;
+        }
         String pattern = showSeconds.asBool() ? "HH:mm:ss" : "HH:mm";
         String time = DateTimeFormatter.ofPattern(pattern).withZone(zone)
                 .format(Instant.ofEpochMilli(epochMillis));
@@ -69,7 +78,7 @@ public final class ClockModule extends AacModule {
             result = String.format(java.util.Locale.ROOT, "%02d%s %s",
                     Integer.valueOf(displayHour), time.substring(2), period);
         } else if ("INTERVAL".equals(selectedMode)) {
-            result = time.substring(0, 5);
+            result = interval.asInt() < 60 ? time : time.substring(0, 5);
         } else {
             result = time;
         }

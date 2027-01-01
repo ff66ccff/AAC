@@ -65,6 +65,8 @@ public final class DuelInfoModel {
         return showBars;
     }
 
+    public boolean inDuel() { return enemyName != null; }
+
     /** Returns the lines to display for the current duel, or a no-duel line. */
     public List<String> lines() {
         List<String> result = new ArrayList<String>();

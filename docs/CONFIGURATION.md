@@ -157,23 +157,7 @@ AutoClicker 的相关设置如下。`jitter` 按设置的 JSON 原值保存，�
 
 ## HUD 布局
 
-`~/.aac/hud.json` 是一个扁平 JSON 对象，键是控件 ID，值是带整数坐标的对象：
-
-```json
-{
-  "watermark": {"x": 4, "y": 4},
-  "keystrokes": {"x": 4, "y": 300}
-}
-```
-
-当前 HUD 注册表支持 13 个可拖动控件 ID：
-
-```text
-watermark, coords, potions, armor, arraylist, target_info, radar,
-keystrokes, clock, compass, reach_display, duel_info, friends
-```
-
-每个条目的格式是 `{"id":{"x":int,"y":int}}`。加载时，缺少 `x` 或 `y`、或坐标不是数字的条目会跳过；没有保存位置的控件使用渲染器默认位置。HUD 编辑器拖动结束时保存布局，右键重置全部控件后也会立即保存；布局文件不存在或解析失败时继续使用默认位置。
+所有 Profile 共享 `~/.aac/hud.json`。保留旧的 `x`、`y` 整数坐标，可以只写 `style` 或同时保存位置和样式。自动备份保存在同目录的 `hud.json.bak`。主文件不存在或损坏时尝试备份，两份均不可用时采用默认布局。编辑器用 Ctrl+E 导出、Ctrl+I 导入 `hud-layout.json`，右键打开设置面板。完整的 14 个控件、校验规则和示例见 [HUD 布局状态与持久化](HUD_WIDGETS.md#布局状态与持久化)。
 
 ## 安装与切换档案
 

@@ -47,6 +47,12 @@ public final class KeystrokesModule extends AacModule {
         if (!isEnabled()) {
             return Collections.emptyList();
         }
+        return previewBoxes(originX, originY, keySize, gap);
+    }
+
+    public boolean cpsOnly() { return "CPS".equals(mode.asModeName()); }
+
+    public List<KeystrokesLayout.KeyBox> previewBoxes(int originX, int originY, int keySize, int gap) {
         List<KeystrokesLayout.KeyBox> layout = KeystrokesLayout.boxes(originX, originY, keySize, gap);
         boolean hideSpace = !showSpace.asBool();
         boolean hideMouse = !showMouse.asBool();
@@ -60,6 +66,9 @@ public final class KeystrokesModule extends AacModule {
             }
             if (hideMouse && ("LMB".equals(box.label) || "RMB".equals(box.label))) {
                 continue;
+            }
+            if (hideSpace && ("LMB".equals(box.label) || "RMB".equals(box.label))) {
+                box = new KeystrokesLayout.KeyBox(box.label, box.x, box.y - keySize - gap, box.width, box.height);
             }
             filtered.add(box);
         }

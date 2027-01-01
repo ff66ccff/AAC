@@ -28,9 +28,10 @@ class HudVisibilityModelTest {
         expected.put("reach_display", "reach_display");
         expected.put("duel_info", "duel_info");
         expected.put("friends", "friends");
+        expected.put("scoreboard", "scoreboard");
 
         assertEquals(expected, HudVisibilityModel.allMappings());
-        assertEquals(13, HudVisibilityModel.allMappings().size());
+        assertEquals(14, HudVisibilityModel.allMappings().size());
         for (Map.Entry<String, String> entry : expected.entrySet()) {
             assertEquals(entry.getValue(), HudVisibilityModel.moduleFor(entry.getKey()));
         }

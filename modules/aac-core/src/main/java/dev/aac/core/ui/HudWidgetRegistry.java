@@ -66,7 +66,7 @@ public final class HudWidgetRegistry {
     }
 
     private static List<Widget> createWidgets() {
-        List<Widget> widgets = new ArrayList<Widget>(13);
+        List<Widget> widgets = new ArrayList<Widget>(14);
         widgets.add(widget(HudEditorState.WATERMARK, 4, 4, 40, 14, HudLayout.Anchor.TOP_LEFT));
         widgets.add(widget(HudEditorState.COORDS, 4, 20, 120, 12, HudLayout.Anchor.TOP_LEFT));
         widgets.add(widget(HudEditorState.POTIONS, 4, 36, 80, 12, HudLayout.Anchor.TOP_LEFT));
@@ -80,6 +80,7 @@ public final class HudWidgetRegistry {
         widgets.add(widget(HudEditorState.REACH_DISPLAY, 140, 36, 72, 12, HudLayout.Anchor.TOP_LEFT));
         widgets.add(widget(HudEditorState.DUEL_INFO, 140, 52, 120, 38, HudLayout.Anchor.TOP_LEFT));
         widgets.add(widget(HudEditorState.FRIENDS, 140, 96, 100, 104, HudLayout.Anchor.TOP_LEFT));
+        widgets.add(widget(HudEditorState.SCOREBOARD, -4, 84, 100, 12, HudLayout.Anchor.TOP_RIGHT));
         return Collections.unmodifiableList(widgets);
     }
 

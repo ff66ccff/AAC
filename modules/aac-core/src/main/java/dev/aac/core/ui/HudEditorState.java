@@ -7,7 +7,7 @@ import java.util.Map;
 /**
  * Game-independent state of the draggable HUD layout. Each widget has a top-left position in
  * scaled GUI coordinates; unknown widgets fall back to the defaults supplied by the renderer.
- * The state serializes to a flat {@code Map<String, Object>} ({"widgetId": {x, y}}) so it can
+ * The state serializes to a flat {@code Map<String, Object>} with optional x/y and style fields so it can
  * be stored with the existing JSON helpers.
  */
 public final class HudEditorState {
@@ -24,9 +24,31 @@ public final class HudEditorState {
     public static final String REACH_DISPLAY = "reach_display";
     public static final String DUEL_INFO = "duel_info";
     public static final String FRIENDS = "friends";
+    public static final String SCOREBOARD = "scoreboard";
 
+    private final Map<String, HudStyle> styles = new LinkedHashMap<>();
     private final Map<String, int[]> positions = new LinkedHashMap<String, int[]>();
-    private String dragging;
+    private final HudDragModel pointer = new HudDragModel();
+
+    public HudStyle style(String id) {
+        return styles.getOrDefault(id, HudStyle.DEFAULT);
+    }
+
+    public void style(String id, HudStyle value) {
+        if (value == null || value == HudStyle.DEFAULT) styles.remove(id);
+        else styles.put(id, value);
+    }
+
+    /** Store the base before profile offsets, which may put the base outside the screen. */
+    void store(String id, int x, int y) {
+        positions.put(id, new int[] {x, y});
+    }
+
+    public void reset(String id) {
+        positions.remove(id);
+        styles.remove(id);
+        if (id != null && id.equals(dragging())) endDrag();
+    }
 
     /** Returns the stored position of a widget, or null when it still uses its default. */
     public int[] position(String widgetId) {
@@ -36,88 +58,91 @@ public final class HudEditorState {
 
     /** Places a widget at the given coordinates, clamped so it stays partly on screen. */
     public void place(String widgetId, int x, int y, int widgetW, int widgetH, int screenW, int screenH) {
-        if (widgetId == null) return;
+        if (widgetId == null || style(widgetId).locked()) return;
         int maxX = Math.max(0, screenW - Math.max(8, widgetW));
         int maxY = Math.max(0, screenH - Math.max(8, widgetH));
         int cx = x < 0 ? 0 : (x > maxX ? maxX : x);
         int cy = y < 0 ? 0 : (y > maxY ? maxY : y);
-        positions.put(widgetId, new int[] {cx, cy});
+        store(widgetId, cx, cy);
     }
 
     /** Starts dragging a widget if the point is inside its rectangle (default position provided). */
     public boolean beginDrag(String widgetId, int px, int py, int defX, int defY, int widgetW, int widgetH) {
+        if (widgetId == null || style(widgetId).locked()) return false;
         int[] p = positions.get(widgetId);
         int x = p == null ? defX : p[0];
         int y = p == null ? defY : p[1];
         if (px >= x && px <= x + widgetW && py >= y && py <= y + widgetH) {
-            dragging = widgetId;
-            dragOffsetX = px - x;
-            dragOffsetY = py - y;
+            pointer.begin(widgetId, x, y, px, py);
             return true;
         }
         return false;
     }
 
-    private int dragOffsetX;
-    private int dragOffsetY;
-
-    /** Updates the dragged widget for a cursor position; returns true when a drag is active. */
     public boolean drag(int px, int py, int widgetW, int widgetH, int screenW, int screenH) {
-        if (dragging == null) return false;
-        place(dragging, px - dragOffsetX, py - dragOffsetY, widgetW, widgetH, screenW, screenH);
+        if (!pointer.dragging()) return false;
+        HudDragModel.Result result = pointer.drag(px, py, widgetW, widgetH, screenW, screenH, 0);
+        place(dragging(), result.x, result.y, widgetW, widgetH, screenW, screenH);
         return true;
     }
 
-    /** Ends the current drag (idempotent). */
-    public void endDrag() {
-        dragging = null;
-    }
+    public void endDrag() { pointer.end(); }
+    public String dragging() { return pointer.activeId(); }
+    public boolean isDragging() { return pointer.dragging(); }
 
-    public String dragging() {
-        return dragging;
-    }
-
-    public boolean isDragging() {
-        return dragging != null;
-    }
-
-    /** Clears all custom positions, restoring the renderer defaults. */
     public void reset() {
         positions.clear();
-        dragging = null;
+        styles.clear();
+        endDrag();
     }
 
     public boolean isEmpty() {
-        return positions.isEmpty();
+        return positions.isEmpty() && styles.isEmpty();
     }
 
-    /** Serializes positions to {"id": {"x": int, "y": int}} for storage. */
     public Map<String, Object> toMap() {
-        Map<String, Object> out = new LinkedHashMap<String, Object>();
-        for (Map.Entry<String, int[]> e : positions.entrySet()) {
-            Map<String, Object> pos = new LinkedHashMap<String, Object>();
-            pos.put("x", Integer.valueOf(e.getValue()[0]));
-            pos.put("y", Integer.valueOf(e.getValue()[1]));
-            out.put(e.getKey(), pos);
-        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (String id : positions.keySet()) out.put(id, entry(id));
+        for (String id : styles.keySet()) out.putIfAbsent(id, entry(id));
         return out;
     }
 
-    /** Loads positions from a map produced by {@link #toMap()}; invalid entries are skipped. */
-    @SuppressWarnings("unchecked")
+    private Map<String, Object> entry(String id) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        int[] pos = positions.get(id);
+        if (pos != null) {
+            data.put("x", pos[0]);
+            data.put("y", pos[1]);
+        }
+        if (styles.containsKey(id)) data.put("style", styles.get(id).values());
+        return data;
+    }
+
+    /** Retain the forgiving in-memory loader for legacy callers. File imports use strict validation. */
     public void load(Map<String, Object> in) {
-        positions.clear();
-        dragging = null;
+        reset();
         if (in == null) return;
         for (Map.Entry<String, Object> e : in.entrySet()) {
-            if (e.getKey() == null || !(e.getValue() instanceof Map)) continue;
-            Map<String, Object> pos = (Map<String, Object>) e.getValue();
-            Object x = pos.get("x");
-            Object y = pos.get("y");
-            if (x instanceof Number && y instanceof Number) {
-                positions.put(e.getKey(), new int[] {((Number) x).intValue(), ((Number) y).intValue()});
+            try {
+                readEntry(e.getKey(), e.getValue());
+            } catch (IllegalArgumentException invalid) {
+                // Ignore the whole invalid entry.
             }
         }
+    }
+
+    void readEntry(String id, Object value) {
+        if (id == null || !(value instanceof Map)) throw new IllegalArgumentException("Invalid widget");
+        Map<?, ?> item = (Map<?, ?>) value;
+        boolean positioned = item.containsKey("x") || item.containsKey("y");
+        boolean styled = item.containsKey("style");
+        int fields = (positioned ? 2 : 0) + (styled ? 1 : 0);
+        if (fields == 0 || item.size() != fields || (styled && !(item.get("style") instanceof Map))) {
+            throw new IllegalArgumentException("Invalid widget fields");
+        }
+        HudStyle style = styled ? HudStyle.parse((Map<?, ?>) item.get("style")) : HudStyle.DEFAULT;
+        if (positioned) store(id, HudStyle.integer(item.get("x")), HudStyle.integer(item.get("y")));
+        style(id, style);
     }
 
     /** Unmodifiable snapshot of the stored positions (widget id -> {x, y}). */
