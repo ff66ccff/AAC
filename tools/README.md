@@ -24,18 +24,18 @@
 
 ### `tools/bench_core.py`
 
-将 `tools/bench/Benchmark.java` 以 Java 8 语法编译到 `tools/bench/build`，再运行 AAC 核心微基准。输出为 JSON 行，包含全部模块 tick、HUD 格式化和 ESP 投影的操作数、纳秒/次、毫秒/次及 checksum。要求 PATH 中可用 Python 3、`javac`、`java`，并已存在 `aac-core`、`aac-api` 的 Gradle class 输出。
+将 `tools/bench/Benchmark.java` 以 Java 8 语法编译到临时目录，再运行 AAC 核心微基准。默认用 5 个独立 JVM 样本的中位数汇总结果，同时输出样本最小值、最大值和范围。要求 PATH 中可用 Python 3、`javac`、`java`，并已存在 `aac-core`、`aac-api` 的 Gradle class 输出。
 
 ```powershell
 python tools/bench_core.py
-python tools/bench_core.py 50000
-python tools/bench_core.py --iterations 50000
+python tools/bench_core.py 500000
+python tools/bench_core.py --iterations 500000 --samples 7
 python tools/bench_core.py --gradle
 python tools/bench_core.py --output tools/bench/baseline.json
 python tools/bench_core.py --baseline tools/bench/baseline.json --threshold 20
 ```
 
-位置参数和 `--iterations N` 都指定模块 tick 的测量次数（默认 20,000），两者不能同时使用。`--output FILE` 保存含时间戳、环境和各指标的 JSON；`--baseline FILE` 对比之前保存的 JSON，并输出 `nsPerOp` 变化百分比。变化超过 `--threshold` 百分比（默认 20%）时发出警告并以状态码 `1` 退出。`--gradle` 会先运行 `:aac-core:classes :aac-api:classes`。不传该选项时，缺少编译输出会提示先运行 Gradle，不会自动构建。默认标准输出仍是每项一行 JSON。此工具是参考用微基准，并非 JMH；方法说明和实测记录见 [BENCHMARKS.md](../docs/BENCHMARKS.md)。
+位置参数和 `--iterations N` 都指定每个独立 JVM 样本的模块 tick 测量次数（默认 200,000），两者不能同时使用。`--samples N` 指定独立 JVM 样本数（默认 5）。每项输出的 `nsPerOp` 是样本中位数，并附带 `minNsPerOp`、`maxNsPerOp`、`spreadPercent` 和 `sampleNsPerOp`。`--output FILE` 保存含时间戳、环境、迭代数、样本数和各指标的 JSON；`--baseline FILE` 对比之前保存的 JSON，并输出中位数 `nsPerOp` 变化百分比。变化超过 `--threshold` 百分比（默认 20%）时发出警告并以状态码 `1` 退出。`--gradle` 会先运行 `:aac-core:classes :aac-api:classes`。不传该选项时，缺少编译输出会提示先运行 Gradle，不会自动构建。`--samples 1` 可执行单样本测量。此工具是参考用微基准，并非 JMH；方法说明和实测记录见 [BENCHMARKS.md](../docs/BENCHMARKS.md)。
 
 ### `tools/mcclasspath.py`
 

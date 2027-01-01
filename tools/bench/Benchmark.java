@@ -12,6 +12,9 @@ import java.util.List;
 
 /** Standalone, dependency-free microbenchmarks for AAC core logic. */
 public final class Benchmark {
+    private static final int TICK_WARMUP = 10000;
+    private static final int OPERATION_WARMUP = 10000;
+    private static final int AUXILIARY_OPERATIONS = 1000000;
     private static volatile long blackhole;
 
     private Benchmark() {
@@ -31,7 +34,7 @@ public final class Benchmark {
         }
         FakeGame game = new FakeGame();
 
-        for (int i = 0; i < 2000; i++) {
+        for (int i = 0; i < TICK_WARMUP; i++) {
             manager.tick(game);
         }
         measure("modules.tick_all_enabled", iterations, new Operation() {
@@ -41,8 +44,7 @@ public final class Benchmark {
             }
         });
 
-        final int hudOps = 100000;
-        measure("hud.coords_and_direction", hudOps, new Operation() {
+        measure("hud.coords_and_direction", AUXILIARY_OPERATIONS, new Operation() {
             @Override public long run(int i) {
                 String coords = HudFormats.formatCoords(i * 0.125D, 64.0D, -i * 0.25D);
                 String direction = HudFormats.direction(i * 0.73F);
@@ -52,7 +54,7 @@ public final class Benchmark {
 
         final float[] view = CameraMath.viewMatrix(0.0D, 0.0D, 0.0D, 0.0F, 0.0F);
         final float[] projection = CameraMath.perspective(70.0F, 16.0F / 9.0F, 0.05F, 128.0F);
-        measure("esp.project_box", hudOps, new Operation() {
+        measure("esp.project_box", AUXILIARY_OPERATIONS, new Operation() {
             @Override public long run(int i) {
                 EspModel.ScreenRect rect = EspModel.projectBox((i % 20) * 0.01D, 0.0D,
                         5.0D + (i % 7) * 0.1D, 0.6D, 1.8D, view, projection, 1920, 1080);
@@ -63,10 +65,12 @@ public final class Benchmark {
     }
 
     private static void measure(String name, int ops, Operation operation) {
-        long checksum = 0L;
-        for (int i = 0; i < Math.min(1000, ops); i++) {
-            checksum += operation.run(i);
+        long warmupChecksum = 0L;
+        for (int i = 0; i < Math.min(OPERATION_WARMUP, ops); i++) {
+            warmupChecksum += operation.run(i);
         }
+        blackhole ^= warmupChecksum;
+        long checksum = 0L;
         long start = System.nanoTime();
         for (int i = 0; i < ops; i++) {
             checksum += operation.run(i);

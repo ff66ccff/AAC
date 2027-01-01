@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-29T12:30:22.345550+00:00",
+  "timestamp": "2027-01-01T18:57:02.213020+00:00",
   "environment": {
     "platform": "Windows-11-10.0.26100-SP0",
     "machine": "AMD64",
@@ -7,28 +7,65 @@
     "python": "3.13.14",
     "java": "openjdk version \"21.0.11\" 2026-04-21 LTS"
   },
-  "iterations": 20000,
+  "iterations": 200000,
+  "samples": 5,
   "metrics": [
     {
       "name": "modules.tick_all_enabled",
-      "ops": 20000,
-      "nsPerOp": 865.54,
-      "msPerOp": 0.0008655399999999999,
-      "checksum": 485100000
+      "ops": 200000,
+      "samples": 5,
+      "nsPerOp": 354.618,
+      "medianNsPerOp": 354.618,
+      "minNsPerOp": 347.405,
+      "maxNsPerOp": 365.071,
+      "spreadPercent": 4.981698616539503,
+      "msPerOp": 0.000354618,
+      "checksum": 46020000000,
+      "sampleNsPerOp": [
+        347.405,
+        365.071,
+        360.5025,
+        352.8025,
+        354.618
+      ]
     },
     {
       "name": "hud.coords_and_direction",
-      "ops": 100000,
-      "nsPerOp": 5849.131,
-      "msPerOp": 0.0058491310000000005,
-      "checksum": 3774325350819
+      "ops": 1000000,
+      "samples": 5,
+      "nsPerOp": 864.2003,
+      "medianNsPerOp": 864.2003,
+      "minNsPerOp": 728.0867,
+      "maxNsPerOp": 888.6864,
+      "spreadPercent": 18.58362002420042,
+      "msPerOp": 0.0008642003,
+      "checksum": -44667970420,
+      "sampleNsPerOp": [
+        888.6864,
+        880.008,
+        864.2003,
+        736.0008,
+        728.0867
+      ]
     },
     {
       "name": "esp.project_box",
-      "ops": 100000,
-      "nsPerOp": 1459.685,
-      "msPerOp": 0.0014596849999999998,
-      "checksum": 3411071609
+      "ops": 1000000,
+      "samples": 5,
+      "nsPerOp": 130.5036,
+      "medianNsPerOp": 130.5036,
+      "minNsPerOp": 97.0043,
+      "maxNsPerOp": 160.5136,
+      "spreadPercent": 48.66478779129464,
+      "msPerOp": 0.0001305036,
+      "checksum": 33772992495,
+      "sampleNsPerOp": [
+        97.0043,
+        130.5036,
+        160.5136,
+        131.8987,
+        99.0029
+      ]
     }
   ]
 }
