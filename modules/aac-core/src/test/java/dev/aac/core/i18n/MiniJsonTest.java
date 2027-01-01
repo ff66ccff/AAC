@@ -12,7 +12,7 @@ class MiniJsonTest {
     @Test
     void parsesEscapedStrings() {
         Map<String, String> parsed = MiniJson.parse("{\"value\":\"quote: \\\" slash: \\\\ line: \\n tab: \\t unicode: \\u4e2d\"}");
-        assertEquals("quote: \" slash: \\ line: \n tab: \t unicode: 中", parsed.get("value"));
+        assertEquals("quote: \" slash: \\ line: \n tab: \t unicode: \u4E2D", parsed.get("value"));
     }
 
     @Test
