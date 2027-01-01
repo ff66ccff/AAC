@@ -1,6 +1,6 @@
 # 游戏内验证计划
 
-适用于 Minecraft 1.8.9 的 Vanilla、Forge（历史实测为 Forge + OptiFine）、Lunar Client（Genesis）和 CheatBreaker（CB，已知构建 2026.11.0）。当前仓库核对基线为 99 个唯一模块 ID，`en_us.json` 和 `zh_cn.json` 各 740 个顶层键。[实测记录](VERIFICATION_LOG.md)已有四端注入历史；2026-12-29 的 CB、Lunar 热 attach 记录覆盖注入、桥接、覆盖层初始化和回调计数，未核验该轮进世界后的 HUD、ClickGUI 或 3D 画面。除明确引用的历史结果外，下面各项的“期望”均待本轮手测。
+适用于 Minecraft 1.8.9 的 Vanilla、Forge（历史实测为 Forge + OptiFine）、Lunar Client（Genesis）和 CheatBreaker（CB，已知构建 2026.11.0）。当前仓库核对基线为 99 个唯一模块 ID，`en_us.json` 和 `zh_cn.json` 各 784 个顶层键。[实测记录](VERIFICATION_LOG.md)已有四端注入历史；2026-12-29 的 CB、Lunar 热 attach 记录覆盖注入、桥接、覆盖层初始化和回调计数，未核验该轮进世界后的 HUD、ClickGUI 或 3D 画面。除明确引用的历史结果外，下面各项的“期望”均待本轮手测。
 
 ## 通用准备
 

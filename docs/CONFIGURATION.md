@@ -188,7 +188,7 @@ Copy-Item .\config\profiles\balanced.json "$HOME\.aac\profiles\balanced.json"
 
 ## 校验配置与本地化
 
-当前 `Modules.ids()` 有 **99 个模块 ID**，`en_us.json` 有 **740 个顶层本地化键**；文档校验会将这两个数字与仓库实际内容比较。
+当前 `Modules.ids()` 有 **99 个模块 ID**，`en_us.json` 有 **784 个顶层本地化键**；文档校验会将这两个数字与仓库实际内容比较。
 
 在仓库根目录运行以下工具：
 

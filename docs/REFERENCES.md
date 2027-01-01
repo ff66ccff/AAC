@@ -2,7 +2,7 @@
 
 本文对照五个参考项目，说明 AAC 在 Minecraft 1.8.9 上已采用哪些设计、哪些建议仍在评估。相似的设计不能证明源码移植关系。各篇审计记录的是不同阶段的实现，遇到差异时，以下文链接的 AAC 源码为准。
 
-2026-12-29 核对时，AAC 已注册 **99 个模块**，[中文](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)和[英文](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json)语言文件各有 **740 个键**。模块数取自 [Modules.ids()](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java)，两种语言的键集合经 [check_i18n.py](../tools/check_i18n.py) 核对一致。
+2026-12-29 核对时，AAC 已注册 **99 个模块**，[中文](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)和[英文](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json)语言文件各有 **784 个键**。模块数取自 [Modules.ids()](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java)，两种语言的键集合经 [check_i18n.py](../tools/check_i18n.py) 核对一致。
 
 ## 本地审计与专题文档
 

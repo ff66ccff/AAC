@@ -2,7 +2,7 @@
 
 本文记录 Minecraft 1.8.9 客户端的兼容性。`premain` 指通过 `-javaagent` 冷启动，`attach` 指游戏启动后通过 `agentmain` 热注入。
 
-[`Modules.ids()`](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 包含 **99 个唯一模块 ID**，[`en_us.json`](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 包含 **740 个顶层翻译键**。HUD 注册表包含 **13 个控件**：`watermark`、`coords`、`arraylist`、`potions`、`armor`、`target_info`、`radar`、`keystrokes`、`clock`、`compass`、`reach_display`、`duel_info`、`friends`。这些数量说明代码与资源的规模，不代表每项功能都已在各客户端逐项验证。
+[`Modules.ids()`](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 包含 **99 个唯一模块 ID**，[`en_us.json`](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 包含 **784 个顶层翻译键**。HUD 注册表包含 **13 个控件**：`watermark`、`coords`、`arraylist`、`potions`、`armor`、`target_info`、`radar`、`keystrokes`、`clock`、`compass`、`reach_display`、`duel_info`、`friends`。这些数量说明代码与资源的规模，不代表每项功能都已在各客户端逐项验证。
 
 ## 1.8.9 客户端 × 功能矩阵
 

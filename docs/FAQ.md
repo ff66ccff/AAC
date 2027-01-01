@@ -157,7 +157,7 @@ A：据[已知问题](KNOWN_ISSUES.md#其他版本属性键和构建问题)，`H
 
 **Q：当前有多少模块和语言键？**
 
-A：`Modules.ids()` 列出 99 个唯一模块 ID。用 Python 解析源码中的 [en_us.json](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 和 [zh_cn.json](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)，两份文件各有 740 个顶层键，键名一致。模块注册数不代表各客户端已验证的模块数。
+A：`Modules.ids()` 列出 99 个唯一模块 ID。用 Python 解析源码中的 [en_us.json](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 和 [zh_cn.json](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)，两份文件各有 784 个顶层键，键名一致。模块注册数不代表各客户端已验证的模块数。
 
 **Q：如何运行档案、语言和汇总检查？**
 

@@ -30,7 +30,7 @@ AAC 是面向 Java 版 Minecraft 的跨版本热注入层，以 ghost client 风
 
 M0 工程骨架已完成。源码注册 **99 个内置模块**（含 `duel_info` 和新增的 `no_click_delay`），分为六类：战斗 18 个、移动 16 个、渲染 25 个、物品栏 14 个、世界 8 个、HUD 18 个。按[源码接线表](docs/WIRING_STATUS.md)去重，86 个模块至少在一种客户端有游戏入口，13 个仍待接线。开发版启动时注册的模块以 [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 为准。
 
-简体中文和英文语言文件各有 **740 个 i18n 键**，两份文件的键完全一致，涵盖全部 99 个模块的名称和说明，以及设置等界面文本。键名约定和校验方法见[本地化指南](docs/LOCALIZATION.md)。
+简体中文和英文语言文件各有 **784 个 i18n 键**，两份文件的键完全一致，涵盖全部 99 个模块的名称和说明，以及设置等界面文本。键名约定和校验方法见[本地化指南](docs/LOCALIZATION.md)。
 
 下表汇总 Minecraft 1.8.9 的冷启动（`premain`）和 JDK Attach API 历史记录。Vanilla 和 Forge + OptiFine 沿用[历史实测记录](docs/VERIFICATION_LOG.md#四客户端注入实测历史)，未记录日期。2026-12-29 的两次热 attach 均在未带 `-javaagent` 启动的进程上完成，时间为 UTC+8。
 
@@ -337,7 +337,7 @@ AAC (Aether Assist Client) is a modular enhancement layer for Minecraft: Java Ed
 
 The M0 foundation is complete. The source registers **99 built-in modules**, including `duel_info` and the new `no_click_delay`, across six categories (18 Combat, 16 Movement, 25 Render, 14 Inventory, 8 World, and 18 HUD). The [wiring review](docs/WIRING_STATUS.md) found game entry points for 86 modules on at least one client. The remaining 13 still need integration. See [Modules.java](modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) for the development build registry.
 
-Each locale has **740 i18n keys**, including names and descriptions for all 99 modules and the remaining interface settings and text.
+Each locale has **784 i18n keys**, including names and descriptions for all 99 modules and the remaining interface settings and text.
 
 Four Minecraft 1.8.9 setups have historical records for cold start (`premain`) and JDK Attach API tests. Vanilla and Forge + OptiFine are covered by [undated historical records](docs/VERIFICATION_LOG.md#四客户端注入实测历史). Two hot-attach tests passed on December 29, 2026 (UTC+8).
 

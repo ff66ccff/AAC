@@ -2,7 +2,7 @@
 
 本文记录 AAC 1.8.9 agent、游戏桥接层与 core 之间的运行约定。各层职责见[架构文档](ARCHITECTURE.md)。
 
-[`Modules.ids()`](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 列出 99 个唯一模块 ID。[`en_us.json`](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 和 [`zh_cn.json`](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json) 各有 740 个顶层翻译键，键名完全一致。
+[`Modules.ids()`](../modules/aac-core/src/main/java/dev/aac/core/modules/Modules.java) 列出 99 个唯一模块 ID。[`en_us.json`](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 和 [`zh_cn.json`](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json) 各有 784 个顶层翻译键，键名完全一致。
 
 ## 注入入口与配置
 

@@ -16,6 +16,20 @@ import java.util.Map;
  * and forwards user input; all behaviour is testable without a window.
  */
 public final class ClickGuiState {
+    public enum Filter { ALL, RECENT, FAVORITES, ENABLED, BOUND, PENDING }
+
+    private final ClickGuiPreferences preferences = new ClickGuiPreferences();
+    private final ClickGuiEditor editor = new ClickGuiEditor();
+    private final int[] filteredOffsets = new int[Category.values().length];
+    private Filter filter = Filter.ALL;
+    private String query = "";
+    private AacModule focused;
+    private int page;
+    private boolean reveal;
+    private float guideX = -1, guideY = -1;
+    private float lastX, lastY, speedX, speedY;
+    private long lastMove, coastStart;
+    private Category coasting;
     private Category selectedCategory = Category.COMBAT;
     private String search = "";
     private String selectedModuleId;
@@ -64,7 +78,9 @@ public final class ClickGuiState {
         if (!open) {
             hudEditor = false;
             scrollModules = scrollSettings = 0;
-            java.util.Arrays.fill(columnOffsets, 0);
+            editor.close();
+            focused = null;
+            reveal = false;
             cancelPanelDrag();
         }
     }
@@ -84,10 +100,85 @@ public final class ClickGuiState {
         scrollProfiles = clamp((long) scrollProfiles + delta, 0, Math.max(0, max));
     }
 
-    public int scrollColumn(Category category) { return columnOffsets[category.ordinal()]; }
+    public ClickGuiPreferences preferences() { return preferences; }
+    public ClickGuiEditor editor() { return editor; }
+    public Filter filter() { return filter; }
+    public String query() { return query; }
+    public boolean filtering() { return !query.isEmpty() || filter != Filter.ALL; }
+    public void setFilter(Filter value) {
+        filter = value;
+        resetFocus();
+    }
+
+    public AacModule focused() { return focused; }
+    public int page() { return page; }
+    public void switchPage() { page = 1 - page; focused = null; }
+    public boolean reveal(AacModule module) {
+        if (!reveal || focused != module) return false;
+        reveal = false;
+        return true;
+    }
+
+    public boolean accepts(AacModule m, List<Setting> settings) {
+        switch (filter) {
+            case ENABLED: return m.isEnabled();
+            case BOUND: return m.keybind() > 0;
+            case RECENT: return preferences.recent(m.id());
+            case FAVORITES: return preferences.favorite(m.id());
+            case PENDING:
+                for (int i = 0; i < settings.size(); i++) {
+                    Setting s = settings.get(i);
+                    if ((s.kind() == Setting.Kind.KEY && s.asKey() <= 0
+                            || s.kind() == Setting.Kind.TEXT && s.asText().trim().isEmpty()) && s.isVisible()) {
+                        return true;
+                    }
+                }
+                return false;
+            default: return true;
+        }
+    }
+
+    /** Navigation is separate from expansion. Enter never toggles a module. */
+    public AacModule navigate(List<AacModule> all, int direction, boolean expand) {
+        List<AacModule> results = new ArrayList<AacModule>();
+        for (Category category : Category.ordered()) {
+            for (AacModule m : all) {
+                if (m.category() != category || !accepts(m, m.settings())) continue;
+                String name = I18n.get().has(m.nameKey()) ? I18n.get().tr(m.nameKey()) : m.id();
+                if (!query.isEmpty() && !m.id().toLowerCase(java.util.Locale.ROOT).contains(query)
+                        && !name.toLowerCase(java.util.Locale.ROOT).contains(query)) continue;
+                results.add(m);
+            }
+        }
+        if (results.isEmpty()) return focused = null;
+        int index = results.indexOf(focused);
+        if (index < 0) index = direction < 0 ? results.size() - 1 : 0;
+        else index = wrapIndex(index + direction, results.size());
+        focused = results.get(index);
+        reveal = true;
+        Category c = focused.category();
+        page = c.ordinal() / 3;
+        bringToFront(c);
+        if (!filtering()) setCategoryOpen(c, true);
+        if (expand) {
+            selectModule(focused.id().equals(selectedModuleId) ? null : focused.id());
+            preferences.visit(focused.id());
+        }
+        return focused;
+    }
+
+    private void resetFocus() {
+        focused = null;
+        reveal = false;
+        java.util.Arrays.fill(filteredOffsets, 0);
+    }
+
+    public int panelAt(int i) { return panelOrder[i]; }
+    private int[] offsets() { return filtering() ? filteredOffsets : columnOffsets; }
+    public int scrollColumn(Category category) { return offsets()[category.ordinal()]; }
     public void scrollColumnBy(Category category, int delta, int max) {
         int i = category.ordinal();
-        columnOffsets[i] = clamp((long) columnOffsets[i] + delta, 0, Math.max(0, max));
+        offsets()[i] = clamp((long) offsets()[i] + delta, 0, Math.max(0, max));
     }
 
     public boolean isCategoryOpen(Category category) {
@@ -110,10 +201,10 @@ public final class ClickGuiState {
     private static final float CANVAS_HEIGHT = 470f;
     public static final float PANEL_WIDTH = 124f;
     public static final float PANEL_HEADER_HEIGHT = 22f;
-    public static final float TOOLBAR_WIDTH = 344f;
+    public static final float TOOLBAR_WIDTH = 438f;
     public static final float TOOLBAR_HEIGHT = 26f;
     /** Vertical room kept below a panel header so a dragged panel always shows part of its body. */
-    public static final float PANEL_BOTTOM_RESERVE = 48f;
+    public static final float PANEL_BOTTOM_RESERVE = 54f;
     public static final String TOOLBAR_ID = "toolbar";
 
     public static float canvasWidth() { return CANVAS_WIDTH; }
@@ -164,8 +255,16 @@ public final class ClickGuiState {
         panelOrder[panelOrder.length - 1] = target;
     }
 
-    /** Resets every floating panel and the toolbar to their rest positions. */
+    /** Restore one panel without moving its neighbors or changing collapse state. */
+    public void resetPanel(Category c) {
+        if (c == null) return;
+        cancelPanelDrag();
+        setPanelPosition(c, 12f + c.ordinal() * 134f, 44f);
+        columnOffsets[c.ordinal()] = filteredOffsets[c.ordinal()] = 0;
+    }
+
     public void resetPanelPositions() {
+        cancelPanelDrag();
         for (int i = 0; i < panelX.length; i++) {
             panelX[i] = 12f + i * 134f;
             panelY[i] = 44f;
@@ -173,8 +272,6 @@ public final class ClickGuiState {
         }
         toolbarX = 12f;
         toolbarY = 6f;
-        draggingPanelId = null;
-        dragMoved = false;
     }
 
     public String draggingPanelId() { return draggingPanelId; }
@@ -185,6 +282,9 @@ public final class ClickGuiState {
     /** Starts moving a panel header or toolbar; px/py are canvas coordinates. */
     public void beginPanelDrag(String id, float px, float py) {
         if (id == null) return;
+        cancelPanelDrag();
+        lastMove = 0;
+        speedX = speedY = 0;
         draggingPanelId = id;
         dragMoved = false;
         dragStartX = px;
@@ -205,28 +305,87 @@ public final class ClickGuiState {
 
     /** Continues the active drag to canvas coordinates; movement is clamped to the canvas. */
     public void dragPanel(float px, float py) {
+        dragPanel(px, py, System.currentTimeMillis());
+    }
+
+    public void dragPanel(float px, float py, long now) {
         if (draggingPanelId == null) return;
         if (!dragMoved && (Math.abs(px - dragStartX) > 2.5f || Math.abs(py - dragStartY) > 2.5f)) {
             dragMoved = true;
         }
         if (!dragMoved) return;
-        if (TOOLBAR_ID.equals(draggingPanelId)) {
-            setToolbarPosition(px - dragOffsetX, py - dragOffsetY);
-            return;
+        float x = px - dragOffsetX, y = py - dragOffsetY;
+        if (x != lastX || y != lastY || lastMove == 0) {
+            long dt = now - lastMove;
+            if (lastMove != 0 && dt > 0 && dt < 90) {
+                speedX = clamp((x - lastX) / dt, -1f, 1f);
+                speedY = clamp((y - lastY) / dt, -1f, 1f);
+            } else speedX = speedY = 0;
+            lastX = x;
+            lastY = y;
+            lastMove = now;
         }
-        Category category = Category.byId(draggingPanelId);
-        if (category != null) setPanelPosition(category, px - dragOffsetX, py - dragOffsetY);
+        place(Category.byId(draggingPanelId), x, y);
+    }
+
+    public float guideX() { return guideX; }
+    public float guideY() { return guideY; }
+
+    private void place(Category c, float x, float y) {
+        float width = c == null ? TOOLBAR_WIDTH : PANEL_WIDTH;
+        float maxX = CANVAS_WIDTH - width;
+        float maxY = CANVAS_HEIGHT - (c == null ? TOOLBAR_HEIGHT : PANEL_HEADER_HEIGHT + PANEL_BOTTOM_RESERVE);
+        guideX = x <= 4 ? 0 : x >= maxX - 4 ? maxX : -1;
+        guideY = y <= 4 ? 0 : y >= maxY - 4 ? maxY : -1;
+        for (int i = 0; c != null && i < panelX.length; i++) {
+            if (i == c.ordinal()) continue;
+            float gap = PANEL_WIDTH + 10f;
+            if (guideX < 0) {
+                if (Math.abs(x - panelX[i]) <= 3) guideX = panelX[i];
+                else if (Math.abs(x - panelX[i] - gap) <= 3) guideX = panelX[i] + gap;
+                else if (Math.abs(x - panelX[i] + gap) <= 3) guideX = panelX[i] - gap;
+            }
+            if (guideY < 0 && Math.abs(y - panelY[i]) <= 3) guideY = panelY[i];
+        }
+        if (guideX >= 0) x = guideX;
+        if (guideY >= 0) y = guideY;
+        if (c == null) setToolbarPosition(x, y);
+        else setPanelPosition(c, x, y);
+    }
+
+    /** Decay over 150 ms with at most 18 logical pixels of travel per axis. */
+    public void advance(long now) {
+        if (coasting == null) return;
+        float t = clamp((now - coastStart) / 150f, 0, 1);
+        float distance = 18f * t * (2 - t);
+        place(coasting, lastX + speedX * distance, lastY + speedY * distance);
+        if (t >= 1) cancelPanelDrag();
     }
 
     /** Ends the active drag; returns true when the header actually moved (not a click). */
     public boolean endPanelDrag() {
+        return endPanelDrag(System.currentTimeMillis());
+    }
+
+    public boolean endPanelDrag(long now) {
         boolean moved = draggingPanelId != null && dragMoved;
+        if (moved && preferences.motion() && now - lastMove < 70) {
+            if (guideX >= 0) { speedX = 0; lastX = guideX; }
+            if (guideY >= 0) { speedY = 0; lastY = guideY; }
+            if (speedX != 0 || speedY != 0) {
+                coasting = Category.byId(draggingPanelId);
+                coastStart = now;
+            }
+        }
+        guideX = guideY = -1;
         draggingPanelId = null;
         dragMoved = false;
         return moved;
     }
 
     public void cancelPanelDrag() {
+        coasting = null;
+        guideX = guideY = -1;
         draggingPanelId = null;
         dragMoved = false;
     }
@@ -234,9 +393,13 @@ public final class ClickGuiState {
     /** Serialises panel/toolbar positions for config persistence. */
     public Map<String, Object> layoutToMap() {
         Map<String, Object> out = new java.util.LinkedHashMap<String, Object>();
+        out.put("preferences", preferences.save());
         out.put(TOOLBAR_ID, position(toolbarX, toolbarY));
         for (Category category : Category.ordered()) {
-            out.put(category.id(), position(panelX[category.ordinal()], panelY[category.ordinal()]));
+            List<Object> panel = position(panelX(category), panelY(category));
+            panel.add(isCategoryOpen(category));
+            panel.add(columnOffsets[category.ordinal()]);
+            out.put(category.id(), panel);
         }
         return out;
     }
@@ -244,6 +407,7 @@ public final class ClickGuiState {
     /** Loads persisted panel/toolbar positions, ignoring malformed or unknown entries. */
     public void loadLayout(Map<String, Object> in) {
         if (in == null) return;
+        preferences.load(in.get("preferences"));
         for (Map.Entry<String, Object> entry : in.entrySet()) {
             Object value = entry.getValue();
             if (!(value instanceof List)) continue;
@@ -258,7 +422,14 @@ public final class ClickGuiState {
                 setToolbarPosition(x, y);
             } else {
                 Category category = Category.byId(entry.getKey());
-                if (category != null) setPanelPosition(category, x, y);
+                if (category == null) continue;
+                setPanelPosition(category, x, y);
+                if (coords.size() > 2 && coords.get(2) instanceof Boolean) {
+                    setCategoryOpen(category, (Boolean) coords.get(2));
+                }
+                if (coords.size() > 3 && coords.get(3) instanceof Number) {
+                    columnOffsets[category.ordinal()] = clamp(((Number) coords.get(3)).longValue(), 0, 100000);
+                }
             }
         }
     }
@@ -327,7 +498,8 @@ public final class ClickGuiState {
     public void setSearch(String q) {
         search = q == null ? "" : q;
         scrollModules = 0;
-        java.util.Arrays.fill(columnOffsets, 0);
+        query = search.trim().toLowerCase(java.util.Locale.ROOT);
+        resetFocus();
     }
 
     public String selectedModuleId() { return selectedModuleId; }
