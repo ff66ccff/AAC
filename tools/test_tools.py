@@ -15,8 +15,9 @@ from unittest.mock import patch
 
 with patch.object(sys, "dont_write_bytecode", True):
     if __package__:
-        from . import cb_remap, check_i18n, check_links, native_inject, verify_cb_mapping
+        from . import bench_core, cb_remap, check_i18n, check_links, native_inject, verify_cb_mapping
     else:
+        import bench_core
         import cb_remap
         import check_i18n
         import check_links
@@ -27,6 +28,33 @@ with patch.object(sys, "dont_write_bytecode", True):
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 AGENT_JAR = ROOT / "modules/aac-agent/build/libs/aac-agent.jar"
+
+
+class BenchmarkTests(unittest.TestCase):
+    def test_summarize_metrics_uses_median_and_reports_spread(self):
+        samples = [
+            [{"name": "tick", "ops": 10, "nsPerOp": 10.0, "checksum": 7}],
+            [{"name": "tick", "ops": 10, "nsPerOp": 30.0, "checksum": 7}],
+            [{"name": "tick", "ops": 10, "nsPerOp": 20.0, "checksum": 7}],
+        ]
+
+        [metric] = bench_core.summarize_metrics(samples)
+
+        self.assertEqual(metric["nsPerOp"], 20.0)
+        self.assertEqual(metric["medianNsPerOp"], 20.0)
+        self.assertEqual(metric["minNsPerOp"], 10.0)
+        self.assertEqual(metric["maxNsPerOp"], 30.0)
+        self.assertEqual(metric["spreadPercent"], 100.0)
+        self.assertEqual(metric["sampleNsPerOp"], [10.0, 30.0, 20.0])
+
+    def test_summarize_metrics_rejects_checksum_changes(self):
+        samples = [
+            [{"name": "tick", "ops": 10, "nsPerOp": 10.0, "checksum": 7}],
+            [{"name": "tick", "ops": 10, "nsPerOp": 11.0, "checksum": 8}],
+        ]
+
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            bench_core.summarize_metrics(samples)
 
 
 class TemporaryRepoTest(unittest.TestCase):

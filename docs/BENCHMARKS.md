@@ -4,7 +4,7 @@
 
 ## 测量内容与方法
 
-[Benchmark.java](../tools/bench/Benchmark.java) 在同一 JVM 中依次运行三项测试。下表说明每次操作（`op`）包含的工作。
+[Benchmark.java](../tools/bench/Benchmark.java) 在每个独立 JVM 中依次运行三项测试。脚本默认启动 5 个独立 JVM，按指标汇总中位数。下表说明每次操作（`op`）包含的工作。
 
 | 测试项 | 每次操作 |
 | --- | --- |
@@ -12,11 +12,11 @@
 | `hud.coords_and_direction` | 随循环序号改变坐标和朝向，调用 `HudFormats.formatCoords()` 和 `HudFormats.direction(float)`，再计算两个字符串的哈希值。 |
 | `esp.project_box` | 用预先计算的视图和投影矩阵，在 1920 × 1080 视口下调用一次 `EspModel.projectBox()`。方框位置随循环序号变化，尺寸固定。 |
 
-模块测试先单独预热 2,000 次 tick。三项测试各自在 `measure()` 中执行 `min(1000, ops)` 次未计时操作。默认参数下，模块测试共预热 3,000 次，正式计时 20,000 次。位置参数或 `--iterations` 必须是正整数，只指定模块测试的计时次数。例如传入 `1` 时，模块测试共预热 2,001 次，只计时 1 次。HUD 和 ESP 仍各计时 100,000 次。
+模块测试先单独预热 10,000 次 tick。三项测试各自在 `measure()` 中执行 `min(10000, ops)` 次未计时操作。默认参数下，模块测试共预热 20,000 次，正式计时 200,000 次。位置参数或 `--iterations` 指定每个 JVM 样本的模块计时次数，必须是正整数。例如传入 `1` 时，模块测试仍先完成 10,000 次单独预热，`measure()` 只执行 1 次未计时操作和 1 次正式计时。HUD 和 ESP 各计时 1,000,000 次，用更长的循环减少短样本噪声。
 
-`measure()` 用 `System.nanoTime()` 记录正式循环的总耗时，除以 `ops` 得到 `nsPerOp`。校验值 `checksum` 包含 `measure()` 内的预热和正式循环结果，计时结束后才与 `volatile` 字段 `blackhole` 做异或并写回。每项输出一行 JSON，包含 `name`、`ops`、`nsPerOp`、`msPerOp` 和 `checksum`。
+`measure()` 用 `System.nanoTime()` 记录正式循环的总耗时，除以 `ops` 得到单个 JVM 样本的 `nsPerOp`。预热结果会写入 `blackhole`，输出的 `checksum` 只汇总正式循环。Python runner 收集独立 JVM 样本后将 `nsPerOp` 的中位数写入同名字段，并附带 `medianNsPerOp`、`minNsPerOp`、`maxNsPerOp`、`spreadPercent` 和 `sampleNsPerOp`。
 
-**这套脚本未使用 JMH。** 每次运行只用一个 JVM 采样，每项只计时一轮，没有置信区间。短暂预热不能保证 JIT 编译已稳定，垃圾回收、CPU 调度与睿频、后台负载和 JDK 版本也会影响结果。这些数据适合在相同环境下排查回归，不能据此推算客户端帧率或完整游戏 tick 的耗时。
+**这套脚本未使用 JMH。** 多个独立 JVM 和中位数降低了短循环中 JIT 编译、垃圾回收、CPU 调度与睿频的影响，但没有置信区间。`spreadPercent` 按 `(maxNsPerOp - minNsPerOp) / medianNsPerOp × 100` 计算，用于显示样本波动。结果适合在相同环境下排查回归，不能据此推算客户端帧率或完整游戏 tick 的耗时。
 
 ## 运行
 
@@ -25,19 +25,42 @@
 ```powershell
 python tools/bench_core.py
 python tools/bench_core.py 50000
-python tools/bench_core.py --iterations 50000
+python tools/bench_core.py --iterations 200000 --samples 5
+python tools/bench_core.py --iterations 200000 --samples 7
 python tools/bench_core.py --gradle
 python tools/bench_core.py --output tools/bench/baseline.json
 python tools/bench_core.py --baseline tools/bench/baseline.json --threshold 20
 ```
 
-默认只编译基准 Java 文件，不自动运行 Gradle。脚本会检查 core 和 API 的类目录以及 core 的资源目录。缺少这些目录时，可先运行 `gradle :aac-core:classes :aac-api:classes`，或使用 `--gradle` 让脚本调用仓库 Gradle Wrapper。基准类编译到系统临时目录并在运行后清理。旧的位置参数仍然有效；`--iterations N` 是等价的具名写法。默认标准输出仍为每项一行原有格式的 JSON。
+默认只编译基准 Java 文件，不自动运行 Gradle。脚本会检查 core 和 API 的类目录以及 core 的资源目录。缺少这些目录时，可先运行 `gradle :aac-core:classes :aac-api:classes`，或使用 `--gradle` 让脚本调用仓库 Gradle Wrapper。基准类编译到系统临时目录并在运行后清理。旧的位置参数仍然有效，`--iterations N` 是等价的具名写法，`--samples N` 控制独立 JVM 数量。默认标准输出仍为每项一行 JSON，`nsPerOp` 表示样本中位数。
 
-`--output FILE` 将本次采样写成 JSON 对象，包含 UTC 时间戳、Python/Java/操作系统环境、模块迭代数和各项指标。`--baseline FILE` 读取该格式的先前结果，按指标名比较 `nsPerOp`，并额外输出比较 JSON 行。变化百分比按 `(当前值 - 基线值) / 基线值 × 100` 计算，正值表示变慢。脚本按名称匹配指标，不检查环境、操作次数或校验值。比较前请核对这些字段。
+`--output FILE` 将本次采样写成 JSON 对象，包含 UTC 时间戳、Python/Java/操作系统环境、模块迭代数、样本数和各项指标。`--baseline FILE` 读取该格式的先前结果，按指标名比较中位数 `nsPerOp`，并额外输出比较 JSON 行。变化百分比按 `(当前值 - 基线值) / 基线值 × 100` 计算，正值表示变慢。脚本仍不自动判断环境是否适合比较，运行前请核对环境、操作次数和样本数。
 
 仅当耗时增幅大于 `--threshold`（默认 20%，不能为负数）时，脚本才会发出回归警告并以状态码 `1` 退出。**同时使用两个参数时，请指定不同的文件路径。** 脚本先写入 `--output`，再读取 `--baseline`，使用同一路径会覆盖旧基线并让结果与自身比较。
 
-## 当前环境实测
+## 2027-01-01 稳定性修复后的实测
+
+本轮先用改动前的单样本口径连续运行 6 次 `python tools/bench_core.py --iterations 20000`。`modules.tick_all_enabled` 读数依次为 `977.850`、`1095.790`、`1219.200`、`1286.840`、`893.915` 和 `898.705` ns/op，范围为 `893.915` 到 `1286.840` ns/op，最大值比最小值高 `43.96%`。六次 checksum 都为 `485100000`，说明波动来自计时过程，而不是操作结果变化。
+
+本次改动让每个样本使用独立 JVM，默认将 tick 计时次数从 20,000 提高到 200,000，并将 Java 预热提高到 10,000 次独立 tick 和每项最多 10,000 次操作。Python runner 默认采集 5 个样本，以中位数作为基线值。生产模块逻辑没有修改。
+
+正式基线于 **2027-01-01 18:57:02 UTC** 运行 `python tools/bench_core.py --gradle --output tools/bench/baseline.json`，退出码为 `0`。Gradle 输出 `BUILD SUCCESSFUL in 2s`，4 项任务均为 `UP-TO-DATE`。环境为 Windows 11（10.0.26100，AMD64）、AMD Ryzen 9 8945HX、Python 3.13.14、Zulu OpenJDK 21.0.11 LTS 和 `javac` 21.0.11。
+
+正式基线的中位数和样本范围如下。表中 `spreadPercent` 是该指标 5 个独立 JVM 样本的最大值与最小值相对中位数的百分比。
+
+| 测试项 | `ops` | 中位数 `nsPerOp` | 最小值 | 最大值 | `spreadPercent` | checksum |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `modules.tick_all_enabled` | 200000 | 354.618 | 347.405 | 365.071 | 4.98% | 46020000000 |
+| `hud.coords_and_direction` | 1000000 | 864.2003 | 728.0867 | 888.6864 | 18.58% | -44667970420 |
+| `esp.project_box` | 1000000 | 130.5036 | 97.0043 | 160.5136 | 48.66% | 33772992495 |
+
+与覆盖前的单样本文件读数相比，新的中位数分别变化了 tick `-59.03%`、HUD `-85.23%` 和 ESP `-91.06%`。这是预热、操作次数和汇总口径共同变化后的基线迁移，不能解释为生产代码加速。旧文件的单样本读数与新基线只用于记录前后测量数据，不用于跨口径回归判断。
+
+正式基线之后于 **2027-01-01 18:57:35 UTC** 运行 `python tools/bench_core.py --output tools/bench/repeat.json --baseline tools/bench/baseline.json --threshold 20`，退出码为 `0`。复测中位数相对正式基线的变化为 tick `-0.75%`、HUD `-16.18%`、ESP `-27.45%`，没有一项变慢超过 `+20%` 阈值。复测的 tick 样本范围为 `341.8285` 到 `352.973` ns/op，`spreadPercent` 为 `3.17%`。三项复测 checksum 分别为 `46020000000`、`-44667970420` 和 `33772992495`，均与正式基线一致。
+
+下面保留旧版单样本测量记录，作为波动问题的历史证据。
+
+## 历史单样本记录
 
 2026-12-29 12:30:22 UTC 运行 `python tools/bench_core.py --output tools/bench/baseline.json`，退出码为 `0`。本次使用已有的 core 和 API 编译产物，按默认次数采样。环境为 Windows 11（10.0.26100，AMD64）、AMD Ryzen 9 8945HX、Python 3.13.14、Zulu OpenJDK 21.0.11 LTS 和 `javac` 21.0.11。
 

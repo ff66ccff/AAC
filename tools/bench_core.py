@@ -8,6 +8,7 @@ import datetime as dt
 import json
 import os
 import platform
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,64 @@ CLASSES = [
 SOURCE = ROOT / "tools/bench/Benchmark.java"
 
 
+def summarize_metrics(sample_sets: list[list[dict]]) -> list[dict]:
+    """Return one median-based metric record for each benchmark metric."""
+    if not sample_sets:
+        raise ValueError("benchmark produced no samples")
+
+    first = sample_sets[0]
+    if not first:
+        raise ValueError("benchmark produced no metrics")
+
+    summaries = []
+    for metric in first:
+        name = metric.get("name")
+        if not isinstance(name, str) or not name:
+            raise ValueError("benchmark metric has no valid name")
+        values = []
+        checksum = metric.get("checksum")
+        ops = metric.get("ops")
+        for sample in sample_sets:
+            matches = [item for item in sample if item.get("name") == name]
+            if len(matches) != 1:
+                raise ValueError("metric " + name + " is missing or duplicated")
+            current = matches[0]
+            if current.get("ops") != ops:
+                raise ValueError("metric " + name + " changed its operation count")
+            if current.get("checksum") != checksum:
+                raise ValueError("metric " + name + " changed its checksum")
+            value = current.get("nsPerOp")
+            if not isinstance(value, (int, float)):
+                raise ValueError("metric " + name + " has no numeric nsPerOp")
+            values.append(float(value))
+
+        ordered = sorted(values)
+        median = float(statistics.median(ordered))
+        minimum = ordered[0]
+        maximum = ordered[-1]
+        spread = ((maximum - minimum) / median * 100.0) if median else 0.0
+        summaries.append({
+            "name": name,
+            "ops": ops,
+            "samples": len(values),
+            "nsPerOp": median,
+            "medianNsPerOp": median,
+            "minNsPerOp": minimum,
+            "maxNsPerOp": maximum,
+            "spreadPercent": spread,
+            "msPerOp": median / 1000000.0,
+            "checksum": checksum,
+            "sampleNsPerOp": values,
+        })
+
+    expected_names = {metric.get("name") for metric in first}
+    for sample in sample_sets[1:]:
+        actual_names = {metric.get("name") for metric in sample}
+        if actual_names != expected_names:
+            raise ValueError("benchmark samples produced different metric sets")
+    return summaries
+
+
 def java_environment(java: str) -> str:
     result = subprocess.run([java, "-version"], capture_output=True, text=True)
     version = (result.stderr or result.stdout).splitlines()
@@ -34,7 +93,9 @@ def main() -> int:
     parser.add_argument("legacy_iterations", nargs="?", type=int,
                         help="module tick measurement operations (legacy positional form)")
     parser.add_argument("--iterations", type=int,
-                        help="module tick measurement operations (default: 20000)")
+                        help="module tick measurement operations (default: 200000)")
+    parser.add_argument("--samples", type=int, default=5,
+                        help="independent JVM samples per metric (default: 5)")
     parser.add_argument("--output", type=Path, help="save timestamped JSON results to FILE")
     parser.add_argument("--baseline", type=Path, help="compare results with a prior JSON FILE")
     parser.add_argument("--threshold", type=float, default=20.0,
@@ -47,9 +108,11 @@ def main() -> int:
     if args.legacy_iterations is not None and args.iterations is not None:
         parser.error("use either the positional iteration count or --iterations, not both")
     iterations = args.iterations if args.iterations is not None else args.legacy_iterations
-    iterations = 20000 if iterations is None else iterations
+    iterations = 200000 if iterations is None else iterations
     if iterations <= 0:
         parser.error("iterations must be positive")
+    if args.samples <= 0:
+        parser.error("samples must be positive")
     if args.threshold < 0:
         parser.error("threshold must not be negative")
 
@@ -80,18 +143,27 @@ def main() -> int:
             return result.returncode
 
         runtime_cp = os.pathsep.join([str(output_dir), classpath])
-        result = subprocess.run([args.java, "-cp", runtime_cp, "dev.aac.bench.Benchmark",
-                                 str(iterations)], cwd=ROOT, capture_output=True, text=True)
-    if result.returncode:
-        sys.stderr.write(result.stderr)
-        sys.stderr.write(result.stdout)
-        return result.returncode
-
-    try:
-        metrics = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
-    except json.JSONDecodeError as exc:
-        print("Benchmark emitted invalid JSON: " + str(exc), file=sys.stderr)
-        return 1
+        benchmark_cmd = [args.java, "-cp", runtime_cp, "dev.aac.bench.Benchmark",
+                         str(iterations)]
+        sample_sets = []
+        for sample_number in range(args.samples):
+            result = subprocess.run(benchmark_cmd, cwd=ROOT, capture_output=True, text=True)
+            if result.returncode:
+                sys.stderr.write(result.stderr)
+                sys.stderr.write(result.stdout)
+                return result.returncode
+            try:
+                sample = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+            except json.JSONDecodeError as exc:
+                print("Benchmark sample " + str(sample_number + 1)
+                      + " emitted invalid JSON: " + str(exc), file=sys.stderr)
+                return 1
+            sample_sets.append(sample)
+        try:
+            metrics = summarize_metrics(sample_sets)
+        except ValueError as exc:
+            print("Could not summarize benchmark samples: " + str(exc), file=sys.stderr)
+            return 1
     for metric in metrics:
         print(json.dumps(metric, separators=(",", ":")))
 
@@ -105,6 +177,7 @@ def main() -> int:
             "java": java_environment(args.java),
         },
         "iterations": iterations,
+        "samples": args.samples,
         "metrics": metrics,
     }
     if args.output:
