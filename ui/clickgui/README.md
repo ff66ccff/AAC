@@ -15,15 +15,17 @@ Keep `ClickGuiView.Host`, the public `HIT_*` constants, and the `render(...)` si
 | `HIT_EXPAND=12` | Module chevron: select/deselect without toggling |
 | `HIT_SETTING_KEY=13` | Inline key-bind setting capture |
 | `HIT_PROFILE_NEW=14` | Create the next free profile |
-| `HIT_COLOR=15` | Cycle a color setting |
+| `HIT_COLOR=15` | Open the HSV, alpha and HEX editor |
 | `HIT_TEXT=16` | Inline text setting editor |
 | `HIT_PANEL=17` | Panel body: blocks hits behind it and owns wheel scrolling |
 | `HIT_DRAG=18` | Draggable header surface; payload is `"toolbar"` or a category id |
 | `HIT_RESET=19` | Reset every panel and the toolbar to default positions |
 | `HIT_PROFILE_MENU=20` | Profile dropdown surface and scroll owner |
 
-`OverlayRenderer` rebuilds the hit list each frame. `HIT_PANEL=17` marks a panel background and carries an `IntConsumer` that scrolls the panel's inline list in pixel steps. The topmost panel under the cursor owns the wheel. The profile dropdown shows up to 8 names and keeps New Profile and the menu-key row visible. An outside click dismisses the dropdown without activating the underlying control.
+New hit kinds 21 to 34 cover numeric entry, clearing a conflict, compact pages, filters and popup controls. See the [interaction guide](../../docs/GUI.md) for shortcuts and [view checks](../../docs/CLICKGUI_STYLE.md) for validation scope.
 
-Panel, toolbar and collapse behaviour lives in `ClickGuiState` (`panelX/panelY/toolbarX/toolbarY`, `beginPanelDrag/dragPanel/endPanelDrag`, `resetPanelPositions`, `layoutToMap/loadLayout`). Drag coordinates are converted from screen space into the 820x470 virtual canvas before being clamped, so hit testing and drawing stay aligned at fractional scales. Layout positions are persisted to `<aac.home>/config.json` under `clickGuiLayout` when the menu closes (or after a short debounce while open) and reloaded the next time the menu opens.
+`ClickGuiRows` retains module and setting rows across frames and scrolling. It checks registry identity and locale, then refreshes visibility, selection, binding conflicts and values. `TextFit` caches clipped strings by font style, available width and direction. `OverlayRenderer` reuses hit objects each frame. `HIT_PANEL=17` marks a panel background and carries an `IntConsumer` that scrolls the panel's inline list in pixel steps. The topmost panel under the cursor owns the wheel. The profile dropdown shows up to 8 names and keeps New Profile and the menu-key row visible. An outside click dismisses the dropdown without activating the underlying control.
+
+Panel, toolbar and collapse behaviour lives in `ClickGuiState` (`panelX/panelY/toolbarX/toolbarY`, `beginPanelDrag/dragPanel/endPanelDrag`, `resetPanelPositions`, `layoutToMap/loadLayout`). Drag coordinates are converted from screen space into the desktop 820x470 or compact 412x228 virtual canvas before being clamped, so hit testing and drawing stay aligned at fractional scales. Layout positions are persisted to `<aac.home>/config.json` under `clickGuiLayout` when the menu closes (or after a short debounce while open) and reloaded the next time the menu opens.
 
 On CB, the overlay consumes queued mouse and keyboard events at tick entry and before drawing while open. Drawing and hit testing share the half-resolution projection and canvas transform. Enter or Escape commits a text edit. Escape cancels key capture or dismisses a dropdown before closing the menu. Right-click restores a setting's default, and on a panel header toggles collapse. When a real screen such as chat or inventory opens, the overlay yields without grabbing the cursor.

@@ -90,7 +90,7 @@ Linux / macOS
 
 四个测试目录当前共有 **267 个测试类**：`aac-core` 243 个、`aac-game` 17 个、`aac-agent` 3 个、`aac-api` 4 个。统计范围为各模块的 `src/test/java` 目录；每个 `*Test.java` 文件计为一个测试类，按源码中的 `package` 声明分组，`FakeGame.java` 等辅助源码不计入。
 
-下表按包分别计数，父包不含子包。`Modules.ids()` 按注册顺序列出 **99 个互不重复的模块 ID**。英文语言文件 [`en_us.json`](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 有 **740 个顶层键**；`I18nCoverageTest` 比较中英文键集合，并逐个检查模块名称、描述和设置翻译键。
+下表按包分别计数，父包不含子包。`Modules.ids()` 按注册顺序列出 **99 个互不重复的模块 ID**。英文语言文件 [`en_us.json`](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) 有 **784 个顶层键**；`I18nCoverageTest` 比较中英文键集合，并逐个检查模块名称、描述和设置翻译键。
 
 | 模块 | 包 | 测试类数量 |
 | --- | --- | ---: |

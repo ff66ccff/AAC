@@ -55,6 +55,9 @@ import dev.aac.core.state.KeyNames;
 import dev.aac.core.state.ModuleManager;
 import dev.aac.core.state.Setting;
 import dev.aac.core.ui.ClickGuiState;
+import dev.aac.core.ui.ClickGuiEditor.Popup;
+import dev.aac.core.ui.ClickGuiKeys;
+import dev.aac.game.ClickGuiSound.Cue;
 import dev.aac.core.ui.HudEditorState;
 import dev.aac.core.ui.HudVisibilityModel;
 import dev.aac.core.ui.HudWidgetRegistry;
@@ -144,19 +147,16 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private static final int HIT_TEXT = 16;
     private static final int HIT_DRAG = 18;
     private static final int HIT_RESET = 19;
-    private static final int[] COLOR_PALETTE = {
-            0xFFFFFFFF, 0xFFFF5555, 0xFFFF9F43, 0xFFFFE066,
-            0xFF7CF29C, 0xFF34D399, 0xFF67E8F9, 0xFF5B9CFF,
-            0xFFA78BFA, 0xFFFF7BD5, 0xFFB0B7C3, 0xFF1E2026
-    };
-
     /** One clickable rectangle recorded while drawing. */
     private static final class Hit {
-        final int kind;
-        final Object payload;
-        final float x, y, w, h;
+        int kind;
+        Object payload;
+        float x, y, w, h;
 
         Hit(int kind, Object payload, float x, float y, float w, float h) {
+            set(kind, payload, x, y, w, h);
+        }
+        void set(int kind, Object payload, float x, float y, float w, float h) {
             this.kind = kind;
             this.payload = payload;
             this.x = x;
@@ -176,6 +176,17 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private final NameResolver names;
     private final ClickGuiState gui = new ClickGuiState();
     private final ClickGuiView clickGuiView = new ClickGuiView();
+    private final ClickGuiControls controls = new ClickGuiControls(gui);
+    private boolean autoSearch;
+    private long pressedUntil;
+    private int heldButtons;
+    // Keep a chord from turning into its bare key when the modifier is released first.
+    private final java.util.BitSet chordHeld = new java.util.BitSet(1008);
+    private int captureModifiers;
+    private int pendingModifier;
+    private boolean doubleSlider;
+    private int sliderStartX;
+    private boolean sliderMoved;
     /** True while the ClickGUI owns input; bridges pause player actions and modules. */
     static volatile boolean menuOpen;
 
@@ -188,6 +199,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private boolean smoothTried;
     private float tx = 0f, ty = 0f, ts = 1f;
     private final List<Hit> hits = new ArrayList<Hit>();
+    private final List<Hit> clickHits = new ArrayList<Hit>();
 
     private boolean bound;
     private boolean inputBound;
@@ -204,7 +216,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private Method mGrabCursor, mUngrabCursor;
 
     private Method glPush, glPop, glEnable, glDisable, glIsEnabled, glBlendFunc, glColor4f, glBegin, glEnd, glVertex2f;
-    private Method glLineWidth;
+    private Method glLineWidth, glGetInteger, glShadeModel;
     private Method kIsKeyDown, mIsButtonDown, mGetMouseX, mGetMouseY, mSetGrabbed;
     private Method dGetWidth, dGetHeight, dIsActive, mIsGrabbed;
     private Method kNext, kEventKey, kEventState, kEventChar;
@@ -311,6 +323,9 @@ final class OverlayRenderer implements ClickGuiView.Host {
             inWorldNow = inWorld;
             if (inWorld) updateHudModels();
             if (!gui.isOpen() && inWorld) drawInventoryBlurIfNeeded();
+            if (gui.isOpen() && !gui.isHudEditor() && !cbMode && gui.preferences().blur() > 0) {
+                drawFramebufferBlur(gui.preferences().blur(), .25f * gui.preferences().blur());
+            }
             if (gui.isOpen() || (inWorld && currentScreen() == null)) drawFrame();
         } catch (Throwable t) {
             if (gui.isOpen()) setOpen(false);
@@ -395,6 +410,8 @@ final class OverlayRenderer implements ClickGuiView.Host {
             glBlendFunc = gl.getMethod("glBlendFunc", int.class, int.class);
             glColor4f = gl.getMethod("glColor4f", float.class, float.class, float.class, float.class);
             glBegin = gl.getMethod("glBegin", int.class);
+            glGetInteger = findMethod(gl, "glGetInteger", new Class<?>[]{int.class});
+            glShadeModel = findMethod(gl, "glShadeModel", new Class<?>[]{int.class});
             glEnd = gl.getMethod("glEnd");
             glVertex2f = gl.getMethod("glVertex2f", float.class, float.class);
             try {
@@ -487,6 +504,8 @@ final class OverlayRenderer implements ClickGuiView.Host {
             glBlendFunc = gl.getMethod("glBlendFunc", int.class, int.class);
             glColor4f = gl.getMethod("glColor4f", float.class, float.class, float.class, float.class);
             glBegin = gl.getMethod("glBegin", int.class);
+            glGetInteger = findMethod(gl, "glGetInteger", new Class<?>[]{int.class});
+            glShadeModel = findMethod(gl, "glShadeModel", new Class<?>[]{int.class});
             glEnd = gl.getMethod("glEnd");
             glVertex2f = gl.getMethod("glVertex2f", float.class, float.class);
             try {
@@ -668,12 +687,13 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 boolean pressed = Boolean.TRUE.equals(kEventState.invoke(null));
                 boolean repeat = code > 0 && code < textKeyPrev.length && textKeyPrev[code];
                 if (code > 0 && code < textKeyPrev.length) textKeyPrev[code] = pressed;
+                if (!pressed) releaseModifier(code);
                 if (opening || !gui.isOpen() || !pressed || repeat) continue;
-                if (capturing()) {
+                if (code == menuKey && (searching || !capturing())) {
+                    setOpen(false);
+                } else if (capturing() || navigationKey(code)) {
                     char ch = (Character) kEventChar.invoke(null);
                     handleKey(code, ch >= 32 && ch != 127 ? String.valueOf(ch) : null);
-                } else if (code == menuKey) {
-                    setOpen(false);
                 } else if (code == KEY_ESCAPE) {
                     escapeMenu();
                 }
@@ -685,7 +705,18 @@ final class OverlayRenderer implements ClickGuiView.Host {
         }
     }
 
+    private boolean navigationKey(int code) {
+        return !gui.isHudEditor() && !gui.isProfileMenuOpen()
+                && (code == 200 || code == 208 || (code == 33 && (modifiers() & ClickGuiKeys.CTRL) != 0));
+    }
+
     private void clearReleasedAtCloseKeys() {
+        for (int button = 2; button <= 7; button++) {
+            if ((heldButtons & (1 << button)) != 0 && !buttonDown(button)) heldButtons &= ~(1 << button);
+        }
+        for (int key = chordHeld.nextSetBit(1); key >= 0; key = chordHeld.nextSetBit(key + 1)) {
+            if (key >= 1002 ? !buttonDown(key - 1000) : !keyDown(key)) chordHeld.clear(key);
+        }
         for (int key = heldAtClose.nextSetBit(1); key >= 0; key = heldAtClose.nextSetBit(key + 1)) {
             if (!keyDown(key)) heldAtClose.clear(key);
         }
@@ -725,7 +756,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
     }
 
     private boolean capturing() {
-        return listeningBind || searching || gui.isMenuKeyListening()
+        return gui.editor().active() || listeningBind || searching || gui.isMenuKeyListening()
                 || gui.isEditingText() || listeningSetting != null;
     }
 
@@ -761,13 +792,17 @@ final class OverlayRenderer implements ClickGuiView.Host {
             updateMouse();
             if (!gui.isOpen()) return;
             while (Boolean.TRUE.equals(kNext.invoke(null))) {
-                if (opening || !gui.isOpen() || !Boolean.TRUE.equals(kEventState.invoke(null))) continue;
+                if (opening || !gui.isOpen()) continue;
                 int code = (Integer) kEventKey.invoke(null);
-                if (capturing()) {
+                if (!Boolean.TRUE.equals(kEventState.invoke(null))) {
+                    releaseModifier(code);
+                    continue;
+                }
+                if (code == menuKey && (searching || !capturing())) {
+                    setOpen(false);
+                } else if (capturing() || navigationKey(code)) {
                     char ch = (Character) kEventChar.invoke(null);
                     handleKey(code, ch >= 32 && ch != 127 ? String.valueOf(ch) : null);
-                } else if (code == menuKey) {
-                    setOpen(false);
                 } else if (code == KEY_ESCAPE) {
                     escapeMenu();
                 }
@@ -829,9 +864,9 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private void pollFeatureKey(AacModule module, boolean allowed) {
         if (module == null) return;
         int code = module.keybind();
-        if (code < 1 || code >= 256 || code == RootState.get().menuKey() || code == KEY_ESCAPE) return;
+        if (!ClickGuiKeys.valid(code) || ClickGuiKeys.base(code) == RootState.get().menuKey()) return;
         String token = module.id() + ":" + code;
-        boolean down = allowed && !heldAtClose.get(code) && keyDown(code);
+        boolean down = allowed && bindingDown(code);
         boolean prev = Boolean.TRUE.equals(featureKeyPrev.get(token));
         if (down == prev) return;
         featureKeyPrev.put(token, Boolean.valueOf(down));
@@ -863,7 +898,70 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 || module instanceof RearviewModule;
     }
 
+    private int modifiers() {
+        return (keyDown(29) || keyDown(157) ? ClickGuiKeys.CTRL : 0)
+                | (keyDown(42) || keyDown(54) ? ClickGuiKeys.SHIFT : 0)
+                | (keyDown(56) || keyDown(184) ? ClickGuiKeys.ALT : 0);
+    }
+
+    private boolean buttonDown(int button) {
+        try {
+            return Boolean.TRUE.equals(mIsButtonDown.invoke(null, button));
+        } catch (ReflectiveOperationException ignored) {
+            return false;
+        }
+    }
+
+    private boolean bindingDown(int code) {
+        if (!ClickGuiKeys.valid(code)) return false;
+        int base = ClickGuiKeys.base(code);
+        boolean down;
+        if (base >= 1002) {
+            int button = base - 1000;
+            down = (heldButtons & (1 << button)) == 0 && buttonDown(button);
+        } else down = !heldAtClose.get(base) && keyDown(base);
+        if (!down) return false;
+        int mods = modifiers() & ~ClickGuiKeys.modifier(base);
+        if (ClickGuiKeys.modifiers(code) != 0) {
+            if (mods != ClickGuiKeys.modifiers(code)) return false;
+            chordHeld.set(base);
+            return true;
+        }
+        if (chordHeld.get(base)) return false;
+        if (mods != 0) {
+            // Legacy single-key shortcuts still work with Shift held unless a chord owns it.
+            List<AacModule> all = RootState.get().modules().all();
+            for (int i = 0; i < all.size(); i++) {
+                if (all.get(i).keybind() == (mods | base)) return false;
+            }
+        }
+        return true;
+    }
+
+    private void releaseModifier(int code) {
+        captureModifiers &= ~ClickGuiKeys.modifier(code);
+        if (code > 0 && code == pendingModifier && listeningBind) finishBinding(code);
+    }
+
+    private void finishBinding(int code) {
+        if (listeningSetting != null) {
+            listeningSetting.setKey(code);
+        } else if (listeningBind) {
+            AacModule m = RootState.get().modules().get(gui.selectedModuleId());
+            if (m != null && ClickGuiKeys.base(code) != RootState.get().menuKey()) m.setKeybind(code);
+        }
+        clearCaptureState();
+    }
+
     private void handleKey(int code, String ch) {
+        if (gui.editor().active()) {
+            if (code == KEY_ESCAPE) controls.cancel();
+            else if (code == 28 || code == 156) {
+                if (gui.editor().apply(gui.preferences())) markGuiChanged();
+            } else gui.editor().type(ch, code == 14);
+            if (!gui.editor().active()) hits.clear();
+            return;
+        }
         if (code <= 0 && !gui.isEditingText() && !searching) return;
         if (gui.isEditingText()) {
             if (code == KEY_ESCAPE || code == 28 || code == 156) {
@@ -897,42 +995,44 @@ final class OverlayRenderer implements ClickGuiView.Host {
             }
             return;
         }
-        if (listeningSetting != null) {
-            if (code == KEY_ESCAPE) {
-                listeningSetting = null;
-                gui.setListeningSettingId(null);
-            } else if (code == KEY_DELETE) {
-                listeningSetting.reset();
-                listeningSetting = null;
-                gui.setListeningSettingId(null);
-            } else if (code != 42 && code != 54 && code != 29 && code != 157) {
-                listeningSetting.setKey(code);
-                listeningSetting = null;
-                gui.setListeningSettingId(null);
-            }
-            return;
-        }
-        if (listeningBind) {
-            AacModule m = RootState.get().modules().get(gui.selectedModuleId());
+        if (listeningBind || listeningSetting != null) {
             if (code == KEY_ESCAPE || code == KEY_DELETE) {
-                if (code == KEY_DELETE && m != null) m.setKeybind(-1);
-                listeningBind = false;
-            } else if (code == RootState.get().menuKey()) {
-                listeningBind = false;
-            } else {
-                if (m != null) m.setKeybind(code);
-                listeningBind = false;
+                if (code == KEY_DELETE) {
+                    if (listeningSetting != null) listeningSetting.reset();
+                    else finishBinding(-1);
+                }
+                clearCaptureState();
+            } else if (ClickGuiKeys.modifier(code) != 0) {
+                captureModifiers |= ClickGuiKeys.modifier(code);
+                pendingModifier = code;
+            } else if (ClickGuiKeys.valid(code)) {
+                finishBinding(code | captureModifiers | modifiers());
             }
             return;
         }
-        if (!searching) return;
-        if (code == 14) {
+        if (code == 33 && (modifiers() & ClickGuiKeys.CTRL) != 0) {
+            searching = true;
+            autoSearch = false;
+            return;
+        }
+        if (code == 200 || code == 208 || code == 28 || code == 156) {
+            boolean enter = code == 28 || code == 156;
+            searching = true;
+            autoSearch = false;
+            if (gui.navigate(RootState.get().modules().all(), enter ? 0 : code == 200 ? -1 : 1, enter) != null) {
+                controls.sound(enter ? Cue.EXPAND : Cue.SELECT);
+                markGuiChanged();
+            }
+        } else if (code == KEY_ESCAPE) {
+            searching = false;
+            if (autoSearch && gui.search().isEmpty()) escapeMenu();
+            autoSearch = false;
+        } else if (code == 14) {
             String q = gui.search();
             if (!q.isEmpty()) gui.setSearch(q.substring(0, q.offsetByCodePoints(q.length(), -1)));
-        } else if (code == 28 || code == 156 || code == KEY_ESCAPE) {
-            searching = false;
-        } else {
-            if (ch != null) gui.setSearch(gui.search() + ch);
+        } else if (ch != null && gui.search().length() < 128) {
+            gui.setSearch(gui.search() + ch);
+            autoSearch = false;
         }
     }
 
@@ -1005,9 +1105,9 @@ final class OverlayRenderer implements ClickGuiView.Host {
             int menuKey = RootState.get().menuKey();
             for (Integer code : map.keySet()) {
                 int k = code.intValue();
-                if (k == menuKey || k == KEY_ESCAPE) continue;
+                if (ClickGuiKeys.base(k) == menuKey || k == KEY_ESCAPE) continue;
                 boolean consumed = featureKeyConsumes(k);
-                boolean down = !heldAtClose.get(k) && keyDown(k);
+                boolean down = bindingDown(k);
                 boolean wasDown = binds.isDown(k);
                 PanicModule panic = null;
                 AacModule registeredPanic = RootState.get().modules().get("panic");
@@ -1031,6 +1131,11 @@ final class OverlayRenderer implements ClickGuiView.Host {
     private void setOpen(boolean open) {
         if (gui.isOpen() == open) return;
         if (!open) clearCaptureState();
+        controls.cancel();
+        if (!open) {
+            heldButtons = 0;
+            for (int i = 2; i <= 7; i++) if (buttonDown(i)) heldButtons |= 1 << i;
+        }
         gui.setOpen(open);
         menuOpen = open;
         hits.clear();
@@ -1043,6 +1148,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
         }
         if (open) {
             loadClickGuiLayout();
+            searching = autoSearch = true;
             AacLog.info("clickgui opened (mode=" + (cbMode ? "CB" : "VANILLA") + ")");
             prevLeft = false;
             prevRight = false;
@@ -1114,6 +1220,10 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 while (Boolean.TRUE.equals(mNext.invoke(null))) {
                     int button = (Integer) mEventButton.invoke(null);
                     boolean pressed = (Boolean) mEventState.invoke(null);
+                    if (pressed && button >= 2 && button <= 7 && (listeningBind || listeningSetting != null)) {
+                        finishBinding((1000 + button) | modifiers() | captureModifiers);
+                        continue;
+                    }
                     mouseSample((Integer) mEventX.invoke(null), (Integer) mEventY.invoke(null),
                             dw, dh, sw, sh, button == 0 ? pressed : prevLeft,
                             button == 1 ? pressed : prevRight, (Integer) mEventWheel.invoke(null));
@@ -1143,6 +1253,8 @@ final class OverlayRenderer implements ClickGuiView.Host {
     }
 
     private void clearCaptureState() {
+        autoSearch = false;
+        captureModifiers = pendingModifier = 0;
         searching = false;
         listeningBind = false;
         gui.setMenuKeyListening(false);
@@ -1158,9 +1270,47 @@ final class OverlayRenderer implements ClickGuiView.Host {
         }
     }
 
+    private void markGuiChanged() {
+        guiLayoutDirty = true;
+        guiLayoutSavedAt = System.currentTimeMillis();
+    }
+
+    private void togglePanel(Category category) {
+        gui.toggleCategoryOpen(category);
+        AacModule selected = RootState.get().modules().get(gui.selectedModuleId());
+        if (selected != null && selected.category() == category && !gui.isCategoryOpen(category)) {
+            gui.selectModule(null);
+        }
+        controls.sound(Cue.EXPAND);
+        markGuiChanged();
+        hits.clear();
+    }
+
+    private void modalMouse(boolean left, boolean right) {
+        if (right && !prevRight) controls.cancel();
+        if (left && !prevLeft) {
+            Hit hit = hitAt(mouseX, mouseY);
+            if (hit == null || (hit.kind < ClickGuiView.HIT_POPUP && hit.kind != ClickGuiView.HIT_FILTER)) {
+                controls.cancel();
+            } else {
+                controls.press(hit.kind, hit.payload, hit.x, hit.y, hit.w, hit.h);
+                if (hit.kind == ClickGuiView.HIT_FILTER) searching = true;
+                markGuiChanged();
+            }
+        }
+        controls.drag(mouseX, mouseY, left);
+        if (!left && prevLeft && gui.editor().popup() == Popup.THEME) markGuiChanged();
+        if (!gui.editor().active()) hits.clear();
+    }
+
     private void handleMouse(boolean left, boolean right, int wheel) {
         if (gui.isHudEditor()) {
             handleHudEditorMouse(left, right);
+            return;
+        }
+        if (left && !prevLeft) pressedUntil = System.currentTimeMillis() + 80;
+        if (gui.editor().active()) {
+            modalMouse(left, right);
             return;
         }
         if (wheel != 0 && !left && !right) scrollClickGui(wheel);
@@ -1182,11 +1332,34 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 hits.clear();
             }
             clearCaptureState();
+            boolean twice = controls.doubleClick(hit == null ? null : hit.payload, mouseX, mouseY,
+                    System.currentTimeMillis());
             if (hit != null) {
-                if (hit.kind == HIT_DRAG && hit.payload instanceof String) {
+                if (hit.kind == ClickGuiView.HIT_PAGE) {
+                    gui.switchPage();
+                    hits.clear();
+                } else if (hit.kind == ClickGuiView.HIT_FILTER) {
+                    if (hit.payload == null) gui.editor().open(Popup.FILTER, null);
+                    else {
+                        gui.setFilter((ClickGuiState.Filter) hit.payload);
+                        searching = true;
+                    }
+                    hits.clear();
+                } else if (hit.kind == ClickGuiView.HIT_THEME) {
+                    gui.editor().open(Popup.THEME, null);
+                    hits.clear();
+                } else if (hit.kind == ClickGuiView.HIT_CLEAR) {
+                    ((AacModule) hit.payload).setKeybind(-1);
+                } else if (hit.kind == HIT_DRAG && hit.payload instanceof String) {
                     String dragId = (String) hit.payload;
                     Category dragCategory = Category.byId(dragId);
-                    if (dragCategory != null) gui.bringToFront(dragCategory);
+                    if (dragCategory != null) {
+                        gui.bringToFront(dragCategory);
+                        if (twice || ClickGuiView.compact(guiDrawW, guiDrawH)) {
+                            togglePanel(dragCategory);
+                            return;
+                        }
+                    }
                     gui.beginPanelDrag(dragId, guiCanvasX(), guiCanvasY());
                     guiDragged = false;
                 } else if (hit.kind == HIT_RESET) {
@@ -1222,52 +1395,51 @@ final class OverlayRenderer implements ClickGuiView.Host {
                     editingSetting = (Setting) hit.payload;
                     gui.beginTextEdit(editingSetting);
                 } else if (hit.kind == HIT_CATEGORY) {
-                    Category category = (Category) hit.payload;
-                    gui.toggleCategoryOpen(category);
-                    AacModule selected = RootState.get().modules().get(gui.selectedModuleId());
-                    if (selected != null && selected.category() == category && !gui.isCategoryOpen(category)) {
-                        gui.selectModule(null);
-                    }
-                    hits.clear();
-                } else if (hit.kind == HIT_MODULE) {
+                    togglePanel((Category) hit.payload);
+                } else if (hit.kind == HIT_MODULE || hit.kind == HIT_EXPAND) {
                     AacModule m = (AacModule) hit.payload;
-                    gui.selectModule(m.id());
-                    m.toggle();
-                } else if (hit.kind == HIT_EXPAND) {
-                    if (hit.payload instanceof AacModule) {
-                        AacModule m = (AacModule) hit.payload;
-                        if (m.id().equals(gui.selectedModuleId())) gui.selectModule(null);
-                        else gui.selectModule(m.id());
+                    if ((modifiers() & ClickGuiKeys.SHIFT) != 0) {
+                        gui.preferences().toggleFavorite(m.id());
+                        controls.sound(Cue.SELECT);
                     } else {
-                        gui.selectModule(null);
+                        boolean expand = hit.kind == HIT_EXPAND;
+                        gui.selectModule(expand && m.id().equals(gui.selectedModuleId()) ? null : m.id());
+                        if (!expand) m.toggle();
+                        gui.preferences().visit(m.id());
+                        controls.sound(expand ? Cue.EXPAND : Cue.TOGGLE);
                     }
+                    markGuiChanged();
                 } else if (hit.kind == HIT_BOOL) {
                     Setting s = (Setting) hit.payload;
                     s.setBool(!s.asBool());
+                    controls.sound(Cue.TOGGLE);
                 } else if (hit.kind == HIT_MODE) {
                     Setting s = (Setting) hit.payload;
                     String[] modes = s.modes();
                     if (modes.length > 0) s.setMode((s.asMode() + 1) % modes.length);
-                } else if (hit.kind == HIT_COLOR) {
-                    Setting s = (Setting) hit.payload;
-                    int current = s.asColor() & 0xFFFFFF;
-                    int next = COLOR_PALETTE[0];
-                    for (int i = 0; i < COLOR_PALETTE.length; i++) {
-                        if ((COLOR_PALETTE[i] & 0xFFFFFF) == current) {
-                            next = COLOR_PALETTE[(i + 1) % COLOR_PALETTE.length];
-                            break;
-                        }
-                    }
-                    s.setColor(next | 0xFF000000);
+                    controls.sound(Cue.SELECT);
+                } else if (hit.kind == HIT_COLOR || hit.kind == ClickGuiView.HIT_NUMBER) {
+                    gui.editor().open(hit.kind == HIT_COLOR ? Popup.COLOR : Popup.NUMBER, (Setting) hit.payload);
+                    hits.clear();
                 } else if (hit.kind == HIT_SLIDER) {
                     dragSetting = (Setting) hit.payload;
+                    doubleSlider = twice;
+                    sliderStartX = mouseX;
+                    sliderMoved = false;
                     dragX = hit.x;
                     dragW = hit.w;
                 }
             }
         }
-        if (dragSetting != null) applySlider(dragSetting, mouseX);
-        if (!left) dragSetting = null;
+        if (dragSetting != null) {
+            sliderMoved |= Math.abs(mouseX - sliderStartX) > 3;
+            if (!doubleSlider || sliderMoved) applySlider(dragSetting, mouseX);
+            if (!left) {
+                if (doubleSlider && !sliderMoved) dragSetting.reset();
+                if (sliderMoved) controls.doubleClick(null, 0, 0, 0);
+                dragSetting = null;
+            }
+        }
         if (gui.isDraggingPanel()) {
             if (left) {
                 gui.dragPanel(guiCanvasX(), guiCanvasY());
@@ -1275,6 +1447,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
             } else {
                 boolean moved = gui.endPanelDrag();
                 if (moved || guiDragged) {
+                    controls.doubleClick(null, 0, 0, 0);
                     guiLayoutDirty = true;
                     guiLayoutSavedAt = System.currentTimeMillis();
                 }
@@ -1292,25 +1465,33 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 return;
             }
             if (hit != null && (hit.kind == HIT_BOOL || hit.kind == HIT_MODE
-                    || hit.kind == HIT_SLIDER || hit.kind == HIT_COLOR || hit.kind == HIT_TEXT
+                    || hit.kind == HIT_SLIDER || hit.kind == ClickGuiView.HIT_NUMBER
+                    || hit.kind == HIT_COLOR || hit.kind == HIT_TEXT
                     || hit.kind == HIT_SETTING_KEY)) {
                 ((Setting) hit.payload).reset();
             } else if (hit != null && hit.kind == HIT_KEYBIND) {
                 ((AacModule) hit.payload).setKeybind(-1);
             } else if (hit != null && hit.kind == HIT_MENUKEY) {
                 RootState.get().resetMenuKey();
-            } else if (hit != null && hit.kind == HIT_DRAG && hit.payload instanceof String) {
-                // Right-clicking a panel header collapses or expands it (Raven XD style).
-                Category category = Category.byId((String) hit.payload);
+            } else if (hit != null && hit.kind == HIT_SEARCH) {
+                gui.setSearch("");
+                gui.setFilter(ClickGuiState.Filter.ALL);
+                searching = true;
+            } else if (hit != null && (hit.kind == HIT_DRAG || hit.kind == HIT_CATEGORY)) {
+                Category category = hit.kind == HIT_CATEGORY ? (Category) hit.payload : Category.byId((String) hit.payload);
                 if (category != null) {
-                    gui.toggleCategoryOpen(category);
-                    AacModule selected = RootState.get().modules().get(gui.selectedModuleId());
-                    if (selected != null && selected.category() == category && !gui.isCategoryOpen(category)) {
-                        gui.selectModule(null);
-                    }
+                    if ((modifiers() & ClickGuiKeys.SHIFT) != 0) {
+                        gui.resetPanel(category);
+                        markGuiChanged();
+                        hits.clear();
+                    } else togglePanel(category);
                 }
             } else if (hit != null && hit.kind == HIT_MODULE) {
-                gui.selectModule(((AacModule) hit.payload).id());
+                AacModule m = (AacModule) hit.payload;
+                gui.selectModule(m.id());
+                gui.preferences().visit(m.id());
+                controls.sound(Cue.SELECT);
+                markGuiChanged();
             }
         }
     }
@@ -1321,7 +1502,10 @@ final class OverlayRenderer implements ClickGuiView.Host {
             Hit hit = hits.get(i);
             if (hit.kind != ClickGuiView.HIT_PANEL && hit.kind != ClickGuiView.HIT_PROFILE_MENU) continue;
             if (hit.contains(mouseX, mouseY)) {
-                if (!gui.isProfileMenuOpen()) clearCaptureState();
+                if (!gui.isProfileMenuOpen()) {
+                    clearCaptureState();
+                    markGuiChanged();
+                }
                 ((java.util.function.IntConsumer) hit.payload).accept(wheel > 0 ? -1 : 1);
                 return;
             }
@@ -1476,6 +1660,7 @@ final class OverlayRenderer implements ClickGuiView.Host {
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (h.contains(mx, my)) return h;
+            if (gui.editor().active() && h.kind == ClickGuiView.HIT_POPUP) return null;
             // Clicking outside a dropdown dismisses it without activating a control behind it.
             if (gui.isProfileMenuOpen() && (h.kind == ClickGuiView.HIT_PROFILE_MENU
                     || h.kind == ClickGuiView.HIT_PANEL)) return null;
@@ -1493,7 +1678,23 @@ final class OverlayRenderer implements ClickGuiView.Host {
             guiLayoutDirty = false;
             saveClickGuiLayout();
         }
-        clickGuiView.render(this, gui, listeningBind, searching, w, h, System.currentTimeMillis());
+        // Some clients leave flat shading enabled. HSV and opacity ramps need interpolation.
+        int prior = 0;
+        try {
+            if (glGetInteger != null && glShadeModel != null) {
+                prior = (Integer) glGetInteger.invoke(null, 0x0B54); // GL_SHADE_MODEL
+                if (prior == 0x1D00) glShadeModel.invoke(null, 0x1D01); // GL_FLAT -> GL_SMOOTH
+            }
+        } catch (ReflectiveOperationException ignored) {
+            prior = 0;
+        }
+        try {
+            clickGuiView.render(this, gui, listeningBind, searching, w, h, System.currentTimeMillis());
+        } finally {
+            if (prior == 0x1D00) {
+                try { glShadeModel.invoke(null, prior); } catch (ReflectiveOperationException ignored) { }
+            }
+        }
     }
 
     private void drawFrame() throws Exception {
@@ -1756,6 +1957,10 @@ final class OverlayRenderer implements ClickGuiView.Host {
     }
 
     private boolean drawFramebufferBlur(InventoryBlurModule module) {
+        return drawFramebufferBlur(module.blurLevels(), module.blurAlpha());
+    }
+
+    private boolean drawFramebufferBlur(int levels, float alpha) {
         if (!ensureBlurBindings()) return false;
         Object main = null;
         boolean blendWas = false, textureWas = false, depthWas = false;
@@ -1770,7 +1975,6 @@ final class OverlayRenderer implements ClickGuiView.Host {
             int fbH = fFbHeight.getInt(main);
             int mainTexture = fFbTexture.getInt(main);
             if (fbW <= 1 || fbH <= 1 || mainTexture < 0) return false;
-            int levels = module.blurLevels();
             if (levels <= 0 || !ensureBlurBuffers(fbW, fbH, levels)) return false;
             if (ctScaled == null || fScaledW == null || fScaledH == null) return false;
             Object res = ctScaled.newInstance(mcObj);
@@ -1815,7 +2019,6 @@ final class OverlayRenderer implements ClickGuiView.Host {
             glMatrixMode.invoke(null, Integer.valueOf(GL_MODELVIEW));
             glPop.invoke(null);
             pushed = false;
-            float alpha = module.blurAlpha();
             glEnable.invoke(null, Integer.valueOf(GL_BLEND));
             glBlendFunc.invoke(null, Integer.valueOf(GL_SRC_ALPHA), Integer.valueOf(GL_ONE_MINUS_SRC_ALPHA));
             glEnable.invoke(null, Integer.valueOf(GL_TEXTURE_2D));
@@ -3505,7 +3708,11 @@ final class OverlayRenderer implements ClickGuiView.Host {
 
     @Override
     public void addHit(int kind, Object payload, float x, float y, float w, float h) {
-        hits.add(new Hit(kind, payload, tx + x * ts, ty + y * ts, w * ts, h * ts));
+        int i = hits.size();
+        if (i == clickHits.size()) clickHits.add(new Hit(kind, null, 0, 0, 0, 0));
+        Hit hit = clickHits.get(i);
+        hit.set(kind, payload, tx + x * ts, ty + y * ts, w * ts, h * ts);
+        hits.add(hit);
     }
 
     @Override
@@ -3530,17 +3737,11 @@ final class OverlayRenderer implements ClickGuiView.Host {
                 glVertex2f.invoke(null, Float.valueOf(x), Float.valueOf(y));
             } else {
                 int steps = 6;
-                float[][] corners = {
-                        {x + w - r, y + r, -90f},
-                        {x + w - r, y + h - r, 0f},
-                        {x + r, y + h - r, 90f},
-                        {x + r, y + r, 180f}
-                };
                 float firstX = 0f, firstY = 0f;
                 for (int c = 0; c < 4; c++) {
-                    float cx = corners[c][0];
-                    float cy = corners[c][1];
-                    float start = corners[c][2];
+                    float cx = c < 2 ? x + w - r : x + r;
+                    float cy = c == 0 || c == 3 ? y + r : y + h - r;
+                    float start = (c - 1) * 90f;
                     for (int sc = 0; sc <= steps; sc++) {
                         double a = Math.toRadians(start + 90.0 * sc / steps);
                         float px = (float) (cx + Math.cos(a) * r);
@@ -3611,12 +3812,21 @@ final class OverlayRenderer implements ClickGuiView.Host {
 
     @Override
     public void textSmooth(String s, float x, float y, float size, boolean bold, int color) {
-        text(s, x, y, size, bold, color);
+        float adjusted = guiFontSize(size);
+        text(s, x, y + (size - adjusted) * .5f, adjusted, bold, color, false);
     }
+
+    private float guiFontSize(float size) {
+        return Math.max(7f, Math.round(size * ts)) / ts;
+    }
+
+    @Override public boolean pressed() { return prevLeft || System.currentTimeMillis() < pressedUntil; }
+    @Override public boolean dragging(Setting setting) { return setting == dragSetting; }
 
     @Override
     public float measureText(String s, float size, boolean bold) {
-        return textWidthF(s, size, bold);
+        float measured = textWidthF(s, guiFontSize(size), bold);
+        return smoothFont != null && smoothFont.available() ? measured : measured / ts;
     }
 
     @Override

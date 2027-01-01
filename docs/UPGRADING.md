@@ -11,7 +11,7 @@
 
 ## 旧档案和按键
 
-当前 `Modules.ids()` 列出 **99 个唯一模块 ID**。[英文](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json)和[简体中文](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)语言文件各有 **740 个顶层翻译键**，两份文件的键名集合一致。
+当前 `Modules.ids()` 列出 **99 个唯一模块 ID**。[英文](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json)和[简体中文](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json)语言文件各有 **784 个顶层翻译键**，两份文件的键名集合一致。
 
 `profiles/<name>.json` 仍使用 `name` 和 `moduleState`。加载旧档案时，AAC 忽略未知的模块和设置 ID，按下表处理缺失项。
 

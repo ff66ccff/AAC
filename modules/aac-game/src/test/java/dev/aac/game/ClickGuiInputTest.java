@@ -9,6 +9,8 @@ import dev.aac.core.state.Profile;
 import dev.aac.core.state.ProfileStore;
 import dev.aac.core.state.Setting;
 import dev.aac.core.ui.ClickGuiState;
+import dev.aac.core.ui.ClickGuiEditor.Popup;
+import dev.aac.core.ui.ClickGuiKeys;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -88,7 +90,7 @@ class ClickGuiInputTest {
         final ArrayDeque<int[]> keyboard = new ArrayDeque<>();
         int[] event;
         boolean active = true, grabbed = true, menu, left, right;
-        int grabs, resets, heldKey, x, y;
+        int grabs, resets, heldKey, x, y, side;
         final Set<Integer> heldKeys = new HashSet<Integer>();
         int width = 1657, height = 957;
         static int dGetWidth() { return input.width; }
@@ -105,7 +107,7 @@ class ClickGuiInputTest {
                     || (code == MenuKeyConfig.DEFAULT_KEY && input.menu);
         }
         static boolean mIsButtonDown(int button) {
-            return button == 0 ? input.left : button == 1 && input.right;
+            return button == 0 ? input.left : button == 1 ? input.right : button == input.side;
         }
         static int mGetMouseX() { return input.x; }
         static int mGetMouseY() { return input.y; }
@@ -152,6 +154,8 @@ class ClickGuiInputTest {
         field(vanillaOverlay, "inputBound").setBoolean(vanillaOverlay, true);
         field(vanillaBridge, "overlay").set(vanillaBridge, vanillaOverlay);
         gui = (ClickGuiState) field(overlay, "gui").get(overlay);
+        // Immediate geometry for queue tests. The view suite steps a clock through both transitions.
+        gui.preferences().setMotion(false);
         input.menu = true;
         key(MenuKeyConfig.DEFAULT_KEY, '`');
         overlay.pollCbInput();
@@ -526,11 +530,20 @@ class ClickGuiInputTest {
     }
 
     @Test
-    void sliderDragClampsAndResetsAndColorsCycle() throws Exception {
+    void sliderDragClampsAndResetsAndColorsCommitOnlyOnApply() throws Exception {
         select();
         // COLOR row at y = 149..166.
         click(60, 157, 0);
-        assertEquals(0xFFFF5555, module.color.asColor());
+        assertEquals(Popup.COLOR, gui.editor().popup());
+        assertEquals(0xFFFFFFFF, module.color.asColor());
+        draw();
+        type("80FF5500");
+        assertEquals(0x80FF5500, gui.editor().argb());
+        assertEquals(0xFFFFFFFF, module.color.asColor());
+        click(460, 320, 0);
+        assertEquals(0x80FF5500, module.color.asColor());
+        assertEquals(0x80FF5500, gui.preferences().color(0));
+        draw();
         click(60, 157, 1);
         assertEquals(0xFFFFFFFF, module.color.asColor());
         // NUMBER row at y = 166..193, track y = 185, x = 23..125 inside the panel body.
@@ -689,9 +702,9 @@ class ClickGuiInputTest {
         for (int i = 0; i < 25; i++) event(60, 200, -1, 0, -120);
         overlay.pollCbInput();
         draw();
-        assertEquals(178, gui.scrollColumn(Category.COMBAT));
-        // With 30 modules and a 392 px viewport the last row (m29) is at y = 443..462.
-        click(60, 452, 1);
+        assertEquals(192, gui.scrollColumn(Category.COMBAT));
+        // The footer reserves 14 more pixels. Last row (m29) is at y = 429..448.
+        click(60, 440, 1);
         assertEquals("m29", gui.selectedModuleId());
         // Expanded settings scroll with the same panel; jump to the last TEXT row of "one".
         gui.selectModule(module.id());
@@ -743,5 +756,280 @@ class ClickGuiInputTest {
         reloaded.loadLayout(layout);
         assertEquals(expectedX, reloaded.panelX(Category.COMBAT), 0.01f);
         assertEquals(expectedY, reloaded.panelY(Category.COMBAT), 0.01f);
+    }
+
+    private void type(String value) {
+        for (char c : value.toCharArray()) key(0, c);
+        overlay.pollCbInput();
+    }
+
+    @Test
+    void colorDragsRecentSelectionAndOutsideDismissalNeverClickThrough() throws Exception {
+        select();
+        click(60, 157, 0);
+        draw();
+        drag(315, 169, 508, 157);
+        drag(320, 231, 400, 231);
+        drag(320, 248, 410, 248);
+        int picked = gui.editor().argb();
+        assertEquals(128, picked >>> 24, 2);
+        assertNotEquals(0, picked & 0xFFFFFF);
+        key(28, (char) 13);
+        overlay.pollCbInput();
+        assertEquals(picked, module.color.asColor());
+        draw();
+        click(60, 157, 1);
+        click(60, 157, 0);
+        draw();
+        click(373, 287, 0);
+        assertEquals(picked, gui.editor().argb());
+        click(60, 79, 0);
+        assertFalse(gui.editor().active());
+        assertFalse(module.isEnabled());
+        assertEquals(0xFFFFFFFF, module.color.asColor());
+    }
+
+    @Test
+    void typedSliderRejectsMalformedValuesSnapsAndDoubleClickResets() throws Exception {
+        select();
+        click(106, 173, 0);
+        assertEquals(Popup.NUMBER, gui.editor().popup());
+        type("..");
+        key(28, (char) 13);
+        overlay.pollCbInput();
+        assertTrue(gui.editor().invalid());
+        assertEquals(25, module.slider.asNumber());
+        type("83.7");
+        key(28, (char) 13);
+        overlay.pollCbInput();
+        assertEquals(84, module.slider.asNumber());
+        draw();
+        click(36, 185, 0);
+        assertNotEquals(25, module.slider.asNumber());
+        click(36, 185, 0);
+        assertEquals(25, module.slider.asNumber());
+        click(106, 173, 0);
+        type("45");
+        key(1, (char) 0);
+        overlay.pollCbInput();
+        assertEquals(25, module.slider.asNumber());
+        assertTrue(gui.isOpen());
+    }
+
+    @Test
+    void autofocusNavigationFavoritesFiltersAndPanelReset() throws Exception {
+        Module two = new Module("two", Category.MOVEMENT);
+        root.modules().register(two);
+        type("o");
+        assertEquals("o", gui.search());
+        key(200, (char) 0);
+        overlay.pollCbInput();
+        assertSame(two, gui.focused());
+        key(208, (char) 0);
+        key(28, (char) 13);
+        overlay.pollCbInput();
+        assertEquals(module.id(), gui.selectedModuleId());
+        assertFalse(module.isEnabled());
+        assertTrue(gui.preferences().recent(module.id()));
+        draw();
+        input.heldKey = 42;
+        click(60, 78, 0);
+        input.heldKey = 0;
+        assertTrue(gui.preferences().favorite(module.id()));
+        assertFalse(module.isEnabled());
+        click(420, 19, 0);
+        draw();
+        click(400, 211, 0);
+        assertEquals(ClickGuiState.Filter.FAVORITES, gui.filter());
+        draw();
+        click(80, 19, 1);
+        assertEquals(ClickGuiState.Filter.ALL, gui.filter());
+        assertEquals("", gui.search());
+        draw();
+        click(78, 55, 0);
+        click(78, 55, 0);
+        assertFalse(gui.isCategoryOpen(Category.COMBAT));
+        draw();
+        drag(80, 55, 260, 160);
+        draw();
+        input.heldKey = 42;
+        click(260, 160, 1);
+        input.heldKey = 0;
+        assertEquals(12, gui.panelX(Category.COMBAT));
+        assertFalse(gui.isCategoryOpen(Category.COMBAT));
+    }
+
+    @Test
+    void sideButtonChordConflictClearAndHeldButtonRelease() throws Exception {
+        Module two = new Module("two", Category.MOVEMENT);
+        root.modules().register(two);
+        select();
+        click(70, 97, 0);
+        input.heldKey = 29;
+        input.side = 3;
+        event(70, 97, 3, 1, 0);
+        overlay.pollCbInput();
+        assertEquals(ClickGuiKeys.CTRL | 1003, module.keybind());
+        assertEquals("Ctrl+M4", ClickGuiKeys.display(module.keybind()));
+        two.setKeybind(module.keybind());
+        draw();
+        click(120, 97, 0);
+        assertEquals(-1, module.keybind());
+        assertEquals(ClickGuiKeys.CTRL | 1003, two.keybind());
+        key(1, (char) 0);
+        overlay.pollCbInput();
+        Method poll = OverlayRenderer.class.getDeclaredMethod("pollInput");
+        poll.setAccessible(true);
+        poll.invoke(overlay);
+        assertFalse(two.isEnabled());
+        input.side = 0;
+        poll.invoke(overlay);
+        input.side = 3;
+        poll.invoke(overlay);
+        assertTrue(two.isEnabled());
+        poll.invoke(overlay);
+        assertTrue(two.isEnabled());
+    }
+
+    @Test
+    void keyboardChordCapturesQueuedModifiersAndReleasesCleanly() throws Exception {
+        select();
+        click(70, 97, 0);
+        input.keyboard.add(new int[]{29, 0, 1});
+        key(37, 'k');
+        input.keyboard.add(new int[]{29, 0, 0});
+        overlay.pollCbInput();
+        assertEquals("Ctrl+K", ClickGuiKeys.display(module.keybind()));
+        click(60, 140, 0);
+        event(60, 140, 4, 1, 0);
+        overlay.pollCbInput();
+        assertEquals("M5", ClickGuiKeys.display(module.key.asKey()));
+    }
+
+    @Test
+    void themePopupSlidersAndRestoreLeaveAudioOff() throws Exception {
+        assertFalse(gui.preferences().sound());
+        click(360, 18, 0);
+        draw();
+        assertEquals(Popup.THEME, gui.editor().popup());
+        click(400, 150, 0);
+        assertNotEquals(0xFF67E8F9, gui.preferences().accent());
+        drag(450, 172, 405, 172);
+        assertTrue(gui.preferences().opacity() < 75);
+        drag(405, 195, 501, 195);
+        assertEquals(3, gui.preferences().blur());
+        drag(405, 241, 480, 241);
+        assertEquals(78, gui.preferences().volume(), 2);
+        click(400, 290, 0);
+        assertEquals(0xFF67E8F9, gui.preferences().accent());
+        assertEquals(0, gui.preferences().blur());
+        assertEquals(95, gui.preferences().opacity());
+        assertFalse(gui.preferences().sound());
+        click(400, 320, 0);
+        assertFalse(gui.editor().active());
+    }
+
+    @Test
+    void optionalAudioIsSilentAtZeroAndKeepsSeparateFeedbackTones() throws Exception {
+        click(360, 18, 0);
+        draw();
+        drag(430, 241, 399, 241);
+        assertEquals(0, gui.preferences().volume());
+        click(400, 220, 0);
+        assertTrue(gui.preferences().sound());
+        click(400, 220, 0);
+        assertFalse(gui.preferences().sound());
+        byte[] silent = ClickGuiSound.samples(ClickGuiSound.Cue.TOGGLE, 0);
+        assertArrayEquals(new byte[silent.length], silent);
+        byte[] quiet = ClickGuiSound.samples(ClickGuiSound.Cue.TOGGLE, 25);
+        byte[] loud = ClickGuiSound.samples(ClickGuiSound.Cue.TOGGLE, 100);
+        assertTrue(peak(loud) > 3 * peak(quiet));
+        assertFalse(java.util.Arrays.equals(loud, ClickGuiSound.samples(ClickGuiSound.Cue.EXPAND, 100)));
+        assertFalse(java.util.Arrays.equals(loud, ClickGuiSound.samples(ClickGuiSound.Cue.SELECT, 100)));
+    }
+
+    private int peak(byte[] pcm) {
+        int max = 0;
+        for (int i = 0; i < pcm.length; i += 2) {
+            int sample = pcm[i + 1] << 8 | pcm[i] & 255;
+            max = Math.max(max, Math.abs(sample));
+        }
+        return max;
+    }
+
+    @Test
+    void compactPageForwardAndBackAt427By240UseDrawTransform() throws Exception {
+        Module other = new Module("other", Category.WORLD);
+        root.modules().register(other);
+        input.width = 854;
+        input.height = 480;
+        draw();
+        compactClick(40, 43);
+        draw();
+        assertEquals(1, gui.page());
+        compactClick(60, 90);
+        assertTrue(other.isEnabled());
+        assertFalse(module.isEnabled());
+        compactClick(40, 43);
+        draw();
+        assertEquals(0, gui.page());
+        compactClick(60, 90);
+        assertTrue(module.isEnabled());
+    }
+
+    private void compactClick(int x, int y) {
+        float scale = dev.aac.game.ui.ClickGuiView.canvasScale(427, 240);
+        int sx = Math.round(dev.aac.game.ui.ClickGuiView.canvasOriginX(427, 240) + scale * x);
+        int sy = Math.round(dev.aac.game.ui.ClickGuiView.canvasOriginY(427, 240) + scale * y);
+        input.mouse.add(new int[]{sx * 2, (239 - sy) * 2, 0, 1, 0});
+        input.mouse.add(new int[]{sx * 2, (239 - sy) * 2, 0, 0, 0});
+        overlay.pollCbInput();
+    }
+
+    @Test
+    void collapsedPanelScrollAndPreferencesSurviveAnActualClose() throws Exception {
+        for (int i = 0; i < 32; i++) root.modules().register(new Module("extra" + i, Category.COMBAT));
+        draw();
+        event(60, 180, -1, 0, -120);
+        overlay.pollCbInput();
+        assertEquals(16, gui.scrollColumn(Category.COMBAT));
+        click(22, 55, 0);
+        gui.preferences().setBlur(2);
+        draw();
+        key(1, (char) 0);
+        overlay.pollCbInput();
+        Path file = home.resolve(MenuKeyConfig.FILE_NAME);
+        Map<String, Object> config = Json.asObject(Json.parse(new String(Files.readAllBytes(file), StandardCharsets.UTF_8)));
+        ClickGuiState loaded = new ClickGuiState();
+        loaded.loadLayout(Json.asObject(config.get("clickGuiLayout")));
+        assertEquals(2, loaded.preferences().blur());
+        assertFalse(loaded.isCategoryOpen(Category.COMBAT));
+        assertEquals(16, loaded.scrollColumn(Category.COMBAT));
+    }
+
+    @Test
+    void releasingModifierBeforeBaseDoesNotFireTheBareBinding() throws Exception {
+        Module chord = new Module("chord", Category.HUD);
+        root.modules().register(chord);
+        module.setKeybind(37);
+        chord.setKeybind(ClickGuiKeys.CTRL | 37);
+        key(1, (char) 0);
+        overlay.pollCbInput();
+        Method poll = OverlayRenderer.class.getDeclaredMethod("pollInput");
+        poll.setAccessible(true);
+        input.heldKeys.add(29);
+        input.heldKey = 37;
+        poll.invoke(overlay);
+        assertTrue(chord.isEnabled());
+        assertFalse(module.isEnabled());
+        input.heldKeys.clear();
+        poll.invoke(overlay);
+        assertFalse(module.isEnabled());
+        input.heldKey = 0;
+        poll.invoke(overlay);
+        input.heldKeys.add(42);
+        input.heldKey = 37;
+        poll.invoke(overlay);
+        assertTrue(module.isEnabled());
     }
 }
