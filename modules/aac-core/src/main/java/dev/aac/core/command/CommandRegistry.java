@@ -119,7 +119,7 @@ public final class CommandRegistry {
         }
         try {
             return command.execute(parsed.args.clone());
-        } catch (RuntimeException exception) {
+        } catch (RuntimeException ignored) {
             return "Command failed: " + parsed.label;
         }
     }

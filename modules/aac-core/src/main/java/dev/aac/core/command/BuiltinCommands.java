@@ -53,7 +53,7 @@ public final class BuiltinCommands {
             }
             module.toggle();
             return "toggled " + id + " " + (module.isEnabled() ? "on" : "off");
-        } catch (RuntimeException exception) {
+        } catch (RuntimeException ignored) {
             return "Command failed: toggle";
         }
     }
@@ -65,7 +65,7 @@ public final class BuiltinCommands {
                 entries.add(module.id() + "(" + (module.isEnabled() ? "on" : "off") + ")");
             }
             return join(entries);
-        } catch (RuntimeException exception) {
+        } catch (RuntimeException ignored) {
             return "Command failed: modules";
         }
     }
@@ -80,7 +80,7 @@ public final class BuiltinCommands {
             String name = args[0];
             return context.switchProfile(name) ? "Profile: " + name
                     : "Unknown profile: " + name;
-        } catch (RuntimeException exception) {
+        } catch (RuntimeException ignored) {
             return "Command failed: profile";
         }
     }
@@ -94,7 +94,7 @@ public final class BuiltinCommands {
             String id = requested.toLowerCase(Locale.ROOT);
             return context.setLanguage(id) ? "Language: " + requested
                     : "Unsupported language: " + requested;
-        } catch (RuntimeException exception) {
+        } catch (RuntimeException ignored) {
             return "Command failed: lang";
         }
     }

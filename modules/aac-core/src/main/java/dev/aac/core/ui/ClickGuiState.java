@@ -218,7 +218,7 @@ public final class ClickGuiState {
         if (category != null) setPanelPosition(category, px - dragOffsetX, py - dragOffsetY);
     }
 
-    /** Ends the active drag; returns true when the header actually moved (not a click). */
+    /** Ends the drag and returns whether the pointer crossed the drag threshold, even when clamped. */
     public boolean endPanelDrag() {
         boolean moved = draggingPanelId != null && dragMoved;
         draggingPanelId = null;
@@ -370,7 +370,11 @@ public final class ClickGuiState {
         return out;
     }
 
-    /** Settings of the selected module that are currently visible, in registration order. */
+    /**
+     * Returns all visible settings of the supplied module in registration order.
+     * This method ignores {@code rowsPerPage}. For pagination, use
+     * {@link #visibleSettingsWindow(AacModule, int, int)}.
+     */
     public List<Setting> visibleSettings(AacModule module, int rowsPerPage) {
         if (module == null) return Collections.emptyList();
         List<Setting> out = new ArrayList<>();
