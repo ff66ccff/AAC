@@ -1,62 +1,76 @@
 # 本地化
 
-AAC 的本地化由 `dev.aac.core.i18n.I18n` 统一加载和查询。当前支持的语言由 `Language` 枚举定义：`EN_US` 的资源 ID 是 `en_us`，`ZH_CN` 的资源 ID 是 `zh_cn`。对应文件位于 `modules/aac-core/src/main/resources/assets/aac/lang/<lang>.json`，运行时按 `/assets/aac/lang/<lang>.json` 从类路径读取。
+## 切换语言与档案
 
-`en_us.json` 和 `zh_cn.json` 各有 **740 个顶层键**，键集合一致。`Modules.ids()` 列出 **99 个模块**，每个模块需要名称和说明两个键，共 **198 个必需的模块键**。检查脚本从模块源码中提取到 **435 个不同的设置 ID**，两种语言都提供了对应的 `setting.<id>` 翻译。
+打开 [ClickGUI](GUI.md)，点击工具栏中当前档案和 `HUD` 之间的 `EN` / `ZH` 按钮切换语言。清空搜索框后可以直接观察提示文字在“Search modules...” 和“搜索模块……”之间切换。输入 `clock` 后，两种语言都能通过模块 ID 找到时钟。
 
-AimAssist 新增的两个设置键已补齐中英文翻译。
+语言切换调用 `I18n.get().cycle()`，按 [Language](../modules/aac-core/src/main/java/dev/aac/core/i18n/Language.java) 的声明顺序循环。切换[档案](CONFIGURATION.md)不会切换语言。档案和 `config.json` 都不保存当前语言，新进程默认从 `EN_US` 开始。
 
-| 设置键 | 英文（`en_us`） | 简体中文（`zh_cn`） |
-| --- | --- | --- |
-| `setting.switch_margin` | Switch Margin | 切换余量 |
-| `setting.sticky_ticks` | Sticky Ticks | 粘性帧数 |
+## 语言资源路径
+
+| 工具栏 | 枚举值 | 资源 ID | 源文件 |
+| --- | --- | --- | --- |
+| `EN` | `EN_US` | `en_us` | [en_us.json](../modules/aac-core/src/main/resources/assets/aac/lang/en_us.json) |
+| `ZH` | `ZH_CN` | `zh_cn` | [zh_cn.json](../modules/aac-core/src/main/resources/assets/aac/lang/zh_cn.json) |
+
+源码目录为 `modules/aac-core/src/main/resources/assets/aac/lang/`。[I18n](../modules/aac-core/src/main/java/dev/aac/core/i18n/I18n.java) 初始化时一次性从类路径 `/assets/aac/lang/<id>.json` 读取所有枚举语言，按 UTF-8 解码。修改源文件后，需重新构建资源并重启使用它们的进程。
+
+`Language.byId` 去掉首尾空白，将连字符替换为下划线并忽略大小写。例如 `zh-CN` 和 `ZH_CN` 都解析为 `ZH_CN`。未知值和 `null` 回退到 `EN_US`。工具栏的缩写 `ZH` 不能直接用作资源 ID。
 
 ## 翻译键约定
 
-键使用带点号的稳定标识；键名表达用途，翻译文本放在 JSON 字符串值中。现有资源主要按以下前缀组织：
+`en_us.json` 和 `zh_cn.json` 各有 **740 个顶层键**，键集合一致。`Modules.ids()` 列出 **99 个模块**，名称和说明合计需要 198 个模块键。`check_i18n.py` 还从源码中提取了 435 个不同的设置 ID。
 
-| 前缀 | 用途 | 例子 |
-| --- | --- | --- |
-| `app.*` | 客户端标题、版本等应用文案 | `app.title`、`app.version` |
-| `category.*` | ClickGUI 分类名称 | `category.combat`、`category.hud` |
-| `module.<id>.name` / `module.<id>.desc` | 模块显示名称与说明；`<id>` 使用模块 ID | `module.aim_assist.name`、`module.aim_assist.desc` |
-| `setting.<id>` | 设置标签 | `setting.enabled`、`setting.keybind` |
-| `hud.*` | HUD、ClickGUI 的通用提示和状态文案 | `hud.no_modules`、`hud.gui_hint` |
+| 键 | 对应内容 | 英文 | 简体中文 |
+| --- | --- | --- | --- |
+| `gui.search` | 搜索框提示 | Search modules... | 搜索模块…… |
+| `gui.profile.new` | 档案下拉操作 | New Profile | 新建档案 |
+| `category.hud` | 分类标题 | HUD | HUD |
+| `module.clock.name` | 模块名称 | Clock | 时钟 |
+| `module.clock.desc` | 模块说明 | Displays the current world time. | 显示当前世界时间。 |
+| `setting.keybind` | 设置标签 | Keybind | 按键绑定 |
+| `hud.no_modules` | 空列表提示 | No modules | 暂无模块 |
 
-新增键沿用现有前缀和模块 ID，避免同一用途出现多套命名。资源文件中的格式占位符按 `{0}`、`{1}` 等编号书写；调用 `tr` 时传入的参数会按编号替换。注意，`app.version` 当前文本使用 `{version}`，而 `I18n.tr` 只替换编号占位符，因此该命名占位符不会由此 API 替换。
+模块使用 `module.<id>.name` 和 `module.<id>.desc`，设置使用 `setting.<id>`。翻译显示文本时保留键和 ID，多个模块使用相同设置 ID 时共用一个标签。分类标题由 `Category.labelKey()` 生成 `category.<id>`，修改 `gui.category.*` 不会改变浮窗标题。
 
 ## 查询 API 与回退
 
-`I18n.get()` 返回全局单例。常用方法如下：
+`I18n.get()` 返回全局单例。`tr(key, args...)` 先查当前语言，再查英文，都没有时返回键本身。键为 `null` 时返回 `null`。`tr(language, key, args...)` 可以指定语言查询，不改变全局选择。
 
-- `tr(key, args...)`：按当前语言取文本，并替换 `{0}`、`{1}` 等占位符。也可用 `tr(language, key, args...)` 指定语言查询。
-- `has(key)`：检查当前语言文件是否直接包含该键；它不把英文回退结果算作存在。
-- `keyCount(language)`：返回指定语言文件中的键数，不包含回退键。
-- `cycle()`：切到枚举中的下一种语言并通知监听器；到末尾后循环回第一种。
-- `addListener(listener)`：注册语言变更监听器，语言变化时收到新的 `Language`。
-- `setLanguage(language)`：设置当前语言；传入 `null` 时不做修改。
+```java
+I18n text = I18n.get();
+text.tr(Language.ZH_CN, "module.clock.name"); // "\u65f6\u949f"
+text.tr(Language.EN_US, "gui.profile.new");   // "New Profile"
+text.tr(Language.ZH_CN, "missing.key");       // "missing.key"
+```
 
-翻译查找顺序是：所选语言中的键、`EN_US` 中的同名键、键名本身。传给 `tr` 的键若为 `null`，结果也是 `null`。当前语言初始为 `EN_US`。
-
-## 切换语言与档案
-
-ClickGUI 头部显示当前语言 ID（如 `EN_US`、`ZH_CN`）；点击该按钮会调用 `I18n.get().cycle()`。核心的 `Profile` 仅保存档案名和模块状态，`RootState.saveActiveProfile()` 保存的也是这两项；当前语言不随档案持久化。重启后会回到 `EN_US`，除非运行期间另有代码调用 `setLanguage`。
+- `has(key)` 只检查当前语言是否直接包含该键。`keyCount(language)` 只统计该资源自身的键。
+- [ClickGuiView](../ui/clickgui/src/dev/aac/game/ui/ClickGuiView.java) 直接用 `I18n.tr` 查询模块和分类名称。它的 `tr(key, fallback)` 辅助方法先检查 `has`，缺键时直接使用调用方提供的提示文字或设置 ID。因此部分标签缺译时可能显示原始 ID。
+- `setLanguage(language)` 设置语言并通知 `addListener` 注册的监听器。传入 `null` 不做修改。
+- [Lang](../modules/aac-core/src/main/java/dev/aac/core/i18n/Lang.java) 提供 `Lang.tr(key)` 和 `Lang.trf(key, args...)`。格式化按参数序号逐个替换 `{0}`、`{1}` 等标记，未提供参数的标记保留原样。例如 `Lang.trf("{1} / {0} / {1}", "A", 7)` 返回 `"7 / A / 7"`。`app.version` 使用具名标记 `{version}`，传入位置参数不会替换它。
 
 ## 新增语言或翻译键
 
-1. 在 `Language` 中添加枚举值，并指定唯一的小写下划线资源 ID。
-2. 在 `assets/aac/lang/` 下新增与该 ID 同名的 JSON 文件。文件应包含现有完整键集合；当前测试要求两种现有语言键集合相同，新语言也应同步所有键。
-3. 为新增键在每个语言文件中提供字符串值，并按上面的前缀约定命名。添加模块文案时同时加入 `.name` 和 `.desc`。
-4. 在仓库根目录运行以下命令，检查中英文资源。新增语言时，需另行核对新文件的键集合。
+1. 在两个 JSON 文件中添加相同的键，分别写入对应译文。只改文案时直接修改已有值。新增模块时补齐名称、说明和相关设置标签。
+2. 语言文件使用 UTF-8，中文译文直接写在 JSON 中。Java 源文件保持 ASCII，代码中使用翻译键。[MiniJson](../modules/aac-core/src/main/java/dev/aac/core/i18n/MiniJson.java) 要求最外层为扁平对象，键和值均为字符串。保留点号作为键的一部分，避免重复键、嵌套对象、数组、数字、布尔值和 `null`。例如，英文资源里的 `"gui.search": "Search modules..."` 对应中文资源里的 `"gui.search": "搜索模块……"`。
+3. 新增语言时，在 `Language` 中声明唯一资源 ID，并放入同名 JSON。同步完整键集，并检查 `ClickGuiView.languageCode()`。目前以 `zh` 开头的 ID 显示 `ZH`，其余显示 `EN`。
+4. 在仓库根目录运行下列校验。新增或删除键时也要更新文档中的键数。
 
-   ```powershell
-   python tools/check_i18n.py
-   ```
+```powershell
+python tools/check_i18n.py
+python tools/check_docs.py
+python tools/check_links.py
+python tools/check_all.py
+.\gradlew.bat --no-daemon --offline :aac-core:test
+```
 
-   脚本先比较中英文键集合，再检查英文资源是否包含所有必需的模块键和设置键。键集合不一致或缺少必需键时，脚本返回非零退出码。运行 `python tools/check_all.py` 也会执行这项检查，默认跳过 Gradle 测试。
+`check_i18n.py` 比较中英文键集合，并核对英文资源中的模块和设置必需键。新增语言需单独比较键集。`check_all.py` 默认跳过 Gradle。`I18nTest` 检查键集合、回退和参数替换，`LangFormatTest` 检查编号替换。`I18nCoverageTest` 核对注册项，部分缺键情况会导致用例跳过，需同时查看跳过数。
 
-`I18nTest` 检查中英文键集合是否一致、英文键数是否至少为 260，并覆盖回退、参数替换、监听器和语言 ID 解析。`I18nCoverageTest` 会逐一核对实际注册的模块及其设置。发现缺键时，该用例可能标记为 `SKIPPED`，发布前需确认它已通过。
+## 排障
 
-## 已知限制
-
-语言文件由 `MiniJson` 解析，它只接受一个扁平 JSON 对象，键和值都必须是字符串。不支持嵌套对象、数组、数字、布尔值或 `null` 作为翻译值；重复键和无效 JSON 会报错。解析器支持标准字符串转义（包括 Unicode 转义）。
+| 现象 | 检查方法 |
+| --- | --- |
+| 出现 `Missing language resource` | 核对异常中的类路径、文件名大小写和打包后的资源。缺少整份文件会导致初始化失败，单个键的英文回退无法解决。 |
+| 校验报 `missing in zh_cn` 或 `extra in zh_cn` | 逐字比较两份文件中的键，检查下划线、点号和大小写。键数相同也可能存在不同的键。 |
+| 页面仍显示英文、键名或设置 ID | 先确认当前语言，再用 `has` 检查是否直接命中。核对调用点使用的键及其默认文字，最后检查是否启动了包含新资源的构建。 |
+| 切换语言后搜索结果变少 | 原有查询会保留，本地化名称随语言变化。清空查询或改用稳定的模块 ID。 |
